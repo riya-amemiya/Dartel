@@ -83,7 +83,7 @@ Dartel/
 │   │       └── pty_test.rs
 │   ├── dartel-config/        # Settings
 │   │   ├── src/
-│   │   │   ├── lib.rs        # Config, shortcuts, TOML and state codecs, locations, save, load
+│   │   │   ├── lib.rs        # Config, shortcuts, TOML and state codecs, panel settings, locations, save, load
 │   │   │   └── toml.rs       # TOML parser
 │   │   └── tests/
 │   │       ├── config_test.rs
@@ -108,7 +108,7 @@ Dartel/
 │       │   └── dartel.zsh    # precmd and preexec hooks
 │       └── src/
 │           ├── main.rs       # config and shell subcommands, font scan and event loop start
-│           ├── app.rs        # winit handler, windows, tabs, selection, prompts, shortcuts
+│           ├── app.rs        # winit handler, windows, tabs, selection, prompts, settings panel, shortcuts
 │           ├── clipboard.rs  # Clipboard through the platform commands
 │           ├── crash.rs      # Panic hook that appends a report to crash.log
 │           ├── input.rs      # Key event to byte sequence encoding
@@ -309,7 +309,10 @@ Build and test for that target run on the macOS CI job.
   same rows in every character, and a vertical line on the same columns, so a
   new character draws its arms through `draw_arms` and the `ARMS` table.
 - The TOML file is parsed only by `dartel_config::load`. Start-up reads the
-  state file through `Config::decode`. A change to the fields of `Config`
+  state file through `Config::decode`. The settings panel lists
+  `Config::settings` and changes one key through `Config::with`, which runs a
+  one-key TOML document through the section functions of `from_toml`, so a
+  new key or check in `from_toml` reaches the panel without panel code. A change to the fields of `Config`
   changes the layout of the state file, so change the last byte of `MAGIC`
   with it.
 - `Config::font_fallback` holds at most 16 names of 1 to 255 bytes, because
@@ -422,7 +425,8 @@ selection, `ctrl+shift+v` pastes, `ctrl+shift+t` opens a tab, and
 `ctrl+shift+w` closes the tab, `ctrl+shift+n` opens a window, `ctrl+shift+1`
 selects the first tab, `ctrl+shift+equal`, `ctrl+shift+minus`, and
 `ctrl+shift+0` change the font size, `ctrl+shift+o` copies the last
-output, and `ctrl+shift+r` stops or resumes mouse reporting for the tab.
+output, `ctrl+shift+r` stops or resumes mouse reporting for the tab, and
+`ctrl+shift+comma` opens the settings panel.
 `xdotool search --name Dartel` prints one id for each window, and
 `xdotool windowmove` puts them side by side. These are the default
 shortcuts, and a loaded `[keys]` table replaces them. Set `HOME` to a

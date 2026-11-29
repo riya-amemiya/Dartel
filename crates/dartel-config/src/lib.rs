@@ -32,8 +32,8 @@ const NAME_BYTES: RangeInclusive<usize> = 1..=255;
 const SHADES: [&str; 8] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 ];
-const MAGIC: &[u8; 8] = b"DARTEL\x00\x05";
-const ACTIONS: usize = 26;
+const MAGIC: &[u8; 8] = b"DARTEL\x00\x06";
+const ACTIONS: usize = 27;
 const ACTION_NAMES: [&str; ACTIONS] = [
     "paste",
     "copy",
@@ -61,6 +61,7 @@ const ACTION_NAMES: [&str; ACTIONS] = [
     "page-up",
     "page-down",
     "mouse-reporting",
+    "settings",
 ];
 const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
     ("cmd", Modifiers::CMD),
@@ -131,6 +132,7 @@ const DEFAULT_KEYS: [Option<Shortcut>; ACTIONS] = [
         key: Key::Named(Named::PageDown),
     }),
     Some(primary(Key::Character('r'))),
+    Some(primary(Key::Character(','))),
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -247,6 +249,7 @@ pub enum Action {
     PageUp,
     PageDown,
     MouseReporting,
+    Settings,
 }
 
 impl Action {
@@ -277,6 +280,7 @@ impl Action {
         Action::PageUp,
         Action::PageDown,
         Action::MouseReporting,
+        Action::Settings,
     ];
 
     #[must_use]
@@ -445,6 +449,20 @@ pub struct Config {
     pub keys: Keys,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Form {
+    Text,
+    Number,
+    List,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Setting {
+    pub key: String,
+    pub value: String,
+    form: Form,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Locations {
     pub file: PathBuf,
@@ -553,6 +571,56 @@ fn listed(names: &[String]) -> String {
     )
 }
 
+fn gather(section: &str, table: &Table<'_>, settings: &mut Vec<Setting>) {
+    for entry in table.entries() {
+        let key = format!("{section}{}", entry.key);
+        let (value, form) = match &entry.value {
+            Value::Table(inner) => {
+                gather(&format!("{key}."), inner, settings);
+                continue;
+            }
+            Value::String(text) => (text.to_string(), Form::Text),
+            Value::Integer(number) => (number.to_string(), Form::Number),
+            Value::Float(number) => (number.to_string(), Form::Number),
+            Value::Array(items) => (
+                items
+                    .iter()
+                    .filter_map(|item| match item {
+                        Value::String(name) => Some(&**name),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                Form::List,
+            ),
+            Value::Boolean(_) | Value::Datetime(_) => continue,
+        };
+        settings.push(Setting { key, value, form });
+    }
+}
+
+fn literal(form: Form, value: &str) -> String {
+    match form {
+        Form::Number
+            if !value.is_empty()
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || byte == b'.') =>
+        {
+            value.to_owned()
+        }
+        Form::Text | Form::Number => quoted(value),
+        Form::List => listed(
+            &value
+                .split(',')
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+        ),
+    }
+}
+
 fn fallback(bytes: &[u8]) -> Option<(Vec<String>, &[u8])> {
     let (&count, mut rest) = bytes.split_first()?;
     if usize::from(count) > FALLBACK_NAMES {
@@ -614,17 +682,53 @@ impl Default for Config {
 impl Config {
     pub fn from_toml(text: &str) -> Result<Config, toml::Error> {
         let mut config = Config::default();
+        config.merge(text)?;
+        Ok(config)
+    }
+
+    #[must_use]
+    pub fn settings(&self) -> Vec<Setting> {
+        let mut settings = Vec::new();
+        gather(
+            "",
+            &toml::parse(&self.to_toml()).unwrap_or_default(),
+            &mut settings,
+        );
+        settings
+    }
+
+    pub fn with(&self, key: &str, value: &str) -> Result<Config, toml::Error> {
+        let (Some(setting), Some((section, name))) = (
+            self.settings()
+                .into_iter()
+                .find(|setting| setting.key == key),
+            key.rsplit_once('.'),
+        ) else {
+            return Err(toml::Error {
+                line: 1,
+                message: format!("unknown key `{key}`"),
+            });
+        };
+        let mut config = self.clone();
+        config.merge(&format!(
+            "[{section}]\n{name} = {}\n",
+            literal(setting.form, value)
+        ))?;
+        Ok(config)
+    }
+
+    fn merge(&mut self, text: &str) -> Result<(), toml::Error> {
         for entry in toml::parse(text)?.entries() {
             match &*entry.key {
-                "font" => config.font(table("", entry)?)?,
-                "window" => config.window(table("", entry)?)?,
-                "scrollback" => config.history(table("", entry)?)?,
-                "colors" => config.colors(table("", entry)?)?,
-                "keys" => config.keys(table("", entry)?)?,
+                "font" => self.font(table("", entry)?)?,
+                "window" => self.window(table("", entry)?)?,
+                "scrollback" => self.history(table("", entry)?)?,
+                "colors" => self.colors(table("", entry)?)?,
+                "keys" => self.keys(table("", entry)?)?,
                 _ => return Err(unknown("", entry)),
             }
         }
-        Ok(config)
+        Ok(())
     }
 
     fn font(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
@@ -906,8 +1010,12 @@ pub fn save(config: &Config, file: &Path) -> io::Result<()> {
     write(file, config.to_toml().as_bytes())
 }
 
+pub fn keep(config: &Config, state: &Path) -> io::Result<()> {
+    write(state, &config.encode())
+}
+
 pub fn load(file: &Path, state: &Path) -> Result<Config, Error> {
     let config = Config::from_toml(&fs::read_to_string(file)?)?;
-    write(state, &config.encode())?;
+    keep(&config, state)?;
     Ok(config)
 }
