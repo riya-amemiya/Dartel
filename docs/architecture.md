@@ -256,9 +256,16 @@ flowchart TD
   a signal finds its window and its tab after other tabs and windows have
   closed.
 - A wake-up from a background tab draws no terminal content. The UI thread
-  takes the title change, the clipboard request, the bell, and
-  `Term::running` from that `Term` and redraws only when the tab label or the
-  tab state changed.
+  takes the title change, the clipboard request, the bell, the progress
+  change, and `Term::running` from that `Term` and redraws only when the tab
+  label, the tab state, or the progress changed.
+- `Term::take_progress_change` reports every `OSC 9 ; 4`, a repeated value
+  included, and the clearing at `OSC 133 ; A` and at a full reset.
+  `Tab::progress` keeps the reported `Progress` with the time it arrived, and
+  `View::progress` holds the shown one of each tab for the `Overlay`. `Term`
+  has no clock, so the 15 second timeout lives in `View`: `View::deadline`
+  includes the earliest expiry, and `redraw` drops every expired progress
+  before it composes.
 - `Tab::running` copies `Term::running`, and `Tab::attention` is set by a bell
   that rings while the tab is in the background or its window has no focus.
   Selecting the tab in a focused window, or focusing the window of the active
@@ -561,8 +568,11 @@ instead, because full-screen applications redraw it themselves.
   application that a command started keeps it set, because the marks are
   ignored on the alternate screen.
 - OSC 9 with a message and OSC 777 with `notify` set the same flag as the
-  bell. OSC 9 with `4` as its first parameter reports progress and is
-  ignored.
+  bell. OSC 9 with `4` as its first parameter reports progress instead:
+  `Term::progress_command` sets `Term::progress` from the state and the
+  value, keeps the previous value for an error, a pause, or an indeterminate
+  state without one, caps the value at 100, and ignores an unknown state. `A`
+  clears the progress.
 - `Term::prompt_before`, `Term::prompt_after`, and `Term::last_output` read
   the tags for the prompt shortcuts and the copy of the last output. `Scene`
   draws a bar in palette color 9 in the left padding of a failed prompt row.
@@ -889,6 +899,12 @@ flowchart TD
   with a diameter of three eighths of the cell height, and
   `Scene::forget_glyphs` drops it with the glyphs. The title stops two cells
   before the right end, so the dot never covers it.
+- `Scene::compose_progress` draws a progress as two solid quads two strokes
+  thick, a track in the foreground color at low opacity and the filled share
+  in palette color 4, 1, or 3 for progress, error, and pause. An
+  indeterminate progress fills the whole track in palette color 4 at half
+  opacity. The line runs along the bottom of each tab in the tab bar, and
+  along the top of the window for the active tab while the bar is hidden.
 - `Scene` keeps the picture quads of each line beside its background and glyph
   quads. A frame appends them after the glyphs, ordered by serial number, and
   lists the quads as layers: the text, one layer for each run of quads that

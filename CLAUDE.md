@@ -64,7 +64,7 @@ Dartel/
 │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow
 │   │   │   ├── keys.rs       # Kitty keyboard protocol encoder
 │   │   │   ├── modes.rs      # Terminal mode flags
-│   │   │   ├── osc.rs        # OSC title, palette, clipboard, directory, link, notification, and shell mark sequences
+│   │   │   ├── osc.rs        # OSC title, palette, clipboard, directory, link, notification, progress, and shell mark sequences
 │   │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
 │   │   │   ├── placeholder.rs # Unicode placeholder character, row and column diacritics, cell resolution
 │   │   │   ├── row.rs        # Row edits, wide characters, combining marks, shell marks, image tiles
@@ -96,7 +96,7 @@ Dartel/
 │   │       ├── font.rs       # System font scan, font discovery, fallback, shaping, rasterization, font list
 │   │       ├── form.rs       # egui painter and fonts of the settings window
 │   │       ├── gpu.rs        # wgpu surface, glyph atlas, picture textures, draw calls
-│   │       ├── scene.rs      # Rows to quads, glyph cache, ligatures, emoji sequences, drawn box and block glyphs, pictures, overlays, tab bar and tab state dots
+│   │       ├── scene.rs      # Rows to quads, glyph cache, ligatures, emoji sequences, drawn box and block glyphs, pictures, overlays, tab bar, tab state dots, progress lines
 │   │       └── shader.wgsl   # Vertex and fragment shader
 │   └── dartel/               # Binary crate
 │       ├── macos/
@@ -299,7 +299,10 @@ Build and test for that target run on the macOS CI job.
 - `Term` has no clock. `Term::animate` takes the time, shows the frames that
   are due, and returns the next deadline only for a running animation with a
   tile on the screen. It returns at once when no image has animation state,
-  and the window calls it for the active tab on every frame.
+  and the window calls it for the active tab on every frame. The 15 second
+  timeout of a progress line lives in `View` for the same reason, and
+  `Term::take_progress_change` reports every `OSC 9 ; 4` so that a repeated
+  value renews it.
 - The counts in `Scene::layers` add up to the length of `Scene::quads`. The
   texture rectangle of a `Quad` has a size, and a size of zero means a solid
   quad. A frame can have no quad, such as a cleared screen with a hidden
@@ -408,8 +411,9 @@ Build and test for that target run on the macOS CI job.
 - The `dartel-render` and `dartel` crates have no integration tests. Check
   them on a display. `scene.rs` unit-tests the private helpers that build the
   underline masks and the masks of box drawing characters, block elements,
-  and Powerline arrows, the disc of the tab state dot, and the helpers that
-  split ligature runs, find emoji sequences, and swap glyph quads.
+  and Powerline arrows, the disc of the tab state dot, the filled length of a
+  progress line, and the helpers that split ligature runs, find emoji
+  sequences, and swap glyph quads.
 
 ## Checking the Window on Linux Without a Display
 

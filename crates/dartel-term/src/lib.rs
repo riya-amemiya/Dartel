@@ -46,6 +46,20 @@ pub enum CursorShape {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProgressState {
+    Normal,
+    Error,
+    Indeterminate,
+    Paused,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Progress {
+    pub state: ProgressState,
+    pub value: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CursorView {
     pub line: usize,
     pub column: usize,
@@ -87,6 +101,7 @@ struct Outbox {
     clipboard: Option<String>,
     title_changed: bool,
     bell: bool,
+    progress_changed: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -158,6 +173,7 @@ pub struct Term {
     title: String,
     directory: Option<(String, String)>,
     running: bool,
+    progress: Option<Progress>,
     links: Vec<Arc<str>>,
     link_ids: HashMap<Arc<str>, u16>,
     keyboard: Vec<u8>,
@@ -204,6 +220,7 @@ impl Term {
             title: String::new(),
             directory: None,
             running: false,
+            progress: None,
             links: Vec::new(),
             link_ids: HashMap::new(),
             keyboard: Vec::new(),
@@ -335,6 +352,11 @@ impl Term {
     }
 
     #[must_use]
+    pub fn progress(&self) -> Option<Progress> {
+        self.progress
+    }
+
+    #[must_use]
     pub fn link(&self, id: u16) -> Option<&str> {
         id.checked_sub(1)
             .and_then(|index| self.links.get(usize::from(index)))
@@ -353,6 +375,10 @@ impl Term {
 
     pub fn take_bell(&mut self) -> bool {
         std::mem::take(&mut self.outbox.bell)
+    }
+
+    pub fn take_progress_change(&mut self) -> bool {
+        std::mem::take(&mut self.outbox.progress_changed)
     }
 
     pub fn take_clipboard(&mut self) -> Option<String> {

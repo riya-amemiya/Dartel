@@ -4,7 +4,7 @@ use std::sync::Arc;
 use umt_rust::string::umt_from_base64;
 
 use super::row::{FAILED, OUTPUT, PROMPT};
-use super::{MAX_LINK_BYTES, Modes, Rgb, Term};
+use super::{MAX_LINK_BYTES, Modes, Progress, ProgressState, Rgb, Term};
 
 fn number(bytes: &[u8]) -> Option<u8> {
     std::str::from_utf8(bytes).ok()?.parse().ok()
@@ -66,7 +66,7 @@ impl Term {
                     self.palette_command(index, spec, terminator);
                 }
             }
-            [b"9", b"4", ..] => {}
+            [b"9", b"4", rest @ ..] => self.progress_command(rest),
             [b"9", _, ..] | [b"777", b"notify", ..] => self.outbox.bell = true,
             [b"10", spec, ..] => {
                 self.palette.foreground =
@@ -137,6 +137,9 @@ impl Term {
         match kind.first() {
             Some(b'A') => {
                 self.running = false;
+                if self.progress.take().is_some() {
+                    self.outbox.progress_changed = true;
+                }
                 self.grid.row_mut(line).tag(PROMPT);
             }
             Some(b'C') => {
@@ -156,6 +159,31 @@ impl Term {
             }
             _ => {}
         }
+    }
+
+    fn progress_command(&mut self, rest: &[&[u8]]) {
+        let value = rest
+            .get(1)
+            .and_then(|value| number(value))
+            .map(|value| value.min(100));
+        let kept = || {
+            value
+                .or(self.progress.map(|progress| progress.value))
+                .unwrap_or(0)
+        };
+        let state = match rest.first().copied().unwrap_or_default() {
+            b"" | b"0" => None,
+            b"1" => Some((ProgressState::Normal, value.unwrap_or(0))),
+            b"2" => Some((ProgressState::Error, kept())),
+            b"3" => Some((
+                ProgressState::Indeterminate,
+                self.progress.map_or(0, |progress| progress.value),
+            )),
+            b"4" => Some((ProgressState::Paused, kept())),
+            _ => return,
+        };
+        self.progress = state.map(|(state, value)| Progress { state, value });
+        self.outbox.progress_changed = true;
     }
 
     fn palette_command(&mut self, index: &[u8], spec: &[u8], terminator: &str) {
