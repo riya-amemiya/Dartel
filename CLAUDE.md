@@ -105,8 +105,8 @@ Dartel/
 │       │   └── icon.svg      # Application icon drawing
 │       ├── shell/            # Shell integration scripts embedded in the binary
 │       │   ├── dartel.bash   # PROMPT_COMMAND and PS0 hooks
-│       │   ├── dartel.fish   # fish_prompt and fish_preexec handlers
-│       │   └── dartel.zsh    # precmd and preexec hooks
+│       │   ├── dartel.fish   # fish_prompt and fish_preexec handlers, command line in OSC 133 C
+│       │   └── dartel.zsh    # precmd and preexec hooks, command line in OSC 133 C
 │       └── src/
 │           ├── main.rs       # config, shell, and control subcommands, font scan and event loop start
 │           ├── app.rs        # winit handler, windows, tabs, selection, prompts, shortcuts, control calls
@@ -116,7 +116,7 @@ Dartel/
 │           ├── input.rs      # Key event to byte sequence encoding
 │           ├── menu.rs       # macOS menu bar, one item per action
 │           ├── opener.rs     # Links and paths through the platform opener
-│           ├── palette.rs    # Command palette record of use, filtering, and ranking
+│           ├── palette.rs    # Command palette record of use, filtering, and ranking, output line filter
 │           ├── remote.rs     # list, read, send, open, and wait subcommands, socket discovery
 │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket
 │           ├── settings.rs   # Settings window built with egui
@@ -257,11 +257,11 @@ Build and test for that target run on the macOS CI job.
   Every method of `Row` that writes cells keeps both, because clearing a row,
   the check for a split wide character, and `Scene::compose_row` rely on
   them. `Scene::compose_row` reads no cell past `Row::used`.
-- `Row` is 40 bytes. Combining marks and image tiles live in `Extras` behind
-  `Row::extras`, which is `None` unless the row holds one of them. A method
-  that can empty both calls `Row::prune`, because `Row::release` takes the
-  slow path for every row whose `extras` is set. Do not add a field without
-  measuring throughput.
+- `Row` is 40 bytes. Combining marks, image tiles, and the command line of an
+  output row live in `Extras` behind `Row::extras`, which is `None` unless
+  the row holds one of them. A method that can empty them calls
+  `Row::prune`, because `Row::release` takes the slow path for every row
+  whose `extras` is set. Do not add a field without measuring throughput.
 - `Grid` is a ring. `Grid::slot` maps a row index to its place in the `Vec`,
   and a method that changes the number of rows calls `Grid::settle` first.
 - A change to `pen.style` is followed by `Term::restyle`, which makes the next
@@ -454,10 +454,10 @@ Build and test for that target run on the macOS CI job.
   and Powerline arrows, the disc of the tab state dot, the filled length of a
   progress line, the layout of the command palette, and the helpers that
   split ligature runs, find emoji sequences, and swap glyph quads.
-  `palette.rs` unit-tests the matching, the ranking, and the file format of
-  the record of use. `control.rs` unit-tests the encoding and decoding of
-  requests and replies and the lines of `list`, and `remote.rs` the argument
-  parsing and the choice of the socket.
+  `palette.rs` unit-tests the matching, the ranking, the file format of the
+  record of use, and the filter of output lines. `control.rs` unit-tests the
+  encoding and decoding of requests and replies and the lines of `list`, and
+  `remote.rs` the argument parsing and the choice of the socket.
 
 ## Checking the Window on Linux Without a Display
 

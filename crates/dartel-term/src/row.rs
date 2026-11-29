@@ -15,6 +15,7 @@ pub(super) const FAILED: u8 = 1 << 2;
 struct Extras {
     marks: Vec<(u16, char)>,
     tiles: Vec<Tile>,
+    command: Option<Box<str>>,
 }
 
 #[derive(Clone, Debug)]
@@ -33,6 +34,7 @@ pub(super) struct Logical {
     pub(super) marks: Vec<(usize, char)>,
     pub(super) tiles: Vec<(usize, Tile)>,
     pub(super) tags: u8,
+    pub(super) command: Option<Box<str>>,
 }
 
 impl Logical {
@@ -41,6 +43,7 @@ impl Logical {
         self.marks.clear();
         self.tiles.clear();
         self.tags = 0;
+        self.command = None;
     }
 }
 
@@ -77,8 +80,13 @@ impl Row {
         let marks: Vec<(u16, char)> = marks.collect();
         let mut row = Row {
             cells: cells.to_vec(),
-            extras: (!marks.is_empty() || !tiles.is_empty())
-                .then(|| Box::new(Extras { marks, tiles })),
+            extras: (!marks.is_empty() || !tiles.is_empty()).then(|| {
+                Box::new(Extras {
+                    marks,
+                    tiles,
+                    command: None,
+                })
+            }),
             used: reach(cols, blank).max(cells.len().min(cols) as u16),
             wide: cells.iter().any(|cell| cell.is_wide() || cell.is_spacer()),
             wrapped,
@@ -92,7 +100,12 @@ impl Row {
         let base = logical.cells.len();
         logical.tags |= self.tags;
         if let Some(extras) = self.extras {
-            let Extras { marks, tiles } = *extras;
+            let Extras {
+                marks,
+                tiles,
+                command,
+            } = *extras;
+            logical.command = command.or(logical.command.take());
             logical
                 .tiles
                 .extend(tiles.into_iter().map(|tile| (base, tile)));
@@ -137,13 +150,29 @@ impl Row {
     }
 
     fn prune(&mut self) {
-        if self
-            .extras
-            .as_ref()
-            .is_some_and(|extras| extras.marks.is_empty() && extras.tiles.is_empty())
-        {
+        if self.extras.as_ref().is_some_and(|extras| {
+            extras.marks.is_empty() && extras.tiles.is_empty() && extras.command.is_none()
+        }) {
             self.extras = None;
         }
+    }
+
+    pub(super) fn set_command(&mut self, command: Box<str>) {
+        self.extras.get_or_insert_default().command = Some(command);
+    }
+
+    pub(super) fn with_command(mut self, command: Option<Box<str>>) -> Row {
+        if let Some(command) = command {
+            self.set_command(command);
+        }
+        self
+    }
+
+    #[must_use]
+    pub fn command(&self) -> Option<&str> {
+        self.extras
+            .as_deref()
+            .and_then(|extras| extras.command.as_deref())
     }
 
     pub(super) fn uncover(&mut self, range: Range<usize>) {
@@ -275,6 +304,7 @@ impl Row {
         if let Some(extras) = &mut self.extras {
             extras.marks.clear();
             extras.tiles.retain(|tile| !tile.fragile);
+            extras.command = None;
             self.prune();
         }
     }

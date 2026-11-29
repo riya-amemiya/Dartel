@@ -667,6 +667,18 @@ instead, because full-screen applications redraw it themselves.
 - `Term::prompt_before`, `Term::prompt_after`, and `Term::last_output` read
   the tags for the prompt shortcuts and the copy of the last output. `Scene`
   draws a bar in palette color 9 in the left padding of a failed prompt row.
+- `C` with a `cmdline_url` parameter of at most 4096 decoded bytes keeps the
+  command line in the `Extras` of the output row, beside the marks and the
+  tiles. A reflow moves it with the tags to the first row of the logical
+  line, `Row::clear` and `Row::reset` drop it with the tags, and
+  `Row::prune` keeps `Extras` while it is set.
+- `Term::focused_command` names the output row of the command that the
+  command actions work on: the last one at or above the cursor while the view
+  is at the bottom, and otherwise the first output row after the prompt at or
+  above the first visible line, up to the next prompt. `Term::output_of`
+  gives the span of its output, `Term::command_line` its command line, and
+  `Term::sticky_line` the row above it while that row is above the screen
+  and the first visible line is still in the output.
 - OSC 7 stores the host and the percent-decoded path of a `file` URL, and
   `Term::directory` returns them.
 - The scripts in `crates/dartel/shell` print these marks for zsh, bash, and
@@ -947,11 +959,18 @@ flowchart LR
     record --> perform["View::perform"]
 ```
 
-- `View::palette` holds the open palette of a window: its `Usage`, the query,
-  the matching actions, the `Choice` rows with the label from
-  `Words::actions` and the shortcut from `Config::keys`, and the selected row.
-  Keys go to it before the settings prompts and the search prompt, and the
-  command-palette shortcut closes it again.
+- `View::palette` holds the open palette of a window: its `Source`, the
+  query, the `Pick` and the `Choice` row of each match, and the selected row.
+  `Source::Actions` carries the `Usage`, and its rows show the label from
+  `Words::actions` and the shortcut from `Config::keys`. `Source::Lines`
+  carries the output lines of a command, read once when Filter Output opens
+  it, and its rows show each matching line with its number in the output.
+  Keys go to the palette before the settings prompts and the search prompt,
+  and the shortcut that opened it closes it again.
+- Enter runs a `Pick::Action` through `View::perform` and records it, and
+  scrolls a `Pick::Line` to the middle of the screen and selects it.
+  `palette::lines` keeps the lines that contain every word of the query, at
+  most 1000 of them.
 - `Usage` keeps the actions that ran from the palette, the most recent first,
   each with its count. `Usage::choices` keeps the actions whose label or
   `[keys]` name contains every word of the query, ignoring case, and sorts the
@@ -967,6 +986,14 @@ flowchart LR
   selected row in the selection color and the shortcut aligned right. While
   the palette is open, the IME preedit joins the query, the terminal caret is
   hidden, and the IME cursor area follows `picker_caret`.
+- Run Command Again reads `Term::command_line` of the focused command and
+  types it with the same bracketed paste as Paste, then a carriage return,
+  after it moves the view to the bottom. It refuses while `Term::running` is
+  set or the alternate screen is active.
+- `Scene::compose_sticky` draws the text of `Term::sticky_line` on the first
+  line, on the tinted band of the palette with a faint rule under it, before
+  the scroll position bar. `redraw` reads it only while the view is scrolled
+  back, so a frame at the bottom pays one comparison.
 
 ## Rendering
 

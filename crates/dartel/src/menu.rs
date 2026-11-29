@@ -16,19 +16,22 @@ const HELD: [(Modifiers, Held); 4] = [
     (Modifiers::SHIFT, Held::SHIFT),
     (Modifiers::ALT, Held::ALT),
 ];
-const SHELL: [Option<Action>; 7] = [
+const SHELL: [Option<Action>; 9] = [
     Some(Action::NewWindow),
     Some(Action::NewTab),
     None,
     Some(Action::CloseTab),
     None,
+    Some(Action::RerunCommand),
+    None,
     Some(Action::SaveSettings),
     Some(Action::LoadSettings),
 ];
-const EDIT: [Option<Action>; 5] = [
+const EDIT: [Option<Action>; 6] = [
     Some(Action::Copy),
     Some(Action::Paste),
     Some(Action::CopyOutput),
+    Some(Action::FilterOutput),
     None,
     Some(Action::Search),
 ];

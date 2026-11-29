@@ -132,6 +132,7 @@ fn frame(scene: &mut Scene, term: &mut Term, width: u32) -> Duration {
             active: 0,
             width,
             picker: None,
+            sticky: None,
         },
     );
     let elapsed = start.elapsed();

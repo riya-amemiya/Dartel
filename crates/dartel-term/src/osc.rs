@@ -4,7 +4,7 @@ use std::sync::Arc;
 use umt_rust::string::umt_from_base64;
 
 use super::row::{FAILED, OUTPUT, PROMPT};
-use super::{MAX_LINK_BYTES, Modes, Progress, ProgressState, Rgb, Term};
+use super::{MAX_COMMAND_BYTES, MAX_LINK_BYTES, Modes, Progress, ProgressState, Rgb, Term};
 
 fn number(bytes: &[u8]) -> Option<u8> {
     std::str::from_utf8(bytes).ok()?.parse().ok()
@@ -36,6 +36,15 @@ fn location(uri: &[u8]) -> Option<(String, String)> {
         String::from_utf8_lossy(host).into_owned(),
         String::from_utf8_lossy(&unescaped(path)).into_owned(),
     ))
+}
+
+fn command_line(rest: &[&[u8]]) -> Option<Box<str>> {
+    rest.iter()
+        .find_map(|param| param.strip_prefix(b"cmdline_url="))
+        .filter(|encoded| encoded.len() <= MAX_COMMAND_BYTES * 3)
+        .map(unescaped)
+        .filter(|command| !command.is_empty() && command.len() <= MAX_COMMAND_BYTES)
+        .map(|command| String::from_utf8_lossy(&command).into())
 }
 
 fn padded(data: &[u8]) -> Option<String> {
@@ -145,7 +154,11 @@ impl Term {
             Some(b'C') => {
                 self.running = true;
                 self.status = None;
-                self.grid.row_mut(line).tag(OUTPUT);
+                let row = self.grid.row_mut(line);
+                row.tag(OUTPUT);
+                if let Some(command) = command_line(rest) {
+                    row.set_command(command);
+                }
             }
             Some(b'D') => {
                 self.running = false;

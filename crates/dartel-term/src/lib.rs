@@ -34,6 +34,7 @@ use style::StyleTable;
 const MAX_SIZE: usize = (u16::MAX / 2) as usize;
 const TAB_STOP: usize = 8;
 const MAX_LINK_BYTES: usize = 4096;
+const MAX_COMMAND_BYTES: usize = 4096;
 const MAX_KEYBOARD_STACK: usize = 16;
 const KEYBOARD_FLAGS: u16 = 0b1_1111;
 

@@ -381,6 +381,114 @@ fn last_output_is_absent_without_an_output_mark() {
     assert_eq!(fed(2, 10, "\x1b]133;A\x07$ ").last_output(), None);
 }
 
+const TWO_COMMANDS: &str = concat!(
+    "\x1b]133;A\x07$ ls\r\n\x1b]133;C;cmdline_url=ls\x07a\r\nb\r\nc\r\n\x1b]133;D;0\x07",
+    "\x1b]133;A\x07$ pwd\r\n\x1b]133;C;cmdline_url=pwd\x07/tmp\r\n\x1b]133;D;0\x07",
+    "\x1b]133;A\x07$ ",
+);
+
+fn scrolled(lines: usize, offset: isize) -> Term {
+    let mut term = fed(lines, 10, TWO_COMMANDS);
+    term.scroll_display(offset);
+    term
+}
+
+#[test]
+fn output_mark_keeps_the_command_line_on_its_row() {
+    assert_eq!(fed(9, 10, TWO_COMMANDS).command_line(1), Some("ls"));
+}
+
+#[test]
+fn command_line_is_percent_decoded() {
+    let term = fed(
+        3,
+        30,
+        "\x1b]133;A\x07$ \r\n\x1b]133;C;cmdline_url=git%20log%20%2d%2Doneline\x07",
+    );
+    assert_eq!(term.command_line(1), Some("git log --oneline"));
+}
+
+#[test]
+fn command_line_keeps_utf8_text() {
+    let term = fed(
+        3,
+        30,
+        "\x1b]133;A\x07$ \r\n\x1b]133;C;cmdline_url=echo%20%E3%81%82\x07",
+    );
+    assert_eq!(term.command_line(1), Some("echo \u{3042}"));
+}
+
+#[test]
+fn output_mark_without_a_command_line_records_none() {
+    assert_eq!(
+        fed(3, 10, "\x1b]133;A\x07$ \r\n\x1b]133;C\x07").command_line(1),
+        None
+    );
+}
+
+#[test]
+fn command_line_longer_than_the_limit_is_dropped() {
+    let input = format!(
+        "\x1b]133;A\x07$ \r\n\x1b]133;C;cmdline_url={}\x07",
+        "x".repeat(4097)
+    );
+    assert_eq!(fed(3, 10, &input).command_line(1), None);
+}
+
+#[test]
+fn erasing_the_screen_drops_the_command_line() {
+    let term = fed(9, 10, &format!("{TWO_COMMANDS}\x1b[2J"));
+    assert_eq!(term.command_line(1), None);
+}
+
+#[test]
+fn command_line_moves_with_its_row_on_a_reflow() {
+    let mut term = fed(9, 10, TWO_COMMANDS);
+    term.resize(9, 4);
+    assert_eq!(term.command_line(1), Some("ls"));
+}
+
+#[test]
+fn focused_command_at_the_bottom_is_the_latest_one() {
+    assert_eq!(fed(9, 10, TWO_COMMANDS).focused_command(), Some(5));
+}
+
+#[test]
+fn focused_command_follows_the_prompt_at_the_top_of_a_scrolled_view() {
+    assert_eq!(scrolled(3, 4).focused_command(), Some(1));
+}
+
+#[test]
+fn focused_command_follows_the_output_at_the_top_of_a_scrolled_view() {
+    assert_eq!(scrolled(3, 2).focused_command(), Some(1));
+}
+
+#[test]
+fn focused_command_moves_to_the_next_block_at_its_prompt() {
+    assert_eq!(scrolled(2, 1).focused_command(), Some(5));
+}
+
+#[test]
+fn output_of_spans_the_rows_until_the_next_prompt() {
+    let term = fed(9, 10, TWO_COMMANDS);
+    assert_eq!(term.output_of(1), Some(span((1, 0), (3, 9))));
+}
+
+#[test]
+fn sticky_line_is_the_command_line_while_its_output_fills_the_top() {
+    assert_eq!(scrolled(3, 2).sticky_line(), Some(0));
+}
+
+#[test]
+fn sticky_line_is_absent_while_the_command_line_is_visible() {
+    assert_eq!(scrolled(3, 4).sticky_line(), None);
+}
+
+#[test]
+fn sticky_line_is_absent_at_the_bottom() {
+    assert_eq!(fed(3, 10, TWO_COMMANDS).sticky_line(), None);
+}
+
 #[test]
 fn tail_spans_the_last_lines_up_to_the_last_row_with_text() {
     let term = fed(4, 10, "one\r\ntwo\r\nthree");
