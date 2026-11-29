@@ -17,7 +17,10 @@ const CURRENT_ALPHA: u8 = 170;
 const SCROLL_ALPHA: u8 = 128;
 const TRACK_ALPHA: u8 = 48;
 const INDETERMINATE_ALPHA: u8 = 128;
+const RULE_ALPHA: u8 = 48;
 const TAB_CELLS: u32 = 24;
+const PICKER_COLUMNS: usize = 64;
+const PICKER_ROWS: usize = 12;
 const JOINER: char = '\u{200D}';
 const DOUBLE: u8 = 3;
 const QUADRANTS: [u8; 10] = [4, 8, 1, 13, 9, 7, 11, 2, 6, 14];
@@ -102,6 +105,19 @@ pub struct Overlay<'a> {
     pub progress: &'a [Option<Progress>],
     pub active: usize,
     pub width: u32,
+    pub picker: Option<Picker<'a>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Choice {
+    pub text: String,
+    pub hint: String,
+}
+
+pub struct Picker<'a> {
+    pub query: &'a str,
+    pub choices: &'a [Choice],
+    pub selected: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -401,6 +417,37 @@ fn tail(text: &str, cells: usize) -> &str {
         })
         .last()
         .map_or("", |(index, _)| &text[index..])
+}
+
+fn head(text: &str, cells: usize) -> &str {
+    let mut used = 0;
+    let end = text
+        .char_indices()
+        .find(|(_, c)| {
+            used += c.width().unwrap_or(0);
+            used > cells
+        })
+        .map_or(text.len(), |(index, _)| index);
+    &text[..end]
+}
+
+fn cells_of(text: &str) -> usize {
+    text.chars().map(|c| c.width().unwrap_or(0)).sum()
+}
+
+fn picker_columns(cols: usize) -> (usize, usize) {
+    let span = cols.min(PICKER_COLUMNS);
+    ((cols - span) / 2, span)
+}
+
+fn first_shown(selected: usize, rows: usize) -> usize {
+    (selected + 1).saturating_sub(rows)
+}
+
+#[must_use]
+pub fn picker_caret(cols: usize, query: &str) -> usize {
+    let (column, span) = picker_columns(cols);
+    column + 2 + cells_of(tail(query, span.saturating_sub(3)))
 }
 
 fn pattern_of(attrs: Attrs) -> Option<Pattern> {
@@ -1142,6 +1189,9 @@ impl Scene {
                 },
             );
         }
+        if let Some(picker) = &overlay.picker {
+            self.compose_picker(term, picker);
+        }
         if self.bar {
             self.compose_tabs(term.palette(), overlay);
         } else if let Some(Some(progress)) = overlay.progress.get(overlay.active) {
@@ -1247,6 +1297,102 @@ impl Scene {
         if length > 0 {
             self.quads
                 .push(solid(left, top, length, thickness, color, alpha));
+        }
+    }
+
+    fn compose_picker(&mut self, term: &Term, picker: &Picker<'_>) {
+        let metrics = self.fonts.metrics();
+        let (width, height) = (metrics.width as i32, metrics.height as i32);
+        let (column, span) = picker_columns(term.cols());
+        let rows = picker
+            .choices
+            .len()
+            .min(PICKER_ROWS)
+            .min(term.lines().saturating_sub(1));
+        let first = first_shown(picker.selected, rows);
+        let palette = term.palette();
+        let paper = tint(palette.background, palette.foreground);
+        let left = self.padding + column as i32 * width;
+        self.quads.push(solid(
+            left,
+            self.top(),
+            span as i32 * width,
+            (rows + 1) as i32 * height,
+            paper,
+            u8::MAX,
+        ));
+        let query = tail(picker.query, span.saturating_sub(3));
+        for (column, text) in [(column, ">"), (column + 2, query)] {
+            self.label(
+                term,
+                &Label {
+                    line: 0,
+                    column,
+                    text,
+                    ink: palette.foreground,
+                    paper,
+                    underlined: false,
+                },
+            );
+        }
+        self.quads.push(solid(
+            self.padding + (column + 2 + cells_of(query)) as i32 * width,
+            self.top(),
+            2 * metrics.stroke as i32,
+            height,
+            palette.foreground,
+            u8::MAX,
+        ));
+        self.quads.push(solid(
+            left,
+            self.top() + height - metrics.stroke as i32,
+            span as i32 * width,
+            metrics.stroke as i32,
+            palette.foreground,
+            RULE_ALPHA,
+        ));
+        for (offset, choice) in picker.choices[first..first + rows].iter().enumerate() {
+            let line = offset + 1;
+            let back = if first + offset == picker.selected {
+                SELECTION
+            } else {
+                paper
+            };
+            self.quads.push(solid(
+                left,
+                self.top() + line as i32 * height,
+                span as i32 * width,
+                height,
+                back,
+                u8::MAX,
+            ));
+            let room = span.saturating_sub(2);
+            let hint = cells_of(&choice.hint);
+            let fits = hint + 2 < room;
+            self.label(
+                term,
+                &Label {
+                    line,
+                    column: column + 1,
+                    text: head(&choice.text, if fits { room - hint - 2 } else { room }),
+                    ink: palette.foreground,
+                    paper: back,
+                    underlined: false,
+                },
+            );
+            if fits {
+                self.label(
+                    term,
+                    &Label {
+                        line,
+                        column: column + span - 1 - hint,
+                        text: &choice.hint,
+                        ink: blend(palette.foreground, back),
+                        paper: back,
+                        underlined: false,
+                    },
+                );
+            }
         }
     }
 
@@ -1808,8 +1954,9 @@ mod tests {
     use dartel_vt::Parser;
 
     use super::{
-        ARMS, Metrics, Pattern, Quad, band, candidates, disc, drawing, filled, mask, runs,
-        sequences, solid, strokes, swap, thumb,
+        ARMS, Metrics, PICKER_COLUMNS, Pattern, Quad, band, candidates, cells_of, disc, drawing,
+        filled, first_shown, head, mask, picker_caret, picker_columns, runs, sequences, solid,
+        strokes, swap, thumb,
     };
 
     fn spans(input: &str) -> Vec<(usize, usize)> {
@@ -2079,6 +2226,56 @@ mod tests {
     #[test]
     fn filled_length_rounds_down() {
         assert_eq!(filled(7, 33), 2);
+    }
+
+    #[test]
+    fn head_keeps_the_text_that_fits() {
+        assert_eq!(head("Close Tab", 5), "Close");
+    }
+
+    #[test]
+    fn head_keeps_a_short_text_whole() {
+        assert_eq!(head("Copy", 10), "Copy");
+    }
+
+    #[test]
+    fn head_counts_wide_characters_as_two_cells() {
+        assert_eq!(head("\u{30bf}\u{30d6}\u{3092}", 5), "\u{30bf}\u{30d6}");
+    }
+
+    #[test]
+    fn cells_count_wide_characters_twice() {
+        assert_eq!(cells_of("a\u{30bf}b"), 4);
+    }
+
+    #[test]
+    fn picker_is_centered_in_a_wide_screen() {
+        assert_eq!(picker_columns(100), (18, PICKER_COLUMNS));
+    }
+
+    #[test]
+    fn picker_takes_the_whole_width_of_a_narrow_screen() {
+        assert_eq!(picker_columns(40), (0, 40));
+    }
+
+    #[test]
+    fn picker_caret_follows_the_query() {
+        assert_eq!(picker_caret(100, "ta"), 22);
+    }
+
+    #[test]
+    fn picker_caret_stays_inside_a_long_query() {
+        assert_eq!(picker_caret(20, &"x".repeat(40)), 19);
+    }
+
+    #[test]
+    fn first_shown_row_is_the_top_while_the_selection_fits() {
+        assert_eq!(first_shown(3, 12), 0);
+    }
+
+    #[test]
+    fn first_shown_row_follows_a_selection_below_the_list() {
+        assert_eq!(first_shown(15, 12), 4);
     }
 
     #[test]

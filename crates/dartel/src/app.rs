@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use dartel_config::{Action, Config, FONT_SIZE, Locations, Named, Shortcut};
 use dartel_pty::Size;
-use dartel_render::{Gpu, Library, Overlay, Scene, TabState};
+use dartel_render::{Choice, Gpu, Library, Overlay, Picker, Scene, TabState, picker_caret};
 use dartel_search::{Case, Query};
 use dartel_term::{Modes, Point, Progress, Selection, Span, Target, Term};
 use winit::application::ApplicationHandler;
@@ -26,6 +26,7 @@ use winit::window::{UserAttentionType, Window, WindowAttributes, WindowId};
 use crate::clipboard;
 use crate::input;
 use crate::opener;
+use crate::palette::Usage;
 use crate::session::{Session, Signal};
 use crate::settings::Settings;
 use crate::words::words;
@@ -84,6 +85,15 @@ enum Transfer {
 struct Ask {
     transfer: Transfer,
     path: String,
+}
+
+#[derive(Default)]
+struct CommandPalette {
+    usage: Usage,
+    query: String,
+    actions: Vec<Action>,
+    choices: Vec<Choice>,
+    selected: usize,
 }
 
 struct Tab {
@@ -149,6 +159,7 @@ struct View {
     spawned: Rc<Cell<u64>>,
     request: Option<Request>,
     ask: Option<Ask>,
+    palette: Option<CommandPalette>,
     notice: Option<(String, Instant)>,
     modifiers: Modifiers,
     preedit: String,
@@ -545,6 +556,7 @@ impl View {
             spawned,
             request: None,
             ask: None,
+            palette: None,
             notice: None,
             modifiers: Modifiers::default(),
             preedit: String::new(),
@@ -847,62 +859,79 @@ impl View {
             (None, None, Some((message, _))) => Some(message.clone()),
             (None, None, None) => None,
         };
-        let (clear, clipboard, bell, caret) = {
-            let mut term = tab.session.frame();
-            if term.modes().contains(Modes::SYNC_UPDATE)
-                && tab.held.get_or_insert_with(Instant::now).elapsed() < SYNC_TIMEOUT
+        let query = self
+            .palette
+            .as_ref()
+            .map(|palette| format!("{}{}", palette.query, self.preedit));
+        let (clear, clipboard, bell, caret) =
             {
-                return;
-            }
-            tab.held = None;
-            if term.take_title_change() {
-                term.title().clone_into(&mut tab.title);
-                self.labels[self.active] = label(self.active, &tab.title);
-                self.window.set_title(caption(&tab.title));
-            }
-            self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
-            self.animation = term.animate(Instant::now());
-            let bell = term.take_bell();
-            tab.running = term.running();
-            tab.attention |= bell && !self.focused;
-            take_progress(&mut tab.progress, &mut term);
-            self.states[self.active] = tab.state();
-            self.progress[self.active] = tab.shown();
-            self.scene.compose(
-                &term,
-                &Overlay {
-                    focused: self.focused,
-                    caret: self.ask.is_none()
-                        && tab.search.is_none()
-                        && (!self.blinking
-                            || (self.blink.elapsed().as_millis() / BLINK.as_millis())
-                                .is_multiple_of(2)),
-                    preedit: &self.preedit,
-                    selection: tab.selection,
-                    matches: tab
-                        .search
-                        .as_ref()
-                        .map_or(&[], |search| search.matches.as_slice()),
-                    current: tab
-                        .search
-                        .as_ref()
-                        .and_then(|search| search.matches.get(search.current).copied()),
-                    banner: banner.as_deref(),
-                    tabs: &self.labels,
-                    states: &self.states,
-                    progress: &self.progress,
-                    active: self.active,
-                    width: self.size.width,
-                },
-            );
-            term.reset_damage();
-            (
-                term.palette().background,
-                term.take_clipboard(),
-                bell,
-                (term.cursor().line, term.cursor().column),
-            )
-        };
+                let mut term = tab.session.frame();
+                if term.modes().contains(Modes::SYNC_UPDATE)
+                    && tab.held.get_or_insert_with(Instant::now).elapsed() < SYNC_TIMEOUT
+                {
+                    return;
+                }
+                tab.held = None;
+                if term.take_title_change() {
+                    term.title().clone_into(&mut tab.title);
+                    self.labels[self.active] = label(self.active, &tab.title);
+                    self.window.set_title(caption(&tab.title));
+                }
+                self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
+                self.animation = term.animate(Instant::now());
+                let bell = term.take_bell();
+                tab.running = term.running();
+                tab.attention |= bell && !self.focused;
+                take_progress(&mut tab.progress, &mut term);
+                self.states[self.active] = tab.state();
+                self.progress[self.active] = tab.shown();
+                self.scene.compose(
+                    &term,
+                    &Overlay {
+                        focused: self.focused,
+                        caret: self.ask.is_none()
+                            && tab.search.is_none()
+                            && query.is_none()
+                            && (!self.blinking
+                                || (self.blink.elapsed().as_millis() / BLINK.as_millis())
+                                    .is_multiple_of(2)),
+                        preedit: if query.is_some() { "" } else { &self.preedit },
+                        selection: tab.selection,
+                        matches: tab
+                            .search
+                            .as_ref()
+                            .map_or(&[], |search| search.matches.as_slice()),
+                        current: tab
+                            .search
+                            .as_ref()
+                            .and_then(|search| search.matches.get(search.current).copied()),
+                        banner: banner.as_deref(),
+                        tabs: &self.labels,
+                        states: &self.states,
+                        progress: &self.progress,
+                        active: self.active,
+                        width: self.size.width,
+                        picker: self.palette.as_ref().zip(query.as_deref()).map(
+                            |(palette, query)| Picker {
+                                query,
+                                choices: &palette.choices,
+                                selected: palette.selected,
+                            },
+                        ),
+                    },
+                );
+                term.reset_damage();
+                (
+                    term.palette().background,
+                    term.take_clipboard(),
+                    bell,
+                    query
+                        .as_deref()
+                        .map_or((term.cursor().line, term.cursor().column), |query| {
+                            (0, picker_caret(term.cols(), query))
+                        }),
+                )
+            };
         self.deliver(clipboard, bell);
         if self.caret != Some(caret) {
             self.caret = Some(caret);
@@ -1400,12 +1429,99 @@ impl View {
                 self.notify(state.to_owned());
             }
             Action::Settings => self.request = Some(Request::Settings),
+            Action::CommandPalette => {
+                self.palette = match self.palette {
+                    Some(_) => None,
+                    None => Some(CommandPalette {
+                        usage: self
+                            .usage_file()
+                            .map_or_else(Usage::default, |file| Usage::load(&file)),
+                        ..CommandPalette::default()
+                    }),
+                };
+                self.ask = None;
+                self.tabs[self.active].search = None;
+                self.refilter();
+            }
         }
+    }
+
+    fn usage_file(&self) -> Option<PathBuf> {
+        self.locations
+            .as_ref()
+            .map(|locations| locations.state.with_file_name("palette.txt"))
+    }
+
+    fn refilter(&mut self) {
+        let words = words(self.config.language);
+        if let Some(palette) = &mut self.palette {
+            palette.actions = palette
+                .usage
+                .choices(&palette.query, |action| words.actions[action as usize]);
+            palette.choices = palette
+                .actions
+                .iter()
+                .map(|&action| Choice {
+                    text: words.actions[action as usize].to_owned(),
+                    hint: self
+                        .config
+                        .keys
+                        .get(action)
+                        .map_or_else(String::new, |shortcut| shortcut.to_string()),
+                })
+                .collect();
+            palette.selected = 0;
+        }
+        self.window.request_redraw();
+    }
+
+    fn palette_key(&mut self, event: &KeyEvent) {
+        let Some(palette) = &mut self.palette else {
+            return;
+        };
+        let count = palette.actions.len().max(1);
+        match &event.logical_key {
+            Key::Named(NamedKey::Escape) => self.palette = None,
+            Key::Named(NamedKey::Enter) => {
+                if let Some(mut palette) = self.palette.take()
+                    && let Some(&action) = palette.actions.get(palette.selected)
+                {
+                    palette.usage.record(action);
+                    if let Some(file) = self.usage_file() {
+                        palette.usage.save(&file);
+                    }
+                    self.perform(action);
+                }
+            }
+            Key::Named(NamedKey::ArrowUp) => {
+                palette.selected = (palette.selected + count - 1) % count;
+            }
+            Key::Named(NamedKey::ArrowDown) => palette.selected = (palette.selected + 1) % count,
+            Key::Named(NamedKey::Backspace) => {
+                palette.query.pop();
+                self.refilter();
+            }
+            _ => {
+                if let Some(text) = event
+                    .text
+                    .as_deref()
+                    .filter(|text| !text.chars().any(char::is_control))
+                {
+                    palette.query.push_str(text);
+                    self.refilter();
+                }
+            }
+        }
+        self.window.request_redraw();
     }
 
     fn key(&mut self, event: &KeyEvent) {
         let pressed = event.state == ElementState::Pressed;
         if pressed && (self.shortcut(event) || !self.preedit.is_empty()) {
+            return;
+        }
+        if pressed && self.palette.is_some() {
+            self.palette_key(event);
             return;
         }
         if pressed && self.ask.is_some() {
@@ -1420,6 +1536,7 @@ impl View {
             && (self.commanding()
                 || self.action(event).is_some()
                 || self.modifiers.state().super_key()
+                || self.palette.is_some()
                 || self.ask.is_some()
                 || self.tabs[self.active].search.is_some()
                 || !self.preedit.is_empty())
@@ -1449,6 +1566,13 @@ impl View {
     fn ime(&mut self, ime: Ime) {
         match ime {
             Ime::Preedit(text, _) => self.preedit = text,
+            Ime::Commit(text) if self.palette.is_some() => {
+                self.preedit.clear();
+                if let Some(palette) = &mut self.palette {
+                    palette.query.push_str(&text);
+                }
+                self.refilter();
+            }
             Ime::Commit(text) => {
                 self.preedit.clear();
                 match (&mut self.ask, &mut self.tabs[self.active].search) {

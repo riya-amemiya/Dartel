@@ -96,7 +96,7 @@ Dartel/
 │   │       ├── font.rs       # System font scan, font discovery, fallback, shaping, rasterization, font list
 │   │       ├── form.rs       # egui painter and fonts of the settings window
 │   │       ├── gpu.rs        # wgpu surface, glyph atlas, picture textures, draw calls
-│   │       ├── scene.rs      # Rows to quads, glyph cache, ligatures, emoji sequences, drawn box and block glyphs, pictures, overlays, tab bar, tab state dots, progress lines
+│   │       ├── scene.rs      # Rows to quads, glyph cache, ligatures, emoji sequences, drawn box and block glyphs, pictures, overlays, command palette, tab bar, tab state dots, progress lines
 │   │       └── shader.wgsl   # Vertex and fragment shader
 │   └── dartel/               # Binary crate
 │       ├── macos/
@@ -115,6 +115,7 @@ Dartel/
 │           ├── input.rs      # Key event to byte sequence encoding
 │           ├── menu.rs       # macOS menu bar, one item per action
 │           ├── opener.rs     # Links and paths through the platform opener
+│           ├── palette.rs    # Command palette record of use, filtering, and ranking
 │           ├── session.rs    # Reader and writer threads around the PTY
 │           ├── settings.rs   # Settings window built with egui
 │           └── words.rs      # English and Japanese strings
@@ -390,8 +391,11 @@ Build and test for that target run on the macOS CI job.
   at the same index, an arm in `View::perform`, an item in `menu.rs`, whose id
   is the name of the action, and a label at the same index in
   `Words::actions` of both languages. Adding one changes the layout of the
-  state file. No two actions share a shortcut after a load or a
-  decode.
+  state file, and the command palette lists it without other changes. No two
+  actions share a shortcut after a load or a decode.
+- The command palette runs an action through `View::perform`, never through a
+  separate path, so the palette, the shortcut, and the menu item of an action
+  do the same thing.
 
 ## Testing Conventions
 
@@ -412,8 +416,10 @@ Build and test for that target run on the macOS CI job.
   them on a display. `scene.rs` unit-tests the private helpers that build the
   underline masks and the masks of box drawing characters, block elements,
   and Powerline arrows, the disc of the tab state dot, the filled length of a
-  progress line, and the helpers that split ligature runs, find emoji
-  sequences, and swap glyph quads.
+  progress line, the layout of the command palette, and the helpers that
+  split ligature runs, find emoji sequences, and swap glyph quads.
+  `palette.rs` unit-tests the matching, the ranking, and the file format of
+  the record of use.
 
 ## Checking the Window on Linux Without a Display
 
@@ -444,8 +450,9 @@ selection, `ctrl+shift+v` pastes, `ctrl+shift+t` opens a tab, and
 selects the first tab, `ctrl+shift+Left` and `ctrl+shift+Right` select the
 previous and the next tab, `ctrl+shift+equal`, `ctrl+shift+minus`, and
 `ctrl+shift+0` change the font size, `ctrl+shift+o` copies the last
-output, `ctrl+shift+r` stops or resumes mouse reporting for the tab, and
-`ctrl+shift+comma` opens the settings window. The settings window opens at
+output, `ctrl+shift+r` stops or resumes mouse reporting for the tab,
+`ctrl+shift+p` opens the command palette, and `ctrl+shift+comma` opens the
+settings window. The settings window opens at
 the same place as the terminal window, so move it with `xdotool windowmove`
 before clicking its controls. `xdotool search --name` does not match the
 Japanese title, so list the windows with `xdotool search --name .` and take

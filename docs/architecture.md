@@ -41,7 +41,7 @@ flowchart TD
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory, resize, hangup, and the host name |
 | `dartel-config` | `lib`, `toml` | Settings, the language, the TOML parser, the one-key edits that check a shortcut, the saved state, and the file locations |
 | `dartel-render` | `scene`, `font`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, font discovery, shaping, and rasterization, the wgpu surface, the picture textures, the draw calls, the font list and fonts of the settings window, and the egui painter of the settings window |
-| `dartel` | `main`, `app`, `session`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, key events, the clipboard, the launch of links, the crash log, and the macOS menu bar |
+| `dartel` | `main`, `app`, `session`, `input`, `clipboard`, `opener`, `crash`, `menu`, `palette`, `settings`, `words` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette and its record of use, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, key events, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Threads and data flow
 
@@ -838,6 +838,39 @@ case folds only when the literal characters of the query have no uppercase
 letter, so an uppercase letter inside an escape such as `\S` does not count.
 The chunks of a parallel search come from `split_chunks` of `hc-internal`, and
 the number of workers from its `tree_threads`.
+
+## Command palette
+
+```mermaid
+flowchart LR
+    open["command-palette action"] --> load["Usage::load reads palette.txt"]
+    load --> filter["Usage::choices filters and ranks Action::ALL"]
+    type["Typed text or IME commit"] --> filter
+    filter --> picker["Overlay::picker"]
+    enter["Enter"] --> record["Usage::record, Usage::save"]
+    record --> perform["View::perform"]
+```
+
+- `View::palette` holds the open palette of a window: its `Usage`, the query,
+  the matching actions, the `Choice` rows with the label from
+  `Words::actions` and the shortcut from `Config::keys`, and the selected row.
+  Keys go to it before the settings prompts and the search prompt, and the
+  command-palette shortcut closes it again.
+- `Usage` keeps the actions that ran from the palette, the most recent first,
+  each with its count. `Usage::choices` keeps the actions whose label or
+  `[keys]` name contains every word of the query, ignoring case, and sorts the
+  five most recent first in their order, then the other used actions by count,
+  then the rest by their index in `Action::ALL`. The palette reads
+  `palette.txt` next to the state file when it opens and writes it after each
+  run, so windows share the record through the file.
+- An action from the palette runs through `View::perform`, the same path as
+  its shortcut, so actions that need `App` reach it through `View::request`.
+- `Scene::compose_picker` draws the palette after the cursor and before the
+  tab bar: a box of at most 64 columns centered on the first line, the query
+  with a bar caret, a faint rule under it, and up to 12 rows with the
+  selected row in the selection color and the shortcut aligned right. While
+  the palette is open, the IME preedit joins the query, the terminal caret is
+  hidden, and the IME cursor area follows `picker_caret`.
 
 ## Rendering
 

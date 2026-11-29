@@ -5,6 +5,7 @@ mod input;
 #[cfg(target_os = "macos")]
 mod menu;
 mod opener;
+mod palette;
 mod session;
 mod settings;
 mod words;
