@@ -270,6 +270,12 @@ impl Settings {
                     }
                 });
             ui.end_row();
+            ui.label(words.control);
+            ui.checkbox(&mut self.draft.control, words.enabled);
+            ui.end_row();
+            ui.label("");
+            note(ui, words.control_note);
+            ui.end_row();
         });
         ui.add_space(12.0);
     }

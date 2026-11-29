@@ -38,10 +38,10 @@ flowchart TD
 | `dartel-search` | `lib` | Literal and regex search over a byte buffer, and the URL around a byte offset |
 | `dartel-image` | `lib`, `base64`, `inflate`, `png`, `sixel`, `scale` | Base64, zlib, PNG, and Sixel decoding into RGBA pixels, and scaling into premultiplied pixels |
 | `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `color`, `find`, `graphics`, `placeholder`, `keys`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the kitty keyboard encoding, and the `Perform` implementation |
-| `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory, resize, hangup, and the host name |
+| `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, resize, hangup, and the host name |
 | `dartel-config` | `lib`, `toml` | Settings, the language, the TOML parser, the one-key edits that check a shortcut, the saved state, and the file locations |
 | `dartel-render` | `scene`, `font`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, font discovery, shaping, and rasterization, the wgpu surface, the picture textures, the draw calls, the font list and fonts of the settings window, and the egui painter of the settings window |
-| `dartel` | `main`, `app`, `session`, `input`, `clipboard`, `opener`, `crash`, `menu`, `palette`, `settings`, `words` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette and its record of use, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, key events, the clipboard, the launch of links, the crash log, and the macOS menu bar |
+| `dartel` | `main`, `app`, `session`, `control`, `remote`, `input`, `clipboard`, `opener`, `crash`, `menu`, `palette`, `settings`, `words` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette and its record of use, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket and its wire format, the `list`, `read`, `send`, `open`, and `wait` subcommands, key events, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Threads and data flow
 
@@ -78,6 +78,9 @@ sequenceDiagram
 - `wake_pending` collapses wake-ups. The reader thread sends `Signal::Wake`
   only when the flag was clear, and the UI thread clears it when it starts a
   frame.
+- `ended` is set by the reader thread when the PTY closes, before it sends
+  `Signal::Exit`, so the threads of the control socket can tell a tab whose
+  shell is gone from a live one before the UI thread has removed it.
 
 The UI thread sleeps in `ControlFlow::Wait`. It switches to
 `ControlFlow::WaitUntil` only while a cursor blink, a synchronized-update
@@ -123,6 +126,82 @@ prints the message to standard error. A panic on the reader thread leaves the
 tab without output while the window keeps running, and the report still
 names the thread.
 
+## Control socket
+
+While `Config::control` is set, `App` holds a `Control`, which owns the
+socket file `control-PID.sock` in the directory of the state file and a
+`dartel-control` thread that accepts connections on it. Each connection gets
+a short-lived `dartel-request` thread. The `list`, `read`, `send`, `open`,
+and `wait` subcommands of the same binary are the clients, in `remote`.
+
+```mermaid
+sequenceDiagram
+    participant CLI as dartel subcommand
+    participant Request as dartel-request thread
+    participant UI as UI thread
+    participant Term as Term behind a Mutex
+    participant Write as dartel-write thread
+
+    CLI->>Request: NUL-separated fields, then shutdown of the write side
+    Request->>UI: Call Tabs on the channel, then Signal Control
+    UI-->>Request: one Entry per tab with a Handle
+    Request->>Term: lock, take the text, the title, or the state, unlock
+    Request->>Write: typed bytes through the Handle
+    Request-->>CLI: ok, timeout, or error line, then the payload until EOF
+```
+
+- `Signal` stays `Copy`. A request that needs the windows sends a `Call` on
+  an mpsc channel that `App` drains when `Signal::Control` arrives, and the
+  `Call` carries the sender of its own reply. `Call::Tabs` returns an `Entry`
+  for every tab, with its window number, tab number, whether it is active,
+  and a `Handle`, and the id the next session will take, so an id below it
+  names a closed tab. `Call::Open` opens a tab through `View::open` and
+  returns its id. The UI thread only clones handles and opens tabs, so a slow
+  or silent client never holds it.
+- A `Handle` is a clone of the `Arc` that the threads of a session share and
+  of the sender of its writer thread. A request thread locks the `Term`
+  through it, copies what it needs, and unlocks before it writes to the
+  socket. It does not set `frame_waiting`, which belongs to the UI thread.
+- `read` takes the span of `Term::tail`, the last lines up to the last row
+  with text, and copies it with `Term::text`. `read --output` copies
+  `Term::last_output`. `send` puts the bytes on the channel of the writer
+  thread, as a key press does. `open` writes the command line to the new
+  session right after `Session::spawn`, and the PTY keeps it until the shell
+  reads it.
+- `wait` locks the `Term` every 100 ms to read `Term::running`,
+  `Term::last_status`, and `Term::finished`, the count of `OSC 133 ; D`
+  marks, and stops when the command ends, the timeout passes, the shell
+  exits, or the socket closes. `Handle::send` keeps the count at the time of
+  the input, and `Handle::settled` holds a `wait` until the count has moved
+  past it, so a `wait` right after `send` or `open` does not end before the
+  shell starts the command.
+- The socket opens in `App::new` and after every `App::apply`, the path of a
+  load and of a change in the settings window, when the setting is on and no
+  `Control` exists, and closes when the setting is off. Dropping `Control`
+  sets its stop flag, connects to the socket once so that the blocked accept
+  returns, and removes the file. `App::finish` drops it before the event loop
+  exits.
+- The socket file is created with mode 0600 after a leftover file at the same
+  path is removed, and the directory is created with mode 0700 when it is
+  missing. The path of the open socket is kept in `Common` beside the session
+  counter, and `View::open` passes it to `dartel_pty::login_shell` with the
+  session id, which sets `DARTEL_SOCKET` and `DARTEL_SESSION`.
+- A request is read with a timeout of 10 seconds and a limit of 16 MiB. A
+  reply starts with `ok`, `timeout`, or `error` and a message on one line,
+  and the payload of `ok` and `timeout` follows until the end of the stream.
+
+```mermaid
+flowchart TD
+    cli["dartel list, read, send, open, or wait"] --> parse["Parse the arguments into a Request"]
+    parse --> find{"--socket, DARTEL_SOCKET, or one control-*.sock in the state directory"}
+    find -- none or several --> fail["One line on standard error, exit 1"]
+    find -- found --> connect["Connect, write the Request, shut down the write side"]
+    connect --> reply{"First line of the reply"}
+    reply -- ok --> out["Payload to standard output, exit 0"]
+    reply -- timeout --> late["Payload to standard output, exit 2"]
+    reply -- error --> fail
+```
+
 ## Windows
 
 `App` holds a list of `View`s, one per window. A `View` owns its window, its
@@ -149,9 +228,13 @@ flowchart TD
     last -- no --> quit["Exit the event loop"]
 ```
 
-- Session ids come from one `Rc<Cell<u64>>` that `App` hands to every `View`,
-  so an id names one session in the whole process, and `App` finds the tab of
-  a signal by its id across all windows.
+- Session ids come from one counter in the `Rc<Common>` that `App` hands to
+  every `View`, so an id names one session in the whole process, and `App`
+  finds the tab of a signal by its id across all windows. `Common` also holds
+  the path of the open control socket for the shells of new tabs.
+- `View::seen` is the time the window was created or last gained the focus,
+  and `dartel open` without a known session picks the window where it is
+  latest.
 - A `View` cannot reach the event loop or the other windows. A shortcut or a
   prompt that needs them sets `View::request`, and `App` takes it after the
   key event.
@@ -321,6 +404,9 @@ flowchart LR
   of the state file after the shortcuts. `words::words` gives the strings of
   the settings window, the prompts, and the notices for it, and error
   messages stay in English.
+- `Config::control` is `[control] enabled`, a boolean, and one byte of the
+  state file after the language, `0` or `1`. `Config::settings` shows it as
+  `true` or `false`, and `Config::with` accepts only those two words for it.
 
 - `toml::parse` is a single pass over the bytes of the input. Keys and
   unescaped strings borrow from the input. A table is a vector of entries in
@@ -567,6 +653,11 @@ instead, because full-screen applications redraw it themselves.
 - `C` sets `Term::running`, and `A` and `D` clear it. A full-screen
   application that a command started keeps it set, because the marks are
   ignored on the alternate screen.
+- `D` sets `Term::last_status` to its exit code when the code is a number
+  that fits in an `i32`, and to nothing otherwise, and `C` clears it. The
+  field is an `Option<i32>` because an `Option<i64>` took the first place in
+  the layout of `Term`, ahead of the `StyleTable`, and `Term::intern` paid
+  one more instruction per call to reach the table.
 - OSC 9 with a message and OSC 777 with `notify` set the same flag as the
   bell. OSC 9 with `4` as its first parameter reports progress instead:
   `Term::progress_command` sets `Term::progress` from the state and the
@@ -583,7 +674,9 @@ instead, because full-screen applications redraw it themselves.
   prints one. `Session::spawn` passes `std::env::current_exe` to
   `dartel_pty::login_shell`, which sets `DARTEL_BIN` to that path when it is
   absolute and removes the variable otherwise, so the line in a startup file
-  finds the executable inside `Dartel.app`.
+  finds the executable inside `Dartel.app`. It also sets `DARTEL_SESSION` to
+  the session id, and `DARTEL_SOCKET` to the path of the control socket
+  while it is open, and removes `DARTEL_SOCKET` otherwise.
 - Each script prints `A` from the hook that runs before the prompt and `C`
   from the hook that runs before a command: `precmd` and `preexec` in zsh,
   `PROMPT_COMMAND` and `PS0` in bash, and the `fish_prompt` and
@@ -606,6 +699,9 @@ instead, because full-screen applications redraw it themselves.
   looks for a URL around the point in the logical line, and the word under
   the point is the last candidate, as a path. `opener` runs `open` or
   `xdg-open` and waits for it on a `dartel-open` thread.
+- `Term::tail` gives the span of the last lines up to the last row with an
+  occupied cell, so the blank rows at the bottom of the screen are left out,
+  and `dartel read` copies it with `Term::text`.
 - `Term::text` copies a `Stream` selection and ends a row with `\n` unless it
   is `wrapped`. `Term::block_text` copies a `Block` selection, takes the
   columns of `Term::block_columns` from every row, and puts `\n` between rows.

@@ -1,11 +1,13 @@
 mod app;
 mod clipboard;
+mod control;
 mod crash;
 mod input;
 #[cfg(target_os = "macos")]
 mod menu;
 mod opener;
 mod palette;
+mod remote;
 mod session;
 mod settings;
 mod words;
@@ -23,8 +25,15 @@ use winit::event_loop::EventLoop;
 use app::App;
 use session::Signal;
 
-const USAGE: &str =
-    "usage: dartel [config save [FILE] | config load [FILE] | shell zsh | shell bash | shell fish]";
+const USAGE: &str = "usage: dartel
+       dartel config save [FILE]
+       dartel config load [FILE]
+       dartel shell zsh | bash | fish
+       dartel list [--socket PATH]
+       dartel read ID [--lines N | --output] [--socket PATH]
+       dartel send ID [--enter] [--socket PATH] TEXT...
+       dartel open [--cwd DIR] [--socket PATH] [COMMAND...]
+       dartel wait ID [--timeout SECONDS] [--socket PATH]";
 
 const ZSH: &str = include_str!("../shell/dartel.zsh");
 const BASH: &str = include_str!("../shell/dartel.bash");
@@ -83,6 +92,7 @@ fn main() -> ExitCode {
         ["shell", "zsh"] => shell(ZSH),
         ["shell", "bash"] => shell(BASH),
         ["shell", "fish"] => shell(FISH),
+        [command, ..] if remote::COMMANDS.contains(command) => return remote::run(&arguments),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);

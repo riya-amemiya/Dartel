@@ -78,7 +78,7 @@ Dartel/
 │   │       └── term_test.rs
 │   ├── dartel-pty/           # Unix only
 │   │   ├── src/
-│   │   │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, resize, hangup, host name
+│   │   │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, and DARTEL_SOCKET, resize, hangup, host name
 │   │   └── tests/
 │   │       └── pty_test.rs
 │   ├── dartel-config/        # Settings
@@ -108,15 +108,17 @@ Dartel/
 │       │   ├── dartel.fish   # fish_prompt and fish_preexec handlers
 │       │   └── dartel.zsh    # precmd and preexec hooks
 │       └── src/
-│           ├── main.rs       # config and shell subcommands, font scan and event loop start
-│           ├── app.rs        # winit handler, windows, tabs, selection, prompts, shortcuts
+│           ├── main.rs       # config, shell, and control subcommands, font scan and event loop start
+│           ├── app.rs        # winit handler, windows, tabs, selection, prompts, shortcuts, control calls
 │           ├── clipboard.rs  # Clipboard through the platform commands
+│           ├── control.rs    # Control socket, its listener and request threads, wire format
 │           ├── crash.rs      # Panic hook that appends a report to crash.log
 │           ├── input.rs      # Key event to byte sequence encoding
 │           ├── menu.rs       # macOS menu bar, one item per action
 │           ├── opener.rs     # Links and paths through the platform opener
 │           ├── palette.rs    # Command palette record of use, filtering, and ranking
-│           ├── session.rs    # Reader and writer threads around the PTY
+│           ├── remote.rs     # list, read, send, open, and wait subcommands, socket discovery
+│           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket
 │           ├── settings.rs   # Settings window built with egui
 │           └── words.rs      # English and Japanese strings
 ├── docs/
@@ -194,6 +196,19 @@ cargo run -p dartel -- shell bash
 cargo run -p dartel -- shell fish
 ```
 
+Drive the tabs of a running Dartel through its control socket, which opens
+only while `control.enabled` is on. A shell that Dartel starts has
+`DARTEL_SESSION` set to its tab id and, while the socket is open,
+`DARTEL_SOCKET` set to the socket path:
+
+```sh
+cargo run -p dartel -- list
+cargo run -p dartel -- read ID [--lines N | --output]
+cargo run -p dartel -- send ID [--enter] TEXT...
+cargo run -p dartel -- open [--cwd DIR] [COMMAND...]
+cargo run -p dartel -- wait ID [--timeout SECONDS]
+```
+
 ## Toolchain
 
 CI installs the newest stable toolchain on every run. A new stable release can
@@ -266,7 +281,27 @@ Build and test for that target run on the macOS CI job.
 - A `StyleId` is an index into `StyleTable`, and ids change when the table is
   compacted. Nothing outside `Term` keeps a `StyleId` between frames.
 - The reader thread parses into `Term` while it holds the mutex. Keep the work
-  under that lock short and never block on I/O there.
+  under that lock short and never block on I/O there. The request threads of
+  the control socket lock it through a `Handle`, copy what they need, and
+  unlock before they write to the socket.
+- The UI thread never waits on the control socket. A request thread reaches
+  `App` only by sending a `Call` on the channel and `Signal::Control`
+  through the event loop proxy, and the `Call` carries the sender of its
+  reply. `App::answer` clones handles and opens tabs and does nothing that
+  waits. `Signal` stays `Copy`, so a new request that needs the windows adds
+  a `Call` variant, not data in `Signal`.
+- `App` holds a `Control` exactly while `Config::control` is on and the socket
+  could be opened, and `App::steer` runs in `App::new` and after every
+  `App::apply`. Dropping a `Control` connects to its own socket to wake the
+  accept and then removes the file, so a `Control` is never replaced while
+  another one lives at the same path. `App::finish` drops it before the event
+  loop exits. `Common::socket` holds its path, which every new shell gets as
+  `DARTEL_SOCKET`.
+- `Term::intern` reaches `StyleTable` at offset 0 of `Term`. A new field of
+  `Term` that rustc places first costs an instruction per call there, so
+  compare the instruction counts of the parser benchmark in callgrind after
+  adding one. That is why `Term::last_status` keeps an `Option<i32>`, which
+  sorts after the table, and not an `Option<i64>`.
 - The NEON and SSE2 implementations of `scan::printable_run` return the same
   value as the scalar one for every input.
 - Every tab is resized with the window, and `Scene::invalidate` runs when the
@@ -275,8 +310,9 @@ Build and test for that target run on the macOS CI job.
   `View::arrange` rebuilds both after a tab opens or closes, because
   `View::wake` indexes them by the position of the tab.
 - `App` holds one `View` per window, and each `View` owns its window, `Gpu`,
-  `Scene`, and tabs. Session ids come from one counter that `App` shares with
-  every `View`, so an id names one session in the whole process.
+  `Scene`, and tabs. Session ids come from one counter in the `Common` that
+  `App` shares with every `View`, so an id names one session in the whole
+  process, and the control socket names tabs by these ids.
   `Signal::Wake` and `Signal::Exit` reach the `View` that holds the session,
   and a `WindowEvent` reaches the `View` whose window has its `WindowId`. A
   `View` asks `App` for work on other windows through `View::request`.
@@ -419,7 +455,9 @@ Build and test for that target run on the macOS CI job.
   progress line, the layout of the command palette, and the helpers that
   split ligature runs, find emoji sequences, and swap glyph quads.
   `palette.rs` unit-tests the matching, the ranking, and the file format of
-  the record of use.
+  the record of use. `control.rs` unit-tests the encoding and decoding of
+  requests and replies and the lines of `list`, and `remote.rs` the argument
+  parsing and the choice of the socket.
 
 ## Checking the Window on Linux Without a Display
 
@@ -464,6 +502,25 @@ scratch directory and unset `XDG_CONFIG_HOME` and `XDG_STATE_HOME` for the
 run, so the settings files stay out of the real home directory. Running on
 macOS itself, with Metal, the system fonts, `pbcopy`, and the IME, cannot be
 checked this way.
+
+The control subcommands were checked against that window from a shell outside
+it. A Unix socket path holds at most 108 bytes on Linux, so when `HOME` is a
+long scratch path, set `XDG_STATE_HOME` to a short scratch directory instead
+of unsetting it, or the socket does not open:
+
+```sh
+printf '[control]\nenabled = true\n' > on.toml
+./target/debug/dartel config load on.toml
+./target/debug/dartel &
+./target/debug/dartel list
+./target/debug/dartel open -- echo hello
+./target/debug/dartel read 1
+./target/debug/dartel send 1 --enter 'sleep 2; (exit 3)'
+./target/debug/dartel wait 1
+```
+
+`wait` after `send` waits for a command that ends after the input, so it
+needs shell integration in the tab and prints `3` here.
 
 Images were checked in that window with these programs:
 

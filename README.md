@@ -23,6 +23,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - Images through Sixel and the kitty graphics protocol
 - The kitty keyboard protocol
 - Shell integration through OSC 133 and OSC 7
+- `dartel` subcommands that list, read, type into, open, and wait on tabs through a Unix socket, for agents and scripts, off by default
 - Links from OSC 8, and URLs and file paths that open with a click
 - Mouse reporting, bracketed paste, focus events, synchronized updates, and the alternate screen
 - IME input
@@ -151,6 +152,71 @@ The scripts print `OSC 133 ; A` before each prompt, `OSC 133 ; C` before a comma
 
 The bash script needs bash 4.4 or later for `OSC 133 ; C` and `OSC 133 ; D`, because it detects a command through `PS0`. With an older bash, the output shortcut and the bar of a failed command do nothing, and the prompt shortcuts and `OSC 7` still work.
 
+## Control socket
+
+Programs such as coding agents can list the tabs, read their text, type into them, open new ones, and wait for their commands, from a shell inside Dartel or from anywhere else on the machine. The `list`, `read`, `send`, `open`, and `wait` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
+
+```toml
+[control]
+enabled = true
+```
+
+A change in the settings window or a load opens or closes the socket in the running Dartel at once.
+
+While the socket is open, any program that runs as your user can read every tab and type into it, which is as much as typing commands into your shell. Turn it off when you do not use it.
+
+- Dartel listens on `control-PID.sock` in the directory of the kept settings, `$XDG_STATE_HOME/dartel` or `~/.local/state/dartel`, where `PID` is the process id of Dartel. The socket file has mode 0600, and the directory is created with mode 0700 when it is missing. A file left at the same path is replaced, and the file is removed when the socket closes and when Dartel exits.
+- macOS allows 104 bytes in the path of a socket and Linux 108, so a long `XDG_STATE_HOME` keeps the socket from opening, and the error names the path.
+- A shell that Dartel starts has `DARTEL_SESSION` set to the id of its tab. While the socket is open, it also has `DARTEL_SOCKET` set to the path of the socket. A shell that started before the socket opened has no `DARTEL_SOCKET`.
+- The subcommands find the socket through `--socket PATH`, then `DARTEL_SOCKET`, and otherwise take the only `control-*.sock` in the directory above. With none or several there, they stop and ask for `DARTEL_SOCKET`.
+- An unknown id, a closed tab, a closed socket, and a malformed request print one line on standard error and exit with status 1.
+
+```sh
+dartel list
+dartel read ID [--lines N | --output]
+dartel send ID [--enter] TEXT...
+dartel open [--cwd DIR] [COMMAND...]
+dartel wait ID [--timeout SECONDS]
+```
+
+Each of them also takes `--socket PATH`. Options of `send` and `open` come before the text and the command, and `--` ends the options.
+
+`dartel list` prints one line per tab of every window. The fields are separated by tabs: the id of the tab, the number of its window counted from 1 in the order the windows opened, the number of the tab counted from 1 in its window, `1` for the active tab of its window and `0` otherwise, `1` while a command runs in the tab and `0` otherwise, the working directory that the shell reported with OSC 7 or nothing, and the title. Control characters in the directory and the title become spaces.
+
+```console
+$ dartel list
+0	1	1	0	0	/Users/me/src/app	
+3	1	2	1	1	/Users/me/src/app	make test
+```
+
+`dartel read ID` prints the last lines of the tab, as many as the screen has, and `--lines N` prints the last `N` lines, reaching into the scrollback. Blank lines at the bottom of the screen are left out. `N` counts rows, and a line that wraps onto the next row is printed without a break. `--output` prints the output of the last command instead, as the copy output shortcut copies it, and fails when the tab has none. It needs [shell integration](#shell-integration).
+
+```console
+$ dartel read 3 --lines 2
+ok 41 tests
+/Users/me/src/app %
+```
+
+`dartel send ID TEXT...` types the words, joined by single spaces, into the tab as if they were typed on the keyboard, byte for byte. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are, so `dartel send 3 $'\x03'` in zsh or bash sends Ctrl+C.
+
+```sh
+dartel send 3 --enter 'git status --short'
+```
+
+`dartel open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last. It starts in `DIR` with `--cwd DIR`, and otherwise where a new tab of that window would start. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
+
+```console
+$ dartel open --cwd ~/src/app -- npm run dev
+7
+```
+
+`dartel wait ID` waits until no command runs in the tab, looking every 100 ms, and prints the exit code that the shell reported for the last command, or nothing when it reported none. It exits with status 0 when the command ended and with 2 when `--timeout SECONDS` passed first. A command runs from `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`, so `wait` needs shell integration. After a `send` or an `open` with a command, `wait` also waits for a command to end after that input, so a `wait` right after them does not return before the shell has started the command. Input that ends no command, such as an empty line or text without `--enter`, leaves such a `wait` waiting until its timeout.
+
+```console
+$ dartel wait 3 --timeout 600
+0
+```
+
 ## Links
 
 Text printed inside an OSC 8 link is underlined. A click with Command on macOS, or with Ctrl+Shift on Linux, opens what is under the pointer through `open` or `xdg-open`. Dartel looks for these in order:
@@ -227,6 +293,7 @@ In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+
 Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so does Settings… in the Dartel menu. It shows every key below as a control.
 
 - The language and the font family are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button.
+- The control socket is a checkbox.
 - The sizes and the scrollback limit are number fields that change by dragging or by typing.
 - Each color is a swatch that opens a color picker, with its hex code beside it.
 - Each shortcut is a text field in the form described in [Shortcuts](#shortcuts), applied with Enter. A shortcut that a load would reject is put back, and the bottom of the window shows the reason in English.
@@ -240,6 +307,9 @@ A file may leave out any key, and a missing key keeps its default. An unknown ke
 ```toml
 [interface]
 language = "en"
+
+[control]
+enabled = false
 
 [font]
 family = "Menlo"
@@ -315,6 +385,7 @@ command-palette = "cmd+shift+p"
 | Key | Range | Default |
 | --- | --- | --- |
 | `interface.language` | `"en"` for English or `"ja"` for Japanese | `"en"` |
+| `control.enabled` | `true` opens the [control socket](#control-socket), `false` keeps it closed | `false` |
 | `font.family` | A font family name | `Menlo` on macOS, `DejaVu Sans Mono` on Linux |
 | `font.fallback` | An array of at most 16 font family names, each 1 to 255 bytes of UTF-8 | `[]` |
 | `font.size` | 4 to 96 | 13 |

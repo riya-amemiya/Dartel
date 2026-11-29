@@ -174,6 +174,8 @@ pub struct Term {
     directory: Option<(String, String)>,
     running: bool,
     progress: Option<Progress>,
+    status: Option<i32>,
+    finished: u32,
     links: Vec<Arc<str>>,
     link_ids: HashMap<Arc<str>, u16>,
     keyboard: Vec<u8>,
@@ -221,6 +223,8 @@ impl Term {
             directory: None,
             running: false,
             progress: None,
+            status: None,
+            finished: 0,
             links: Vec::new(),
             link_ids: HashMap::new(),
             keyboard: Vec::new(),
@@ -354,6 +358,16 @@ impl Term {
     #[must_use]
     pub fn progress(&self) -> Option<Progress> {
         self.progress
+    }
+
+    #[must_use]
+    pub fn last_status(&self) -> Option<i32> {
+        self.status
+    }
+
+    #[must_use]
+    pub fn finished(&self) -> u32 {
+        self.finished
     }
 
     #[must_use]
