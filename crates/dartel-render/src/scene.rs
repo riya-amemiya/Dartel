@@ -11,7 +11,7 @@ use unicode_width::UnicodeWidthChar;
 use crate::font::{Fonts, Library, Ligature, Metrics, REGULAR, Raster};
 use crate::gpu::{ATLAS_SIZE, Gpu, Layer, Quad};
 
-const SELECTION_ALPHA: u8 = 80;
+const SELECTION: Rgb = Rgb::new(0x26, 0x4F, 0x78);
 const MATCH_ALPHA: u8 = 90;
 const CURRENT_ALPHA: u8 = 170;
 const SCROLL_ALPHA: u8 = 128;
@@ -1014,6 +1014,11 @@ impl Scene {
         for row in &self.rows {
             self.quads.extend_from_slice(&row.backgrounds);
         }
+        match overlay.selection {
+            Some(Selection::Stream(span)) => self.highlight(term, span, SELECTION, u8::MAX),
+            Some(Selection::Block(span)) => self.highlight_block(term, span, SELECTION, u8::MAX),
+            None => {}
+        }
         for row in &self.rows {
             self.quads.extend_from_slice(&row.glyphs);
         }
@@ -1029,15 +1034,6 @@ impl Scene {
         }
         if let Some(span) = overlay.current {
             self.highlight(term, span, term.palette().indexed(3), CURRENT_ALPHA);
-        }
-        match overlay.selection {
-            Some(Selection::Stream(span)) => {
-                self.highlight(term, span, term.palette().foreground, SELECTION_ALPHA);
-            }
-            Some(Selection::Block(span)) => {
-                self.highlight_block(term, span, term.palette().foreground, SELECTION_ALPHA);
-            }
-            None => {}
         }
         if term.display_offset() > 0 {
             let metrics = self.fonts.metrics();

@@ -771,11 +771,14 @@ flowchart TD
   blank cells that ends the row and covers the run with one background quad.
   A run whose style draws an underline or a strikethrough is read cell by
   cell, because each of its cells gets a quad.
+- The selection is drawn on every frame in opaque `#264F78`, after the
+  background quads of the rows and before their glyph quads, so the text stays
+  on top of it.
 - Overlays are appended after the cached quads on every frame. They are search
-  matches, the selection, the scroll position bar, the cursor, the banner on
-  the last line, the IME preedit text, and the tab bar. The banner shows the
-  search prompt, a settings prompt, or a notice, and keeps the end of a text
-  that is wider than the window.
+  matches, the scroll position bar, the cursor, the banner on the last line,
+  the IME preedit text, and the tab bar. The banner shows the search prompt, a
+  settings prompt, or a notice, and keeps the end of a text that is wider than
+  the window.
 - The scroll position bar is one quad on the right edge of the window, drawn
   only while the view is scrolled back. Its length is the share of all rows
   that the screen shows, at least one cell, and its position follows the first
