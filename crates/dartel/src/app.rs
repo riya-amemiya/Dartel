@@ -54,6 +54,8 @@ pub struct App {
     library: Option<JoinHandle<Library>>,
     spawned: Rc<Cell<u64>>,
     views: Vec<View>,
+    #[cfg(target_os = "macos")]
+    menu: Option<crate::menu::Bar>,
 }
 
 enum Request {
@@ -297,6 +299,8 @@ impl App {
             library: Some(library),
             spawned: Rc::new(Cell::new(0)),
             views: Vec::new(),
+            #[cfg(target_os = "macos")]
+            menu: None,
         }
     }
 
@@ -338,6 +342,10 @@ impl App {
                     view.apply(Config::clone(&config));
                 }
                 self.config = *config;
+                #[cfg(target_os = "macos")]
+                if let Some(menu) = &self.menu {
+                    menu.bind(&self.config.keys);
+                }
             }
         }
     }
@@ -349,6 +357,35 @@ impl App {
                 event_loop.exit();
             }
         }
+    }
+
+    fn signal(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        id: u64,
+        deliver: impl FnOnce(&mut View, usize),
+    ) {
+        if let Some((window, tab)) = self.locate(id) {
+            deliver(&mut self.views[window], tab);
+            self.finish(event_loop, window);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn command(&mut self, event_loop: &ActiveEventLoop, action: Action) {
+        let Some(index) = self
+            .views
+            .iter()
+            .position(|view| view.focused)
+            .or(self.views.len().checked_sub(1))
+        else {
+            return;
+        };
+        self.views[index].perform(action);
+        if let Some(request) = self.views[index].request.take() {
+            self.serve(event_loop, index, request);
+        }
+        self.finish(event_loop, index);
     }
 }
 
@@ -1124,6 +1161,11 @@ impl View {
         let Some(action) = self.action(event) else {
             return self.modifiers.state().super_key();
         };
+        self.perform(action);
+        true
+    }
+
+    fn perform(&mut self, action: Action) {
         match action {
             Action::Paste => self.paste(),
             Action::Copy => self.copy(),
@@ -1179,7 +1221,6 @@ impl View {
                 self.notify(format!("mouse reporting {state}"));
             }
         }
-        true
     }
 
     fn key(&mut self, event: &KeyEvent) {
@@ -1268,18 +1309,20 @@ impl ApplicationHandler<Signal> for App {
                 event_loop.exit();
             }
         }
+        #[cfg(target_os = "macos")]
+        match crate::menu::Bar::install(&self.config.keys, self.proxy.clone()) {
+            Ok(bar) => self.menu = Some(bar),
+            Err(error) => eprintln!("dartel: the menu bar could not be built: {error}"),
+        }
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, signal: Signal) {
-        let (Signal::Wake(id) | Signal::Exit(id)) = signal;
-        let Some((window, tab)) = self.locate(id) else {
-            return;
-        };
         match signal {
-            Signal::Wake(_) => self.views[window].wake(tab),
-            Signal::Exit(_) => self.views[window].close(tab),
+            Signal::Wake(id) => self.signal(event_loop, id, View::wake),
+            Signal::Exit(id) => self.signal(event_loop, id, View::close),
+            #[cfg(target_os = "macos")]
+            Signal::Menu(action) => self.command(event_loop, action),
         }
-        self.finish(event_loop, window);
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
@@ -1314,6 +1357,12 @@ impl ApplicationHandler<Signal> for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "macos")]
+        if let Some(menu) = &mut self.menu
+            && let Some(view) = self.views.iter().find(|view| view.focused)
+        {
+            menu.check(view.tabs[view.active].mouse);
+        }
         event_loop.set_control_flow(
             self.views
                 .iter()

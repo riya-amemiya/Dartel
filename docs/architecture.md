@@ -41,7 +41,7 @@ flowchart TD
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory, resize, hangup, and the host name |
 | `dartel-config` | `lib`, `toml` | Settings, the TOML parser, the saved state, and the file locations |
 | `dartel-render` | `scene`, `font`, `gpu` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, font discovery, shaping, and rasterization, the wgpu surface, the picture textures, and the draw calls |
-| `dartel` | `main`, `app`, `session`, `input`, `clipboard`, `opener`, `crash` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, shortcuts, the threads around each PTY, key events, the clipboard, the launch of links, and the crash log |
+| `dartel` | `main`, `app`, `session`, `input`, `clipboard`, `opener`, `crash`, `menu` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, shortcuts, the threads around each PTY, key events, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Threads and data flow
 
@@ -132,6 +132,8 @@ flowchart TD
     find --> handle["The View handles the event"]
     signal["Signal Wake or Exit with a session id"] --> locate["Find the View and the tab that hold the session"]
     locate --> handle
+    menu["Signal Menu with an action, macOS only"] --> focused["Find the focused View"]
+    focused --> handle
     handle --> request{"View request set"}
     request -- "Window" --> create["App creates a View from App config"]
     request -- "Apply" --> apply["App applies the config to every View and keeps it"]
@@ -163,6 +165,20 @@ flowchart TD
   glyphs of one `Scene` and the size of one window.
 - While any window waits for a timer, the event loop wakes at the earliest
   deadline of all windows and requests a frame from each window that has one.
+- On macOS, `menu::Bar` builds the menu bar with `muda` when `App` resumes,
+  with one item for each `Action` whose id is the name of the action. The
+  handler of `muda` sends `Signal::Menu` with the action through the event loop
+  proxy, and `App::command` runs `View::perform` on the focused window and then
+  serves its request, as after a key event. `View::shortcut` calls the same
+  `View::perform`, so a menu item and a shortcut do the same thing.
+- `Bar::bind` turns each `Shortcut` of `Config::keys` into the key equivalent
+  of its item, at start and after every settings load. AppKit matches key
+  equivalents before the key reaches the input method and the window, so a
+  shortcut on a menu item works while an IME is composing, and its key press
+  never reaches `View::key`.
+- `App::about_to_wait` gives the Allow Mouse Reporting item the state of
+  `Tab::mouse` of the active tab of the focused window. `Bar::check` keeps the
+  last state and calls into AppKit only when it changes.
 
 ## Tabs
 

@@ -74,6 +74,20 @@ While the search prompt is open, Enter moves to the previous match, Shift+Enter 
 
 A font size shortcut changes the size of the window it is pressed in by one point within the range of the settings, 4 to 96. The next start uses the size of the last load again, and a save in the window writes the size in use in that window.
 
+## Menu bar
+
+On macOS, Dartel puts its actions in the menu bar, and an item acts on the window in front.
+
+| Menu | Items |
+| --- | --- |
+| Dartel | About Dartel, Services, Hide Dartel, Hide Others, Show All, Quit Dartel |
+| Shell | New Window, New Tab, Close Tab, Save Settings…, Load Settings… |
+| Edit | Copy, Paste, Copy Output, Find… |
+| View | Bigger, Smaller, Default Size, Allow Mouse Reporting, Previous Prompt, Next Prompt, Page Up, Page Down |
+| Window | Minimize, Zoom, Select Tab 1 to Select Tab 9, Bring All to Front |
+
+Each item that runs an action shows the shortcut of that action, and a load of the settings updates them. A shortcut that matches an item runs through the menu, so it works while an input method is active. Allow Mouse Reporting carries a check mark while the active tab of the window in front passes the mouse to its application. Linux has no menu bar, and the shortcuts work the same.
+
 ## Tabs
 
 A new tab starts a login shell in the directory of the active tab when its shell reported one with OSC 7, and in the home directory otherwise. The tab bar appears while two or more tabs are open, and a click on a tab selects it. A tab closes when its shell exits or on the close shortcut, and the window closes with its last tab. A tab shows its number and the title that the shell set.

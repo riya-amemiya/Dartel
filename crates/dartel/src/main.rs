@@ -2,6 +2,8 @@ mod app;
 mod clipboard;
 mod crash;
 mod input;
+#[cfg(target_os = "macos")]
+mod menu;
 mod opener;
 mod session;
 

@@ -7,6 +7,8 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
+#[cfg(target_os = "macos")]
+use dartel_config::Action;
 use dartel_pty::{Pty, Size, login_shell};
 use dartel_term::{Palette, Term};
 use dartel_vt::Parser;
@@ -18,6 +20,8 @@ const READ_BUFFER: usize = 1 << 20;
 pub enum Signal {
     Wake(u64),
     Exit(u64),
+    #[cfg(target_os = "macos")]
+    Menu(Action),
 }
 
 struct Shared {
