@@ -60,6 +60,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 | Scroll one page | Shift+PageUp, Shift+PageDown | Shift+PageUp, Shift+PageDown | `page-up`, `page-down` |
 | Stop or resume passing the mouse to the application of the tab | Command+R | Ctrl+Shift+R | `mouse-reporting` |
 | Open the settings window | Command+, | Ctrl+Shift+, | `settings` |
+| Open or close the command palette | Command+Shift+P | Ctrl+Shift+P | `command-palette` |
 | Open the link, URL, or path under the pointer | Command+click | Ctrl+Shift+click | |
 | Select a rectangle | Option+drag | Alt+drag | |
 
@@ -72,6 +73,8 @@ The `[keys]` table of the [settings](#settings) changes the keyboard shortcuts, 
 - Two actions with the same shortcut stop the load with the line number and both names.
 
 The default of `zoom-in` is written `cmd++` on macOS and `ctrl+shift++` on Linux. It matches the key that carries `=` and `+` on a US layout, and any key that types `+`. A key pressed with Command on macOS, or with Super on Linux, never reaches the shell, even when no shortcut uses it.
+
+The command palette lists every action of the table above by its menu name with its shortcut, except the palette itself. Typing narrows the list to the actions whose name contains every typed word, ignoring case, and the name in the `[keys]` table counts too, so `zoom` finds Bigger and `new-tab` works in Japanese. Up and Down move the selection, Enter runs the selected action, and Escape closes the palette. The five actions run last from the palette come first, the most recent at the top, then the other actions that ran from it, the most used first, and then the rest in the order of the table. The record is kept in `palette.txt` next to the state file, so the order stays across starts.
 
 While the search prompt is open, Enter moves to the previous match, Shift+Enter moves to the next match, and Escape closes the prompt. A query is a regex, and it is matched as plain text when it does not compile. Matching ignores case unless the query contains an uppercase letter.
 
@@ -86,7 +89,7 @@ On macOS, Dartel puts its actions in the menu bar, and an item acts on the windo
 | Dartel | About Dartel, Settings…, Services, Hide Dartel, Hide Others, Show All, Quit Dartel |
 | Shell | New Window, New Tab, Close Tab, Save Settings…, Load Settings… |
 | Edit | Copy, Paste, Copy Output, Find… |
-| View | Bigger, Smaller, Default Size, Allow Mouse Reporting, Previous Prompt, Next Prompt, Page Up, Page Down |
+| View | Command Palette…, Bigger, Smaller, Default Size, Allow Mouse Reporting, Previous Prompt, Next Prompt, Page Up, Page Down |
 | Window | Minimize, Zoom, Previous Tab, Next Tab, Select Tab 1 to Select Tab 9, Bring All to Front |
 
 Each item that runs an action shows the shortcut of that action, and a load of the settings updates them. A shortcut that matches an item runs through the menu, so it works while an input method is active. Allow Mouse Reporting carries a check mark while the active tab of the window in front passes the mouse to its application. With `interface.language` set to `"ja"`, the menus and items are in Japanese. While the settings window is in front, Copy and Paste act on its text fields and Close Tab closes it. Linux has no menu bar, and the shortcuts work the same.
@@ -306,6 +309,7 @@ page-up = "shift+pageup"
 page-down = "shift+pagedown"
 mouse-reporting = "cmd+r"
 settings = "cmd+,"
+command-palette = "cmd+shift+p"
 ```
 
 | Key | Range | Default |

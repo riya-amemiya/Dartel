@@ -32,7 +32,9 @@ const EDIT: [Option<Action>; 5] = [
     None,
     Some(Action::Search),
 ];
-const ZOOM: [Option<Action>; 3] = [
+const ZOOM: [Option<Action>; 5] = [
+    Some(Action::CommandPalette),
+    None,
     Some(Action::ZoomIn),
     Some(Action::ZoomOut),
     Some(Action::ZoomReset),
