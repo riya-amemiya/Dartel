@@ -11,7 +11,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - GPU rendering with wgpu, one draw call for a frame of text
 - VT parser that scans runs of printable ASCII with NEON or SSE2
 - Several windows, each with its own tabs and a tab bar that Dartel draws
-- Settings in a TOML file that is loaded and saved on request
+- Settings in a panel over the terminal, and in a TOML file that is loaded and saved on request
 - Scrollback with literal and regex search, and a bar on the right edge that shows the position while the view is scrolled back
 - Lines rewrap when the window width changes
 - True color and 256 colors, bold, dim, italic, straight, double, curly, dotted, and dashed underlines, strikethrough, and inverse
@@ -57,6 +57,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 | Load the settings from a file | Command+L | Ctrl+Shift+L | `load-settings` |
 | Scroll one page | Shift+PageUp, Shift+PageDown | Shift+PageUp, Shift+PageDown | `page-up`, `page-down` |
 | Stop or resume passing the mouse to the application of the tab | Command+R | Ctrl+Shift+R | `mouse-reporting` |
+| Open or close the settings panel | Command+, | Ctrl+Shift+, | `settings` |
 | Open the link, URL, or path under the pointer | Command+click | Ctrl+Shift+click | |
 | Select a rectangle | Option+drag | Alt+drag | |
 
@@ -80,7 +81,7 @@ On macOS, Dartel puts its actions in the menu bar, and an item acts on the windo
 
 | Menu | Items |
 | --- | --- |
-| Dartel | About Dartel, Services, Hide Dartel, Hide Others, Show All, Quit Dartel |
+| Dartel | About Dartel, Settings…, Services, Hide Dartel, Hide Others, Show All, Quit Dartel |
 | Shell | New Window, New Tab, Close Tab, Save Settings…, Load Settings… |
 | Edit | Copy, Paste, Copy Output, Find… |
 | View | Bigger, Smaller, Default Size, Allow Mouse Reporting, Previous Prompt, Next Prompt, Page Up, Page Down |
@@ -204,6 +205,8 @@ dartel config load [FILE]
 
 In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the colors, and the shortcuts to every open window at once. The scrollback limit applies to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
 
+Command+, on macOS, or Ctrl+Shift+, on Linux, opens a panel over the terminal that lists every key below with its value. Up and Down choose a key, Page Up, Page Down, Home, and End move further, Enter opens the value for editing, a second Enter applies it, and Escape leaves the editor or closes the panel. A value is typed without the quotes of TOML, and the fallback fonts are written as names separated by commas. A value that a load would reject stays in the editor, and the bottom line shows the reason. An applied value reaches every open window as a load does, and it is kept for the next start. The panel never writes the TOML file, and a save writes the changed settings to it.
+
 A file may leave out any key, and a missing key keeps its default. An unknown key, a wrong type, or a value outside its range stops the load with the line number, and the kept result stays as it was.
 
 ```toml
@@ -272,6 +275,7 @@ load-settings = "cmd+l"
 page-up = "shift+pageup"
 page-down = "shift+pagedown"
 mouse-reporting = "cmd+r"
+settings = "cmd+,"
 ```
 
 | Key | Range | Default |

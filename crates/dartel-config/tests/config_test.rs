@@ -4,13 +4,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use dartel_config::{
-    Action, Config, Error, Key, Keys, Locations, Modifiers, Named, Shortcut, active, expand, load,
-    save, toml,
+    Action, Config, Error, Key, Keys, Locations, Modifiers, Named, Shortcut, active, expand, keep,
+    load, save, toml,
 };
 use dartel_term::{Palette, Rgb};
 
 #[cfg(target_os = "macos")]
-const DEFAULT_SHORTCUTS: [&str; 26] = [
+const DEFAULT_SHORTCUTS: [&str; 27] = [
     "cmd+v",
     "cmd+c",
     "cmd+o",
@@ -37,9 +37,10 @@ const DEFAULT_SHORTCUTS: [&str; 26] = [
     "shift+pageup",
     "shift+pagedown",
     "cmd+r",
+    "cmd+,",
 ];
 #[cfg(not(target_os = "macos"))]
-const DEFAULT_SHORTCUTS: [&str; 26] = [
+const DEFAULT_SHORTCUTS: [&str; 27] = [
     "ctrl+shift+v",
     "ctrl+shift+c",
     "ctrl+shift+o",
@@ -66,6 +67,7 @@ const DEFAULT_SHORTCUTS: [&str; 26] = [
     "shift+pageup",
     "shift+pagedown",
     "ctrl+shift+r",
+    "ctrl+shift+,",
 ];
 
 const DOCUMENT: &str = "[font]
@@ -133,6 +135,7 @@ load-settings = \"ctrl+shift+l\"
 page-up = \"shift+pageup\"
 page-down = \"shift+pagedown\"
 mouse-reporting = \"ctrl+shift+r\"
+settings = \"ctrl+shift+,\"
 ";
 
 fn portable() -> Keys {
@@ -184,6 +187,23 @@ fn scratch(name: &str) -> PathBuf {
     let path = env::temp_dir().join(format!("dartel-config-{}-{name}", std::process::id()));
     fs::create_dir_all(&path).unwrap();
     path
+}
+
+fn value(config: &Config, key: &str) -> String {
+    config
+        .settings()
+        .into_iter()
+        .find(|setting| setting.key == key)
+        .unwrap()
+        .value
+}
+
+fn changed(key: &str, value: &str) -> Config {
+    sample().with(key, value).unwrap()
+}
+
+fn refused(key: &str, value: &str) -> String {
+    sample().with(key, value).unwrap_err().message
 }
 
 fn patched(offset: usize, bytes: &[u8]) -> Vec<u8> {
@@ -646,6 +666,7 @@ fn action_names_are_the_keys_of_the_keys_table() {
             "page-up",
             "page-down",
             "mouse-reporting",
+            "settings",
         ]
     );
 }
@@ -1020,9 +1041,9 @@ fn encoded_keys_decode_to_the_same_keys() {
 #[test]
 fn encode_writes_two_bytes_for_each_action_before_the_font_family() {
     let encoded = sample().encode();
-    assert_eq!(encoded.len(), 142 + "Test Mono".len());
+    assert_eq!(encoded.len(), 144 + "Test Mono".len());
     assert_eq!(&encoded[89..91], &[6, b'v']);
-    assert_eq!(&encoded[135..141], &[4, 0x84, 4, 0x85, 6, b'r']);
+    assert_eq!(&encoded[135..143], &[4, 0x84, 4, 0x85, 6, b'r', 6, b',']);
 }
 
 #[test]
@@ -1037,8 +1058,8 @@ fn encode_writes_the_fallback_fonts_with_their_lengths_before_the_font_family() 
         ..sample()
     }
     .encode();
-    assert_eq!(&encoded[141..154], b"\x02\x03IPA\x07Unifont");
-    assert_eq!(&encoded[154..], b"Test Mono");
+    assert_eq!(&encoded[143..156], b"\x02\x03IPA\x07Unifont");
+    assert_eq!(&encoded[156..], b"Test Mono");
 }
 
 #[test]
@@ -1053,40 +1074,40 @@ fn encoded_fallback_fonts_at_the_limits_decode_to_the_same_config() {
 #[test]
 fn decode_rejects_a_truncated_state() {
     let encoded = sample().encode();
-    for length in [0, 7, 15, 23, 25, 27, 31, 88, 140, 141] {
+    for length in [0, 7, 15, 23, 25, 27, 31, 88, 142, 143] {
         assert_eq!(Config::decode(&encoded[..length]), None);
     }
 }
 
 #[test]
 fn decode_rejects_the_state_of_the_previous_format() {
-    assert_eq!(Config::decode(&patched(7, &[4])), None);
+    assert_eq!(Config::decode(&patched(7, &[5])), None);
 }
 
 #[test]
 fn decode_rejects_more_than_sixteen_fallback_fonts() {
-    assert_eq!(Config::decode(&patched(141, &[17])), None);
+    assert_eq!(Config::decode(&patched(143, &[17])), None);
 }
 
 #[test]
 fn decode_rejects_an_empty_fallback_font_name() {
-    assert_eq!(Config::decode(&patched(141, &[1, 0])), None);
+    assert_eq!(Config::decode(&patched(143, &[1, 0])), None);
 }
 
 #[test]
 fn decode_rejects_a_fallback_font_name_cut_by_the_end_of_the_state() {
-    assert_eq!(Config::decode(&patched(141, &[1, 9])), None);
+    assert_eq!(Config::decode(&patched(143, &[1, 9])), None);
 }
 
 #[test]
 fn decode_rejects_a_fallback_font_name_that_is_not_utf8() {
-    assert_eq!(Config::decode(&patched(141, &[1, 2, 0xFF, 0xFE])), None);
+    assert_eq!(Config::decode(&patched(143, &[1, 2, 0xFF, 0xFE])), None);
 }
 
 #[test]
 fn decode_accepts_an_empty_font_family() {
     assert_eq!(
-        Config::decode(&Config::default().encode()[..142]),
+        Config::decode(&Config::default().encode()[..144]),
         Some(Config {
             font_family: String::new(),
             ..Config::default()
@@ -1167,7 +1188,7 @@ fn decode_rejects_a_scrollback_outside_the_range() {
 
 #[test]
 fn decode_rejects_a_font_family_that_is_not_utf8() {
-    assert_eq!(Config::decode(&patched(140, &[0xFF])), None);
+    assert_eq!(Config::decode(&patched(144, &[0xFF])), None);
 }
 
 #[test]
@@ -1380,6 +1401,249 @@ fn load_fails_when_the_state_cannot_be_written() {
         Err(Error::Io(_))
     ));
     fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn keep_writes_the_config_as_the_active_one() {
+    let directory = scratch("keep");
+    let state = directory.join("state/settings.bin");
+    keep(&changed("font.size", "20"), &state).unwrap();
+    assert_eq!(active(&state), changed("font.size", "20"));
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn keep_fails_when_the_parent_is_a_file() {
+    let directory = scratch("keep-blocked");
+    fs::write(directory.join("blocker"), b"").unwrap();
+    assert!(keep(&sample(), &directory.join("blocker/settings.bin")).is_err());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn settings_list_every_key_of_the_toml_in_its_order() {
+    let shades = [
+        "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+    ];
+    let expected: Vec<String> = [
+        "font.family",
+        "font.fallback",
+        "font.size",
+        "window.columns",
+        "window.lines",
+        "window.padding",
+        "scrollback.lines",
+        "colors.foreground",
+        "colors.background",
+        "colors.cursor",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .chain(shades.map(|shade| format!("colors.normal.{shade}")))
+    .chain(shades.map(|shade| format!("colors.bright.{shade}")))
+    .chain(Action::ALL.map(|action| format!("keys.{}", action.name())))
+    .collect();
+    assert_eq!(
+        sample()
+            .settings()
+            .into_iter()
+            .map(|setting| setting.key)
+            .collect::<Vec<_>>(),
+        expected
+    );
+}
+
+#[test]
+fn settings_show_text_without_quotes() {
+    assert_eq!(value(&sample(), "font.family"), "Test Mono");
+}
+
+#[test]
+fn settings_show_whole_numbers_without_a_fraction() {
+    let config = sample();
+    assert_eq!(value(&config, "font.size"), "13");
+    assert_eq!(value(&config, "window.padding"), "4");
+    assert_eq!(value(&config, "window.columns"), "80");
+}
+
+#[test]
+fn settings_show_a_fraction_of_a_number() {
+    assert_eq!(value(&changed("font.size", "13.5"), "font.size"), "13.5");
+}
+
+#[test]
+fn settings_show_the_fallback_fonts_joined_by_commas() {
+    let config = Config {
+        font_fallback: vec!["IPAGothic".to_owned(), "Noto Color Emoji".to_owned()],
+        ..sample()
+    };
+    assert_eq!(
+        value(&config, "font.fallback"),
+        "IPAGothic, Noto Color Emoji"
+    );
+}
+
+#[test]
+fn settings_show_no_fallback_fonts_as_an_empty_value() {
+    assert_eq!(value(&sample(), "font.fallback"), "");
+}
+
+#[test]
+fn settings_show_a_color_as_its_hex_code() {
+    assert_eq!(value(&sample(), "colors.bright.white"), "#EAEAEA");
+}
+
+#[test]
+fn settings_show_a_shortcut_as_it_is_written() {
+    assert_eq!(value(&sample(), "keys.copy"), "ctrl+shift+c");
+}
+
+#[test]
+fn settings_show_an_action_without_a_shortcut_as_an_empty_value() {
+    let mut config = sample();
+    config.keys.set(Action::Copy, None);
+    assert_eq!(value(&config, "keys.copy"), "");
+}
+
+#[test]
+fn with_changes_one_setting_and_keeps_the_others() {
+    assert_eq!(
+        changed("window.columns", "132"),
+        Config {
+            columns: 132,
+            ..sample()
+        }
+    );
+}
+
+#[test]
+fn with_reads_text_without_quotes() {
+    assert_eq!(changed("font.family", "Fira Code").font_family, "Fira Code");
+}
+
+#[test]
+fn with_keeps_quotes_and_backslashes_in_text() {
+    assert_eq!(
+        changed("font.family", "A \"B\" \\C").font_family,
+        "A \"B\" \\C"
+    );
+}
+
+#[test]
+fn with_reads_a_whole_number() {
+    assert_eq!(changed("font.size", "15").font_size, 15.0);
+}
+
+#[test]
+fn with_reads_a_fraction_of_a_number() {
+    assert_eq!(changed("window.padding", "2.5").padding, 2.5);
+}
+
+#[test]
+fn with_reads_fallback_fonts_separated_by_commas() {
+    assert_eq!(
+        changed("font.fallback", "IPAGothic, Noto Color Emoji").font_fallback,
+        ["IPAGothic", "Noto Color Emoji"]
+    );
+}
+
+#[test]
+fn with_skips_empty_names_between_commas() {
+    assert_eq!(
+        changed("font.fallback", " IPAGothic, ,Unifont ,").font_fallback,
+        ["IPAGothic", "Unifont"]
+    );
+}
+
+#[test]
+fn with_reads_an_empty_value_as_no_fallback_fonts() {
+    let config = Config {
+        font_fallback: vec!["IPAGothic".to_owned()],
+        ..sample()
+    };
+    assert_eq!(
+        config.with("font.fallback", "").unwrap().font_fallback,
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn with_reads_a_color() {
+    assert_eq!(
+        changed("colors.normal.red", "#112233").ansi[1],
+        Rgb::new(0x11, 0x22, 0x33)
+    );
+}
+
+#[test]
+fn with_reads_a_shortcut() {
+    assert_eq!(
+        changed("keys.search", "alt+f").keys.get(Action::Search),
+        Some(chord(Modifiers::ALT, Key::Character('f')))
+    );
+}
+
+#[test]
+fn with_reads_an_empty_value_as_no_shortcut() {
+    assert_eq!(changed("keys.search", "").keys.get(Action::Search), None);
+}
+
+#[test]
+fn with_rejects_a_number_outside_the_range() {
+    assert_eq!(
+        refused("font.size", "200"),
+        "`font.size` must be a number from 4 to 96"
+    );
+}
+
+#[test]
+fn with_rejects_text_for_a_number() {
+    assert_eq!(
+        refused("font.size", "large"),
+        "`font.size` must be a number from 4 to 96"
+    );
+}
+
+#[test]
+fn with_rejects_an_empty_value_for_a_number() {
+    assert_eq!(
+        refused("scrollback.lines", ""),
+        "`scrollback.lines` must be an integer from 0 to 1000000"
+    );
+}
+
+#[test]
+fn with_rejects_a_fraction_for_an_integer() {
+    assert_eq!(
+        refused("window.lines", "24.5"),
+        "`window.lines` must be an integer from 1 to 1000"
+    );
+}
+
+#[test]
+fn with_rejects_a_malformed_color() {
+    assert_eq!(
+        refused("colors.cursor", "112233"),
+        "`colors.cursor` must be a color such as \"#212733\""
+    );
+}
+
+#[test]
+fn with_rejects_a_shortcut_that_another_action_uses() {
+    assert_eq!(
+        refused("keys.copy", "ctrl+shift+v"),
+        "`keys.copy` must be a shortcut that `keys.paste` does not use"
+    );
+}
+
+#[test]
+fn with_rejects_an_unknown_key() {
+    assert_eq!(refused("font.weight", "bold"), "unknown key `font.weight`");
+}
+
+#[test]
+fn with_rejects_a_section_as_a_key() {
+    assert_eq!(refused("font", "Test Mono"), "unknown key `font`");
 }
 
 #[test]

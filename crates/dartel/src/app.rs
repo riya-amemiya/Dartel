@@ -9,9 +9,9 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use dartel_config::{Action, Config, FONT_SIZE, Locations, Named, Shortcut};
+use dartel_config::{Action, Config, FONT_SIZE, Locations, Named, Setting, Shortcut};
 use dartel_pty::Size;
-use dartel_render::{Gpu, Library, Overlay, Scene};
+use dartel_render::{Gpu, Library, Overlay, Scene, Sheet};
 use dartel_search::{Case, Query};
 use dartel_term::{Modes, Point, Selection, Span, Target};
 use winit::application::ApplicationHandler;
@@ -81,6 +81,14 @@ struct Ask {
     path: String,
 }
 
+struct Panel {
+    settings: Vec<Setting>,
+    chosen: usize,
+    top: usize,
+    edit: Option<String>,
+    message: Option<String>,
+}
+
 struct Tab {
     session: Session,
     title: String,
@@ -108,6 +116,7 @@ struct View {
     spawned: Rc<Cell<u64>>,
     request: Option<Request>,
     ask: Option<Ask>,
+    panel: Option<Panel>,
     notice: Option<(String, Instant)>,
     modifiers: Modifiers,
     preedit: String,
@@ -285,6 +294,54 @@ impl Transfer {
     }
 }
 
+impl Panel {
+    fn new(config: &Config) -> Panel {
+        Panel {
+            settings: config.settings(),
+            chosen: 0,
+            top: 0,
+            edit: None,
+            message: None,
+        }
+    }
+
+    fn lines(&mut self, rows: usize) -> Vec<String> {
+        self.top = self.top.clamp(
+            self.chosen.saturating_sub(rows.saturating_sub(1)),
+            self.chosen,
+        );
+        let width = self
+            .settings
+            .iter()
+            .map(|setting| setting.key.len())
+            .max()
+            .unwrap_or_default();
+        self.settings[self.top..]
+            .iter()
+            .take(rows)
+            .map(|setting| format!("{:width$}  {}", setting.key, setting.value))
+            .collect()
+    }
+
+    fn banner(&self, preedit: &str) -> String {
+        match (&self.message, &self.edit) {
+            (Some(message), _) => message.clone(),
+            (None, Some(edit)) => {
+                format!("{} = {edit}{preedit}", self.settings[self.chosen].key)
+            }
+            (None, None) => format!(
+                "settings {}/{}  Enter edits, Escape closes",
+                self.chosen + 1,
+                self.settings.len()
+            ),
+        }
+    }
+
+    fn choose(&mut self, chosen: usize) {
+        self.chosen = chosen.min(self.settings.len() - 1);
+    }
+}
+
 impl App {
     pub fn new(
         proxy: EventLoopProxy<Signal>,
@@ -436,6 +493,7 @@ impl View {
             spawned,
             request: None,
             ask: None,
+            panel: None,
             notice: None,
             modifiers: Modifiers::default(),
             preedit: String::new(),
@@ -691,22 +749,23 @@ impl View {
             self.notice = None;
         }
         let tab = &mut self.tabs[self.active];
-        let banner = match (&self.ask, &tab.search, &self.notice) {
-            (Some(ask), _, _) => Some(format!(
+        let banner = match (&self.panel, &self.ask, &tab.search, &self.notice) {
+            (Some(panel), _, _, _) => Some(panel.banner(&self.preedit)),
+            (None, Some(ask), _, _) => Some(format!(
                 "{}{}{}",
                 ask.transfer.prompt(),
                 ask.path,
                 self.preedit
             )),
-            (None, Some(search), _) => Some(format!(
+            (None, None, Some(search), _) => Some(format!(
                 "find: {}{}  {}/{}",
                 search.query,
                 self.preedit,
                 (search.current + 1).min(search.matches.len()),
                 search.matches.len()
             )),
-            (None, None, Some((message, _))) => Some(message.clone()),
-            (None, None, None) => None,
+            (None, None, None, Some((message, _))) => Some(message.clone()),
+            (None, None, None, None) => None,
         };
         let (clear, clipboard, bell, caret) = {
             let mut term = tab.session.frame();
@@ -723,11 +782,16 @@ impl View {
             }
             self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
             self.animation = term.animate(Instant::now());
+            let sheet = self
+                .panel
+                .as_mut()
+                .map(|panel| (panel.lines(term.lines() - 1), panel.chosen - panel.top));
             self.scene.compose(
                 &term,
                 &Overlay {
                     focused: self.focused,
-                    caret: self.ask.is_none()
+                    caret: self.panel.is_none()
+                        && self.ask.is_none()
                         && tab.search.is_none()
                         && (!self.blinking
                             || (self.blink.elapsed().as_millis() / BLINK.as_millis())
@@ -743,6 +807,10 @@ impl View {
                         .as_ref()
                         .and_then(|search| search.matches.get(search.current).copied()),
                     banner: banner.as_deref(),
+                    sheet: sheet.as_ref().map(|(lines, chosen)| Sheet {
+                        lines,
+                        chosen: *chosen,
+                    }),
                     tabs: &self.labels,
                     active: self.active,
                     width: self.size.width,
@@ -1071,6 +1139,7 @@ impl View {
     }
 
     fn prompt(&mut self, transfer: Transfer) {
+        self.panel = None;
         self.ask = Some(Ask {
             transfer,
             path: self
@@ -1129,12 +1198,105 @@ impl View {
         self.notify(message);
     }
 
+    fn stored(&self) -> Config {
+        Config {
+            font_size: self.base_size,
+            ..self.config.clone()
+        }
+    }
+
+    fn settings(&mut self) {
+        if self.panel.take().is_none() {
+            self.ask = None;
+            self.tabs[self.active].search = None;
+            self.panel = Some(Panel::new(&self.stored()));
+        }
+        self.window.request_redraw();
+    }
+
+    fn panel_key(&mut self, event: &KeyEvent) {
+        let page = self.session().term().lines().saturating_sub(2).max(1);
+        let Some(panel) = &mut self.panel else {
+            return;
+        };
+        panel.message = None;
+        match (&event.logical_key, &mut panel.edit) {
+            (Key::Named(NamedKey::Escape), Some(_)) => panel.edit = None,
+            (Key::Named(NamedKey::Escape), None) => self.panel = None,
+            (Key::Named(NamedKey::Enter), Some(_)) => self.commit(),
+            (Key::Named(NamedKey::Enter), None) => {
+                panel.edit = Some(panel.settings[panel.chosen].value.clone());
+            }
+            (Key::Named(NamedKey::Backspace), Some(edit)) => {
+                edit.pop();
+            }
+            (_, Some(edit)) => {
+                if let Some(text) = event
+                    .text
+                    .as_deref()
+                    .filter(|text| !text.chars().any(char::is_control))
+                {
+                    edit.push_str(text);
+                }
+            }
+            (Key::Named(NamedKey::ArrowUp), None) => panel.choose(panel.chosen.saturating_sub(1)),
+            (Key::Named(NamedKey::ArrowDown), None) => panel.choose(panel.chosen + 1),
+            (Key::Named(NamedKey::PageUp), None) => panel.choose(panel.chosen.saturating_sub(page)),
+            (Key::Named(NamedKey::PageDown), None) => panel.choose(panel.chosen + page),
+            (Key::Named(NamedKey::Home), None) => panel.choose(0),
+            (Key::Named(NamedKey::End), None) => panel.choose(usize::MAX),
+            (_, None) => {}
+        }
+        self.window.request_redraw();
+    }
+
+    fn commit(&mut self) {
+        let base = self.stored();
+        let Some(panel) = &mut self.panel else {
+            return;
+        };
+        let Some(value) = panel.edit.take() else {
+            return;
+        };
+        let key = &panel.settings[panel.chosen].key;
+        match base.with(key, &value) {
+            Ok(config) => {
+                panel.message = match &self.locations {
+                    Some(locations) => dartel_config::keep(&config, &locations.state)
+                        .err()
+                        .map(|error| format!("{key} was not kept: {error}")),
+                    None => Some(format!("{key} was not kept: the home directory is unknown")),
+                };
+                self.request = Some(Request::Apply(Box::new(config)));
+            }
+            Err(error) => {
+                panel.message = Some(error.message);
+                panel.edit = Some(value);
+            }
+        }
+    }
+
     fn apply(&mut self, config: Config) {
-        if let Some(scene) = scene(Library::load(), &config, self.window.scale_factor()) {
-            self.scene = scene;
+        let scale = self.window.scale_factor();
+        if config.font_family != self.config.font_family
+            || config.font_fallback != self.config.font_fallback
+        {
+            if let Some(scene) = scene(Library::load(), &config, scale) {
+                self.scene = scene;
+            }
+        } else if config.font_size.to_bits() != self.config.font_size.to_bits()
+            || config.padding.to_bits() != self.config.padding.to_bits()
+        {
+            self.scene.rescale(
+                (config.font_size * scale) as f32,
+                (config.padding * scale).round() as i32,
+            );
         }
         for tab in &self.tabs {
             tab.session.term().set_palette(config.palette());
+        }
+        if let Some(panel) = &mut self.panel {
+            panel.settings = config.settings();
         }
         self.base_size = config.font_size;
         self.config = config;
@@ -1172,6 +1334,7 @@ impl View {
             Action::CopyOutput => self.copy_output(),
             Action::Search => {
                 self.ask = None;
+                self.panel = None;
                 self.tabs[self.active].search = Some(Search::default());
                 self.window.request_redraw();
             }
@@ -1220,12 +1383,17 @@ impl View {
                 let state = if tab.mouse { "on" } else { "off" };
                 self.notify(format!("mouse reporting {state}"));
             }
+            Action::Settings => self.settings(),
         }
     }
 
     fn key(&mut self, event: &KeyEvent) {
         let pressed = event.state == ElementState::Pressed;
         if pressed && (self.shortcut(event) || !self.preedit.is_empty()) {
+            return;
+        }
+        if pressed && self.panel.is_some() {
+            self.panel_key(event);
             return;
         }
         if pressed && self.ask.is_some() {
@@ -1240,6 +1408,7 @@ impl View {
             && (self.commanding()
                 || self.action(event).is_some()
                 || self.modifiers.state().super_key()
+                || self.panel.is_some()
                 || self.ask.is_some()
                 || self.tabs[self.active].search.is_some()
                 || !self.preedit.is_empty())
@@ -1271,13 +1440,22 @@ impl View {
             Ime::Preedit(text, _) => self.preedit = text,
             Ime::Commit(text) => {
                 self.preedit.clear();
-                match (&mut self.ask, &mut self.tabs[self.active].search) {
-                    (Some(ask), _) => ask.path.push_str(&text),
-                    (None, Some(search)) => {
+                match (
+                    &mut self.panel,
+                    &mut self.ask,
+                    &mut self.tabs[self.active].search,
+                ) {
+                    (Some(panel), _, _) => {
+                        if let Some(edit) = &mut panel.edit {
+                            edit.push_str(&text);
+                        }
+                    }
+                    (None, Some(ask), _) => ask.path.push_str(&text),
+                    (None, None, Some(search)) => {
                         search.query.push_str(&text);
                         self.find();
                     }
-                    (None, None) => self.session().send(text.into_bytes()),
+                    (None, None, None) => self.session().send(text.into_bytes()),
                 }
             }
             Ime::Enabled | Ime::Disabled => self.preedit.clear(),
@@ -1348,9 +1526,11 @@ impl ApplicationHandler<Signal> for App {
                 }
             }
             WindowEvent::Ime(ime) => view.ime(ime),
-            WindowEvent::MouseWheel { delta, .. } => view.wheel(delta),
+            WindowEvent::MouseWheel { delta, .. } if view.panel.is_none() => view.wheel(delta),
             WindowEvent::CursorMoved { position, .. } => view.point(position),
-            WindowEvent::MouseInput { state, button, .. } => view.press(button, state),
+            WindowEvent::MouseInput { state, button, .. } if view.panel.is_none() => {
+                view.press(button, state);
+            }
             _ => {}
         }
         self.finish(event_loop, index);

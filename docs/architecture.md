@@ -39,9 +39,9 @@ flowchart TD
 | `dartel-image` | `lib`, `base64`, `inflate`, `png`, `sixel`, `scale` | Base64, zlib, PNG, and Sixel decoding into RGBA pixels, and scaling into premultiplied pixels |
 | `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `color`, `find`, `graphics`, `placeholder`, `keys`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the kitty keyboard encoding, and the `Perform` implementation |
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory, resize, hangup, and the host name |
-| `dartel-config` | `lib`, `toml` | Settings, the TOML parser, the saved state, and the file locations |
+| `dartel-config` | `lib`, `toml` | Settings, the TOML parser, the list and the one-key edits of the settings panel, the saved state, and the file locations |
 | `dartel-render` | `scene`, `font`, `gpu` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, font discovery, shaping, and rasterization, the wgpu surface, the picture textures, and the draw calls |
-| `dartel` | `main`, `app`, `session`, `input`, `clipboard`, `opener`, `crash`, `menu` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, shortcuts, the threads around each PTY, key events, the clipboard, the launch of links, the crash log, and the macOS menu bar |
+| `dartel` | `main`, `app`, `session`, `input`, `clipboard`, `opener`, `crash`, `menu` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the settings panel, shortcuts, the threads around each PTY, key events, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Threads and data flow
 
@@ -109,8 +109,11 @@ sequenceDiagram
 ```
 
 `App` keeps the handle of that thread for the first window. A later window
-starts the thread again before it creates its window. A settings load scans on
-the UI thread, where `View::apply` builds the new `Scene`.
+starts the thread again before it creates its window. A settings load that
+changes `font.family` or `font.fallback` scans on the UI thread, where
+`View::apply` builds the new `Scene`. Any other change keeps the `Scene`, and a
+new font size or padding goes through `Scene::rescale`, so a color or a
+shortcut changed in the settings panel costs no scan.
 
 `run` calls `crash::install` before it starts the font scan, so the panic hook
 covers every thread above. A panic appends a report to `crash.log` next to the
@@ -153,9 +156,9 @@ flowchart TD
   `View::directory` gives for the active tab, the rule a new tab uses. `App`
   builds the `View` from its own `Config`, so the window has the size in cells
   of the settings and the font size of the settings.
-- A settings load requests `Apply` with the loaded `Config`. `App` runs
-  `View::apply` on every window and replaces its own `Config`, which later
-  windows start from.
+- A settings load, and a value applied in the settings panel, request `Apply`
+  with the new `Config`. `App` runs `View::apply` on every window and replaces
+  its own `Config`, which later windows start from.
 - The close request of a window calls `Session::close` for each of its tabs.
   A window whose last tab closed is removed, and the event loop exits after
   the last window.
@@ -237,7 +240,28 @@ flowchart LR
     parse --> live["Every running window, through View apply"]
     state -- "start-up, Config decode" --> config["Config"]
     config -- "save, Config to_toml" --> file
+    config -- "Config settings" --> panel["Settings panel"]
+    panel -- "Config with" --> edited["Config with one key changed"]
+    edited -- "keep" --> state
+    edited --> live
 ```
+
+- The settings panel lists `Config::settings`, which parses the output of
+  `Config::to_toml` and flattens it into one `Setting` per key in file order,
+  with the value as the user types it: text without quotes, numbers as
+  written, and the fallback fonts joined by commas. `Config::with` writes a
+  TOML document of one table and one key from the typed value, in the form the
+  key had in that output, and applies it to a copy of the `Config` through the
+  same section functions that `Config::from_toml` uses. A value the panel
+  accepts is a value a load accepts, with the same error message.
+- `dartel_config::keep` writes the state file, and both `load` and the panel
+  go through it. The panel never writes the TOML file.
+- `View::panel` holds the list, the chosen key, the first line shown, the
+  value being edited, and the last message. The panel starts from the
+  `Config` of the window with the font size of the settings, so a zoom in one
+  window never reaches the settings through the panel. While it is open, keys
+  and IME text go to it, mouse buttons and the wheel do nothing, and the
+  banner shows the edited value, an error, or the position in the list.
 
 - `toml::parse` is a single pass over the bytes of the input. Keys and
   unescaped strings borrow from the input. A table is a vector of entries in
@@ -791,10 +815,14 @@ flowchart TD
   background quads of the rows and before their glyph quads, so the text stays
   on top of it.
 - Overlays are appended after the cached quads on every frame. They are search
-  matches, the scroll position bar, the cursor, the banner on the last line,
-  the IME preedit text, and the tab bar. The banner shows the search prompt, a
-  settings prompt, or a notice, and keeps the end of a text that is wider than
-  the window.
+  matches, the scroll position bar, the cursor, the settings panel, the banner
+  on the last line, the IME preedit text, and the tab bar. The banner shows
+  the settings panel, the search prompt, a settings prompt, or a notice, and
+  keeps the end of a text that is wider than the window.
+- The settings panel is one quad of the background color over every line,
+  one quad of the foreground color behind the chosen line, and a `Label` for
+  each line above the banner. It is built only while the panel is open, and
+  it leaves the cached lines alone, so closing it needs no rebuild.
 - The scroll position bar is one quad on the right edge of the window, drawn
   only while the view is scrolled back. Its length is the share of all rows
   that the screen shows, at least one cell, and its position follows the first

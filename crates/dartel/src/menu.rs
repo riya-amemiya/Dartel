@@ -63,12 +63,15 @@ pub struct Bar {
 
 impl Bar {
     pub fn install(keys: &Keys, proxy: EventLoopProxy<Signal>) -> muda::Result<Bar> {
-        let mut items = Vec::new();
+        let settings = MenuItem::with_id(Action::Settings.name(), "Settings\u{2026}", true, None);
+        let mut items = vec![(Action::Settings, settings.clone())];
         let application = Submenu::with_items(
             "Dartel",
             true,
             &[
                 &PredefinedMenuItem::about(None, None),
+                &PredefinedMenuItem::separator(),
+                &settings,
                 &PredefinedMenuItem::separator(),
                 &PredefinedMenuItem::services(None),
                 &PredefinedMenuItem::separator(),

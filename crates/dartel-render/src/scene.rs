@@ -95,9 +95,15 @@ pub struct Overlay<'a> {
     pub matches: &'a [Span],
     pub current: Option<Span>,
     pub banner: Option<&'a str>,
+    pub sheet: Option<Sheet<'a>>,
     pub tabs: &'a [String],
     pub active: usize,
     pub width: u32,
+}
+
+pub struct Sheet<'a> {
+    pub lines: &'a [String],
+    pub chosen: usize,
 }
 
 struct Canvas {
@@ -1056,6 +1062,9 @@ impl Scene {
         if overlay.caret && overlay.preedit.is_empty() {
             self.compose_cursor(term, overlay.focused);
         }
+        if let Some(sheet) = &overlay.sheet {
+            self.compose_sheet(term, sheet);
+        }
         if let Some(text) = overlay.banner {
             self.quads.push(solid(
                 self.padding,
@@ -1097,6 +1106,47 @@ impl Scene {
             count: self.quads.len() as u32
                 - self.layers.iter().map(|layer| layer.count).sum::<u32>(),
         });
+    }
+
+    fn compose_sheet(&mut self, term: &Term, sheet: &Sheet<'_>) {
+        let metrics = self.fonts.metrics();
+        let (width, height) = (metrics.width as i32, metrics.height as i32);
+        let palette = term.palette();
+        let span = term.cols() as i32 * width;
+        self.quads.push(solid(
+            self.padding,
+            self.top(),
+            span,
+            term.lines() as i32 * height,
+            palette.background,
+            u8::MAX,
+        ));
+        for (line, text) in sheet.lines.iter().enumerate().take(term.lines() - 1) {
+            let (ink, paper) = if line == sheet.chosen {
+                self.quads.push(solid(
+                    self.padding,
+                    self.top() + line as i32 * height,
+                    span,
+                    height,
+                    palette.foreground,
+                    u8::MAX,
+                ));
+                (palette.background, palette.foreground)
+            } else {
+                (palette.foreground, palette.background)
+            };
+            self.label(
+                term,
+                &Label {
+                    line,
+                    column: 0,
+                    text,
+                    ink,
+                    paper,
+                    underlined: false,
+                },
+            );
+        }
     }
 
     fn compose_tabs(&mut self, palette: &Palette, overlay: &Overlay<'_>) {
