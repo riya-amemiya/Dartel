@@ -240,11 +240,12 @@ flowchart TD
     spawn --> active["The new tab becomes the active tab"]
     click["Click on a tab"] --> active
     digit["Command or Ctrl+Shift with a digit"] --> active
+    cycle["Command or Ctrl+Shift with Left or Right"] --> active
     shut["Command+W or Ctrl+Shift+W"] --> close
     active --> stale["Scene drops its cached rows"]
     wake["Signal Wake with a session id"] --> which{"Session of the active tab"}
     which -- yes --> frame["Request a frame"]
-    which -- no --> drain["Take the title, the clipboard text, and the bell"]
+    which -- no --> drain["Take the title, the clipboard text, the bell, and the running state"]
     exit["Signal Exit with a session id"] --> close["Remove the tab and reap the shell"]
     close --> left{"Tabs left"}
     left -- yes --> active
@@ -255,8 +256,17 @@ flowchart TD
   a signal finds its window and its tab after other tabs and windows have
   closed.
 - A wake-up from a background tab draws no terminal content. The UI thread
-  takes the title change, the clipboard request, and the bell from that `Term`
-  and redraws only when the tab label changed.
+  takes the title change, the clipboard request, the bell, and
+  `Term::running` from that `Term` and redraws only when the tab label or the
+  tab state changed.
+- `Tab::running` copies `Term::running`, and `Tab::attention` is set by a bell
+  that rings while the tab is in the background or its window has no focus.
+  Selecting the tab in a focused window, or focusing the window of the active
+  tab, clears it. `View::states` holds one `TabState` per tab for the
+  `Overlay`, with `Attention` ahead of `Running`. `redraw` reads the active
+  tab before it composes, and `wake` reads a background tab.
+- The previous-tab and next-tab actions step the active index by one and wrap
+  around at the ends, and do nothing with one tab.
 - The tab bar is drawn while two or more tabs are open. It takes one cell
   height plus the padding at the top of the window, so opening the second tab
   and closing it resize every session.
@@ -547,6 +557,12 @@ instead, because full-screen applications redraw it themselves.
   than 0 tags the nearest prompt row at or above the cursor as failed. A
   reflow moves the tags of a logical line to its first row, and the marks are
   ignored on the alternate screen.
+- `C` sets `Term::running`, and `A` and `D` clear it. A full-screen
+  application that a command started keeps it set, because the marks are
+  ignored on the alternate screen.
+- OSC 9 with a message and OSC 777 with `notify` set the same flag as the
+  bell. OSC 9 with `4` as its first parameter reports progress and is
+  ignored.
 - `Term::prompt_before`, `Term::prompt_after`, and `Term::last_output` read
   the tags for the prompt shortcuts and the copy of the last output. `Scene`
   draws a bar in palette color 9 in the left padding of a failed prompt row.
@@ -867,6 +883,12 @@ flowchart TD
   visible row.
 - The cached quads of the lines start below the tab bar. Showing or hiding the
   bar marks every line stale.
+- A tab whose `TabState` is `Running` or `Attention` gets one textured quad of
+  a disc, colored with palette color 4 or 3 and centered one cell from the
+  right end of the tab. `Scene::dot` rasterizes the disc once into the atlas
+  with a diameter of three eighths of the cell height, and
+  `Scene::forget_glyphs` drops it with the glyphs. The title stops two cells
+  before the right end, so the dot never covers it.
 - `Scene` keeps the picture quads of each line beside its background and glyph
   quads. A frame appends them after the glyphs, ordered by serial number, and
   lists the quads as layers: the text, one layer for each run of quads that

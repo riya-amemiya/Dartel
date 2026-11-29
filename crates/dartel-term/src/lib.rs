@@ -157,6 +157,7 @@ pub struct Term {
     cursor_shape: CursorShape,
     title: String,
     directory: Option<(String, String)>,
+    running: bool,
     links: Vec<Arc<str>>,
     link_ids: HashMap<Arc<str>, u16>,
     keyboard: Vec<u8>,
@@ -202,6 +203,7 @@ impl Term {
             cursor_shape: CursorShape::default(),
             title: String::new(),
             directory: None,
+            running: false,
             links: Vec::new(),
             link_ids: HashMap::new(),
             keyboard: Vec::new(),
@@ -325,6 +327,11 @@ impl Term {
         self.directory
             .as_ref()
             .map(|(host, path)| (host.as_str(), path.as_str()))
+    }
+
+    #[must_use]
+    pub fn running(&self) -> bool {
+        self.running
     }
 
     #[must_use]

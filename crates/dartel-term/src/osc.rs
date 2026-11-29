@@ -66,6 +66,8 @@ impl Term {
                     self.palette_command(index, spec, terminator);
                 }
             }
+            [b"9", b"4", ..] => {}
+            [b"9", _, ..] | [b"777", b"notify", ..] => self.outbox.bell = true,
             [b"10", spec, ..] => {
                 self.palette.foreground =
                     self.dynamic_color(10, self.palette.foreground, spec, terminator);
@@ -133,9 +135,16 @@ impl Term {
     fn shell_mark(&mut self, kind: &[u8], rest: &[&[u8]]) {
         let line = self.cursor.line;
         match kind.first() {
-            Some(b'A') => self.grid.row_mut(line).tag(PROMPT),
-            Some(b'C') => self.grid.row_mut(line).tag(OUTPUT),
+            Some(b'A') => {
+                self.running = false;
+                self.grid.row_mut(line).tag(PROMPT);
+            }
+            Some(b'C') => {
+                self.running = true;
+                self.grid.row_mut(line).tag(OUTPUT);
+            }
             Some(b'D') => {
+                self.running = false;
                 let failed = rest
                     .first()
                     .and_then(|code| std::str::from_utf8(code).ok())

@@ -32,9 +32,9 @@ const NAME_BYTES: RangeInclusive<usize> = 1..=255;
 const SHADES: [&str; 8] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 ];
-const MAGIC: &[u8; 8] = b"DARTEL\x00\x07";
+const MAGIC: &[u8; 8] = b"DARTEL\x00\x08";
 const LANGUAGE_CODES: [&str; 2] = ["en", "ja"];
-const ACTIONS: usize = 27;
+const ACTIONS: usize = 29;
 const ACTION_NAMES: [&str; ACTIONS] = [
     "paste",
     "copy",
@@ -45,6 +45,8 @@ const ACTION_NAMES: [&str; ACTIONS] = [
     "new-tab",
     "close-tab",
     "new-window",
+    "previous-tab",
+    "next-tab",
     "tab-1",
     "tab-2",
     "tab-3",
@@ -110,6 +112,8 @@ const DEFAULT_KEYS: [Option<Shortcut>; ACTIONS] = [
     Some(primary(Key::Character('t'))),
     Some(primary(Key::Character('w'))),
     Some(primary(Key::Character('n'))),
+    Some(primary(Key::Named(Named::Left))),
+    Some(primary(Key::Named(Named::Right))),
     Some(primary(Key::Character('1'))),
     Some(primary(Key::Character('2'))),
     Some(primary(Key::Character('3'))),
@@ -233,6 +237,8 @@ pub enum Action {
     NewTab,
     CloseTab,
     NewWindow,
+    PreviousTab,
+    NextTab,
     Tab1,
     Tab2,
     Tab3,
@@ -264,6 +270,8 @@ impl Action {
         Action::NewTab,
         Action::CloseTab,
         Action::NewWindow,
+        Action::PreviousTab,
+        Action::NextTab,
         Action::Tab1,
         Action::Tab2,
         Action::Tab3,

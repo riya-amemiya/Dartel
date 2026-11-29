@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use dartel_config::{Action, Config, FONT_SIZE, Locations, Named, Shortcut};
 use dartel_pty::Size;
-use dartel_render::{Gpu, Library, Overlay, Scene};
+use dartel_render::{Gpu, Library, Overlay, Scene, TabState};
 use dartel_search::{Case, Query};
 use dartel_term::{Modes, Point, Selection, Span, Target};
 use winit::application::ApplicationHandler;
@@ -93,6 +93,20 @@ struct Tab {
     search: Option<Search>,
     held: Option<Instant>,
     mouse: bool,
+    running: bool,
+    attention: bool,
+}
+
+impl Tab {
+    fn state(&self) -> TabState {
+        if self.attention {
+            TabState::Attention
+        } else if self.running {
+            TabState::Running
+        } else {
+            TabState::Idle
+        }
+    }
 }
 
 struct View {
@@ -108,6 +122,7 @@ struct View {
     size: PhysicalSize<u32>,
     tabs: Vec<Tab>,
     labels: Vec<String>,
+    states: Vec<TabState>,
     active: usize,
     spawned: Rc<Cell<u64>>,
     request: Option<Request>,
@@ -502,6 +517,7 @@ impl View {
             size,
             tabs: Vec::new(),
             labels: Vec::new(),
+            states: Vec::new(),
             active: 0,
             spawned,
             request: None,
@@ -560,6 +576,8 @@ impl View {
                 search: None,
                 held: None,
                 mouse: true,
+                running: false,
+                attention: false,
             });
             self.select(self.tabs.len() - 1);
         });
@@ -586,7 +604,11 @@ impl View {
         self.reported = None;
         self.caret = None;
         self.blink = Instant::now();
-        let tab = &self.tabs[index];
+        let tab = &mut self.tabs[index];
+        tab.attention &= !self.focused;
+        if let Some(state) = self.states.get_mut(index) {
+            *state = tab.state();
+        }
         self.window.set_title(caption(&tab.title));
         if self.focused && tab.session.term().modes().contains(Modes::FOCUS) {
             tab.session.send(b"\x1b[I".to_vec());
@@ -608,6 +630,7 @@ impl View {
             .enumerate()
             .map(|(index, tab)| label(index, &tab.title))
             .collect();
+        self.states = self.tabs.iter().map(Tab::state).collect();
         self.find();
     }
 
@@ -624,9 +647,23 @@ impl View {
                 self.labels[index] = label(index, &tab.title);
                 self.window.request_redraw();
             }
+            tab.running = term.running();
             (term.take_clipboard(), term.take_bell())
         };
+        tab.attention |= bell;
+        if self.states[index] != tab.state() {
+            self.states[index] = tab.state();
+            self.window.request_redraw();
+        }
         self.deliver(clipboard, bell);
+    }
+
+    fn cycle(&mut self, forward: bool) {
+        let count = self.tabs.len();
+        if count > 1 {
+            self.leave();
+            self.select((self.active + if forward { 1 } else { count - 1 }) % count);
+        }
     }
 
     fn close(&mut self, index: usize) {
@@ -794,6 +831,10 @@ impl View {
             }
             self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
             self.animation = term.animate(Instant::now());
+            let bell = term.take_bell();
+            tab.running = term.running();
+            tab.attention |= bell && !self.focused;
+            self.states[self.active] = tab.state();
             self.scene.compose(
                 &term,
                 &Overlay {
@@ -815,6 +856,7 @@ impl View {
                         .and_then(|search| search.matches.get(search.current).copied()),
                     banner: banner.as_deref(),
                     tabs: &self.labels,
+                    states: &self.states,
                     active: self.active,
                     width: self.size.width,
                 },
@@ -823,7 +865,7 @@ impl View {
             (
                 term.palette().background,
                 term.take_clipboard(),
-                term.take_bell(),
+                bell,
                 (term.cursor().line, term.cursor().column),
             )
         };
@@ -871,6 +913,9 @@ impl View {
     fn focus(&mut self, focused: bool) {
         self.focused = focused;
         self.blink = Instant::now();
+        let tab = &mut self.tabs[self.active];
+        tab.attention &= !focused;
+        self.states[self.active] = tab.state();
         if self.session().term().modes().contains(Modes::FOCUS) {
             self.session()
                 .send(if focused { b"\x1b[I" } else { b"\x1b[O" }.to_vec());
@@ -1272,6 +1317,8 @@ impl View {
             }
             Action::CloseTab => self.close(self.active),
             Action::NewWindow => self.request = Some(Request::Window(self.directory())),
+            Action::PreviousTab => self.cycle(false),
+            Action::NextTab => self.cycle(true),
             Action::Tab1
             | Action::Tab2
             | Action::Tab3
