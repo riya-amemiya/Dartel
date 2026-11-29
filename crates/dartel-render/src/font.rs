@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use fontdb::{Database, Family, ID, Query, Stretch, Style, Weight};
@@ -33,6 +33,11 @@ const FALLBACKS: &[&str] = &[
     "Noto Color Emoji",
     "DejaVu Sans Mono",
 ];
+
+#[cfg(target_os = "macos")]
+const INTERFACE: &[&str] = &["Hiragino Sans", "Helvetica Neue"];
+#[cfg(not(target_os = "macos"))]
+const INTERFACE: &[&str] = &["Noto Sans CJK JP", "DejaVu Sans", "Liberation Sans"];
 
 pub const REGULAR: usize = 0;
 const SCRIPTS: [Tag; 2] = [tag_from_bytes(b"DFLT"), tag_from_bytes(b"latn")];
@@ -85,6 +90,11 @@ pub struct Ligature {
     pub start: usize,
     pub cells: usize,
     pub glyph: u16,
+}
+
+pub struct Typeface {
+    pub data: Arc<dyn AsRef<[u8]> + Send + Sync>,
+    pub index: u32,
 }
 
 pub struct Library(Database);
@@ -223,6 +233,63 @@ impl Fonts {
     pub fn set_size(&mut self, size: f32) {
         self.size = size;
         self.metrics = self.measure();
+    }
+
+    pub fn families(&self) -> Vec<(String, bool)> {
+        let mut families = BTreeMap::new();
+        for face in self.database.faces() {
+            if let Some((name, _)) = face.families.first()
+                && !name.starts_with('.')
+            {
+                families
+                    .entry(name.clone())
+                    .and_modify(|monospaced| *monospaced |= face.monospaced)
+                    .or_insert(face.monospaced);
+            }
+        }
+        families.into_iter().collect()
+    }
+
+    fn named(&self, names: &[&str]) -> Vec<ID> {
+        names
+            .iter()
+            .filter_map(|name| {
+                self.database.query(&Query {
+                    families: &[Family::Name(name)],
+                    ..Query::default()
+                })
+            })
+            .collect()
+    }
+
+    fn typefaces(&mut self, ids: &[ID]) -> Vec<Typeface> {
+        let mut seen = Vec::new();
+        ids.iter()
+            .filter_map(|&id| {
+                if seen.contains(&id) {
+                    return None;
+                }
+                seen.push(id);
+                let slot = self.load(id)?;
+                Some(Typeface {
+                    data: Arc::clone(&self.faces[slot].data),
+                    index: self.database.face(id)?.index,
+                })
+            })
+            .collect()
+    }
+
+    pub fn interface(&mut self) -> [Vec<Typeface>; 2] {
+        let regular = self.faces[self.styles[REGULAR]].id;
+        let fallbacks = self.named(FALLBACKS);
+        let proportional: Vec<ID> = self
+            .named(INTERFACE)
+            .into_iter()
+            .chain([regular])
+            .chain(fallbacks.iter().copied())
+            .collect();
+        let monospace: Vec<ID> = [regular].into_iter().chain(fallbacks).collect();
+        [self.typefaces(&proportional), self.typefaces(&monospace)]
     }
 
     fn load(&mut self, id: ID) -> Option<usize> {

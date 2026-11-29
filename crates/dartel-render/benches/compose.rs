@@ -126,7 +126,6 @@ fn frame(scene: &mut Scene, term: &mut Term, width: u32) -> Duration {
             matches: &[],
             current: None,
             banner: None,
-            sheet: None,
             tabs: &[],
             active: 0,
             width,

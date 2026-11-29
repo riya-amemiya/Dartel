@@ -24,6 +24,9 @@ dartel-render = { path = "crates/dartel-render" }
 dartel-search = { path = "crates/dartel-search" }
 dartel-term = { path = "crates/dartel-term" }
 dartel-vt = { path = "crates/dartel-vt" }
+egui = { version = "=0.37.0", default-features = false }
+egui-wgpu = { version = "=0.37.0", default-features = false }
+egui-winit = { version = "=0.37.0", default-features = false }
 fontdb = "=0.24.0"
 hc-internal = "=1.4.0"
 memchr = "=2.8.3"

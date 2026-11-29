@@ -11,6 +11,8 @@ dartel-render.workspace = true
 dartel-search.workspace = true
 dartel-term.workspace = true
 dartel-vt.workspace = true
+egui.workspace = true
+egui-winit.workspace = true
 winit.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

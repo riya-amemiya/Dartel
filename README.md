@@ -11,7 +11,8 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - GPU rendering with wgpu, one draw call for a frame of text
 - VT parser that scans runs of printable ASCII with NEON or SSE2
 - Several windows, each with its own tabs and a tab bar that Dartel draws
-- Settings in a panel over the terminal, and in a TOML file that is loaded and saved on request
+- Settings in a settings window with font menus and color pickers, and in a TOML file that is loaded and saved on request
+- English and Japanese for the menu bar, the settings window, the prompts, and the notices
 - Scrollback with literal and regex search, and a bar on the right edge that shows the position while the view is scrolled back
 - Lines rewrap when the window width changes
 - True color and 256 colors, bold, dim, italic, straight, double, curly, dotted, and dashed underlines, strikethrough, and inverse
@@ -57,7 +58,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 | Load the settings from a file | Command+L | Ctrl+Shift+L | `load-settings` |
 | Scroll one page | Shift+PageUp, Shift+PageDown | Shift+PageUp, Shift+PageDown | `page-up`, `page-down` |
 | Stop or resume passing the mouse to the application of the tab | Command+R | Ctrl+Shift+R | `mouse-reporting` |
-| Open or close the settings panel | Command+, | Ctrl+Shift+, | `settings` |
+| Open the settings window | Command+, | Ctrl+Shift+, | `settings` |
 | Open the link, URL, or path under the pointer | Command+click | Ctrl+Shift+click | |
 | Select a rectangle | Option+drag | Alt+drag | |
 
@@ -87,7 +88,7 @@ On macOS, Dartel puts its actions in the menu bar, and an item acts on the windo
 | View | Bigger, Smaller, Default Size, Allow Mouse Reporting, Previous Prompt, Next Prompt, Page Up, Page Down |
 | Window | Minimize, Zoom, Select Tab 1 to Select Tab 9, Bring All to Front |
 
-Each item that runs an action shows the shortcut of that action, and a load of the settings updates them. A shortcut that matches an item runs through the menu, so it works while an input method is active. Allow Mouse Reporting carries a check mark while the active tab of the window in front passes the mouse to its application. Linux has no menu bar, and the shortcuts work the same.
+Each item that runs an action shows the shortcut of that action, and a load of the settings updates them. A shortcut that matches an item runs through the menu, so it works while an input method is active. Allow Mouse Reporting carries a check mark while the active tab of the window in front passes the mouse to its application. With `interface.language` set to `"ja"`, the menus and items are in Japanese. While the settings window is in front, Copy and Paste act on its text fields and Close Tab closes it. Linux has no menu bar, and the shortcuts work the same.
 
 ## Tabs
 
@@ -205,11 +206,23 @@ dartel config load [FILE]
 
 In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the colors, and the shortcuts to every open window at once. The scrollback limit applies to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
 
-Command+, on macOS, or Ctrl+Shift+, on Linux, opens a panel over the terminal that lists every key below with its value. Up and Down choose a key, Page Up, Page Down, Home, and End move further, Enter opens the value for editing, a second Enter applies it, and Escape leaves the editor or closes the panel. A value is typed without the quotes of TOML, and the fallback fonts are written as names separated by commas. A value that a load would reject stays in the editor, and the bottom line shows the reason. An applied value reaches every open window as a load does, and it is kept for the next start. The panel never writes the TOML file, and a save writes the changed settings to it.
+Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so does Settings… in the Dartel menu. It shows every key below as a control.
+
+- The language and the font family are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button.
+- The sizes and the scrollback limit are number fields that change by dragging or by typing.
+- Each color is a swatch that opens a color picker, with its hex code beside it.
+- Each shortcut is a text field in the form described in [Shortcuts](#shortcuts), applied with Enter. A shortcut that a load would reject is put back, and the bottom of the window shows the reason in English.
+
+A change reaches every open window as a load does, and it is kept for the next start. A change other than the font size keeps the size that a font size shortcut set in each window. The settings window never writes the TOML file, and a save writes the changed settings to it.
+
+`interface.language` chooses English or Japanese for the menu bar, the settings window, the prompts, and the notices. Error messages stay in English.
 
 A file may leave out any key, and a missing key keeps its default. An unknown key, a wrong type, or a value outside its range stops the load with the line number, and the kept result stays as it was.
 
 ```toml
+[interface]
+language = "en"
+
 [font]
 family = "Menlo"
 fallback = []
@@ -280,6 +293,7 @@ settings = "cmd+,"
 
 | Key | Range | Default |
 | --- | --- | --- |
+| `interface.language` | `"en"` for English or `"ja"` for Japanese | `"en"` |
 | `font.family` | A font family name | `Menlo` on macOS, `DejaVu Sans Mono` on Linux |
 | `font.fallback` | An array of at most 16 font family names, each 1 to 255 bytes of UTF-8 | `[]` |
 | `font.size` | 4 to 96 | 13 |

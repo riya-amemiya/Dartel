@@ -4,8 +4,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use dartel_config::{
-    Action, Config, Error, Key, Keys, Locations, Modifiers, Named, Shortcut, active, expand, keep,
-    load, save, toml,
+    Action, Config, Error, Key, Keys, Language, Locations, Modifiers, Named, Shortcut, active,
+    expand, keep, load, save, toml,
 };
 use dartel_term::{Palette, Rgb};
 
@@ -70,7 +70,10 @@ const DEFAULT_SHORTCUTS: [&str; 27] = [
     "ctrl+shift+,",
 ];
 
-const DOCUMENT: &str = "[font]
+const DOCUMENT: &str = "[interface]
+language = \"en\"
+
+[font]
 family = \"Test Mono\"
 fallback = []
 size = 13.0
@@ -266,6 +269,58 @@ fn font_settings_are_read() {
     let config = Config::from_toml("[font]\nfamily = \"Monaco\"\nsize = 15.5").unwrap();
     assert_eq!(config.font_family, "Monaco");
     assert_eq!(config.font_size, 15.5);
+}
+
+#[test]
+fn default_language_is_english() {
+    assert_eq!(Config::default().language, Language::English);
+}
+
+#[test]
+fn language_is_read() {
+    assert_eq!(
+        Config::from_toml("[interface]\nlanguage = \"ja\"")
+            .unwrap()
+            .language,
+        Language::Japanese
+    );
+}
+
+#[test]
+fn language_codes_are_en_and_ja() {
+    assert_eq!(Language::ALL.map(Language::code), ["en", "ja"]);
+}
+
+#[test]
+fn unknown_language_is_rejected() {
+    assert_eq!(
+        rejected("[interface]\nlanguage = \"fr\""),
+        refusal(2, "`interface.language` must be \"en\" or \"ja\"")
+    );
+}
+
+#[test]
+fn language_that_is_not_a_string_is_rejected() {
+    assert_eq!(
+        rejected("[interface]\nlanguage = 1"),
+        refusal(2, "`interface.language` must be \"en\" or \"ja\"")
+    );
+}
+
+#[test]
+fn unknown_interface_key_is_rejected() {
+    assert_eq!(
+        rejected("[interface]\ntheme = \"dark\""),
+        refusal(2, "unknown key `interface.theme`")
+    );
+}
+
+#[test]
+fn with_reads_a_language() {
+    assert_eq!(
+        changed("interface.language", "ja").language,
+        Language::Japanese
+    );
 }
 
 #[test]
@@ -1000,6 +1055,7 @@ fn load_keeps_the_fallback_fonts_for_the_next_start() {
 #[test]
 fn encoded_config_decodes_to_the_same_config() {
     let config = Config {
+        language: Language::Japanese,
         font_family: "\u{30e1}\u{30a4}\u{30ea}\u{30aa}".to_owned(),
         font_fallback: vec!["IPAGothic".to_owned(), "\u{6587}\u{6cc9}".to_owned()],
         font_size: 15.5,
@@ -1041,9 +1097,34 @@ fn encoded_keys_decode_to_the_same_keys() {
 #[test]
 fn encode_writes_two_bytes_for_each_action_before_the_font_family() {
     let encoded = sample().encode();
-    assert_eq!(encoded.len(), 144 + "Test Mono".len());
+    assert_eq!(encoded.len(), 145 + "Test Mono".len());
     assert_eq!(&encoded[89..91], &[6, b'v']);
     assert_eq!(&encoded[135..143], &[4, 0x84, 4, 0x85, 6, b'r', 6, b',']);
+}
+
+#[test]
+fn encode_writes_the_language_after_the_shortcuts() {
+    let encoded = Config {
+        language: Language::Japanese,
+        ..sample()
+    }
+    .encode();
+    assert_eq!(encoded[143], 1);
+    assert_eq!(sample().encode()[143], 0);
+}
+
+#[test]
+fn encoded_language_decodes_to_the_same_language() {
+    let config = Config {
+        language: Language::Japanese,
+        ..sample()
+    };
+    assert_eq!(Config::decode(&config.encode()), Some(config));
+}
+
+#[test]
+fn decode_rejects_an_unknown_language() {
+    assert_eq!(Config::decode(&patched(143, &[2])), None);
 }
 
 #[test]
@@ -1058,8 +1139,8 @@ fn encode_writes_the_fallback_fonts_with_their_lengths_before_the_font_family() 
         ..sample()
     }
     .encode();
-    assert_eq!(&encoded[143..156], b"\x02\x03IPA\x07Unifont");
-    assert_eq!(&encoded[156..], b"Test Mono");
+    assert_eq!(&encoded[144..157], b"\x02\x03IPA\x07Unifont");
+    assert_eq!(&encoded[157..], b"Test Mono");
 }
 
 #[test]
@@ -1074,40 +1155,40 @@ fn encoded_fallback_fonts_at_the_limits_decode_to_the_same_config() {
 #[test]
 fn decode_rejects_a_truncated_state() {
     let encoded = sample().encode();
-    for length in [0, 7, 15, 23, 25, 27, 31, 88, 142, 143] {
+    for length in [0, 7, 15, 23, 25, 27, 31, 88, 142, 143, 144] {
         assert_eq!(Config::decode(&encoded[..length]), None);
     }
 }
 
 #[test]
 fn decode_rejects_the_state_of_the_previous_format() {
-    assert_eq!(Config::decode(&patched(7, &[5])), None);
+    assert_eq!(Config::decode(&patched(7, &[6])), None);
 }
 
 #[test]
 fn decode_rejects_more_than_sixteen_fallback_fonts() {
-    assert_eq!(Config::decode(&patched(143, &[17])), None);
+    assert_eq!(Config::decode(&patched(144, &[17])), None);
 }
 
 #[test]
 fn decode_rejects_an_empty_fallback_font_name() {
-    assert_eq!(Config::decode(&patched(143, &[1, 0])), None);
+    assert_eq!(Config::decode(&patched(144, &[1, 0])), None);
 }
 
 #[test]
 fn decode_rejects_a_fallback_font_name_cut_by_the_end_of_the_state() {
-    assert_eq!(Config::decode(&patched(143, &[1, 9])), None);
+    assert_eq!(Config::decode(&patched(144, &[1, 9])), None);
 }
 
 #[test]
 fn decode_rejects_a_fallback_font_name_that_is_not_utf8() {
-    assert_eq!(Config::decode(&patched(143, &[1, 2, 0xFF, 0xFE])), None);
+    assert_eq!(Config::decode(&patched(144, &[1, 2, 0xFF, 0xFE])), None);
 }
 
 #[test]
 fn decode_accepts_an_empty_font_family() {
     assert_eq!(
-        Config::decode(&Config::default().encode()[..144]),
+        Config::decode(&Config::default().encode()[..145]),
         Some(Config {
             font_family: String::new(),
             ..Config::default()
@@ -1188,7 +1269,7 @@ fn decode_rejects_a_scrollback_outside_the_range() {
 
 #[test]
 fn decode_rejects_a_font_family_that_is_not_utf8() {
-    assert_eq!(Config::decode(&patched(144, &[0xFF])), None);
+    assert_eq!(Config::decode(&patched(145, &[0xFF])), None);
 }
 
 #[test]
@@ -1426,6 +1507,7 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
         "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
     ];
     let expected: Vec<String> = [
+        "interface.language",
         "font.family",
         "font.fallback",
         "font.size",

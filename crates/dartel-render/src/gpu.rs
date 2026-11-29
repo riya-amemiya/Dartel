@@ -153,8 +153,15 @@ fn key(picture: &Arc<Picture>) -> usize {
     Arc::as_ptr(picture).addr()
 }
 
-impl Gpu {
-    pub fn new(window: Arc<Window>) -> Result<Gpu, Box<dyn Error>> {
+pub(crate) struct Link {
+    pub surface: wgpu::Surface<'static>,
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub config: wgpu::SurfaceConfiguration,
+}
+
+impl Link {
+    pub fn new(window: Arc<Window>) -> Result<Link, Box<dyn Error>> {
         let size = window.inner_size();
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(window)?;
@@ -178,6 +185,23 @@ impl Gpu {
             .unwrap_or(config.format);
         config.desired_maximum_frame_latency = 1;
         surface.configure(&device, &config);
+        Ok(Link {
+            surface,
+            device,
+            queue,
+            config,
+        })
+    }
+}
+
+impl Gpu {
+    pub fn new(window: Arc<Window>) -> Result<Gpu, Box<dyn Error>> {
+        let Link {
+            surface,
+            device,
+            queue,
+            config,
+        } = Link::new(window)?;
 
         let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {

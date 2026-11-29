@@ -39,9 +39,9 @@ flowchart TD
 | `dartel-image` | `lib`, `base64`, `inflate`, `png`, `sixel`, `scale` | Base64, zlib, PNG, and Sixel decoding into RGBA pixels, and scaling into premultiplied pixels |
 | `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `color`, `find`, `graphics`, `placeholder`, `keys`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the kitty keyboard encoding, and the `Perform` implementation |
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory, resize, hangup, and the host name |
-| `dartel-config` | `lib`, `toml` | Settings, the TOML parser, the list and the one-key edits of the settings panel, the saved state, and the file locations |
-| `dartel-render` | `scene`, `font`, `gpu` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, font discovery, shaping, and rasterization, the wgpu surface, the picture textures, and the draw calls |
-| `dartel` | `main`, `app`, `session`, `input`, `clipboard`, `opener`, `crash`, `menu` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the settings panel, shortcuts, the threads around each PTY, key events, the clipboard, the launch of links, the crash log, and the macOS menu bar |
+| `dartel-config` | `lib`, `toml` | Settings, the language, the TOML parser, the one-key edits that check a shortcut, the saved state, and the file locations |
+| `dartel-render` | `scene`, `font`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, font discovery, shaping, and rasterization, the wgpu surface, the picture textures, the draw calls, the font list and fonts of the settings window, and the egui painter of the settings window |
+| `dartel` | `main`, `app`, `session`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, key events, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Threads and data flow
 
@@ -113,7 +113,7 @@ starts the thread again before it creates its window. A settings load that
 changes `font.family` or `font.fallback` scans on the UI thread, where
 `View::apply` builds the new `Scene`. Any other change keeps the `Scene`, and a
 new font size or padding goes through `Scene::rescale`, so a color or a
-shortcut changed in the settings panel costs no scan.
+shortcut changed in the settings window costs no scan.
 
 `run` calls `crash::install` before it starts the font scan, so the panic hook
 covers every thread above. A panic appends a report to `crash.log` next to the
@@ -140,6 +140,9 @@ flowchart TD
     handle --> request{"View request set"}
     request -- "Window" --> create["App creates a View from App config"]
     request -- "Apply" --> apply["App applies the config to every View and keeps it"]
+    request -- "Settings" --> open["App opens or focuses the settings window"]
+    form["WindowEvent for the settings window"] --> settings["Settings runs egui"]
+    settings -- "a changed Config" --> keep["App keeps the state file and applies the config"]
     handle --> empty{"Tabs left in the View"}
     empty -- no --> remove["Remove the View"]
     remove --> last{"Views left"}
@@ -156,9 +159,14 @@ flowchart TD
   `View::directory` gives for the active tab, the rule a new tab uses. `App`
   builds the `View` from its own `Config`, so the window has the size in cells
   of the settings and the font size of the settings.
-- A settings load, and a value applied in the settings panel, request `Apply`
-  with the new `Config`. `App` runs `View::apply` on every window and replaces
-  its own `Config`, which later windows start from.
+- A settings load requests `Apply` with the loaded `Config`, and a change in
+  the settings window returns its `Config` to `App`, which first writes it to
+  the state file through `dartel_config::keep`. Both end in `App::apply`, which
+  runs `View::apply` on every window, gives the `Config` to the settings
+  window, and replaces its own `Config`, which later windows start from.
+- `View::apply` keeps the font size that a zoom shortcut set in the window
+  while the font size of the settings stays the same, so a color or a shortcut
+  change leaves every zoom alone.
 - The close request of a window calls `Session::close` for each of its tabs.
   A window whose last tab closed is removed, and the event loop exits after
   the last window.
@@ -182,6 +190,43 @@ flowchart TD
 - `App::about_to_wait` gives the Allow Mouse Reporting item the state of
   `Tab::mouse` of the active tab of the focused window. `Bar::check` keeps the
   last state and calls into AppKit only when it changes.
+- `Bar::install` takes the language and labels the items from `words` and
+  the menu titles in `menu.rs`. A change of `Config::language` builds the
+  menu bar again, with the check mark it had.
+- While the settings window has focus, `App::command` gives Paste and Copy to
+  its text fields as egui events, Close Tab closes it, and Settings does
+  nothing. Key equivalents never reach that window, so without this a
+  Command+V there would paste into a terminal.
+
+## Settings window
+
+`App` holds at most one `Settings`, which owns a second winit window, a
+`Form`, an egui `Context`, and an `egui_winit::State`.
+
+- `Form` is the painter. `gpu::Link` creates the wgpu instance, surface,
+  device, and queue for a window, and both `Gpu::new` and `Form::new` use it.
+  `Form::draw` applies the texture deltas of egui, draws the tessellated
+  primitives with `egui_wgpu::Renderer`, and frees the textures egui released.
+  It drains the deltas on every path, because egui panics when a delta with
+  entries is dropped.
+- The window opens from the `Scene` of the window that asked. `Scene::families`
+  lists every installed family with whether it is monospaced, and
+  `Scene::interface_fonts` gives egui the faces it draws with: the interface
+  fonts of the platform, the font of the terminal, and the fallback fonts for
+  Japanese. egui has no font of its own here, because its default fonts are
+  turned off.
+- `Settings::draft` is the `Config` the controls edit. After a frame,
+  `Settings::redraw` returns the draft as soon as it differs from the applied
+  `Config` and no control is being dragged, so dragging a number or a color
+  applies once, at the release.
+- A shortcut field is checked on focus loss through `Config::with`, so the
+  window accepts the shortcuts a load accepts, with the same message.
+- egui runs only on an event of the settings window or at the repaint
+  deadline that egui returns, which `App::about_to_wait` adds to the deadlines
+  of the terminal windows.
+- egui-winit is built without its clipboard. On Linux, a paste key fills its
+  clipboard from `clipboard::read` before the event reaches it, and a copy in
+  egui goes to `clipboard::write`.
 
 ## Tabs
 
@@ -240,28 +285,25 @@ flowchart LR
     parse --> live["Every running window, through View apply"]
     state -- "start-up, Config decode" --> config["Config"]
     config -- "save, Config to_toml" --> file
-    config -- "Config settings" --> panel["Settings panel"]
-    panel -- "Config with" --> edited["Config with one key changed"]
-    edited -- "keep" --> state
-    edited --> live
+    config --> window["Settings window"]
+    window -- "keep" --> state
+    window --> live
 ```
 
-- The settings panel lists `Config::settings`, which parses the output of
-  `Config::to_toml` and flattens it into one `Setting` per key in file order,
-  with the value as the user types it: text without quotes, numbers as
-  written, and the fallback fonts joined by commas. `Config::with` writes a
-  TOML document of one table and one key from the typed value, in the form the
-  key had in that output, and applies it to a copy of the `Config` through the
-  same section functions that `Config::from_toml` uses. A value the panel
-  accepts is a value a load accepts, with the same error message.
-- `dartel_config::keep` writes the state file, and both `load` and the panel
-  go through it. The panel never writes the TOML file.
-- `View::panel` holds the list, the chosen key, the first line shown, the
-  value being edited, and the last message. The panel starts from the
-  `Config` of the window with the font size of the settings, so a zoom in one
-  window never reaches the settings through the panel. While it is open, keys
-  and IME text go to it, mouse buttons and the wheel do nothing, and the
-  banner shows the edited value, an error, or the position in the list.
+- `Config::settings` parses the output of `Config::to_toml` and flattens it
+  into one `Setting` per key in file order, with the value as the user types
+  it: text without quotes, numbers as written, and the fallback fonts joined
+  by commas. `Config::with` writes a TOML document of one table and one key
+  from a typed value, in the form the key had in that output, and applies it
+  to a copy of the `Config` through the same section functions that
+  `Config::from_toml` uses. The settings window checks shortcuts with it.
+- `dartel_config::keep` writes the state file, and both `load` and the
+  settings window go through it. The settings window never writes the TOML
+  file.
+- `Config::language` is `[interface] language`, `"en"` or `"ja"`, and one byte
+  of the state file after the shortcuts. `words::words` gives the strings of
+  the settings window, the prompts, and the notices for it, and error
+  messages stay in English.
 
 - `toml::parse` is a single pass over the bytes of the input. Keys and
   unescaped strings borrow from the input. A table is a vector of entries in
@@ -815,14 +857,10 @@ flowchart TD
   background quads of the rows and before their glyph quads, so the text stays
   on top of it.
 - Overlays are appended after the cached quads on every frame. They are search
-  matches, the scroll position bar, the cursor, the settings panel, the banner
-  on the last line, the IME preedit text, and the tab bar. The banner shows
-  the settings panel, the search prompt, a settings prompt, or a notice, and
-  keeps the end of a text that is wider than the window.
-- The settings panel is one quad of the background color over every line,
-  one quad of the foreground color behind the chosen line, and a `Label` for
-  each line above the banner. It is built only while the panel is open, and
-  it leaves the cached lines alone, so closing it needs no rebuild.
+  matches, the scroll position bar, the cursor, the banner on the last line,
+  the IME preedit text, and the tab bar. The banner shows the search prompt, a
+  settings prompt, or a notice, and keeps the end of a text that is wider than
+  the window.
 - The scroll position bar is one quad on the right edge of the window, drawn
   only while the view is scrolled back. Its length is the share of all rows
   that the screen shows, at least one cell, and its position follows the first

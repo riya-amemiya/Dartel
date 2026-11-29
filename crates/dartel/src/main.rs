@@ -6,6 +6,8 @@ mod input;
 mod menu;
 mod opener;
 mod session;
+mod settings;
+mod words;
 
 use std::env;
 use std::error::Error;
