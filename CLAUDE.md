@@ -83,7 +83,7 @@ Dartel/
 │   │       └── pty_test.rs
 │   ├── dartel-config/        # Settings
 │   │   ├── src/
-│   │   │   ├── lib.rs        # Config, shortcuts, TOML and state codecs, panel settings, locations, save, load
+│   │   │   ├── lib.rs        # Config, language, shortcuts, TOML and state codecs, one-key edits, locations, save, load
 │   │   │   └── toml.rs       # TOML parser
 │   │   └── tests/
 │   │       ├── config_test.rs
@@ -93,7 +93,8 @@ Dartel/
 │   │   │   └── compose.rs    # Time of one Scene::compose call over generated screens
 │   │   └── src/
 │   │       ├── lib.rs        # Exports
-│   │       ├── font.rs       # System font scan, font discovery, fallback, shaping, rasterization
+│   │       ├── font.rs       # System font scan, font discovery, fallback, shaping, rasterization, font list
+│   │       ├── form.rs       # egui painter and fonts of the settings window
 │   │       ├── gpu.rs        # wgpu surface, glyph atlas, picture textures, draw calls
 │   │       ├── scene.rs      # Rows to quads, glyph cache, ligatures, emoji sequences, drawn box and block glyphs, pictures, overlays, tab bar
 │   │       └── shader.wgsl   # Vertex and fragment shader
@@ -108,13 +109,15 @@ Dartel/
 │       │   └── dartel.zsh    # precmd and preexec hooks
 │       └── src/
 │           ├── main.rs       # config and shell subcommands, font scan and event loop start
-│           ├── app.rs        # winit handler, windows, tabs, selection, prompts, settings panel, shortcuts
+│           ├── app.rs        # winit handler, windows, tabs, selection, prompts, shortcuts
 │           ├── clipboard.rs  # Clipboard through the platform commands
 │           ├── crash.rs      # Panic hook that appends a report to crash.log
 │           ├── input.rs      # Key event to byte sequence encoding
 │           ├── menu.rs       # macOS menu bar, one item per action
 │           ├── opener.rs     # Links and paths through the platform opener
-│           └── session.rs    # Reader and writer threads around the PTY
+│           ├── session.rs    # Reader and writer threads around the PTY
+│           ├── settings.rs   # Settings window built with egui
+│           └── words.rs      # English and Japanese strings
 ├── docs/
 │   └── architecture.md       # Design notes with diagrams
 └── .github/
@@ -309,12 +312,19 @@ Build and test for that target run on the macOS CI job.
   same rows in every character, and a vertical line on the same columns, so a
   new character draws its arms through `draw_arms` and the `ARMS` table.
 - The TOML file is parsed only by `dartel_config::load`. Start-up reads the
-  state file through `Config::decode`. The settings panel lists
-  `Config::settings` and changes one key through `Config::with`, which runs a
-  one-key TOML document through the section functions of `from_toml`, so a
-  new key or check in `from_toml` reaches the panel without panel code. A change to the fields of `Config`
-  changes the layout of the state file, so change the last byte of `MAGIC`
-  with it.
+  state file through `Config::decode`. The settings window checks a shortcut
+  through `Config::with`, which runs a one-key TOML document through the
+  section functions of `from_toml`, so the window and a load reject the same
+  shortcuts with the same message. A change to the fields of `Config` changes
+  the layout of the state file, so change the last byte of `MAGIC` with it.
+- The settings window edits `Settings::draft` and hands it to `App` only when
+  no control is being dragged. `App::adopt` keeps the state file and runs
+  `App::apply`, the path of a load, so every window, the menu bar, and the
+  settings window get the same `Config`. A string that a window shows goes in
+  `Words` in both languages, except error messages, which stay in English,
+  and the titles of the macOS menus, which live in `menu.rs`. `Form::draw`
+  drains the texture deltas of egui on every path, because egui panics on a
+  dropped delta that still holds entries.
 - `Config::font_fallback` holds at most 16 names of 1 to 255 bytes, because
   the state file stores the count and each length in one byte. `from_toml`
   and `decode` reject anything else.
@@ -371,8 +381,9 @@ Build and test for that target run on the macOS CI job.
   of its sequence is not drawn.
 - `Config::keys` holds parsed shortcuts, and no key event parses text. An
   `Action` has an entry in `ACTION_NAMES`, `Action::ALL`, and `DEFAULT_KEYS`
-  at the same index, an arm in `View::perform`, and an item in `menu.rs`,
-  whose id is the name of the action. Adding one changes the layout of the
+  at the same index, an arm in `View::perform`, an item in `menu.rs`, whose id
+  is the name of the action, and a label at the same index in
+  `Words::actions` of both languages. Adding one changes the layout of the
   state file. No two actions share a shortcut after a load or a
   decode.
 
@@ -426,7 +437,11 @@ selection, `ctrl+shift+v` pastes, `ctrl+shift+t` opens a tab, and
 selects the first tab, `ctrl+shift+equal`, `ctrl+shift+minus`, and
 `ctrl+shift+0` change the font size, `ctrl+shift+o` copies the last
 output, `ctrl+shift+r` stops or resumes mouse reporting for the tab, and
-`ctrl+shift+comma` opens the settings panel.
+`ctrl+shift+comma` opens the settings window. The settings window opens at
+the same place as the terminal window, so move it with `xdotool windowmove`
+before clicking its controls. `xdotool search --name` does not match the
+Japanese title, so list the windows with `xdotool search --name .` and take
+the last id.
 `xdotool search --name Dartel` prints one id for each window, and
 `xdotool windowmove` puts them side by side. These are the default
 shortcuts, and a loaded `[keys]` table replaces them. Set `HOME` to a
@@ -480,6 +495,9 @@ chromium --headless --no-sandbox --hide-scrollbars --default-background-color=00
 
 | Crate | Purpose |
 | ----- | ------- |
+| `egui` | Controls of the settings window, built without its default fonts |
+| `egui-wgpu` | Drawing of the settings window with wgpu, in `dartel-render` |
+| `egui-winit` | Input of the settings window, built without its clipboard |
 | `fontdb` | System font discovery and fallback lookup |
 | `hc-internal` | UTF-8 decoding in the parser, and the matcher, chunk split, and worker count of scrollback search |
 | `memchr` | Byte and substring search |

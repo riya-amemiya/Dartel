@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use dartel_config::{Action, Key, Keys, Modifiers, Named, Shortcut};
+use dartel_config::{Action, Key, Keys, Language, Modifiers, Named, Shortcut};
 use muda::accelerator::{Key as Pressed, KeyAccelerator, Modifiers as Held, NamedKey};
 use muda::{
     CheckMenuItem, Menu, MenuEvent, MenuEventHandler, MenuItem, PredefinedMenuItem, Submenu,
@@ -8,6 +8,7 @@ use muda::{
 use winit::event_loop::EventLoopProxy;
 
 use crate::session::Signal;
+use crate::words::{Words, words};
 
 const HELD: [(Modifiers, Held); 4] = [
     (Modifiers::CMD, Held::META),
@@ -15,44 +16,92 @@ const HELD: [(Modifiers, Held); 4] = [
     (Modifiers::SHIFT, Held::SHIFT),
     (Modifiers::ALT, Held::ALT),
 ];
-const SHELL: [Option<(Action, &str)>; 7] = [
-    Some((Action::NewWindow, "New Window")),
-    Some((Action::NewTab, "New Tab")),
+const SHELL: [Option<Action>; 7] = [
+    Some(Action::NewWindow),
+    Some(Action::NewTab),
     None,
-    Some((Action::CloseTab, "Close Tab")),
+    Some(Action::CloseTab),
     None,
-    Some((Action::SaveSettings, "Save Settings\u{2026}")),
-    Some((Action::LoadSettings, "Load Settings\u{2026}")),
+    Some(Action::SaveSettings),
+    Some(Action::LoadSettings),
 ];
-const EDIT: [Option<(Action, &str)>; 5] = [
-    Some((Action::Copy, "Copy")),
-    Some((Action::Paste, "Paste")),
-    Some((Action::CopyOutput, "Copy Output")),
+const EDIT: [Option<Action>; 5] = [
+    Some(Action::Copy),
+    Some(Action::Paste),
+    Some(Action::CopyOutput),
     None,
-    Some((Action::Search, "Find\u{2026}")),
+    Some(Action::Search),
 ];
-const ZOOM: [Option<(Action, &str)>; 3] = [
-    Some((Action::ZoomIn, "Bigger")),
-    Some((Action::ZoomOut, "Smaller")),
-    Some((Action::ZoomReset, "Default Size")),
+const ZOOM: [Option<Action>; 3] = [
+    Some(Action::ZoomIn),
+    Some(Action::ZoomOut),
+    Some(Action::ZoomReset),
 ];
-const SCROLL: [Option<(Action, &str)>; 4] = [
-    Some((Action::PreviousPrompt, "Previous Prompt")),
-    Some((Action::NextPrompt, "Next Prompt")),
-    Some((Action::PageUp, "Page Up")),
-    Some((Action::PageDown, "Page Down")),
+const SCROLL: [Option<Action>; 4] = [
+    Some(Action::PreviousPrompt),
+    Some(Action::NextPrompt),
+    Some(Action::PageUp),
+    Some(Action::PageDown),
 ];
-const TABS: [Option<(Action, &str)>; 9] = [
-    Some((Action::Tab1, "Select Tab 1")),
-    Some((Action::Tab2, "Select Tab 2")),
-    Some((Action::Tab3, "Select Tab 3")),
-    Some((Action::Tab4, "Select Tab 4")),
-    Some((Action::Tab5, "Select Tab 5")),
-    Some((Action::Tab6, "Select Tab 6")),
-    Some((Action::Tab7, "Select Tab 7")),
-    Some((Action::Tab8, "Select Tab 8")),
-    Some((Action::Tab9, "Select Tab 9")),
+const TABS: [Option<Action>; 9] = [
+    Some(Action::Tab1),
+    Some(Action::Tab2),
+    Some(Action::Tab3),
+    Some(Action::Tab4),
+    Some(Action::Tab5),
+    Some(Action::Tab6),
+    Some(Action::Tab7),
+    Some(Action::Tab8),
+    Some(Action::Tab9),
 ];
+
+struct Titles {
+    shell: &'static str,
+    edit: &'static str,
+    view: &'static str,
+    window: &'static str,
+    about: &'static str,
+    services: &'static str,
+    hide: &'static str,
+    hide_others: &'static str,
+    show_all: &'static str,
+    quit: &'static str,
+    minimize: &'static str,
+    zoom: &'static str,
+    front: &'static str,
+}
+
+const ENGLISH: Titles = Titles {
+    shell: "Shell",
+    edit: "Edit",
+    view: "View",
+    window: "Window",
+    about: "About Dartel",
+    services: "Services",
+    hide: "Hide Dartel",
+    hide_others: "Hide Others",
+    show_all: "Show All",
+    quit: "Quit Dartel",
+    minimize: "Minimize",
+    zoom: "Zoom",
+    front: "Bring All to Front",
+};
+
+const JAPANESE: Titles = Titles {
+    shell: "\u{30b7}\u{30a7}\u{30eb}",
+    edit: "\u{7de8}\u{96c6}",
+    view: "\u{8868}\u{793a}",
+    window: "\u{30a6}\u{30a4}\u{30f3}\u{30c9}\u{30a6}",
+    about: "Dartel \u{306b}\u{3064}\u{3044}\u{3066}",
+    services: "\u{30b5}\u{30fc}\u{30d3}\u{30b9}",
+    hide: "Dartel \u{3092}\u{96a0}\u{3059}",
+    hide_others: "\u{307b}\u{304b}\u{3092}\u{96a0}\u{3059}",
+    show_all: "\u{3059}\u{3079}\u{3066}\u{3092}\u{8868}\u{793a}",
+    quit: "Dartel \u{3092}\u{7d42}\u{4e86}",
+    minimize: "\u{3057}\u{307e}\u{3046}",
+    zoom: "\u{62e1}\u{5927}\u{ff0f}\u{7e2e}\u{5c0f}",
+    front: "\u{3059}\u{3079}\u{3066}\u{3092}\u{624b}\u{524d}\u{306b}\u{79fb}\u{52d5}",
+};
 
 pub struct Bar {
     _menu: Menu,
@@ -62,52 +111,67 @@ pub struct Bar {
 }
 
 impl Bar {
-    pub fn install(keys: &Keys, proxy: EventLoopProxy<Signal>) -> muda::Result<Bar> {
-        let settings = MenuItem::with_id(Action::Settings.name(), "Settings\u{2026}", true, None);
+    pub fn install(
+        keys: &Keys,
+        language: Language,
+        checked: bool,
+        proxy: EventLoopProxy<Signal>,
+    ) -> muda::Result<Bar> {
+        let words = words(language);
+        let titles = match language {
+            Language::English => &ENGLISH,
+            Language::Japanese => &JAPANESE,
+        };
+        let settings = MenuItem::with_id(
+            Action::Settings.name(),
+            words.actions[Action::Settings as usize],
+            true,
+            None,
+        );
         let mut items = vec![(Action::Settings, settings.clone())];
         let application = Submenu::with_items(
             "Dartel",
             true,
             &[
-                &PredefinedMenuItem::about(None, None),
+                &PredefinedMenuItem::about(Some(titles.about), None),
                 &PredefinedMenuItem::separator(),
                 &settings,
                 &PredefinedMenuItem::separator(),
-                &PredefinedMenuItem::services(None),
+                &PredefinedMenuItem::services(Some(titles.services)),
                 &PredefinedMenuItem::separator(),
-                &PredefinedMenuItem::hide(None),
-                &PredefinedMenuItem::hide_others(None),
-                &PredefinedMenuItem::show_all(None),
+                &PredefinedMenuItem::hide(Some(titles.hide)),
+                &PredefinedMenuItem::hide_others(Some(titles.hide_others)),
+                &PredefinedMenuItem::show_all(Some(titles.show_all)),
                 &PredefinedMenuItem::separator(),
-                &PredefinedMenuItem::quit(None),
+                &PredefinedMenuItem::quit(Some(titles.quit)),
             ],
         )?;
-        let shell = Submenu::new("Shell", true);
-        fill(&shell, &SHELL, &mut items)?;
-        let edit = Submenu::new("Edit", true);
-        fill(&edit, &EDIT, &mut items)?;
+        let shell = Submenu::new(titles.shell, true);
+        fill(&shell, &SHELL, words, &mut items)?;
+        let edit = Submenu::new(titles.edit, true);
+        fill(&edit, &EDIT, words, &mut items)?;
         let mouse = CheckMenuItem::with_id(
             Action::MouseReporting.name(),
-            "Allow Mouse Reporting",
+            words.actions[Action::MouseReporting as usize],
             true,
-            true,
+            checked,
             None,
         );
-        let view = Submenu::new("View", true);
-        fill(&view, &ZOOM, &mut items)?;
+        let view = Submenu::new(titles.view, true);
+        fill(&view, &ZOOM, words, &mut items)?;
         view.append_items(&[&PredefinedMenuItem::separator(), &mouse])?;
         view.append(&PredefinedMenuItem::separator())?;
-        fill(&view, &SCROLL, &mut items)?;
-        let window = Submenu::new("Window", true);
+        fill(&view, &SCROLL, words, &mut items)?;
+        let window = Submenu::new(titles.window, true);
         window.append_items(&[
-            &PredefinedMenuItem::minimize(None),
-            &PredefinedMenuItem::maximize(None),
+            &PredefinedMenuItem::minimize(Some(titles.minimize)),
+            &PredefinedMenuItem::maximize(Some(titles.zoom)),
             &PredefinedMenuItem::separator(),
         ])?;
-        fill(&window, &TABS, &mut items)?;
+        fill(&window, &TABS, words, &mut items)?;
         window.append_items(&[
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::bring_all_to_front(None),
+            &PredefinedMenuItem::bring_all_to_front(Some(titles.front)),
         ])?;
         let menu = Menu::with_items(&[&application, &shell, &edit, &view, &window])?;
         menu.init_for_nsapp();
@@ -125,7 +189,7 @@ impl Bar {
             _menu: menu,
             items,
             mouse,
-            checked: true,
+            checked,
         };
         bar.bind(keys);
         Ok(bar)
@@ -146,17 +210,23 @@ impl Bar {
             self.mouse.set_checked(allowed);
         }
     }
+
+    pub fn checked(&self) -> bool {
+        self.checked
+    }
 }
 
 fn fill(
     submenu: &Submenu,
-    entries: &[Option<(Action, &str)>],
+    entries: &[Option<Action>],
+    words: &Words,
     items: &mut Vec<(Action, MenuItem)>,
 ) -> muda::Result<()> {
     for entry in entries {
         match *entry {
-            Some((action, text)) => {
-                let item = MenuItem::with_id(action.name(), text, true, None);
+            Some(action) => {
+                let item =
+                    MenuItem::with_id(action.name(), words.actions[action as usize], true, None);
                 submenu.append(&item)?;
                 items.push((action, item));
             }

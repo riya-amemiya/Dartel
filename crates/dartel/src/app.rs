@@ -9,9 +9,9 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use dartel_config::{Action, Config, FONT_SIZE, Locations, Named, Setting, Shortcut};
+use dartel_config::{Action, Config, FONT_SIZE, Locations, Named, Shortcut};
 use dartel_pty::Size;
-use dartel_render::{Gpu, Library, Overlay, Scene, Sheet};
+use dartel_render::{Gpu, Library, Overlay, Scene};
 use dartel_search::{Case, Query};
 use dartel_term::{Modes, Point, Selection, Span, Target};
 use winit::application::ApplicationHandler;
@@ -27,6 +27,8 @@ use crate::clipboard;
 use crate::input;
 use crate::opener;
 use crate::session::{Session, Signal};
+use crate::settings::Settings;
+use crate::words::words;
 
 const WHEEL_LINES: f64 = 3.0;
 const SEARCH_LIMIT: usize = 10_000;
@@ -54,6 +56,7 @@ pub struct App {
     library: Option<JoinHandle<Library>>,
     spawned: Rc<Cell<u64>>,
     views: Vec<View>,
+    settings: Option<Settings>,
     #[cfg(target_os = "macos")]
     menu: Option<crate::menu::Bar>,
 }
@@ -61,6 +64,7 @@ pub struct App {
 enum Request {
     Window(Option<PathBuf>),
     Apply(Box<Config>),
+    Settings,
 }
 
 #[derive(Default)]
@@ -79,14 +83,6 @@ enum Transfer {
 struct Ask {
     transfer: Transfer,
     path: String,
-}
-
-struct Panel {
-    settings: Vec<Setting>,
-    chosen: usize,
-    top: usize,
-    edit: Option<String>,
-    message: Option<String>,
 }
 
 struct Tab {
@@ -116,7 +112,6 @@ struct View {
     spawned: Rc<Cell<u64>>,
     request: Option<Request>,
     ask: Option<Ask>,
-    panel: Option<Panel>,
     notice: Option<(String, Instant)>,
     modifiers: Modifiers,
     preedit: String,
@@ -286,59 +281,11 @@ fn reach(shortcut: Shortcut, event: &KeyEvent) -> Option<bool> {
 }
 
 impl Transfer {
-    fn prompt(self) -> &'static str {
+    fn prompt(self, config: &Config) -> &'static str {
         match self {
-            Transfer::Save => "save settings to: ",
-            Transfer::Load => "load settings from: ",
+            Transfer::Save => words(config.language).save_to,
+            Transfer::Load => words(config.language).load_from,
         }
-    }
-}
-
-impl Panel {
-    fn new(config: &Config) -> Panel {
-        Panel {
-            settings: config.settings(),
-            chosen: 0,
-            top: 0,
-            edit: None,
-            message: None,
-        }
-    }
-
-    fn lines(&mut self, rows: usize) -> Vec<String> {
-        self.top = self.top.clamp(
-            self.chosen.saturating_sub(rows.saturating_sub(1)),
-            self.chosen,
-        );
-        let width = self
-            .settings
-            .iter()
-            .map(|setting| setting.key.len())
-            .max()
-            .unwrap_or_default();
-        self.settings[self.top..]
-            .iter()
-            .take(rows)
-            .map(|setting| format!("{:width$}  {}", setting.key, setting.value))
-            .collect()
-    }
-
-    fn banner(&self, preedit: &str) -> String {
-        match (&self.message, &self.edit) {
-            (Some(message), _) => message.clone(),
-            (None, Some(edit)) => {
-                format!("{} = {edit}{preedit}", self.settings[self.chosen].key)
-            }
-            (None, None) => format!(
-                "settings {}/{}  Enter edits, Escape closes",
-                self.chosen + 1,
-                self.settings.len()
-            ),
-        }
-    }
-
-    fn choose(&mut self, chosen: usize) {
-        self.chosen = chosen.min(self.settings.len() - 1);
     }
 }
 
@@ -356,8 +303,68 @@ impl App {
             library: Some(library),
             spawned: Rc::new(Cell::new(0)),
             views: Vec::new(),
+            settings: None,
             #[cfg(target_os = "macos")]
             menu: None,
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn install_menu(&mut self) {
+        let checked = self.menu.as_ref().is_none_or(crate::menu::Bar::checked);
+        match crate::menu::Bar::install(
+            &self.config.keys,
+            self.config.language,
+            checked,
+            self.proxy.clone(),
+        ) {
+            Ok(bar) => self.menu = Some(bar),
+            Err(error) => eprintln!("dartel: the menu bar could not be built: {error}"),
+        }
+    }
+
+    fn apply(&mut self, config: Config) {
+        for view in &mut self.views {
+            view.apply(config.clone());
+        }
+        if let Some(settings) = &mut self.settings {
+            settings.adopt(&config);
+        }
+        #[cfg(target_os = "macos")]
+        let relabel = config.language != self.config.language;
+        self.config = config;
+        #[cfg(target_os = "macos")]
+        if relabel {
+            self.install_menu();
+        } else if let Some(menu) = &self.menu {
+            menu.bind(&self.config.keys);
+        }
+    }
+
+    fn adopt(&mut self, config: Config) {
+        if let Some(locations) = &self.locations
+            && let Err(error) = dartel_config::keep(&config, &locations.state)
+            && let Some(settings) = &mut self.settings
+        {
+            settings.notify(format!("settings were not kept: {error}"));
+        }
+        self.apply(config);
+    }
+
+    fn open_settings(&mut self, event_loop: &ActiveEventLoop, index: usize) {
+        if let Some(settings) = &self.settings {
+            settings.focus();
+            return;
+        }
+        let view = &mut self.views[index];
+        match Settings::new(
+            event_loop,
+            self.config.clone(),
+            view.scene.families(),
+            view.scene.interface_fonts(),
+        ) {
+            Ok(settings) => self.settings = Some(settings),
+            Err(error) => view.notify(format!("the settings window could not be opened: {error}")),
         }
     }
 
@@ -394,16 +401,8 @@ impl App {
                     self.views[index].notify(format!("a window could not be opened: {error}"));
                 }
             },
-            Request::Apply(config) => {
-                for view in &mut self.views {
-                    view.apply(Config::clone(&config));
-                }
-                self.config = *config;
-                #[cfg(target_os = "macos")]
-                if let Some(menu) = &self.menu {
-                    menu.bind(&self.config.keys);
-                }
-            }
+            Request::Apply(config) => self.apply(*config),
+            Request::Settings => self.open_settings(event_loop, index),
         }
     }
 
@@ -430,6 +429,20 @@ impl App {
 
     #[cfg(target_os = "macos")]
     fn command(&mut self, event_loop: &ActiveEventLoop, action: Action) {
+        if let Some(settings) = &mut self.settings
+            && settings.focused()
+        {
+            match action {
+                Action::Paste => return settings.paste(),
+                Action::Copy => return settings.copy(),
+                Action::CloseTab => {
+                    self.settings = None;
+                    return;
+                }
+                Action::Settings => return,
+                _ => {}
+            }
+        }
         let Some(index) = self
             .views
             .iter()
@@ -493,7 +506,6 @@ impl View {
             spawned,
             request: None,
             ask: None,
-            panel: None,
             notice: None,
             modifiers: Modifiers::default(),
             preedit: String::new(),
@@ -749,23 +761,23 @@ impl View {
             self.notice = None;
         }
         let tab = &mut self.tabs[self.active];
-        let banner = match (&self.panel, &self.ask, &tab.search, &self.notice) {
-            (Some(panel), _, _, _) => Some(panel.banner(&self.preedit)),
-            (None, Some(ask), _, _) => Some(format!(
+        let banner = match (&self.ask, &tab.search, &self.notice) {
+            (Some(ask), _, _) => Some(format!(
                 "{}{}{}",
-                ask.transfer.prompt(),
+                ask.transfer.prompt(&self.config),
                 ask.path,
                 self.preedit
             )),
-            (None, None, Some(search), _) => Some(format!(
-                "find: {}{}  {}/{}",
+            (None, Some(search), _) => Some(format!(
+                "{}{}{}  {}/{}",
+                words(self.config.language).find,
                 search.query,
                 self.preedit,
                 (search.current + 1).min(search.matches.len()),
                 search.matches.len()
             )),
-            (None, None, None, Some((message, _))) => Some(message.clone()),
-            (None, None, None, None) => None,
+            (None, None, Some((message, _))) => Some(message.clone()),
+            (None, None, None) => None,
         };
         let (clear, clipboard, bell, caret) = {
             let mut term = tab.session.frame();
@@ -782,16 +794,11 @@ impl View {
             }
             self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
             self.animation = term.animate(Instant::now());
-            let sheet = self
-                .panel
-                .as_mut()
-                .map(|panel| (panel.lines(term.lines() - 1), panel.chosen - panel.top));
             self.scene.compose(
                 &term,
                 &Overlay {
                     focused: self.focused,
-                    caret: self.panel.is_none()
-                        && self.ask.is_none()
+                    caret: self.ask.is_none()
                         && tab.search.is_none()
                         && (!self.blinking
                             || (self.blink.elapsed().as_millis() / BLINK.as_millis())
@@ -807,10 +814,6 @@ impl View {
                         .as_ref()
                         .and_then(|search| search.matches.get(search.current).copied()),
                     banner: banner.as_deref(),
-                    sheet: sheet.as_ref().map(|(lines, chosen)| Sheet {
-                        lines,
-                        chosen: *chosen,
-                    }),
                     tabs: &self.labels,
                     active: self.active,
                     width: self.size.width,
@@ -1139,7 +1142,6 @@ impl View {
     }
 
     fn prompt(&mut self, transfer: Transfer) {
-        self.panel = None;
         self.ask = Some(Ask {
             transfer,
             path: self
@@ -1177,16 +1179,17 @@ impl View {
 
     fn transfer(&mut self, ask: &Ask) {
         let path = dartel_config::expand(&ask.path, self.home.as_deref());
+        let words = words(self.config.language);
         let message = match (ask.transfer, &self.locations) {
             (Transfer::Save, _) => match dartel_config::save(&self.config, &path) {
-                Ok(()) => format!("settings saved to {}", path.display()),
+                Ok(()) => format!("{}{}{}", words.saved[0], path.display(), words.saved[1]),
                 Err(error) => format!("settings were not saved: {error}"),
             },
             (Transfer::Load, Some(locations)) => {
                 match dartel_config::load(&path, &locations.state) {
                     Ok(config) => {
                         self.request = Some(Request::Apply(Box::new(config)));
-                        format!("settings loaded from {}", path.display())
+                        format!("{}{}{}", words.loaded[0], path.display(), words.loaded[1])
                     }
                     Err(error) => format!("settings were not loaded: {error}"),
                 }
@@ -1198,85 +1201,11 @@ impl View {
         self.notify(message);
     }
 
-    fn stored(&self) -> Config {
-        Config {
-            font_size: self.base_size,
-            ..self.config.clone()
+    fn apply(&mut self, mut config: Config) {
+        let size = config.font_size;
+        if size.to_bits() == self.base_size.to_bits() {
+            config.font_size = self.config.font_size;
         }
-    }
-
-    fn settings(&mut self) {
-        if self.panel.take().is_none() {
-            self.ask = None;
-            self.tabs[self.active].search = None;
-            self.panel = Some(Panel::new(&self.stored()));
-        }
-        self.window.request_redraw();
-    }
-
-    fn panel_key(&mut self, event: &KeyEvent) {
-        let page = self.session().term().lines().saturating_sub(2).max(1);
-        let Some(panel) = &mut self.panel else {
-            return;
-        };
-        panel.message = None;
-        match (&event.logical_key, &mut panel.edit) {
-            (Key::Named(NamedKey::Escape), Some(_)) => panel.edit = None,
-            (Key::Named(NamedKey::Escape), None) => self.panel = None,
-            (Key::Named(NamedKey::Enter), Some(_)) => self.commit(),
-            (Key::Named(NamedKey::Enter), None) => {
-                panel.edit = Some(panel.settings[panel.chosen].value.clone());
-            }
-            (Key::Named(NamedKey::Backspace), Some(edit)) => {
-                edit.pop();
-            }
-            (_, Some(edit)) => {
-                if let Some(text) = event
-                    .text
-                    .as_deref()
-                    .filter(|text| !text.chars().any(char::is_control))
-                {
-                    edit.push_str(text);
-                }
-            }
-            (Key::Named(NamedKey::ArrowUp), None) => panel.choose(panel.chosen.saturating_sub(1)),
-            (Key::Named(NamedKey::ArrowDown), None) => panel.choose(panel.chosen + 1),
-            (Key::Named(NamedKey::PageUp), None) => panel.choose(panel.chosen.saturating_sub(page)),
-            (Key::Named(NamedKey::PageDown), None) => panel.choose(panel.chosen + page),
-            (Key::Named(NamedKey::Home), None) => panel.choose(0),
-            (Key::Named(NamedKey::End), None) => panel.choose(usize::MAX),
-            (_, None) => {}
-        }
-        self.window.request_redraw();
-    }
-
-    fn commit(&mut self) {
-        let base = self.stored();
-        let Some(panel) = &mut self.panel else {
-            return;
-        };
-        let Some(value) = panel.edit.take() else {
-            return;
-        };
-        let key = &panel.settings[panel.chosen].key;
-        match base.with(key, &value) {
-            Ok(config) => {
-                panel.message = match &self.locations {
-                    Some(locations) => dartel_config::keep(&config, &locations.state)
-                        .err()
-                        .map(|error| format!("{key} was not kept: {error}")),
-                    None => Some(format!("{key} was not kept: the home directory is unknown")),
-                };
-                self.request = Some(Request::Apply(Box::new(config)));
-            }
-            Err(error) => {
-                panel.message = Some(error.message);
-                panel.edit = Some(value);
-            }
-        }
-    }
-
-    fn apply(&mut self, config: Config) {
         let scale = self.window.scale_factor();
         if config.font_family != self.config.font_family
             || config.font_fallback != self.config.font_fallback
@@ -1295,10 +1224,7 @@ impl View {
         for tab in &self.tabs {
             tab.session.term().set_palette(config.palette());
         }
-        if let Some(panel) = &mut self.panel {
-            panel.settings = config.settings();
-        }
-        self.base_size = config.font_size;
+        self.base_size = size;
         self.config = config;
         self.caret = None;
         self.arrange();
@@ -1334,7 +1260,6 @@ impl View {
             Action::CopyOutput => self.copy_output(),
             Action::Search => {
                 self.ask = None;
-                self.panel = None;
                 self.tabs[self.active].search = Some(Search::default());
                 self.window.request_redraw();
             }
@@ -1380,20 +1305,21 @@ impl View {
             Action::MouseReporting => {
                 let tab = &mut self.tabs[self.active];
                 tab.mouse = !tab.mouse;
-                let state = if tab.mouse { "on" } else { "off" };
-                self.notify(format!("mouse reporting {state}"));
+                let words = words(self.config.language);
+                let state = if tab.mouse {
+                    words.mouse_on
+                } else {
+                    words.mouse_off
+                };
+                self.notify(state.to_owned());
             }
-            Action::Settings => self.settings(),
+            Action::Settings => self.request = Some(Request::Settings),
         }
     }
 
     fn key(&mut self, event: &KeyEvent) {
         let pressed = event.state == ElementState::Pressed;
         if pressed && (self.shortcut(event) || !self.preedit.is_empty()) {
-            return;
-        }
-        if pressed && self.panel.is_some() {
-            self.panel_key(event);
             return;
         }
         if pressed && self.ask.is_some() {
@@ -1408,7 +1334,6 @@ impl View {
             && (self.commanding()
                 || self.action(event).is_some()
                 || self.modifiers.state().super_key()
-                || self.panel.is_some()
                 || self.ask.is_some()
                 || self.tabs[self.active].search.is_some()
                 || !self.preedit.is_empty())
@@ -1440,22 +1365,13 @@ impl View {
             Ime::Preedit(text, _) => self.preedit = text,
             Ime::Commit(text) => {
                 self.preedit.clear();
-                match (
-                    &mut self.panel,
-                    &mut self.ask,
-                    &mut self.tabs[self.active].search,
-                ) {
-                    (Some(panel), _, _) => {
-                        if let Some(edit) = &mut panel.edit {
-                            edit.push_str(&text);
-                        }
-                    }
-                    (None, Some(ask), _) => ask.path.push_str(&text),
-                    (None, None, Some(search)) => {
+                match (&mut self.ask, &mut self.tabs[self.active].search) {
+                    (Some(ask), _) => ask.path.push_str(&text),
+                    (None, Some(search)) => {
                         search.query.push_str(&text);
                         self.find();
                     }
-                    (None, None, None) => self.session().send(text.into_bytes()),
+                    (None, None) => self.session().send(text.into_bytes()),
                 }
             }
             Ime::Enabled | Ime::Disabled => self.preedit.clear(),
@@ -1473,6 +1389,13 @@ impl ApplicationHandler<Signal> for App {
                     view.window.request_redraw();
                 }
             }
+            if let Some(settings) = &mut self.settings
+                && settings
+                    .deadline()
+                    .is_some_and(|deadline| deadline <= Instant::now())
+            {
+                settings.wake();
+            }
         }
     }
 
@@ -1488,10 +1411,7 @@ impl ApplicationHandler<Signal> for App {
             }
         }
         #[cfg(target_os = "macos")]
-        match crate::menu::Bar::install(&self.config.keys, self.proxy.clone()) {
-            Ok(bar) => self.menu = Some(bar),
-            Err(error) => eprintln!("dartel: the menu bar could not be built: {error}"),
-        }
+        self.install_menu();
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, signal: Signal) {
@@ -1504,6 +1424,16 @@ impl ApplicationHandler<Signal> for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if let Some(settings) = &mut self.settings
+            && settings.id() == id
+        {
+            if matches!(event, WindowEvent::CloseRequested) {
+                self.settings = None;
+            } else if let Some(config) = settings.event(&event) {
+                self.adopt(config);
+            }
+            return;
+        }
         let Some(index) = self.views.iter().position(|view| view.window.id() == id) else {
             return;
         };
@@ -1526,11 +1456,9 @@ impl ApplicationHandler<Signal> for App {
                 }
             }
             WindowEvent::Ime(ime) => view.ime(ime),
-            WindowEvent::MouseWheel { delta, .. } if view.panel.is_none() => view.wheel(delta),
+            WindowEvent::MouseWheel { delta, .. } => view.wheel(delta),
             WindowEvent::CursorMoved { position, .. } => view.point(position),
-            WindowEvent::MouseInput { state, button, .. } if view.panel.is_none() => {
-                view.press(button, state);
-            }
+            WindowEvent::MouseInput { state, button, .. } => view.press(button, state),
             _ => {}
         }
         self.finish(event_loop, index);
@@ -1547,6 +1475,7 @@ impl ApplicationHandler<Signal> for App {
             self.views
                 .iter()
                 .filter_map(View::deadline)
+                .chain(self.settings.as_ref().and_then(Settings::deadline))
                 .min()
                 .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
         );

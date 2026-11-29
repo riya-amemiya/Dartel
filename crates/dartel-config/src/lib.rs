@@ -23,16 +23,17 @@ const PRIMARY: Modifiers = Modifiers::CMD;
 const PRIMARY: Modifiers = Modifiers(Modifiers::CTRL.0 | Modifiers::SHIFT.0);
 
 pub const FONT_SIZE: RangeInclusive<f64> = 4.0..=96.0;
-const PADDING: RangeInclusive<f64> = 0.0..=64.0;
-const COLUMNS: RangeInclusive<i64> = 2..=1000;
-const LINES: RangeInclusive<i64> = 1..=1000;
-const SCROLLBACK: RangeInclusive<i64> = 0..=1_000_000;
-const FALLBACK_NAMES: usize = 16;
+pub const PADDING: RangeInclusive<f64> = 0.0..=64.0;
+pub const COLUMNS: RangeInclusive<i64> = 2..=1000;
+pub const LINES: RangeInclusive<i64> = 1..=1000;
+pub const SCROLLBACK: RangeInclusive<i64> = 0..=1_000_000;
+pub const FALLBACK_NAMES: usize = 16;
 const NAME_BYTES: RangeInclusive<usize> = 1..=255;
 const SHADES: [&str; 8] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 ];
-const MAGIC: &[u8; 8] = b"DARTEL\x00\x06";
+const MAGIC: &[u8; 8] = b"DARTEL\x00\x07";
+const LANGUAGE_CODES: [&str; 2] = ["en", "ja"];
 const ACTIONS: usize = 27;
 const ACTION_NAMES: [&str; ACTIONS] = [
     "paste",
@@ -433,8 +434,25 @@ impl From<toml::Error> for Error {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Language {
+    #[default]
+    English,
+    Japanese,
+}
+
+impl Language {
+    pub const ALL: [Language; 2] = [Language::English, Language::Japanese];
+
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        LANGUAGE_CODES[self as usize]
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
+    pub language: Language,
     pub font_family: String,
     pub font_fallback: Vec<String>,
     pub font_size: f64,
@@ -511,6 +529,16 @@ fn number(
             &format!("a number from {} to {}", range.start(), range.end()),
         )),
     }
+}
+
+fn language(section: &str, entry: &Entry<'_>) -> Result<Language, toml::Error> {
+    match &entry.value {
+        Value::String(text) => Language::ALL
+            .into_iter()
+            .find(|language| language.code() == text),
+        _ => None,
+    }
+    .ok_or_else(|| invalid(section, entry, "\"en\" or \"ja\""))
 }
 
 fn integer(
@@ -663,6 +691,7 @@ impl Default for Config {
     fn default() -> Config {
         let palette = Palette::default();
         Config {
+            language: Language::English,
             font_family: FONT_FAMILY.into(),
             font_fallback: Vec::new(),
             font_size: 13.0,
@@ -720,12 +749,23 @@ impl Config {
     fn merge(&mut self, text: &str) -> Result<(), toml::Error> {
         for entry in toml::parse(text)?.entries() {
             match &*entry.key {
+                "interface" => self.interface(table("", entry)?)?,
                 "font" => self.font(table("", entry)?)?,
                 "window" => self.window(table("", entry)?)?,
                 "scrollback" => self.history(table("", entry)?)?,
                 "colors" => self.colors(table("", entry)?)?,
                 "keys" => self.keys(table("", entry)?)?,
                 _ => return Err(unknown("", entry)),
+            }
+        }
+        Ok(())
+    }
+
+    fn interface(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+        for entry in table.entries() {
+            match &*entry.key {
+                "language" => self.language = language("interface.", entry)?,
+                _ => return Err(unknown("interface.", entry)),
             }
         }
         Ok(())
@@ -820,7 +860,8 @@ impl Config {
     #[must_use]
     pub fn to_toml(&self) -> String {
         let mut text = format!(
-            "[font]\nfamily = {}\nfallback = {}\nsize = {:?}\n\n[window]\ncolumns = {}\nlines = {}\npadding = {:?}\n\n[scrollback]\nlines = {}\n\n[colors]\nforeground = {}\nbackground = {}\ncursor = {}\n",
+            "[interface]\nlanguage = {}\n\n[font]\nfamily = {}\nfallback = {}\nsize = {:?}\n\n[window]\ncolumns = {}\nlines = {}\npadding = {:?}\n\n[scrollback]\nlines = {}\n\n[colors]\nforeground = {}\nbackground = {}\ncursor = {}\n",
+            quoted(self.language.code()),
             quoted(&self.font_family),
             listed(&self.font_fallback),
             self.font_size,
@@ -852,7 +893,7 @@ impl Config {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(
-            90 + 2 * ACTIONS
+            91 + 2 * ACTIONS
                 + self
                     .font_fallback
                     .iter()
@@ -875,6 +916,7 @@ impl Config {
         for action in Action::ALL {
             bytes.extend_from_slice(&code(self.keys.get(action)));
         }
+        bytes.push(self.language as u8);
         bytes.push(self.font_fallback.len() as u8);
         for name in &self.font_fallback {
             bytes.push(name.len() as u8);
@@ -894,6 +936,7 @@ impl Config {
         let (scrollback, rest) = rest.split_first_chunk::<4>()?;
         let (colors, rest) = rest.split_first_chunk::<57>()?;
         let (codes, rest) = rest.split_first_chunk::<{ 2 * ACTIONS }>()?;
+        let (&language, rest) = rest.split_first()?;
         let (font_fallback, family) = fallback(rest)?;
         let mut keys = Keys([None; ACTIONS]);
         for (action, pair) in Action::ALL.into_iter().zip(codes.as_chunks::<2>().0) {
@@ -914,6 +957,7 @@ impl Config {
             )
         };
         let config = Config {
+            language: *Language::ALL.get(usize::from(language))?,
             font_family: str::from_utf8(family).ok()?.to_owned(),
             font_fallback,
             font_size: f64::from_le_bytes(*font_size),
