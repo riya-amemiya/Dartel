@@ -10,7 +10,7 @@ use dartel_config::{
 use dartel_term::{Palette, Rgb};
 
 #[cfg(target_os = "macos")]
-const DEFAULT_SHORTCUTS: [&str; 27] = [
+const DEFAULT_SHORTCUTS: [&str; 29] = [
     "cmd+v",
     "cmd+c",
     "cmd+o",
@@ -20,6 +20,8 @@ const DEFAULT_SHORTCUTS: [&str; 27] = [
     "cmd+t",
     "cmd+w",
     "cmd+n",
+    "cmd+left",
+    "cmd+right",
     "cmd+1",
     "cmd+2",
     "cmd+3",
@@ -40,7 +42,7 @@ const DEFAULT_SHORTCUTS: [&str; 27] = [
     "cmd+,",
 ];
 #[cfg(not(target_os = "macos"))]
-const DEFAULT_SHORTCUTS: [&str; 27] = [
+const DEFAULT_SHORTCUTS: [&str; 29] = [
     "ctrl+shift+v",
     "ctrl+shift+c",
     "ctrl+shift+o",
@@ -50,6 +52,8 @@ const DEFAULT_SHORTCUTS: [&str; 27] = [
     "ctrl+shift+t",
     "ctrl+shift+w",
     "ctrl+shift+n",
+    "ctrl+shift+left",
+    "ctrl+shift+right",
     "ctrl+shift+1",
     "ctrl+shift+2",
     "ctrl+shift+3",
@@ -121,6 +125,8 @@ next-prompt = \"ctrl+shift+down\"
 new-tab = \"ctrl+shift+t\"
 close-tab = \"ctrl+shift+w\"
 new-window = \"ctrl+shift+n\"
+previous-tab = \"ctrl+shift+left\"
+next-tab = \"ctrl+shift+right\"
 tab-1 = \"ctrl+shift+1\"
 tab-2 = \"ctrl+shift+2\"
 tab-3 = \"ctrl+shift+3\"
@@ -704,6 +710,8 @@ fn action_names_are_the_keys_of_the_keys_table() {
             "new-tab",
             "close-tab",
             "new-window",
+            "previous-tab",
+            "next-tab",
             "tab-1",
             "tab-2",
             "tab-3",
@@ -1097,9 +1105,9 @@ fn encoded_keys_decode_to_the_same_keys() {
 #[test]
 fn encode_writes_two_bytes_for_each_action_before_the_font_family() {
     let encoded = sample().encode();
-    assert_eq!(encoded.len(), 145 + "Test Mono".len());
+    assert_eq!(encoded.len(), 149 + "Test Mono".len());
     assert_eq!(&encoded[89..91], &[6, b'v']);
-    assert_eq!(&encoded[135..143], &[4, 0x84, 4, 0x85, 6, b'r', 6, b',']);
+    assert_eq!(&encoded[139..147], &[4, 0x84, 4, 0x85, 6, b'r', 6, b',']);
 }
 
 #[test]
@@ -1109,8 +1117,8 @@ fn encode_writes_the_language_after_the_shortcuts() {
         ..sample()
     }
     .encode();
-    assert_eq!(encoded[143], 1);
-    assert_eq!(sample().encode()[143], 0);
+    assert_eq!(encoded[147], 1);
+    assert_eq!(sample().encode()[147], 0);
 }
 
 #[test]
@@ -1124,12 +1132,17 @@ fn encoded_language_decodes_to_the_same_language() {
 
 #[test]
 fn decode_rejects_an_unknown_language() {
-    assert_eq!(Config::decode(&patched(143, &[2])), None);
+    assert_eq!(Config::decode(&patched(147, &[2])), None);
 }
 
 #[test]
 fn encode_writes_the_new_window_shortcut_after_the_close_tab_shortcut() {
     assert_eq!(&sample().encode()[103..107], &[6, b'w', 6, b'n']);
+}
+
+#[test]
+fn encode_writes_the_tab_cycling_shortcuts_after_the_new_window_shortcut() {
+    assert_eq!(&sample().encode()[107..111], &[6, 0x82, 6, 0x83]);
 }
 
 #[test]
@@ -1139,8 +1152,8 @@ fn encode_writes_the_fallback_fonts_with_their_lengths_before_the_font_family() 
         ..sample()
     }
     .encode();
-    assert_eq!(&encoded[144..157], b"\x02\x03IPA\x07Unifont");
-    assert_eq!(&encoded[157..], b"Test Mono");
+    assert_eq!(&encoded[148..161], b"\x02\x03IPA\x07Unifont");
+    assert_eq!(&encoded[161..], b"Test Mono");
 }
 
 #[test]
@@ -1155,40 +1168,40 @@ fn encoded_fallback_fonts_at_the_limits_decode_to_the_same_config() {
 #[test]
 fn decode_rejects_a_truncated_state() {
     let encoded = sample().encode();
-    for length in [0, 7, 15, 23, 25, 27, 31, 88, 142, 143, 144] {
+    for length in [0, 7, 15, 23, 25, 27, 31, 88, 146, 147, 148] {
         assert_eq!(Config::decode(&encoded[..length]), None);
     }
 }
 
 #[test]
 fn decode_rejects_the_state_of_the_previous_format() {
-    assert_eq!(Config::decode(&patched(7, &[6])), None);
+    assert_eq!(Config::decode(&patched(7, &[7])), None);
 }
 
 #[test]
 fn decode_rejects_more_than_sixteen_fallback_fonts() {
-    assert_eq!(Config::decode(&patched(144, &[17])), None);
+    assert_eq!(Config::decode(&patched(148, &[17])), None);
 }
 
 #[test]
 fn decode_rejects_an_empty_fallback_font_name() {
-    assert_eq!(Config::decode(&patched(144, &[1, 0])), None);
+    assert_eq!(Config::decode(&patched(148, &[1, 0])), None);
 }
 
 #[test]
 fn decode_rejects_a_fallback_font_name_cut_by_the_end_of_the_state() {
-    assert_eq!(Config::decode(&patched(144, &[1, 9])), None);
+    assert_eq!(Config::decode(&patched(148, &[1, 9])), None);
 }
 
 #[test]
 fn decode_rejects_a_fallback_font_name_that_is_not_utf8() {
-    assert_eq!(Config::decode(&patched(144, &[1, 2, 0xFF, 0xFE])), None);
+    assert_eq!(Config::decode(&patched(148, &[1, 2, 0xFF, 0xFE])), None);
 }
 
 #[test]
 fn decode_accepts_an_empty_font_family() {
     assert_eq!(
-        Config::decode(&Config::default().encode()[..145]),
+        Config::decode(&Config::default().encode()[..149]),
         Some(Config {
             font_family: String::new(),
             ..Config::default()
@@ -1269,7 +1282,7 @@ fn decode_rejects_a_scrollback_outside_the_range() {
 
 #[test]
 fn decode_rejects_a_font_family_that_is_not_utf8() {
-    assert_eq!(Config::decode(&patched(145, &[0xFF])), None);
+    assert_eq!(Config::decode(&patched(149, &[0xFF])), None);
 }
 
 #[test]

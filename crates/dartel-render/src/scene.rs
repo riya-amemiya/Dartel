@@ -96,8 +96,16 @@ pub struct Overlay<'a> {
     pub current: Option<Span>,
     pub banner: Option<&'a str>,
     pub tabs: &'a [String],
+    pub states: &'a [TabState],
     pub active: usize,
     pub width: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TabState {
+    Idle,
+    Running,
+    Attention,
 }
 
 struct Canvas {
@@ -171,6 +179,7 @@ pub struct Scene {
     seen: Seen,
     text: String,
     patterns: [Option<Glyph>; 3],
+    dot: Option<Glyph>,
     pen: [u32; 2],
     shelf: u32,
     patches: Vec<Patch>,
@@ -447,6 +456,18 @@ fn coverage(pattern: Pattern, x: u32, y: u32, size: [u32; 2], thickness: u32) ->
     }
 }
 
+fn disc(diameter: u32) -> Vec<u8> {
+    let radius = diameter as f32 / 2.0;
+    (0..diameter)
+        .flat_map(|y| {
+            (0..diameter).map(move |x| {
+                let distance = (x as f32 + 0.5 - radius).hypot(y as f32 + 0.5 - radius);
+                ((radius + 0.5 - distance).clamp(0.0, 1.0) * f32::from(u8::MAX)).round() as u8
+            })
+        })
+        .collect()
+}
+
 fn mask(pattern: Pattern, size: [u32; 2], thickness: u32) -> Vec<u8> {
     (0..size[1])
         .flat_map(|y| (0..size[0]).map(move |x| coverage(pattern, x, y, size, thickness)))
@@ -710,6 +731,7 @@ impl Scene {
             seen: Seen::default(),
             text: String::new(),
             patterns: [None; 3],
+            dot: None,
             pen: [0; 2],
             shelf: 0,
             patches: Vec::new(),
@@ -808,6 +830,7 @@ impl Scene {
         self.shaped.clear();
         self.seen = Seen::default();
         self.patterns = [None; 3];
+        self.dot = None;
         self.pen = [0; 2];
         self.shelf = 0;
         self.patches.clear();
@@ -930,6 +953,20 @@ impl Scene {
             Glyph::default()
         };
         self.patterns[pattern as usize] = Some(glyph);
+        Some(glyph)
+    }
+
+    fn dot(&mut self) -> Option<Glyph> {
+        if let Some(cached) = self.dot {
+            return Some(cached);
+        }
+        let diameter = (self.fonts.metrics().height * 3 / 8).clamp(3, ATLAS_SIZE);
+        let glyph = Glyph {
+            origin: self.place([diameter; 2], rgba(disc(diameter)))?,
+            size: [diameter as u16; 2],
+            ..Glyph::default()
+        };
+        self.dot = Some(glyph);
         Some(glyph)
     }
 
@@ -1133,10 +1170,26 @@ impl Scene {
                 palette.background,
                 u8::MAX,
             ));
+            let mark = match overlay.states.get(index) {
+                Some(TabState::Running) => Some(palette.indexed(4)),
+                Some(TabState::Attention) => Some(palette.indexed(3)),
+                Some(TabState::Idle) | None => None,
+            };
+            if let Some(color) = mark
+                && let Some(dot) = self.dot()
+            {
+                let size = i32::from(dot.size[0]);
+                self.quads.push(textured(
+                    left + span - width - size / 2,
+                    (header - size) / 2,
+                    dot,
+                    color,
+                ));
+            }
             let mut pen = left + width;
             for c in title.chars() {
                 let advance = c.width().unwrap_or(0) as i32 * width;
-                if pen + advance > left + span - width {
+                if pen + advance > left + span - 2 * width {
                     break;
                 }
                 if advance > 0
@@ -1714,8 +1767,8 @@ mod tests {
     use dartel_vt::Parser;
 
     use super::{
-        ARMS, Metrics, Pattern, Quad, band, candidates, drawing, mask, runs, sequences, solid,
-        strokes, swap, thumb,
+        ARMS, Metrics, Pattern, Quad, band, candidates, disc, drawing, mask, runs, sequences,
+        solid, strokes, swap, thumb,
     };
 
     fn spans(input: &str) -> Vec<(usize, usize)> {
@@ -1946,6 +1999,36 @@ mod tests {
     fn dashed_mask_leaves_a_gap_on_both_edges() {
         let pixels = mask(Pattern::Dashed, [9, 1], 1);
         assert_eq!(pixels, [0, 255, 255, 255, 255, 255, 255, 0, 0]);
+    }
+
+    #[test]
+    fn disc_is_opaque_at_the_center() {
+        let pixels = disc(9);
+        assert_eq!(pixels[4 * 9 + 4], 255);
+    }
+
+    #[test]
+    fn disc_is_empty_at_the_corners() {
+        let pixels = disc(9);
+        assert_eq!(
+            [pixels[0], pixels[8], pixels[8 * 9], pixels[8 * 9 + 8]],
+            [0, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn disc_is_symmetric_across_both_axes() {
+        let pixels = disc(8);
+        let at = |x: usize, y: usize| pixels[y * 8 + x];
+        assert!(
+            (0..8).all(|y| (0..8).all(|x| at(x, y) == at(7 - x, y) && at(x, y) == at(x, 7 - y)))
+        );
+    }
+
+    #[test]
+    fn disc_fades_at_its_edge() {
+        let pixels = disc(9);
+        assert!(pixels[2 * 9] > 0 && pixels[2 * 9] < 255);
     }
 
     #[test]

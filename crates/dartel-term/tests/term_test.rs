@@ -135,6 +135,31 @@ fn bell_is_reported_once_taken() {
 }
 
 #[test]
+fn osc_9_notification_rings_the_bell() {
+    assert!(fed(1, 5, "\x1b]9;build done\x07").take_bell());
+}
+
+#[test]
+fn osc_9_progress_does_not_ring_the_bell() {
+    assert!(!fed(1, 5, "\x1b]9;4;1;50\x07").take_bell());
+}
+
+#[test]
+fn osc_9_without_a_message_does_not_ring_the_bell() {
+    assert!(!fed(1, 5, "\x1b]9\x07").take_bell());
+}
+
+#[test]
+fn osc_777_notification_rings_the_bell() {
+    assert!(fed(1, 5, "\x1b]777;notify;Claude;waiting\x1b\\").take_bell());
+}
+
+#[test]
+fn osc_777_other_than_notify_does_not_ring_the_bell() {
+    assert!(!fed(1, 5, "\x1b]777;preexec\x07").take_bell());
+}
+
+#[test]
 fn cursor_position_uses_one_based_coordinates() {
     let term = fed(3, 10, "\x1b[2;3Hx");
     assert_eq!(screen(&term), ["", "  x", ""]);
@@ -1262,6 +1287,36 @@ fn osc_133_is_ignored_on_the_alternate_screen() {
 fn osc_133_ignores_other_marks() {
     let term = fed(2, 10, "\x1b]133;B\x07\x1b]133;\x07");
     assert_eq!(marks(&term), [(false, false, false); 2]);
+}
+
+#[test]
+fn new_terminal_runs_no_command() {
+    assert!(!term(2, 10).running());
+}
+
+#[test]
+fn command_runs_from_the_output_mark() {
+    assert!(fed(2, 10, "\x1b]133;A\x07$ make\r\n\x1b]133;C\x07").running());
+}
+
+#[test]
+fn command_stops_running_at_its_end_mark() {
+    assert!(!fed(2, 10, "\x1b]133;C\x07out\r\n\x1b]133;D;0\x07").running());
+}
+
+#[test]
+fn command_stops_running_at_the_next_prompt() {
+    assert!(!fed(2, 10, "\x1b]133;C\x07out\r\n\x1b]133;A\x07").running());
+}
+
+#[test]
+fn other_marks_keep_the_command_running() {
+    assert!(fed(2, 10, "\x1b]133;C\x07\x1b]133;B\x07").running());
+}
+
+#[test]
+fn marks_on_the_alternate_screen_keep_the_running_state() {
+    assert!(fed(2, 10, "\x1b]133;C\x07\x1b[?1049h\x1b]133;D;0\x07").running());
 }
 
 #[test]

@@ -43,7 +43,10 @@ const SCROLL: [Option<Action>; 4] = [
     Some(Action::PageUp),
     Some(Action::PageDown),
 ];
-const TABS: [Option<Action>; 9] = [
+const TABS: [Option<Action>; 12] = [
+    Some(Action::PreviousTab),
+    Some(Action::NextTab),
+    None,
     Some(Action::Tab1),
     Some(Action::Tab2),
     Some(Action::Tab3),

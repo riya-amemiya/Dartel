@@ -64,7 +64,7 @@ Dartel/
 │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow
 │   │   │   ├── keys.rs       # Kitty keyboard protocol encoder
 │   │   │   ├── modes.rs      # Terminal mode flags
-│   │   │   ├── osc.rs        # OSC title, palette, clipboard, directory, link, and shell mark sequences
+│   │   │   ├── osc.rs        # OSC title, palette, clipboard, directory, link, notification, and shell mark sequences
 │   │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
 │   │   │   ├── placeholder.rs # Unicode placeholder character, row and column diacritics, cell resolution
 │   │   │   ├── row.rs        # Row edits, wide characters, combining marks, shell marks, image tiles
@@ -96,7 +96,7 @@ Dartel/
 │   │       ├── font.rs       # System font scan, font discovery, fallback, shaping, rasterization, font list
 │   │       ├── form.rs       # egui painter and fonts of the settings window
 │   │       ├── gpu.rs        # wgpu surface, glyph atlas, picture textures, draw calls
-│   │       ├── scene.rs      # Rows to quads, glyph cache, ligatures, emoji sequences, drawn box and block glyphs, pictures, overlays, tab bar
+│   │       ├── scene.rs      # Rows to quads, glyph cache, ligatures, emoji sequences, drawn box and block glyphs, pictures, overlays, tab bar and tab state dots
 │   │       └── shader.wgsl   # Vertex and fragment shader
 │   └── dartel/               # Binary crate
 │       ├── macos/
@@ -270,6 +270,9 @@ Build and test for that target run on the macOS CI job.
   value as the scalar one for every input.
 - Every tab is resized with the window, and `Scene::invalidate` runs when the
   active tab changes, because `Scene` caches the rows of one `Term`.
+- `View::labels` and `View::states` hold one entry per tab, and
+  `View::arrange` rebuilds both after a tab opens or closes, because
+  `View::wake` indexes them by the position of the tab.
 - `App` holds one `View` per window, and each `View` owns its window, `Gpu`,
   `Scene`, and tabs. Session ids come from one counter that `App` shares with
   every `View`, so an id names one session in the whole process.
@@ -405,8 +408,8 @@ Build and test for that target run on the macOS CI job.
 - The `dartel-render` and `dartel` crates have no integration tests. Check
   them on a display. `scene.rs` unit-tests the private helpers that build the
   underline masks and the masks of box drawing characters, block elements,
-  and Powerline arrows, and the helpers that split ligature runs, find emoji
-  sequences, and swap glyph quads.
+  and Powerline arrows, the disc of the tab state dot, and the helpers that
+  split ligature runs, find emoji sequences, and swap glyph quads.
 
 ## Checking the Window on Linux Without a Display
 
@@ -434,7 +437,8 @@ Without a window manager the window has no focus, so run
 selection, `ctrl+shift+v` pastes, `ctrl+shift+t` opens a tab, and
 `ctrl+shift+s` and `ctrl+shift+l` open the settings prompts.
 `ctrl+shift+w` closes the tab, `ctrl+shift+n` opens a window, `ctrl+shift+1`
-selects the first tab, `ctrl+shift+equal`, `ctrl+shift+minus`, and
+selects the first tab, `ctrl+shift+Left` and `ctrl+shift+Right` select the
+previous and the next tab, `ctrl+shift+equal`, `ctrl+shift+minus`, and
 `ctrl+shift+0` change the font size, `ctrl+shift+o` copies the last
 output, `ctrl+shift+r` stops or resumes mouse reporting for the tab, and
 `ctrl+shift+comma` opens the settings window. The settings window opens at

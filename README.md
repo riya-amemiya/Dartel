@@ -51,6 +51,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 | Open a tab | Command+T | Ctrl+Shift+T | `new-tab` |
 | Close the tab | Command+W | Ctrl+Shift+W | `close-tab` |
 | Open a window | Command+N | Ctrl+Shift+N | `new-window` |
+| Select the previous or the next tab, wrapping around at the ends | Command+Left, Command+Right | Ctrl+Shift+Left, Ctrl+Shift+Right | `previous-tab`, `next-tab` |
 | Select one of the first nine tabs | Command+1 to Command+9 | Ctrl+Shift+1 to Ctrl+Shift+9 | `tab-1` to `tab-9` |
 | Make the font larger or smaller | Command+=, Command+- | Ctrl+Shift+=, Ctrl+Shift+- | `zoom-in`, `zoom-out` |
 | Return to the font size of the settings | Command+0 | Ctrl+Shift+0 | `zoom-reset` |
@@ -86,13 +87,15 @@ On macOS, Dartel puts its actions in the menu bar, and an item acts on the windo
 | Shell | New Window, New Tab, Close Tab, Save Settings…, Load Settings… |
 | Edit | Copy, Paste, Copy Output, Find… |
 | View | Bigger, Smaller, Default Size, Allow Mouse Reporting, Previous Prompt, Next Prompt, Page Up, Page Down |
-| Window | Minimize, Zoom, Select Tab 1 to Select Tab 9, Bring All to Front |
+| Window | Minimize, Zoom, Previous Tab, Next Tab, Select Tab 1 to Select Tab 9, Bring All to Front |
 
 Each item that runs an action shows the shortcut of that action, and a load of the settings updates them. A shortcut that matches an item runs through the menu, so it works while an input method is active. Allow Mouse Reporting carries a check mark while the active tab of the window in front passes the mouse to its application. With `interface.language` set to `"ja"`, the menus and items are in Japanese. While the settings window is in front, Copy and Paste act on its text fields and Close Tab closes it. Linux has no menu bar, and the shortcuts work the same.
 
 ## Tabs
 
 A new tab starts a login shell in the directory of the active tab when its shell reported one with OSC 7, and in the home directory otherwise. The tab bar appears while two or more tabs are open, and a click on a tab selects it. A tab closes when its shell exits or on the close shortcut, and the window closes with its last tab. A tab shows its number and the title that the shell set.
+
+A dot at the right end of a tab shows its state, in a color of the palette. A dot in `colors.normal.yellow` means that the tab rang the bell, or that its application sent a notification with `OSC 9 ; message` or `OSC 777 ; notify ; title ; body`, while the tab was in the background or its window did not have the focus. The dot clears when the tab is selected in a window that has the focus. A dot in `colors.normal.blue` means that a command runs in the tab, from its `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`, so it needs [shell integration](#shell-integration). A tab without a dot is idle. `OSC 9 ; 4`, which reports progress, is not a notification. A bell or a notification in a window without the focus also asks the system for attention, which bounces the Dock icon once on macOS.
 
 ## Windows
 
@@ -113,7 +116,7 @@ A shell tells Dartel where prompts and output are by printing these sequences.
 | Sequence | Meaning | What Dartel does with it |
 | --- | --- | --- |
 | `OSC 133 ; A` | A prompt starts | The prompt shortcuts scroll to the previous and the next prompt |
-| `OSC 133 ; C` | The output of a command starts | The output shortcut copies the output of the last command |
+| `OSC 133 ; C` | The output of a command starts | The output shortcut copies the output of the last command, and the tab shows the blue dot of a running command |
 | `OSC 133 ; D ; code` | The command ended with this exit code | A bar in the bright red color marks the prompt of a command whose code is not 0 |
 | `OSC 7 ; file://host/path` | The working directory | A new tab or window starts there when the host is this machine |
 
@@ -271,6 +274,8 @@ next-prompt = "cmd+down"
 new-tab = "cmd+t"
 close-tab = "cmd+w"
 new-window = "cmd+n"
+previous-tab = "cmd+left"
+next-tab = "cmd+right"
 tab-1 = "cmd+1"
 tab-2 = "cmd+2"
 tab-3 = "cmd+3"
