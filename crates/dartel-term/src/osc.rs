@@ -144,16 +144,18 @@ impl Term {
             }
             Some(b'C') => {
                 self.running = true;
+                self.status = None;
                 self.grid.row_mut(line).tag(OUTPUT);
             }
             Some(b'D') => {
                 self.running = false;
-                let failed = rest
+                self.finished = self.finished.wrapping_add(1);
+                let code = rest
                     .first()
                     .and_then(|code| std::str::from_utf8(code).ok())
-                    .and_then(|code| code.parse::<i64>().ok())
-                    .is_some_and(|code| code != 0);
-                if failed && self.grid.tag_prompt(line, FAILED) {
+                    .and_then(|code| code.parse::<i64>().ok());
+                self.status = code.and_then(|code| i32::try_from(code).ok());
+                if code.is_some_and(|code| code != 0) && self.grid.tag_prompt(line, FAILED) {
                     self.damage.full = true;
                 }
             }

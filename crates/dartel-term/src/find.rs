@@ -234,6 +234,23 @@ impl Term {
     }
 
     #[must_use]
+    pub fn tail(&self, lines: usize) -> Option<Span> {
+        let last = (0..self.grid.total())
+            .rev()
+            .find(|&index| self.grid.absolute(index).occupied() > 0)?;
+        (lines > 0).then(|| Span {
+            start: Point {
+                line: (last + 1).saturating_sub(lines),
+                column: 0,
+            },
+            end: Point {
+                line: last,
+                column: self.cols() - 1,
+            },
+        })
+    }
+
+    #[must_use]
     pub fn search(&self, query: &Query, limit: usize) -> Vec<Span> {
         let mut bytes = Vec::new();
         let mut starts = Vec::with_capacity(self.grid.total());

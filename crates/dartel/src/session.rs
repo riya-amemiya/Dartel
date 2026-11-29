@@ -1,25 +1,28 @@
 use std::env;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 #[cfg(target_os = "macos")]
 use dartel_config::Action;
+use dartel_config::Config;
 use dartel_pty::{Pty, Size, login_shell};
-use dartel_term::{Palette, Term};
+use dartel_term::Term;
 use dartel_vt::Parser;
 use winit::event_loop::EventLoopProxy;
 
 const READ_BUFFER: usize = 1 << 20;
+const UNSENT: u64 = u64::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Signal {
     Wake(u64),
     Exit(u64),
+    Control,
     #[cfg(target_os = "macos")]
     Menu(Action),
 }
@@ -28,12 +31,21 @@ struct Shared {
     term: Mutex<Term>,
     frame_waiting: AtomicBool,
     wake_pending: AtomicBool,
+    ended: AtomicBool,
+    baseline: AtomicU64,
 }
 
 pub struct Session {
     id: u64,
     shared: Arc<Shared>,
     pty: Pty,
+    input: Sender<Vec<u8>>,
+}
+
+#[derive(Clone)]
+pub struct Handle {
+    id: u64,
+    shared: Arc<Shared>,
     input: Sender<Vec<u8>>,
 }
 
@@ -72,6 +84,7 @@ fn pump(
             let _ = proxy.send_event(Signal::Wake(id));
         }
     }
+    shared.ended.store(true, Ordering::Release);
     let _ = proxy.send_event(Signal::Exit(id));
 }
 
@@ -81,22 +94,27 @@ impl Session {
         size: Size,
         cell: [u16; 2],
         directory: Option<PathBuf>,
-        palette: Palette,
-        history: usize,
+        socket: Option<&Path>,
+        config: &Config,
         proxy: EventLoopProxy<Signal>,
     ) -> io::Result<Session> {
-        let pty = Pty::spawn(login_shell(directory, env::current_exe().ok()), size)?;
+        let pty = Pty::spawn(
+            login_shell(directory, env::current_exe().ok(), id, socket),
+            size,
+        )?;
         let mut term = Term::with_palette(
             usize::from(size.lines),
             usize::from(size.cols),
-            history,
-            palette,
+            config.scrollback as usize,
+            config.palette(),
         );
         term.set_cell_size(cell[0], cell[1]);
         let shared = Arc::new(Shared {
             term: Mutex::new(term),
             frame_waiting: AtomicBool::new(false),
             wake_pending: AtomicBool::new(false),
+            ended: AtomicBool::new(false),
+            baseline: AtomicU64::new(UNSENT),
         });
         let (input, pending) = mpsc::channel::<Vec<u8>>();
         let mut writer = pty.writer()?;
@@ -131,6 +149,14 @@ impl Session {
         let _ = self.input.send(bytes);
     }
 
+    pub fn handle(&self) -> Handle {
+        Handle {
+            id: self.id,
+            shared: Arc::clone(&self.shared),
+            input: self.input.clone(),
+        }
+    }
+
     pub fn term(&self) -> MutexGuard<'_, Term> {
         self.shared.frame_waiting.store(true, Ordering::Release);
         let term = lock(&self.shared.term);
@@ -159,5 +185,35 @@ impl Session {
                 .name("dartel-reap".into())
                 .spawn(move || self.pty.wait());
         }
+    }
+}
+
+impl Handle {
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    pub fn term(&self) -> MutexGuard<'_, Term> {
+        lock(&self.shared.term)
+    }
+
+    pub fn send(&self, bytes: Vec<u8>) -> bool {
+        if self.ended() {
+            return false;
+        }
+        let finished = self.term().finished();
+        self.shared
+            .baseline
+            .store(u64::from(finished), Ordering::Release);
+        self.input.send(bytes).is_ok()
+    }
+
+    pub fn settled(&self, finished: u32) -> bool {
+        let baseline = self.shared.baseline.load(Ordering::Acquire);
+        baseline == UNSENT || baseline != u64::from(finished)
+    }
+
+    pub fn ended(&self) -> bool {
+        self.shared.ended.load(Ordering::Acquire)
     }
 }

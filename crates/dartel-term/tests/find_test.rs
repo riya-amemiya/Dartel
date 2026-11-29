@@ -382,6 +382,47 @@ fn last_output_is_absent_without_an_output_mark() {
 }
 
 #[test]
+fn tail_spans_the_last_lines_up_to_the_last_row_with_text() {
+    let term = fed(4, 10, "one\r\ntwo\r\nthree");
+    assert_eq!(term.tail(2), Some(span((1, 0), (2, 9))));
+    assert_eq!(term.text(span((1, 0), (2, 9))), "two\nthree");
+}
+
+#[test]
+fn tail_leaves_out_blank_lines_at_the_bottom_of_the_screen() {
+    let term = fed(4, 10, "one\r\n\r\n\x1b[2K\r\n");
+    assert_eq!(term.tail(4), Some(span((0, 0), (0, 9))));
+}
+
+#[test]
+fn tail_reaches_into_the_scrollback() {
+    let term = fed(2, 10, "one\r\ntwo\r\nthree\r\nfour");
+    assert_eq!(term.tail(3), Some(span((1, 0), (3, 9))));
+}
+
+#[test]
+fn tail_stops_at_the_first_row() {
+    let term = fed(4, 10, "one\r\ntwo");
+    assert_eq!(term.tail(10), Some(span((0, 0), (1, 9))));
+}
+
+#[test]
+fn tail_keeps_a_blank_line_between_rows_with_text() {
+    let term = fed(4, 10, "one\r\n\r\nthree");
+    assert_eq!(term.text(term.tail(4).unwrap()), "one\n\nthree");
+}
+
+#[test]
+fn tail_is_absent_for_a_blank_terminal() {
+    assert_eq!(fed(4, 10, "\r\n\r\n").tail(4), None);
+}
+
+#[test]
+fn tail_is_absent_for_zero_lines() {
+    assert_eq!(fed(4, 10, "one").tail(0), None);
+}
+
+#[test]
 fn last_output_is_absent_when_the_command_printed_nothing() {
     let term = fed(
         4,

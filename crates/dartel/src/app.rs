@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::env;
 use std::error::Error;
@@ -6,6 +6,7 @@ use std::io;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,7 @@ use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{UserAttentionType, Window, WindowAttributes, WindowId};
 
 use crate::clipboard;
+use crate::control::{Call, Control, Entry, Opening, Tabs};
 use crate::input;
 use crate::opener;
 use crate::palette::Usage;
@@ -56,11 +58,19 @@ pub struct App {
     config: Config,
     locations: Option<Locations>,
     library: Option<JoinHandle<Library>>,
-    spawned: Rc<Cell<u64>>,
+    common: Rc<Common>,
     views: Vec<View>,
     settings: Option<Settings>,
+    calls: Receiver<Call>,
+    caller: Sender<Call>,
+    control: Option<Control>,
     #[cfg(target_os = "macos")]
     menu: Option<crate::menu::Bar>,
+}
+
+struct Common {
+    spawned: Cell<u64>,
+    socket: RefCell<Option<PathBuf>>,
 }
 
 enum Request {
@@ -156,7 +166,7 @@ struct View {
     states: Vec<TabState>,
     progress: Vec<Option<Progress>>,
     active: usize,
-    spawned: Rc<Cell<u64>>,
+    common: Rc<Common>,
     request: Option<Request>,
     ask: Option<Ask>,
     palette: Option<CommandPalette>,
@@ -164,6 +174,7 @@ struct View {
     modifiers: Modifiers,
     preedit: String,
     focused: bool,
+    seen: Instant,
     pointer: PhysicalPosition<f64>,
     wheel: f64,
     pressed: Option<u8>,
@@ -344,17 +355,99 @@ impl App {
         locations: Option<Locations>,
         library: JoinHandle<Library>,
     ) -> App {
-        App {
+        let (caller, calls) = mpsc::channel();
+        let mut app = App {
             proxy,
             config,
             locations,
             library: Some(library),
-            spawned: Rc::new(Cell::new(0)),
+            common: Rc::new(Common {
+                spawned: Cell::new(0),
+                socket: RefCell::new(None),
+            }),
             views: Vec::new(),
             settings: None,
+            calls,
+            caller,
+            control: None,
             #[cfg(target_os = "macos")]
             menu: None,
+        };
+        if let Err(message) = app.steer() {
+            eprintln!("dartel: {message}");
         }
+        app
+    }
+
+    fn steer(&mut self) -> Result<(), String> {
+        if !self.config.control {
+            self.control = None;
+        } else if self.control.is_none() {
+            let directory = self
+                .locations
+                .as_ref()
+                .and_then(|locations| locations.state.parent())
+                .ok_or("the control socket could not be opened: the home directory is unknown")?;
+            self.control = Some(
+                Control::start(directory, self.caller.clone(), self.proxy.clone())
+                    .map_err(|error| format!("the control socket could not be opened: {error}"))?,
+            );
+        }
+        *self.common.socket.borrow_mut() = self
+            .control
+            .as_ref()
+            .map(|control| control.path().to_path_buf());
+        Ok(())
+    }
+
+    fn answer(&mut self) {
+        while let Ok(call) = self.calls.try_recv() {
+            match call {
+                Call::Tabs(reply) => {
+                    let _ = reply.send(self.tabs());
+                }
+                Call::Open(opening, reply) => {
+                    let _ = reply.send(self.open_tab(opening));
+                }
+            }
+        }
+    }
+
+    fn tabs(&self) -> Tabs {
+        Tabs {
+            entries: self
+                .views
+                .iter()
+                .enumerate()
+                .flat_map(|(window, view)| {
+                    view.tabs.iter().enumerate().map(move |(index, tab)| Entry {
+                        window: window + 1,
+                        tab: index + 1,
+                        active: index == view.active,
+                        handle: tab.session.handle(),
+                    })
+                })
+                .collect(),
+            next: self.common.spawned.get(),
+        }
+    }
+
+    fn open_tab(&mut self, opening: Opening) -> Result<u64, String> {
+        let index = opening
+            .near
+            .and_then(|id| self.locate(id))
+            .map(|(window, _)| window)
+            .or_else(|| (0..self.views.len()).max_by_key(|&index| self.views[index].seen))
+            .ok_or("no window is open")?;
+        let view = &mut self.views[index];
+        let directory = opening.directory.or_else(|| view.directory());
+        view.open(directory)
+            .map_err(|error| format!("a tab could not be opened: {error}"))?;
+        let session = &view.tabs[view.tabs.len() - 1].session;
+        if !opening.input.is_empty() {
+            session.handle().send(opening.input);
+        }
+        Ok(session.id())
     }
 
     #[cfg(target_os = "macos")]
@@ -386,6 +479,15 @@ impl App {
             self.install_menu();
         } else if let Some(menu) = &self.menu {
             menu.bind(&self.config.keys);
+        }
+        if let Err(message) = self.steer() {
+            eprintln!("dartel: {message}");
+            if let Some(settings) = &mut self.settings {
+                settings.notify(message.clone());
+            }
+            for view in &mut self.views {
+                view.notify(message.clone());
+            }
         }
     }
 
@@ -427,7 +529,7 @@ impl App {
             self.config.clone(),
             self.locations.clone(),
             self.library.take().map_or_else(scan, Ok)?,
-            Rc::clone(&self.spawned),
+            Rc::clone(&self.common),
             directory,
         )
     }
@@ -458,6 +560,7 @@ impl App {
         if self.views[index].tabs.is_empty() {
             self.views.remove(index);
             if self.views.is_empty() {
+                self.control = None;
                 event_loop.exit();
             }
         }
@@ -514,7 +617,7 @@ impl View {
         config: Config,
         locations: Option<Locations>,
         library: JoinHandle<Library>,
-        spawned: Rc<Cell<u64>>,
+        common: Rc<Common>,
         directory: Option<PathBuf>,
     ) -> Result<View, Box<dyn Error>> {
         let window = Arc::new(event_loop.create_window(attributes())?);
@@ -553,7 +656,7 @@ impl View {
             states: Vec::new(),
             progress: Vec::new(),
             active: 0,
-            spawned,
+            common,
             request: None,
             ask: None,
             palette: None,
@@ -561,6 +664,7 @@ impl View {
             modifiers: Modifiers::default(),
             preedit: String::new(),
             focused: true,
+            seen: Instant::now(),
             pointer: PhysicalPosition::new(0.0, 0.0),
             wheel: 0.0,
             pressed: None,
@@ -591,18 +695,19 @@ impl View {
 
     fn open(&mut self, directory: Option<PathBuf>) -> io::Result<()> {
         self.scene.show_tabs(!self.tabs.is_empty());
+        let socket = self.common.socket.borrow().clone();
         let opened = Session::spawn(
-            self.spawned.get(),
+            self.common.spawned.get(),
             pty_size(&self.scene, self.size),
             cell_size(&self.scene),
             directory,
-            self.config.palette(),
-            self.config.scrollback as usize,
+            socket.as_deref(),
+            &self.config,
             self.proxy.clone(),
         )
         .map(|session| {
             self.leave();
-            self.spawned.set(self.spawned.get() + 1);
+            self.common.spawned.set(self.common.spawned.get() + 1);
             self.tabs.push(Tab {
                 session,
                 title: String::new(),
@@ -981,6 +1086,9 @@ impl View {
     fn focus(&mut self, focused: bool) {
         self.focused = focused;
         self.blink = Instant::now();
+        if focused {
+            self.seen = self.blink;
+        }
         let tab = &mut self.tabs[self.active];
         tab.attention &= !focused;
         self.states[self.active] = tab.state();
@@ -1628,6 +1736,7 @@ impl ApplicationHandler<Signal> for App {
         match signal {
             Signal::Wake(id) => self.signal(event_loop, id, View::wake),
             Signal::Exit(id) => self.signal(event_loop, id, View::close),
+            Signal::Control => self.answer(),
             #[cfg(target_os = "macos")]
             Signal::Menu(action) => self.command(event_loop, action),
         }

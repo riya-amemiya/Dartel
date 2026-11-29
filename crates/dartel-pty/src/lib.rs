@@ -58,7 +58,12 @@ pub fn host_name() -> String {
 }
 
 #[must_use]
-pub fn login_shell(directory: Option<PathBuf>, executable: Option<PathBuf>) -> Command {
+pub fn login_shell(
+    directory: Option<PathBuf>,
+    executable: Option<PathBuf>,
+    session: u64,
+    socket: Option<&Path>,
+) -> Command {
     let shell = env::var_os("SHELL")
         .filter(|shell| !shell.is_empty())
         .unwrap_or_else(|| DEFAULT_SHELL.into());
@@ -76,6 +81,11 @@ pub fn login_shell(directory: Option<PathBuf>, executable: Option<PathBuf>) -> C
     match executable.filter(|executable| executable.is_absolute()) {
         Some(executable) => command.env("DARTEL_BIN", executable),
         None => command.env_remove("DARTEL_BIN"),
+    };
+    command.env("DARTEL_SESSION", session.to_string());
+    match socket {
+        Some(socket) => command.env("DARTEL_SOCKET", socket),
+        None => command.env_remove("DARTEL_SOCKET"),
     };
     if let Some(directory) = start_directory(directory.map(PathBuf::into_os_string))
         .or_else(|| start_directory(env::var_os("HOME")))

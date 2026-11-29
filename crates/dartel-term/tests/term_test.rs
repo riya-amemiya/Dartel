@@ -1461,6 +1461,102 @@ fn marks_on_the_alternate_screen_keep_the_running_state() {
 }
 
 #[test]
+fn new_terminal_has_no_exit_status() {
+    assert_eq!(term(2, 10).last_status(), None);
+}
+
+#[test]
+fn new_terminal_has_finished_no_command() {
+    assert_eq!(term(2, 10).finished(), 0);
+}
+
+#[test]
+fn every_end_mark_counts_a_finished_command() {
+    let term = fed(
+        2,
+        10,
+        "\x1b]133;C\x07\x1b]133;D;0\x07\x1b]133;C\x07\x1b]133;D;1\x07",
+    );
+    assert_eq!(term.finished(), 2);
+}
+
+#[test]
+fn start_and_prompt_marks_count_no_finished_command() {
+    assert_eq!(fed(2, 10, "\x1b]133;C\x07\x1b]133;A\x07").finished(), 0);
+}
+
+#[test]
+fn command_end_mark_reports_its_exit_status() {
+    assert_eq!(
+        fed(2, 10, "\x1b]133;C\x07out\r\n\x1b]133;D;3\x07").last_status(),
+        Some(3)
+    );
+}
+
+#[test]
+fn command_end_mark_reports_a_negative_exit_status() {
+    assert_eq!(
+        fed(2, 10, "\x1b]133;C\x07\x1b]133;D;-1\x07").last_status(),
+        Some(-1)
+    );
+}
+
+#[test]
+fn command_end_mark_without_a_numeric_code_reports_no_exit_status() {
+    for mark in ["\x1b]133;D\x07", "\x1b]133;D;abc\x07"] {
+        assert_eq!(
+            fed(
+                2,
+                10,
+                &format!("\x1b]133;C\x07\x1b]133;D;3\x07\x1b]133;C\x07{mark}")
+            )
+            .last_status(),
+            None
+        );
+    }
+}
+
+#[test]
+fn command_end_mark_beyond_32_bits_reports_no_exit_status_and_marks_the_failure() {
+    let term = fed(
+        2,
+        10,
+        "\x1b]133;A\x07$ x\r\n\x1b]133;C\x07\x1b]133;D;4294967296\x07",
+    );
+    assert_eq!(term.last_status(), None);
+    assert_eq!(marks(&term)[0], (true, false, true));
+}
+
+#[test]
+fn command_start_mark_clears_the_exit_status() {
+    assert_eq!(
+        fed(2, 10, "\x1b]133;C\x07\x1b]133;D;3\x07\x1b]133;C\x07").last_status(),
+        None
+    );
+}
+
+#[test]
+fn prompt_mark_keeps_the_exit_status() {
+    assert_eq!(
+        fed(2, 10, "\x1b]133;C\x07\x1b]133;D;3\x07\x1b]133;A\x07$ ").last_status(),
+        Some(3)
+    );
+}
+
+#[test]
+fn end_mark_on_the_alternate_screen_sets_no_exit_status() {
+    assert_eq!(
+        fed(
+            2,
+            10,
+            "\x1b]133;C\x07\x1b]133;D;3\x07\x1b]133;C\x07\x1b[?1049h\x1b]133;D;4\x07"
+        )
+        .last_status(),
+        None
+    );
+}
+
+#[test]
 fn shell_marks_scroll_into_history_with_their_rows() {
     let term = fed(2, 10, "\x1b]133;A\x07$ a\r\nb\r\nc");
     assert_eq!(

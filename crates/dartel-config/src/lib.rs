@@ -32,7 +32,7 @@ const NAME_BYTES: RangeInclusive<usize> = 1..=255;
 const SHADES: [&str; 8] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 ];
-const MAGIC: &[u8; 8] = b"DARTEL\x00\x09";
+const MAGIC: &[u8; 8] = b"DARTEL\x00\x0a";
 const LANGUAGE_CODES: [&str; 2] = ["en", "ja"];
 const ACTIONS: usize = 30;
 const ACTION_NAMES: [&str; ACTIONS] = [
@@ -468,6 +468,7 @@ impl Language {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub language: Language,
+    pub control: bool,
     pub font_family: String,
     pub font_fallback: Vec<String>,
     pub font_size: f64,
@@ -487,6 +488,7 @@ enum Form {
     Text,
     Number,
     List,
+    Boolean,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -543,6 +545,13 @@ fn number(
             entry,
             &format!("a number from {} to {}", range.start(), range.end()),
         )),
+    }
+}
+
+fn boolean(section: &str, entry: &Entry<'_>) -> Result<bool, toml::Error> {
+    match entry.value {
+        Value::Boolean(value) => Ok(value),
+        _ => Err(invalid(section, entry, "true or false")),
     }
 }
 
@@ -636,7 +645,8 @@ fn gather(section: &str, table: &Table<'_>, settings: &mut Vec<Setting>) {
                     .join(", "),
                 Form::List,
             ),
-            Value::Boolean(_) | Value::Datetime(_) => continue,
+            Value::Boolean(value) => (value.to_string(), Form::Boolean),
+            Value::Datetime(_) => continue,
         };
         settings.push(Setting { key, value, form });
     }
@@ -652,7 +662,8 @@ fn literal(form: Form, value: &str) -> String {
         {
             value.to_owned()
         }
-        Form::Text | Form::Number => quoted(value),
+        Form::Boolean if value == "true" || value == "false" => value.to_owned(),
+        Form::Text | Form::Number | Form::Boolean => quoted(value),
         Form::List => listed(
             &value
                 .split(',')
@@ -707,6 +718,7 @@ impl Default for Config {
         let palette = Palette::default();
         Config {
             language: Language::English,
+            control: false,
             font_family: FONT_FAMILY.into(),
             font_fallback: Vec::new(),
             font_size: 13.0,
@@ -765,6 +777,7 @@ impl Config {
         for entry in toml::parse(text)?.entries() {
             match &*entry.key {
                 "interface" => self.interface(table("", entry)?)?,
+                "control" => self.control(table("", entry)?)?,
                 "font" => self.font(table("", entry)?)?,
                 "window" => self.window(table("", entry)?)?,
                 "scrollback" => self.history(table("", entry)?)?,
@@ -781,6 +794,16 @@ impl Config {
             match &*entry.key {
                 "language" => self.language = language("interface.", entry)?,
                 _ => return Err(unknown("interface.", entry)),
+            }
+        }
+        Ok(())
+    }
+
+    fn control(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+        for entry in table.entries() {
+            match &*entry.key {
+                "enabled" => self.control = boolean("control.", entry)?,
+                _ => return Err(unknown("control.", entry)),
             }
         }
         Ok(())
@@ -875,8 +898,9 @@ impl Config {
     #[must_use]
     pub fn to_toml(&self) -> String {
         let mut text = format!(
-            "[interface]\nlanguage = {}\n\n[font]\nfamily = {}\nfallback = {}\nsize = {:?}\n\n[window]\ncolumns = {}\nlines = {}\npadding = {:?}\n\n[scrollback]\nlines = {}\n\n[colors]\nforeground = {}\nbackground = {}\ncursor = {}\n",
+            "[interface]\nlanguage = {}\n\n[control]\nenabled = {}\n\n[font]\nfamily = {}\nfallback = {}\nsize = {:?}\n\n[window]\ncolumns = {}\nlines = {}\npadding = {:?}\n\n[scrollback]\nlines = {}\n\n[colors]\nforeground = {}\nbackground = {}\ncursor = {}\n",
             quoted(self.language.code()),
+            self.control,
             quoted(&self.font_family),
             listed(&self.font_fallback),
             self.font_size,
@@ -908,7 +932,7 @@ impl Config {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(
-            91 + 2 * ACTIONS
+            92 + 2 * ACTIONS
                 + self
                     .font_fallback
                     .iter()
@@ -932,6 +956,7 @@ impl Config {
             bytes.extend_from_slice(&code(self.keys.get(action)));
         }
         bytes.push(self.language as u8);
+        bytes.push(u8::from(self.control));
         bytes.push(self.font_fallback.len() as u8);
         for name in &self.font_fallback {
             bytes.push(name.len() as u8);
@@ -952,6 +977,7 @@ impl Config {
         let (colors, rest) = rest.split_first_chunk::<57>()?;
         let (codes, rest) = rest.split_first_chunk::<{ 2 * ACTIONS }>()?;
         let (&language, rest) = rest.split_first()?;
+        let (&control, rest) = rest.split_first()?;
         let (font_fallback, family) = fallback(rest)?;
         let mut keys = Keys([None; ACTIONS]);
         for (action, pair) in Action::ALL.into_iter().zip(codes.as_chunks::<2>().0) {
@@ -973,6 +999,7 @@ impl Config {
         };
         let config = Config {
             language: *Language::ALL.get(usize::from(language))?,
+            control: *[false, true].get(usize::from(control))?,
             font_family: str::from_utf8(family).ok()?.to_owned(),
             font_fallback,
             font_size: f64::from_le_bytes(*font_size),
