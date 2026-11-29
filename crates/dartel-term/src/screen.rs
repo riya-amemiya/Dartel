@@ -611,6 +611,7 @@ impl Term {
         *self = Term {
             outbox: Outbox {
                 title_changed: !self.title.is_empty(),
+                progress_changed: self.outbox.progress_changed || self.progress.is_some(),
                 ..std::mem::take(&mut self.outbox)
             },
             graphics: Graphics::new(self.graphics.cell()),

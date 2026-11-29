@@ -13,7 +13,7 @@ use dartel_config::{Action, Config, FONT_SIZE, Locations, Named, Shortcut};
 use dartel_pty::Size;
 use dartel_render::{Gpu, Library, Overlay, Scene, TabState};
 use dartel_search::{Case, Query};
-use dartel_term::{Modes, Point, Selection, Span, Target};
+use dartel_term::{Modes, Point, Progress, Selection, Span, Target, Term};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{
@@ -35,6 +35,7 @@ const SEARCH_LIMIT: usize = 10_000;
 const SYNC_TIMEOUT: Duration = Duration::from_millis(150);
 const BLINK: Duration = Duration::from_millis(500);
 const NOTICE: Duration = Duration::from_secs(4);
+const PROGRESS_TIMEOUT: Duration = Duration::from_secs(15);
 const MULTI_CLICK: Duration = Duration::from_millis(500);
 const SHIFTED: &str = "!@#$%^&*()_+{}|:\"<>?~";
 const TABS: [Action; 9] = [
@@ -95,9 +96,29 @@ struct Tab {
     mouse: bool,
     running: bool,
     attention: bool,
+    progress: Option<(Progress, Instant)>,
+}
+
+fn take_progress(slot: &mut Option<(Progress, Instant)>, term: &mut Term) {
+    if term.take_progress_change() {
+        *slot = term.progress().map(|progress| (progress, Instant::now()));
+    }
 }
 
 impl Tab {
+    fn expire(&mut self) {
+        if self
+            .progress
+            .is_some_and(|(_, since)| since.elapsed() >= PROGRESS_TIMEOUT)
+        {
+            self.progress = None;
+        }
+    }
+
+    fn shown(&self) -> Option<Progress> {
+        self.progress.map(|(progress, _)| progress)
+    }
+
     fn state(&self) -> TabState {
         if self.attention {
             TabState::Attention
@@ -123,6 +144,7 @@ struct View {
     tabs: Vec<Tab>,
     labels: Vec<String>,
     states: Vec<TabState>,
+    progress: Vec<Option<Progress>>,
     active: usize,
     spawned: Rc<Cell<u64>>,
     request: Option<Request>,
@@ -518,6 +540,7 @@ impl View {
             tabs: Vec::new(),
             labels: Vec::new(),
             states: Vec::new(),
+            progress: Vec::new(),
             active: 0,
             spawned,
             request: None,
@@ -578,6 +601,7 @@ impl View {
                 mouse: true,
                 running: false,
                 attention: false,
+                progress: None,
             });
             self.select(self.tabs.len() - 1);
         });
@@ -631,6 +655,7 @@ impl View {
             .map(|(index, tab)| label(index, &tab.title))
             .collect();
         self.states = self.tabs.iter().map(Tab::state).collect();
+        self.progress = self.tabs.iter().map(Tab::shown).collect();
         self.find();
     }
 
@@ -648,11 +673,13 @@ impl View {
                 self.window.request_redraw();
             }
             tab.running = term.running();
+            take_progress(&mut tab.progress, &mut term);
             (term.take_clipboard(), term.take_bell())
         };
         tab.attention |= bell;
-        if self.states[index] != tab.state() {
+        if self.states[index] != tab.state() || self.progress[index] != tab.shown() {
             self.states[index] = tab.state();
+            self.progress[index] = tab.shown();
             self.window.request_redraw();
         }
         self.deliver(clipboard, bell);
@@ -797,6 +824,10 @@ impl View {
         {
             self.notice = None;
         }
+        for (shown, tab) in self.progress.iter_mut().zip(&mut self.tabs) {
+            tab.expire();
+            *shown = tab.shown();
+        }
         let tab = &mut self.tabs[self.active];
         let banner = match (&self.ask, &tab.search, &self.notice) {
             (Some(ask), _, _) => Some(format!(
@@ -834,7 +865,9 @@ impl View {
             let bell = term.take_bell();
             tab.running = term.running();
             tab.attention |= bell && !self.focused;
+            take_progress(&mut tab.progress, &mut term);
             self.states[self.active] = tab.state();
+            self.progress[self.active] = tab.shown();
             self.scene.compose(
                 &term,
                 &Overlay {
@@ -857,6 +890,7 @@ impl View {
                     banner: banner.as_deref(),
                     tabs: &self.labels,
                     states: &self.states,
+                    progress: &self.progress,
                     active: self.active,
                     width: self.size.width,
                 },
@@ -907,6 +941,11 @@ impl View {
         ]
         .into_iter()
         .flatten()
+        .chain(
+            self.tabs
+                .iter()
+                .filter_map(|tab| tab.progress.map(|(_, since)| since + PROGRESS_TIMEOUT)),
+        )
         .min()
     }
 

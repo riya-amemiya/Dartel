@@ -1,5 +1,6 @@
 use dartel_term::{
-    Attrs, Cell, Color, CursorShape, Modes, Palette, Point, Rgb, Row, Span, Style, Term,
+    Attrs, Cell, Color, CursorShape, Modes, Palette, Point, Progress, ProgressState, Rgb, Row,
+    Span, Style, Term,
 };
 use dartel_vt::Parser;
 
@@ -157,6 +158,146 @@ fn osc_777_notification_rings_the_bell() {
 #[test]
 fn osc_777_other_than_notify_does_not_ring_the_bell() {
     assert!(!fed(1, 5, "\x1b]777;preexec\x07").take_bell());
+}
+
+fn shows(term: &Term, state: ProgressState, value: u8) -> bool {
+    term.progress() == Some(Progress { state, value })
+}
+
+#[test]
+fn new_terminal_has_no_progress() {
+    let mut term = term(1, 5);
+    assert_eq!(term.progress(), None);
+    assert!(!term.take_progress_change());
+}
+
+#[test]
+fn osc_9_4_state_1_sets_a_normal_progress() {
+    let mut term = fed(1, 5, "\x1b]9;4;1;42\x07");
+    assert!(shows(&term, ProgressState::Normal, 42));
+    assert!(term.take_progress_change());
+}
+
+#[test]
+fn progress_change_is_reported_once_taken() {
+    let mut term = fed(1, 5, "\x1b]9;4;1;42\x07");
+    assert!(term.take_progress_change());
+    assert!(!term.take_progress_change());
+}
+
+#[test]
+fn osc_9_4_reports_a_change_when_the_value_repeats() {
+    let mut term = fed(1, 5, "\x1b]9;4;1;42\x07");
+    term.take_progress_change();
+    feed(&mut term, "\x1b]9;4;1;42\x1b\\");
+    assert!(term.take_progress_change());
+}
+
+#[test]
+fn osc_9_4_caps_the_value_at_100() {
+    let term = fed(1, 5, "\x1b]9;4;1;250\x07");
+    assert!(shows(&term, ProgressState::Normal, 100));
+}
+
+#[test]
+fn osc_9_4_state_1_without_a_number_starts_at_0() {
+    let term = fed(1, 5, "\x1b]9;4;1;x\x07");
+    assert!(shows(&term, ProgressState::Normal, 0));
+}
+
+#[test]
+fn osc_9_4_state_0_removes_the_progress() {
+    let mut term = fed(1, 5, "\x1b]9;4;1;42\x07");
+    term.take_progress_change();
+    feed(&mut term, "\x1b]9;4;0\x07");
+    assert_eq!(term.progress(), None);
+    assert!(term.take_progress_change());
+}
+
+#[test]
+fn osc_9_4_without_a_state_removes_the_progress() {
+    let term = fed(1, 5, "\x1b]9;4;1;42\x07\x1b]9;4\x07");
+    assert_eq!(term.progress(), None);
+}
+
+#[test]
+fn osc_9_4_error_takes_its_value() {
+    let term = fed(1, 5, "\x1b]9;4;1;42\x07\x1b]9;4;2;60\x07");
+    assert!(shows(&term, ProgressState::Error, 60));
+}
+
+#[test]
+fn osc_9_4_error_without_a_value_keeps_the_previous_value() {
+    let term = fed(1, 5, "\x1b]9;4;1;42\x07\x1b]9;4;2\x07");
+    assert!(shows(&term, ProgressState::Error, 42));
+}
+
+#[test]
+fn osc_9_4_error_without_any_value_starts_at_0() {
+    let term = fed(1, 5, "\x1b]9;4;2\x07");
+    assert!(shows(&term, ProgressState::Error, 0));
+}
+
+#[test]
+fn osc_9_4_indeterminate_ignores_its_value_and_keeps_the_previous_one() {
+    let term = fed(1, 5, "\x1b]9;4;1;42\x07\x1b]9;4;3;90\x07");
+    assert!(shows(&term, ProgressState::Indeterminate, 42));
+}
+
+#[test]
+fn osc_9_4_indeterminate_without_a_previous_value_starts_at_0() {
+    let term = fed(1, 5, "\x1b]9;4;3\x07");
+    assert!(shows(&term, ProgressState::Indeterminate, 0));
+}
+
+#[test]
+fn osc_9_4_paused_takes_its_value() {
+    let term = fed(1, 5, "\x1b]9;4;1;42\x07\x1b]9;4;4;70\x07");
+    assert!(shows(&term, ProgressState::Paused, 70));
+}
+
+#[test]
+fn osc_9_4_paused_without_a_value_keeps_the_previous_value() {
+    let term = fed(1, 5, "\x1b]9;4;1;42\x07\x1b]9;4;4\x07");
+    assert!(shows(&term, ProgressState::Paused, 42));
+}
+
+#[test]
+fn osc_9_4_with_an_unknown_state_changes_nothing() {
+    let mut term = fed(1, 5, "\x1b]9;4;1;42\x07");
+    term.take_progress_change();
+    feed(&mut term, "\x1b]9;4;5;10\x07");
+    assert!(shows(&term, ProgressState::Normal, 42));
+    assert!(!term.take_progress_change());
+}
+
+#[test]
+fn prompt_mark_removes_the_progress() {
+    let mut term = fed(1, 5, "\x1b]9;4;1;42\x07");
+    term.take_progress_change();
+    feed(&mut term, "\x1b]133;A\x07");
+    assert_eq!(term.progress(), None);
+    assert!(term.take_progress_change());
+}
+
+#[test]
+fn prompt_mark_without_a_progress_reports_no_change() {
+    assert!(!fed(1, 5, "\x1b]133;A\x07").take_progress_change());
+}
+
+#[test]
+fn prompt_mark_on_the_alternate_screen_keeps_the_progress() {
+    let term = fed(1, 5, "\x1b[?1049h\x1b]9;4;1;42\x07\x1b]133;A\x07");
+    assert!(shows(&term, ProgressState::Normal, 42));
+}
+
+#[test]
+fn full_reset_removes_the_progress_and_reports_it() {
+    let mut term = fed(1, 5, "\x1b]9;4;1;42\x07");
+    term.take_progress_change();
+    feed(&mut term, "\x1bc");
+    assert_eq!(term.progress(), None);
+    assert!(term.take_progress_change());
 }
 
 #[test]

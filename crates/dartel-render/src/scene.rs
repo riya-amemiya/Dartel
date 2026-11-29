@@ -3,8 +3,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use dartel_term::{
-    Attrs, Cell, Color, CursorShape, Modes, PLACEHOLDER, Palette, Picture, Rgb, Selection, Span,
-    Style, Term, Tile,
+    Attrs, Cell, Color, CursorShape, Modes, PLACEHOLDER, Palette, Picture, Progress, ProgressState,
+    Rgb, Selection, Span, Style, Term, Tile,
 };
 use unicode_width::UnicodeWidthChar;
 
@@ -15,6 +15,8 @@ const SELECTION: Rgb = Rgb::new(0x26, 0x4F, 0x78);
 const MATCH_ALPHA: u8 = 90;
 const CURRENT_ALPHA: u8 = 170;
 const SCROLL_ALPHA: u8 = 128;
+const TRACK_ALPHA: u8 = 48;
+const INDETERMINATE_ALPHA: u8 = 128;
 const TAB_CELLS: u32 = 24;
 const JOINER: char = '\u{200D}';
 const DOUBLE: u8 = 3;
@@ -97,6 +99,7 @@ pub struct Overlay<'a> {
     pub banner: Option<&'a str>,
     pub tabs: &'a [String],
     pub states: &'a [TabState],
+    pub progress: &'a [Option<Progress>],
     pub active: usize,
     pub width: u32,
 }
@@ -466,6 +469,10 @@ fn disc(diameter: u32) -> Vec<u8> {
             })
         })
         .collect()
+}
+
+fn filled(width: i32, value: u8) -> i32 {
+    width * i32::from(value) / 100
 }
 
 fn mask(pattern: Pattern, size: [u32; 2], thickness: u32) -> Vec<u8> {
@@ -1137,6 +1144,8 @@ impl Scene {
         }
         if self.bar {
             self.compose_tabs(term.palette(), overlay);
+        } else if let Some(Some(progress)) = overlay.progress.get(overlay.active) {
+            self.compose_progress(term.palette(), *progress, 0, 0, overlay.width as i32);
         }
         self.layers.push(Layer {
             picture: None,
@@ -1170,6 +1179,9 @@ impl Scene {
                 palette.background,
                 u8::MAX,
             ));
+            if let Some(Some(progress)) = overlay.progress.get(index) {
+                self.compose_progress(palette, *progress, left, header - 2 * stroke, span - stroke);
+            }
             let mark = match overlay.states.get(index) {
                 Some(TabState::Running) => Some(palette.indexed(4)),
                 Some(TabState::Attention) => Some(palette.indexed(3)),
@@ -1206,6 +1218,35 @@ impl Scene {
                 }
                 pen += advance;
             }
+        }
+    }
+
+    fn compose_progress(
+        &mut self,
+        palette: &Palette,
+        progress: Progress,
+        left: i32,
+        top: i32,
+        width: i32,
+    ) {
+        let thickness = 2 * self.fonts.metrics().stroke as i32;
+        let (color, alpha, length) = match progress.state {
+            ProgressState::Normal => (palette.indexed(4), u8::MAX, filled(width, progress.value)),
+            ProgressState::Error => (palette.indexed(1), u8::MAX, filled(width, progress.value)),
+            ProgressState::Paused => (palette.indexed(3), u8::MAX, filled(width, progress.value)),
+            ProgressState::Indeterminate => (palette.indexed(4), INDETERMINATE_ALPHA, width),
+        };
+        self.quads.push(solid(
+            left,
+            top,
+            width,
+            thickness,
+            palette.foreground,
+            TRACK_ALPHA,
+        ));
+        if length > 0 {
+            self.quads
+                .push(solid(left, top, length, thickness, color, alpha));
         }
     }
 
@@ -1767,8 +1808,8 @@ mod tests {
     use dartel_vt::Parser;
 
     use super::{
-        ARMS, Metrics, Pattern, Quad, band, candidates, disc, drawing, mask, runs, sequences,
-        solid, strokes, swap, thumb,
+        ARMS, Metrics, Pattern, Quad, band, candidates, disc, drawing, filled, mask, runs,
+        sequences, solid, strokes, swap, thumb,
     };
 
     fn spans(input: &str) -> Vec<(usize, usize)> {
@@ -2023,6 +2064,21 @@ mod tests {
         assert!(
             (0..8).all(|y| (0..8).all(|x| at(x, y) == at(7 - x, y) && at(x, y) == at(x, 7 - y)))
         );
+    }
+
+    #[test]
+    fn filled_length_is_the_share_of_the_width() {
+        assert_eq!(filled(200, 50), 100);
+    }
+
+    #[test]
+    fn filled_length_is_empty_at_0_and_full_at_100() {
+        assert_eq!((filled(200, 0), filled(200, 100)), (0, 200));
+    }
+
+    #[test]
+    fn filled_length_rounds_down() {
+        assert_eq!(filled(7, 33), 2);
     }
 
     #[test]

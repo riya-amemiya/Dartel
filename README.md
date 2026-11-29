@@ -97,6 +97,18 @@ A new tab starts a login shell in the directory of the active tab when its shell
 
 A dot at the right end of a tab shows its state, in a color of the palette. A dot in `colors.normal.yellow` means that the tab rang the bell, or that its application sent a notification with `OSC 9 ; message` or `OSC 777 ; notify ; title ; body`, while the tab was in the background or its window did not have the focus. The dot clears when the tab is selected in a window that has the focus. A dot in `colors.normal.blue` means that a command runs in the tab, from its `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`, so it needs [shell integration](#shell-integration). A tab without a dot is idle. `OSC 9 ; 4`, which reports progress, is not a notification. A bell or a notification in a window without the focus also asks the system for attention, which bounces the Dock icon once on macOS.
 
+A program reports its progress with `OSC 9 ; 4 ; state ; value`, where the value is a percentage from 0 to 100. Dartel draws it as a thin line along the bottom of the tab in the tab bar, or along the top of the window while the window has one tab, over a faint track of the full width.
+
+| State | Meaning | Line |
+| --- | --- | --- |
+| `0` or none | No progress | Removed |
+| `1` | Progress | The value in `colors.normal.blue` |
+| `2` | Error | The value in `colors.normal.red`, and the previous value when the value is left out |
+| `3` | Progress without a value | The full width in a faint `colors.normal.blue` |
+| `4` | Paused | The value in `colors.normal.yellow`, and the previous value when the value is left out |
+
+The line goes away when the program sends state `0`, when the shell starts the next prompt with `OSC 133 ; A`, and after 15 seconds without an `OSC 9 ; 4`, so a program that stops without removing it leaves no line behind. A program keeps the line by sending its progress again within 15 seconds.
+
 ## Windows
 
 A new window starts a login shell in the directory of the active tab of the window the shortcut was pressed in, by the same rule as a new tab. It opens with the `window.columns` and `window.lines` of the settings. Each window has its own tabs, selection, search, prompts, notices, and font size. Closing a window ends the shells of all its tabs as closing each tab would, and Dartel exits when the last window closes.
@@ -115,7 +127,7 @@ A shell tells Dartel where prompts and output are by printing these sequences.
 
 | Sequence | Meaning | What Dartel does with it |
 | --- | --- | --- |
-| `OSC 133 ; A` | A prompt starts | The prompt shortcuts scroll to the previous and the next prompt |
+| `OSC 133 ; A` | A prompt starts | The prompt shortcuts scroll to the previous and the next prompt, and the progress line of the tab goes away |
 | `OSC 133 ; C` | The output of a command starts | The output shortcut copies the output of the last command, and the tab shows the blue dot of a running command |
 | `OSC 133 ; D ; code` | The command ended with this exit code | A bar in the bright red color marks the prompt of a command whose code is not 0 |
 | `OSC 7 ; file://host/path` | The working directory | A new tab or window starts there when the host is this machine |
