@@ -10,7 +10,7 @@ use dartel_config::{
 use dartel_term::{Palette, Rgb};
 
 #[cfg(target_os = "macos")]
-const DEFAULT_SHORTCUTS: [&str; 25] = [
+const DEFAULT_SHORTCUTS: [&str; 26] = [
     "cmd+v",
     "cmd+c",
     "cmd+o",
@@ -36,9 +36,10 @@ const DEFAULT_SHORTCUTS: [&str; 25] = [
     "cmd+l",
     "shift+pageup",
     "shift+pagedown",
+    "cmd+r",
 ];
 #[cfg(not(target_os = "macos"))]
-const DEFAULT_SHORTCUTS: [&str; 25] = [
+const DEFAULT_SHORTCUTS: [&str; 26] = [
     "ctrl+shift+v",
     "ctrl+shift+c",
     "ctrl+shift+o",
@@ -64,6 +65,7 @@ const DEFAULT_SHORTCUTS: [&str; 25] = [
     "ctrl+shift+l",
     "shift+pageup",
     "shift+pagedown",
+    "ctrl+shift+r",
 ];
 
 const DOCUMENT: &str = "[font]
@@ -130,6 +132,7 @@ save-settings = \"ctrl+shift+s\"
 load-settings = \"ctrl+shift+l\"
 page-up = \"shift+pageup\"
 page-down = \"shift+pagedown\"
+mouse-reporting = \"ctrl+shift+r\"
 ";
 
 fn portable() -> Keys {
@@ -642,6 +645,7 @@ fn action_names_are_the_keys_of_the_keys_table() {
             "load-settings",
             "page-up",
             "page-down",
+            "mouse-reporting",
         ]
     );
 }
@@ -1016,9 +1020,9 @@ fn encoded_keys_decode_to_the_same_keys() {
 #[test]
 fn encode_writes_two_bytes_for_each_action_before_the_font_family() {
     let encoded = sample().encode();
-    assert_eq!(encoded.len(), 140 + "Test Mono".len());
+    assert_eq!(encoded.len(), 142 + "Test Mono".len());
     assert_eq!(&encoded[89..91], &[6, b'v']);
-    assert_eq!(&encoded[135..139], &[4, 0x84, 4, 0x85]);
+    assert_eq!(&encoded[135..141], &[4, 0x84, 4, 0x85, 6, b'r']);
 }
 
 #[test]
@@ -1033,8 +1037,8 @@ fn encode_writes_the_fallback_fonts_with_their_lengths_before_the_font_family() 
         ..sample()
     }
     .encode();
-    assert_eq!(&encoded[139..152], b"\x02\x03IPA\x07Unifont");
-    assert_eq!(&encoded[152..], b"Test Mono");
+    assert_eq!(&encoded[141..154], b"\x02\x03IPA\x07Unifont");
+    assert_eq!(&encoded[154..], b"Test Mono");
 }
 
 #[test]
@@ -1049,40 +1053,40 @@ fn encoded_fallback_fonts_at_the_limits_decode_to_the_same_config() {
 #[test]
 fn decode_rejects_a_truncated_state() {
     let encoded = sample().encode();
-    for length in [0, 7, 15, 23, 25, 27, 31, 88, 138, 139] {
+    for length in [0, 7, 15, 23, 25, 27, 31, 88, 140, 141] {
         assert_eq!(Config::decode(&encoded[..length]), None);
     }
 }
 
 #[test]
 fn decode_rejects_the_state_of_the_previous_format() {
-    assert_eq!(Config::decode(&patched(7, &[3])), None);
+    assert_eq!(Config::decode(&patched(7, &[4])), None);
 }
 
 #[test]
 fn decode_rejects_more_than_sixteen_fallback_fonts() {
-    assert_eq!(Config::decode(&patched(139, &[17])), None);
+    assert_eq!(Config::decode(&patched(141, &[17])), None);
 }
 
 #[test]
 fn decode_rejects_an_empty_fallback_font_name() {
-    assert_eq!(Config::decode(&patched(139, &[1, 0])), None);
+    assert_eq!(Config::decode(&patched(141, &[1, 0])), None);
 }
 
 #[test]
 fn decode_rejects_a_fallback_font_name_cut_by_the_end_of_the_state() {
-    assert_eq!(Config::decode(&patched(139, &[1, 9])), None);
+    assert_eq!(Config::decode(&patched(141, &[1, 9])), None);
 }
 
 #[test]
 fn decode_rejects_a_fallback_font_name_that_is_not_utf8() {
-    assert_eq!(Config::decode(&patched(139, &[1, 2, 0xFF, 0xFE])), None);
+    assert_eq!(Config::decode(&patched(141, &[1, 2, 0xFF, 0xFE])), None);
 }
 
 #[test]
 fn decode_accepts_an_empty_font_family() {
     assert_eq!(
-        Config::decode(&Config::default().encode()[..140]),
+        Config::decode(&Config::default().encode()[..142]),
         Some(Config {
             font_family: String::new(),
             ..Config::default()

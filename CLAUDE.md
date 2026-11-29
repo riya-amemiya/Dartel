@@ -411,8 +411,9 @@ selection, `ctrl+shift+v` pastes, `ctrl+shift+t` opens a tab, and
 `ctrl+shift+s` and `ctrl+shift+l` open the settings prompts.
 `ctrl+shift+w` closes the tab, `ctrl+shift+n` opens a window, `ctrl+shift+1`
 selects the first tab, `ctrl+shift+equal`, `ctrl+shift+minus`, and
-`ctrl+shift+0` change the font size, and `ctrl+shift+o` copies the last
-output. `xdotool search --name Dartel` prints one id for each window, and
+`ctrl+shift+0` change the font size, `ctrl+shift+o` copies the last
+output, and `ctrl+shift+r` stops or resumes mouse reporting for the tab.
+`xdotool search --name Dartel` prints one id for each window, and
 `xdotool windowmove` puts them side by side. These are the default
 shortcuts, and a loaded `[keys]` table replaces them. Set `HOME` to a
 scratch directory and unset `XDG_CONFIG_HOME` and `XDG_STATE_HOME` for the
