@@ -962,6 +962,9 @@ flowchart TD
   takes them before the shell.
 - Mouse events are reported to the application when it enabled a mouse mode,
   in SGR or X10 encoding. Holding Shift keeps the event for local selection.
+  `Tab::mouse` is true for a new tab, and `Action::MouseReporting` flips it.
+  While it is false, `View::reporting` returns `None`, so clicks, drags, and
+  the wheel act as if no mouse mode were enabled.
 - A press on the tab bar selects a tab and is never reported or used for
   selection, and neither is its release.
 - When the application enabled bracketed paste, paste removes `ESC` from the

@@ -32,8 +32,8 @@ const NAME_BYTES: RangeInclusive<usize> = 1..=255;
 const SHADES: [&str; 8] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 ];
-const MAGIC: &[u8; 8] = b"DARTEL\x00\x04";
-const ACTIONS: usize = 25;
+const MAGIC: &[u8; 8] = b"DARTEL\x00\x05";
+const ACTIONS: usize = 26;
 const ACTION_NAMES: [&str; ACTIONS] = [
     "paste",
     "copy",
@@ -60,6 +60,7 @@ const ACTION_NAMES: [&str; ACTIONS] = [
     "load-settings",
     "page-up",
     "page-down",
+    "mouse-reporting",
 ];
 const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
     ("cmd", Modifiers::CMD),
@@ -129,6 +130,7 @@ const DEFAULT_KEYS: [Option<Shortcut>; ACTIONS] = [
         modifiers: Modifiers::SHIFT,
         key: Key::Named(Named::PageDown),
     }),
+    Some(primary(Key::Character('r'))),
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -244,6 +246,7 @@ pub enum Action {
     LoadSettings,
     PageUp,
     PageDown,
+    MouseReporting,
 }
 
 impl Action {
@@ -273,6 +276,7 @@ impl Action {
         Action::LoadSettings,
         Action::PageUp,
         Action::PageDown,
+        Action::MouseReporting,
     ];
 
     #[must_use]
