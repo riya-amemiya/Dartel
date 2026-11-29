@@ -13,5 +13,5 @@ end
 
 function __dartel_preexec --on-event fish_preexec
     set -g __dartel_running
-    printf '\e]133;C\a'
+    printf '\e]133;C;cmdline_url=%s\a' (string escape --style=url -- "$argv[1]")
 end

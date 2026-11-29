@@ -315,6 +315,7 @@ fn split(
         marks,
         tiles,
         tags,
+        command,
     } = logical;
     let mut start = 0;
     let mut placed = None;
@@ -326,21 +327,24 @@ fn split(
         {
             placed = Some((rows.len(), (offset - start).min(cols - 1)));
         }
-        rows.push(Row::assemble(
-            &cells[start..end],
-            marks
-                .iter()
-                .filter(|&&(at, _)| (start..end).contains(&at))
-                .map(|&(at, c)| ((at - start) as u16, c)),
-            tiles
-                .extract_if(.., |(at, _)| *at < end || end == cells.len())
-                .map(|(_, tile)| tile)
-                .collect(),
-            cols,
-            blank,
-            end < cells.len(),
-            if start == 0 { *tags } else { 0 },
-        ));
+        rows.push(
+            Row::assemble(
+                &cells[start..end],
+                marks
+                    .iter()
+                    .filter(|&&(at, _)| (start..end).contains(&at))
+                    .map(|&(at, c)| ((at - start) as u16, c)),
+                tiles
+                    .extract_if(.., |(at, _)| *at < end || end == cells.len())
+                    .map(|(_, tile)| tile)
+                    .collect(),
+                cols,
+                blank,
+                end < cells.len(),
+                if start == 0 { *tags } else { 0 },
+            )
+            .with_command(command.take()),
+        );
         if end == cells.len() {
             return placed;
         }

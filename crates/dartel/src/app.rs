@@ -28,7 +28,7 @@ use crate::clipboard;
 use crate::control::{Call, Control, Entry, Opening, Tabs};
 use crate::input;
 use crate::opener;
-use crate::palette::Usage;
+use crate::palette::{self, Usage};
 use crate::session::{Session, Signal};
 use crate::settings::Settings;
 use crate::words::words;
@@ -38,6 +38,7 @@ const SEARCH_LIMIT: usize = 10_000;
 const SYNC_TIMEOUT: Duration = Duration::from_millis(150);
 const BLINK: Duration = Duration::from_millis(500);
 const NOTICE: Duration = Duration::from_secs(4);
+const LINE_LIMIT: usize = 1000;
 const PROGRESS_TIMEOUT: Duration = Duration::from_secs(15);
 const MULTI_CLICK: Duration = Duration::from_millis(500);
 const SHIFTED: &str = "!@#$%^&*()_+{}|:\"<>?~";
@@ -97,13 +98,35 @@ struct Ask {
     path: String,
 }
 
-#[derive(Default)]
+enum Source {
+    Actions(Usage),
+    Lines(Vec<(usize, String)>),
+}
+
+#[derive(Clone, Copy)]
+enum Pick {
+    Action(Action),
+    Line(usize),
+}
+
 struct CommandPalette {
-    usage: Usage,
+    source: Source,
     query: String,
-    actions: Vec<Action>,
+    picks: Vec<Pick>,
     choices: Vec<Choice>,
     selected: usize,
+}
+
+impl CommandPalette {
+    fn new(source: Source) -> CommandPalette {
+        CommandPalette {
+            source,
+            query: String::new(),
+            picks: Vec::new(),
+            choices: Vec::new(),
+            selected: 0,
+        }
+    }
 }
 
 struct Tab {
@@ -849,11 +872,90 @@ impl View {
     fn copy_output(&self) {
         let output = {
             let term = self.session().term();
-            term.last_output().map(|span| term.text(span))
+            term.focused_command()
+                .and_then(|command| term.output_of(command))
+                .map(|span| term.text(span))
         };
         if let Some(text) = output {
             clipboard::write(text.trim_end());
         }
+    }
+
+    fn filter_output(&mut self) {
+        let lines: Option<Vec<(usize, String)>> = {
+            let term = self.session().term();
+            term.focused_command()
+                .and_then(|command| term.output_of(command))
+                .map(|span| {
+                    (span.start.line..=span.end.line)
+                        .map(|line| {
+                            (
+                                line,
+                                term.text(Span {
+                                    start: Point { line, column: 0 },
+                                    end: Point {
+                                        line,
+                                        column: term.cols() - 1,
+                                    },
+                                }),
+                            )
+                        })
+                        .collect()
+                })
+        };
+        match lines {
+            Some(lines) => {
+                self.palette = Some(CommandPalette::new(Source::Lines(lines)));
+                self.ask = None;
+                self.tabs[self.active].search = None;
+                self.refilter();
+            }
+            None => self.notify(words(self.config.language).no_output.to_owned()),
+        }
+    }
+
+    fn rerun(&mut self) {
+        let words = words(self.config.language);
+        let command = {
+            let term = self.session().term();
+            if term.running() || term.modes().contains(Modes::ALTERNATE) {
+                Err(words.busy)
+            } else {
+                term.focused_command()
+                    .and_then(|command| term.command_line(command))
+                    .map(str::to_owned)
+                    .ok_or(words.unknown_command)
+            }
+        };
+        match command {
+            Ok(text) => {
+                self.session().term().reset_display();
+                self.type_text(&text);
+                self.session().send(b"\r".to_vec());
+                self.window.request_redraw();
+            }
+            Err(message) => self.notify(message.to_owned()),
+        }
+    }
+
+    fn show_line(&mut self, line: usize) {
+        let cols = {
+            let mut term = self.session().term();
+            let delta = (term.grid().history() + term.lines() / 2)
+                .saturating_sub(line)
+                .min(term.grid().history()) as isize
+                - term.display_offset() as isize;
+            term.scroll_display(delta);
+            term.cols()
+        };
+        self.tabs[self.active].selection = Some(Selection::Stream(Span {
+            start: Point { line, column: 0 },
+            end: Point {
+                line,
+                column: cols - 1,
+            },
+        }));
+        self.window.request_redraw();
     }
 
     fn follow(&self) {
@@ -990,6 +1092,15 @@ impl View {
                 take_progress(&mut tab.progress, &mut term);
                 self.states[self.active] = tab.state();
                 self.progress[self.active] = tab.shown();
+                let sticky = term.sticky_line().map(|line| {
+                    term.text(Span {
+                        start: Point { line, column: 0 },
+                        end: Point {
+                            line,
+                            column: term.cols() - 1,
+                        },
+                    })
+                });
                 self.scene.compose(
                     &term,
                     &Overlay {
@@ -1023,6 +1134,7 @@ impl View {
                                 selected: palette.selected,
                             },
                         ),
+                        sticky: sticky.as_deref(),
                     },
                 );
                 term.reset_damage();
@@ -1266,9 +1378,12 @@ impl View {
     }
 
     fn paste(&self) {
-        let Some(text) = clipboard::read() else {
-            return;
-        };
+        if let Some(text) = clipboard::read() {
+            self.type_text(&text);
+        }
+    }
+
+    fn type_text(&self, text: &str) {
         self.session().send(
             if self
                 .session()
@@ -1540,17 +1655,22 @@ impl View {
             Action::CommandPalette => {
                 self.palette = match self.palette {
                     Some(_) => None,
-                    None => Some(CommandPalette {
-                        usage: self
-                            .usage_file()
+                    None => Some(CommandPalette::new(Source::Actions(
+                        self.usage_file()
                             .map_or_else(Usage::default, |file| Usage::load(&file)),
-                        ..CommandPalette::default()
-                    }),
+                    ))),
                 };
                 self.ask = None;
                 self.tabs[self.active].search = None;
                 self.refilter();
             }
+            Action::FilterOutput => {
+                if self.palette.take().is_none() {
+                    self.filter_output();
+                }
+                self.window.request_redraw();
+            }
+            Action::RerunCommand => self.rerun(),
         }
     }
 
@@ -1563,21 +1683,37 @@ impl View {
     fn refilter(&mut self) {
         let words = words(self.config.language);
         if let Some(palette) = &mut self.palette {
-            palette.actions = palette
-                .usage
-                .choices(&palette.query, |action| words.actions[action as usize]);
-            palette.choices = palette
-                .actions
-                .iter()
-                .map(|&action| Choice {
-                    text: words.actions[action as usize].to_owned(),
-                    hint: self
-                        .config
-                        .keys
-                        .get(action)
-                        .map_or_else(String::new, |shortcut| shortcut.to_string()),
-                })
-                .collect();
+            (palette.picks, palette.choices) = match &palette.source {
+                Source::Actions(usage) => usage
+                    .choices(&palette.query, |action| words.actions[action as usize])
+                    .into_iter()
+                    .map(|action| {
+                        (
+                            Pick::Action(action),
+                            Choice {
+                                text: words.actions[action as usize].to_owned(),
+                                hint: self
+                                    .config
+                                    .keys
+                                    .get(action)
+                                    .map_or_else(String::new, |shortcut| shortcut.to_string()),
+                            },
+                        )
+                    })
+                    .unzip(),
+                Source::Lines(lines) => palette::lines(&palette.query, lines, LINE_LIMIT)
+                    .into_iter()
+                    .map(|index| {
+                        (
+                            Pick::Line(lines[index].0),
+                            Choice {
+                                text: lines[index].1.clone(),
+                                hint: (index + 1).to_string(),
+                            },
+                        )
+                    })
+                    .unzip(),
+            };
             palette.selected = 0;
         }
         self.window.request_redraw();
@@ -1587,18 +1723,22 @@ impl View {
         let Some(palette) = &mut self.palette else {
             return;
         };
-        let count = palette.actions.len().max(1);
+        let count = palette.picks.len().max(1);
         match &event.logical_key {
             Key::Named(NamedKey::Escape) => self.palette = None,
             Key::Named(NamedKey::Enter) => {
-                if let Some(mut palette) = self.palette.take()
-                    && let Some(&action) = palette.actions.get(palette.selected)
-                {
-                    palette.usage.record(action);
-                    if let Some(file) = self.usage_file() {
-                        palette.usage.save(&file);
+                if let Some(mut palette) = self.palette.take() {
+                    match (palette.picks.get(palette.selected), &mut palette.source) {
+                        (Some(&Pick::Action(action)), Source::Actions(usage)) => {
+                            usage.record(action);
+                            if let Some(file) = self.usage_file() {
+                                usage.save(&file);
+                            }
+                            self.perform(action);
+                        }
+                        (Some(&Pick::Line(line)), _) => self.show_line(line),
+                        _ => {}
                     }
-                    self.perform(action);
                 }
             }
             Key::Named(NamedKey::ArrowUp) => {

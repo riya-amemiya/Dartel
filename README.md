@@ -46,7 +46,9 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 | --- | --- | --- | --- |
 | Paste | Command+V | Ctrl+Shift+V | `paste` |
 | Copy the selection | Command+C | Ctrl+Shift+C | `copy` |
-| Copy the output of the last command | Command+O | Ctrl+Shift+O | `copy-output` |
+| Copy the output of a command | Command+O | Ctrl+Shift+O | `copy-output` |
+| List the output lines of a command that contain a text | None | None | `filter-output` |
+| Run a command again | None | None | `rerun-command` |
 | Search scrollback | Command+F | Ctrl+Shift+F | `search` |
 | Scroll to the previous or the next prompt | Command+Up, Command+Down | Ctrl+Shift+Up, Ctrl+Shift+Down | `previous-prompt`, `next-prompt` |
 | Open a tab | Command+T | Ctrl+Shift+T | `new-tab` |
@@ -88,8 +90,8 @@ On macOS, Dartel puts its actions in the menu bar, and an item acts on the windo
 | Menu | Items |
 | --- | --- |
 | Dartel | About Dartel, Settings…, Services, Hide Dartel, Hide Others, Show All, Quit Dartel |
-| Shell | New Window, New Tab, Close Tab, Save Settings…, Load Settings… |
-| Edit | Copy, Paste, Copy Output, Find… |
+| Shell | New Window, New Tab, Close Tab, Run Command Again, Save Settings…, Load Settings… |
+| Edit | Copy, Paste, Copy Output, Filter Output…, Find… |
 | View | Command Palette…, Bigger, Smaller, Default Size, Allow Mouse Reporting, Previous Prompt, Next Prompt, Page Up, Page Down |
 | Window | Minimize, Zoom, Previous Tab, Next Tab, Select Tab 1 to Select Tab 9, Bring All to Front |
 
@@ -132,7 +134,8 @@ A shell tells Dartel where prompts and output are by printing these sequences.
 | Sequence | Meaning | What Dartel does with it |
 | --- | --- | --- |
 | `OSC 133 ; A` | A prompt starts | The prompt shortcuts scroll to the previous and the next prompt, and the progress line of the tab goes away |
-| `OSC 133 ; C` | The output of a command starts | The output shortcut copies the output of the last command, and the tab shows the blue dot of a running command |
+| `OSC 133 ; C` | The output of a command starts | The output shortcut copies the output of the command, and the tab shows the blue dot of a running command |
+| `OSC 133 ; C ; cmdline_url=text` | The same, with the command line in percent-encoded UTF-8 | Run Command Again types the command line again |
 | `OSC 133 ; D ; code` | The command ended with this exit code | A bar in the bright red color marks the prompt of a command whose code is not 0 |
 | `OSC 7 ; file://host/path` | The working directory | A new tab or window starts there when the host is this machine |
 
@@ -150,7 +153,23 @@ Dartel starts the shell as a login shell, so bash reads `~/.bash_profile`. The l
 
 The scripts print `OSC 133 ; A` before each prompt, `OSC 133 ; C` before a command runs, `OSC 133 ; D` after a command ran, and `OSC 7` when the shell starts and when the working directory changes. An empty command line prints no `OSC 133 ; D`. The scripts add hooks with `add-zsh-hook` in zsh, through `PROMPT_COMMAND` and `PS0` in bash, and through the `fish_prompt` and `fish_preexec` events in fish, so existing hooks and the look of the prompt stay as they were. Loading a script twice adds no second hook.
 
+The zsh and fish scripts add the command line to `OSC 133 ; C` as `cmdline_url`, the form kitty also reads. The bash script leaves it out, because `PS0` runs before bash hands the command line to any hook, so Run Command Again does nothing in bash.
+
 The bash script needs bash 4.4 or later for `OSC 133 ; C` and `OSC 133 ; D`, because it detects a command through `PS0`. With an older bash, the output shortcut and the bar of a failed command do nothing, and the prompt shortcuts and `OSC 7` still work.
+
+## Commands
+
+The marks of shell integration split the scrollback into commands, each a prompt, the command line, and its output. The command actions work on one command: the last command while the view is at the bottom, and otherwise the command whose prompt or output is on the first line of the screen, so the prompt shortcuts choose an older command.
+
+- Copy Output copies the output of the command.
+- Filter Output… opens the palette with the output lines of the command. Typing keeps the lines that contain every typed word, ignoring case, up to 1000 lines, and each line shows its number in the output. Enter scrolls the line to the middle of the screen and selects it.
+- Run Command Again types the command line that the shell reported into the prompt and presses Enter, with bracketed paste when the shell asked for it. It does nothing while a command runs or a full-screen application is open, and shows a notice when the shell did not report the command line.
+
+While the view is scrolled into the output of a command whose command line is above the screen, the first line of the screen shows that command line on a tinted band, so a long output keeps its command in sight.
+
+Filter Output and Run Command Again have no default shortcut. Run them from the command palette or the menu, or give them a shortcut in the `[keys]` table.
+
+Commands longer than 4096 bytes are not recorded. Erasing the screen forgets the commands on it, and a resize keeps them with their rows.
 
 ## Control socket
 
@@ -189,7 +208,7 @@ $ dartel list
 3	1	2	1	1	/Users/me/src/app	make test
 ```
 
-`dartel read ID` prints the last lines of the tab, as many as the screen has, and `--lines N` prints the last `N` lines, reaching into the scrollback. Blank lines at the bottom of the screen are left out. `N` counts rows, and a line that wraps onto the next row is printed without a break. `--output` prints the output of the last command instead, as the copy output shortcut copies it, and fails when the tab has none. It needs [shell integration](#shell-integration).
+`dartel read ID` prints the last lines of the tab, as many as the screen has, and `--lines N` prints the last `N` lines, reaching into the scrollback. Blank lines at the bottom of the screen are left out. `N` counts rows, and a line that wraps onto the next row is printed without a break. `--output` prints the output of the last command instead, as the copy output shortcut copies it while the view is at the bottom, and fails when the tab has none. It needs [shell integration](#shell-integration).
 
 ```console
 $ dartel read 3 --lines 2
@@ -380,6 +399,8 @@ page-down = "shift+pagedown"
 mouse-reporting = "cmd+r"
 settings = "cmd+,"
 command-palette = "cmd+shift+p"
+filter-output = ""
+rerun-command = ""
 ```
 
 | Key | Range | Default |

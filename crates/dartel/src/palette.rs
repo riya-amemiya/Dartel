@@ -43,6 +43,16 @@ impl Usage {
     }
 }
 
+pub fn lines(query: &str, lines: &[(usize, String)], limit: usize) -> Vec<usize> {
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, text))| matches(query, text, ""))
+        .map(|(index, _)| index)
+        .take(limit)
+        .collect()
+}
+
 fn parse(text: &str) -> Usage {
     let mut order: Vec<(Action, u32)> = Vec::new();
     for (name, count) in text.lines().filter_map(|line| line.split_once(' ')) {
@@ -86,10 +96,38 @@ fn matches(query: &str, label: &str, name: &str) -> bool {
 mod tests {
     use dartel_config::Action;
 
-    use super::{RECENT, Usage, matches, parse, rank, render};
+    use super::{RECENT, Usage, lines, matches, parse, rank, render};
 
     fn label(action: Action) -> &'static str {
         action.name()
+    }
+
+    fn output() -> Vec<(usize, String)> {
+        [
+            "Compiling dartel",
+            "warning: unused",
+            "Finished dev",
+            "error: failed",
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(index, text)| (index + 10, text.to_owned()))
+        .collect()
+    }
+
+    #[test]
+    fn lines_keep_the_matching_rows_in_their_order() {
+        assert_eq!(lines("ING", &output(), 10), [0, 1]);
+    }
+
+    #[test]
+    fn lines_with_an_empty_query_keep_every_row() {
+        assert_eq!(lines("", &output(), 10), [0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn lines_stop_at_the_limit() {
+        assert_eq!(lines("", &output(), 2), [0, 1]);
     }
 
     #[test]

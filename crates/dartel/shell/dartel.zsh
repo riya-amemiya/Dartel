@@ -14,8 +14,10 @@ __dartel_precmd() {
 }
 
 __dartel_preexec() {
+  emulate -L zsh
+  setopt extendedglob nomultibyte
   __dartel_running=1
-  printf '\e]133;C\a'
+  printf '\e]133;C;cmdline_url=%s\a' "${1//(#m)[^A-Za-z0-9\/._~-]/%${(l:2::0:)$(([##16]#MATCH))}}"
 }
 
 __dartel_location() {

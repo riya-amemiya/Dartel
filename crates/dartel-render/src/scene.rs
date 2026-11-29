@@ -106,6 +106,7 @@ pub struct Overlay<'a> {
     pub active: usize,
     pub width: u32,
     pub picker: Option<Picker<'a>>,
+    pub sticky: Option<&'a str>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1135,6 +1136,9 @@ impl Scene {
         if let Some(span) = overlay.current {
             self.highlight(term, span, term.palette().indexed(3), CURRENT_ALPHA);
         }
+        if let Some(text) = overlay.sticky {
+            self.compose_sticky(term, text);
+        }
         if term.display_offset() > 0 {
             let metrics = self.fonts.metrics();
             let (offset, length) = thumb(
@@ -1298,6 +1302,41 @@ impl Scene {
             self.quads
                 .push(solid(left, top, length, thickness, color, alpha));
         }
+    }
+
+    fn compose_sticky(&mut self, term: &Term, text: &str) {
+        let metrics = self.fonts.metrics();
+        let (height, stroke) = (metrics.height as i32, metrics.stroke as i32);
+        let width = term.cols() as i32 * metrics.width as i32;
+        let palette = term.palette();
+        let paper = tint(palette.background, palette.foreground);
+        self.quads.push(solid(
+            self.padding,
+            self.top(),
+            width,
+            height,
+            paper,
+            u8::MAX,
+        ));
+        self.label(
+            term,
+            &Label {
+                line: 0,
+                column: 0,
+                text: head(text, term.cols()),
+                ink: palette.foreground,
+                paper,
+                underlined: false,
+            },
+        );
+        self.quads.push(solid(
+            self.padding,
+            self.top() + height - stroke,
+            width,
+            stroke,
+            palette.foreground,
+            RULE_ALPHA,
+        ));
     }
 
     fn compose_picker(&mut self, term: &Term, picker: &Picker<'_>) {
