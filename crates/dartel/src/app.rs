@@ -86,6 +86,7 @@ struct Tab {
     selection: Option<Selection>,
     search: Option<Search>,
     held: Option<Instant>,
+    mouse: bool,
 }
 
 struct View {
@@ -451,6 +452,7 @@ impl View {
                 selection: None,
                 search: None,
                 held: None,
+                mouse: true,
             });
             self.select(self.tabs.len() - 1);
         });
@@ -778,8 +780,11 @@ impl View {
     }
 
     fn reporting(&self) -> Option<Modes> {
-        Some(self.session().term().modes())
-            .filter(|modes| modes.contains(Modes::ANY_MOUSE) && !self.modifiers.state().shift_key())
+        Some(self.session().term().modes()).filter(|modes| {
+            self.tabs[self.active].mouse
+                && modes.contains(Modes::ANY_MOUSE)
+                && !self.modifiers.state().shift_key()
+        })
     }
 
     fn report(&self, modes: Modes, button: u8, released: bool) {
@@ -1166,6 +1171,12 @@ impl View {
             Action::PageDown => {
                 let page = self.session().term().lines() as isize;
                 self.scroll(-page);
+            }
+            Action::MouseReporting => {
+                let tab = &mut self.tabs[self.active];
+                tab.mouse = !tab.mouse;
+                let state = if tab.mouse { "on" } else { "off" };
+                self.notify(format!("mouse reporting {state}"));
             }
         }
         true
