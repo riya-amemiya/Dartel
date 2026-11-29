@@ -112,6 +112,7 @@ Dartel/
 │           ├── clipboard.rs  # Clipboard through the platform commands
 │           ├── crash.rs      # Panic hook that appends a report to crash.log
 │           ├── input.rs      # Key event to byte sequence encoding
+│           ├── menu.rs       # macOS menu bar, one item per action
 │           ├── opener.rs     # Links and paths through the platform opener
 │           └── session.rs    # Reader and writer threads around the PTY
 ├── docs/
@@ -327,6 +328,14 @@ Build and test for that target run on the macOS CI job.
   backtrace to `crash.log` next to the state file, and then the previous hook
   prints the message. The hook works only while a thread panics, so it costs
   nothing on the hot paths.
+- On macOS, `App::resumed` installs the menu bar of `menu::Bar`, and
+  `Bar::bind` gives each item the shortcut of its action from `Config::keys`,
+  again after every load. A menu item sends `Signal::Menu` through the event
+  loop proxy, and `App::command` runs `View::perform` on the focused window,
+  the same function a key press reaches through `View::shortcut`. A key that
+  matches a menu item never reaches `View::key`. `App::about_to_wait` sets the
+  check mark of Allow Mouse Reporting from the active tab of the focused
+  window, and `Bar::check` touches the menu only when the mark changes.
 - `Fonts::ligatures` is decided once in `Fonts::new`. Ligatures are applied by
   `Scene::ligate_rows` after `Scene::compose_rows`, on the same rebuilt lines,
   by swapping glyph quads that `Scene::compose_row` built, so
@@ -359,8 +368,9 @@ Build and test for that target run on the macOS CI job.
   of its sequence is not drawn.
 - `Config::keys` holds parsed shortcuts, and no key event parses text. An
   `Action` has an entry in `ACTION_NAMES`, `Action::ALL`, and `DEFAULT_KEYS`
-  at the same index, and an arm in `View::shortcut`. Adding one changes the
-  layout of the state file. No two actions share a shortcut after a load or a
+  at the same index, an arm in `View::perform`, and an item in `menu.rs`,
+  whose id is the name of the action. Adding one changes the layout of the
+  state file. No two actions share a shortcut after a load or a
   decode.
 
 ## Testing Conventions
@@ -469,6 +479,7 @@ chromium --headless --no-sandbox --hide-scrollbars --default-background-color=00
 | `fontdb` | System font discovery and fallback lookup |
 | `hc-internal` | UTF-8 decoding in the parser, and the matcher, chunk split, and worker count of scrollback search |
 | `memchr` | Byte and substring search |
+| `muda` | macOS menu bar, a dependency of the `dartel` crate on macOS only |
 | `regex` | URL detection in scrollback |
 | `rustix` | PTY, termios, and process calls |
 | `swash` | Glyph rasterization and ligature shaping |
