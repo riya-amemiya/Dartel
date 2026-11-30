@@ -732,7 +732,7 @@ impl Default for Config {
             font_size: 13.0,
             columns: 80,
             lines: 24,
-            padding: 4.0,
+            padding: 8.0,
             scrollback: 10_000,
             foreground: palette.foreground,
             background: palette.background,
