@@ -208,6 +208,7 @@ pub struct Scene {
     quads: Vec<Quad>,
     layers: Vec<Layer>,
     padding: i32,
+    lift: i32,
     bar: bool,
     stale: bool,
 }
@@ -775,6 +776,14 @@ fn centering(span: i32, glyph: Glyph) -> i32 {
     }
 }
 
+fn slack(room: i32, cell: u32) -> i32 {
+    if room < cell as i32 {
+        0
+    } else {
+        room % cell as i32 / 2
+    }
+}
+
 impl Scene {
     #[must_use]
     pub fn new(
@@ -802,6 +811,7 @@ impl Scene {
             quads: Vec::new(),
             layers: Vec::new(),
             padding,
+            lift: 0,
             bar: false,
             stale: true,
         })
@@ -810,6 +820,15 @@ impl Scene {
     pub fn show_tabs(&mut self, visible: bool) {
         self.stale |= self.bar != visible;
         self.bar = visible;
+    }
+
+    pub fn balance(&mut self, height: u32) {
+        let lift = slack(
+            height as i32 - self.header() - 2 * self.padding,
+            self.fonts.metrics().height,
+        );
+        self.stale |= self.lift != lift;
+        self.lift = lift;
     }
 
     pub fn invalidate(&mut self) {
@@ -825,7 +844,7 @@ impl Scene {
     }
 
     fn top(&self) -> i32 {
-        self.padding + self.header()
+        self.padding + self.header() + self.lift
     }
 
     fn tab_span(&self, count: usize, width: u32) -> i32 {
@@ -2006,8 +2025,8 @@ mod tests {
 
     use super::{
         ARMS, Metrics, PICKER_COLUMNS, Pattern, Quad, band, candidates, cells_of, disc, drawing,
-        filled, first_shown, head, mask, picker_caret, picker_columns, runs, sequences, solid,
-        strokes, swap, thumb,
+        filled, first_shown, head, mask, picker_caret, picker_columns, runs, sequences, slack,
+        solid, strokes, swap, thumb,
     };
 
     fn spans(input: &str) -> Vec<(usize, usize)> {
@@ -2663,5 +2682,20 @@ mod tests {
             .flat_map(|line| line.iter().rev().copied())
             .collect();
         assert_eq!(draw('\u{E0B3}', [10, 20]), mirrored);
+    }
+
+    #[test]
+    fn leftover_height_goes_half_above_the_grid() {
+        assert_eq!(slack(100, 16), 2);
+    }
+
+    #[test]
+    fn height_of_whole_lines_leaves_no_leftover() {
+        assert_eq!(slack(96, 16), 0);
+    }
+
+    #[test]
+    fn height_below_one_line_leaves_no_leftover() {
+        assert_eq!(slack(10, 16), 0);
     }
 }

@@ -360,6 +360,13 @@ flowchart TD
 - The tab bar is drawn while two or more tabs are open. It takes one cell
   height plus the padding at the top of the window, so opening the second tab
   and closing it resize every session.
+- `View::arrange` calls `Scene::balance` with the window height after
+  `Scene::show_tabs`. The height that the padding, the tab bar, and the whole
+  lines leave over is split by `slack`, half of it above the grid in
+  `Scene::lift` and the rest below, so the last line never sits on the full
+  leftover. `Scene::top` adds the lift, and every vertical position of the
+  grid, the overlays, and `Scene::cell_at` goes through `Scene::top`. A change
+  of the lift marks the scene stale.
 - Every session is resized with the window, so a background tab has the right
   size when it becomes active.
 - Closing a tab calls `Session::close`. The shell is reaped at once when it has

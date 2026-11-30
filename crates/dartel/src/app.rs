@@ -782,6 +782,7 @@ impl View {
 
     fn arrange(&mut self) {
         self.scene.show_tabs(self.tabs.len() > 1);
+        self.scene.balance(self.size.height);
         let size = pty_size(&self.scene, self.size);
         for tab in &mut self.tabs {
             tab.session.resize(size, cell_size(&self.scene));
