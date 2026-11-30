@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use dartel_pty::{Pty, Size, host_name, login_shell, start_directory};
+use dartel_pty::{Pty, Size, host_name, login_shell, missing_locale, start_directory};
 
 const SIZE: Size = Size {
     lines: 24,
@@ -216,6 +216,35 @@ fn start_directory_is_absent_when_home_is_not_a_directory() {
         start_directory(Some("/nonexistent/dartel-home".into())),
         None
     );
+}
+
+#[test]
+fn locale_is_missing_without_any_locale_variable() {
+    assert!(missing_locale(&[None, None, None]));
+}
+
+#[test]
+fn locale_is_missing_when_every_locale_variable_is_empty() {
+    assert!(missing_locale(&[
+        Some(OsString::new()),
+        Some(OsString::new()),
+        Some(OsString::new())
+    ]));
+}
+
+#[test]
+fn locale_is_present_when_lang_is_set() {
+    assert!(!missing_locale(&[None, None, Some("ja_JP.UTF-8".into())]));
+}
+
+#[test]
+fn locale_is_present_when_lc_ctype_is_set() {
+    assert!(!missing_locale(&[None, Some("UTF-8".into()), None]));
+}
+
+#[test]
+fn locale_is_present_when_lc_all_is_set() {
+    assert!(!missing_locale(&[Some("C".into()), None, None]));
 }
 
 #[test]

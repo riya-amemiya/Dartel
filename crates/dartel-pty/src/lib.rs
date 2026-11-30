@@ -22,6 +22,13 @@ const DEFAULT_SHELL: &str = "/bin/zsh";
 #[cfg(not(target_os = "macos"))]
 const DEFAULT_SHELL: &str = "/bin/sh";
 
+#[cfg(target_os = "macos")]
+const FALLBACK_LANG: Option<&str> = Some("en_US.UTF-8");
+#[cfg(not(target_os = "macos"))]
+const FALLBACK_LANG: Option<&str> = None;
+
+const LOCALE_VARIABLES: [&str; 3] = ["LC_ALL", "LC_CTYPE", "LANG"];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
     pub lines: u16,
@@ -53,6 +60,13 @@ pub fn start_directory(home: Option<OsString>) -> Option<PathBuf> {
 }
 
 #[must_use]
+pub fn missing_locale(values: &[Option<OsString>]) -> bool {
+    values
+        .iter()
+        .all(|value| value.as_ref().is_none_or(|value| value.is_empty()))
+}
+
+#[must_use]
 pub fn host_name() -> String {
     uname().nodename().to_string_lossy().into_owned()
 }
@@ -78,6 +92,10 @@ pub fn login_shell(
         ))
         .env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor");
+    if let Some(lang) = FALLBACK_LANG.filter(|_| missing_locale(&LOCALE_VARIABLES.map(env::var_os)))
+    {
+        command.env("LANG", lang);
+    }
     match executable.filter(|executable| executable.is_absolute()) {
         Some(executable) => command.env("DARTEL_BIN", executable),
         None => command.env_remove("DARTEL_BIN"),

@@ -78,7 +78,7 @@ Dartel/
 │   │       └── term_test.rs
 │   ├── dartel-pty/           # Unix only
 │   │   ├── src/
-│   │   │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, and DARTEL_SOCKET, resize, hangup, host name
+│   │   │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and a UTF-8 LANG on macOS, resize, hangup, host name
 │   │   └── tests/
 │   │       └── pty_test.rs
 │   ├── dartel-config/        # Settings
