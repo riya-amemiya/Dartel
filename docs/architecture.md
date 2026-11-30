@@ -718,6 +718,20 @@ instead, because full-screen applications redraw it themselves.
   looks for a URL around the point in the logical line, and the word under
   the point is the last candidate, as a path. `opener` runs `open` or
   `xdg-open` and waits for it on a `dartel-open` thread.
+- `Term::link_at` gives the same target with its span, and `Term::target_at`
+  is that target alone. An OSC 8 link covers the run of cells around the
+  point with the same link id, through `Term::run_at`, which also finds the
+  word of `Term::word_at`. A URL covers the cells of its byte range in the
+  logical line, and a path covers the cells of the path that `path_candidate`
+  keeps, both mapped back by `Term::reach`. While the modifier of a link
+  click is held and the pointer is in the window, `View::redraw` asks
+  `View::hovered` for the span, which keeps a path only when
+  `opener::resolve` finds it on disk, and passes it as `Overlay::link`.
+  `View::hovered` locks the terminal only for `Term::link_at` and checks the
+  disk after the lock is released. `Scene::compose_link` shades the span and
+  underlines it in palette color 12 after the search matches. A change of the
+  modifiers, a pointer move with the modifier held, and the pointer leaving
+  the window request a frame.
 - `Term::tail` gives the span of the last lines up to the last row with an
   occupied cell, so the blank rows at the bottom of the screen are left out,
   and `dartel read` copies it with `Term::text`.

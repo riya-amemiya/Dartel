@@ -1,6 +1,8 @@
+use std::ops::ControlFlow;
+
 use dartel_search::{Query, find_all, url_at};
 
-use super::{Row, Term};
+use super::{Cell, Row, Term};
 
 const SEPARATORS: &str = " \t\"'`()[]{}<>|;,";
 const SCHEMES: [&str; 5] = ["http://", "https://", "ftp://", "file://", "mailto:"];
@@ -83,18 +85,23 @@ fn push_cells(bytes: &mut Vec<u8>, row: &Row, columns: std::ops::Range<usize>) {
     }
 }
 
+fn width_at(row: &Row, column: usize) -> usize {
+    let cell = row.cells()[column];
+    cell.ch().map_or(1, char::len_utf8)
+        + if cell.is_marked() {
+            row.marks(column).map(char::len_utf8).sum()
+        } else {
+            0
+        }
+}
+
 fn column_at(row: &Row, offset: usize) -> usize {
     let mut remaining = offset;
     for (column, cell) in row.cells()[..row.occupied()].iter().enumerate() {
         if cell.is_spacer() {
             continue;
         }
-        let width = cell.ch().map_or(1, char::len_utf8)
-            + if cell.is_marked() {
-                row.marks(column).map(char::len_utf8).sum()
-            } else {
-                0
-            };
+        let width = width_at(row, column);
         if remaining < width {
             return column;
         }
@@ -118,12 +125,16 @@ impl Term {
 
     #[must_use]
     pub fn word_at(&self, point: Point) -> Option<Span> {
+        self.run_at(point, |cell| {
+            cell.is_spacer() || cell.ch().is_some_and(|c| !SEPARATORS.contains(c))
+        })
+    }
+
+    fn run_at(&self, point: Point, within: impl Fn(Cell) -> bool) -> Option<Span> {
         let cols = self.cols();
         let (first, last) = self.logical(point.line);
-        let inside = |index: usize| {
-            let cell = self.grid.absolute(first + index / cols).cells()[index % cols];
-            cell.is_spacer() || cell.ch().is_some_and(|c| !SEPARATORS.contains(c))
-        };
+        let inside =
+            |index: usize| within(self.grid.absolute(first + index / cols).cells()[index % cols]);
         let origin = (point.line.min(last) - first) * cols + point.column.min(cols - 1);
         let limit = (last - first + 1) * cols;
         let start = (0..origin)
@@ -163,18 +174,30 @@ impl Term {
 
     #[must_use]
     pub fn target_at(&self, point: Point) -> Option<Target> {
+        self.link_at(point).map(|(target, _)| target)
+    }
+
+    #[must_use]
+    pub fn link_at(&self, point: Point) -> Option<(Target, Span)> {
         let line = point.line.min(self.grid.total() - 1);
         let row = self.grid.absolute(line);
         let column = point.column.min(self.cols() - 1);
         let column = column - usize::from(column > 0 && row.cells()[column].is_spacer());
-        if let Some(link) = self.link(self.style(row.cells()[column].style()).link) {
+        let id = self.style(row.cells()[column].style()).link;
+        if let Some(link) = self.link(id) {
             return SCHEMES
                 .iter()
                 .any(|scheme| {
                     link.get(..scheme.len())
                         .is_some_and(|head| head.eq_ignore_ascii_case(scheme))
                 })
-                .then(|| Target::Url(link.to_owned()));
+                .then(|| {
+                    self.run_at(Point { line, column }, |cell| {
+                        self.style(cell.style()).link == id
+                    })
+                })
+                .flatten()
+                .map(|span| (Target::Url(link.to_owned()), span));
         }
         let (first, last) = self.logical(line);
         let mut bytes = Vec::new();
@@ -190,14 +213,58 @@ impl Term {
             push_cells(&mut bytes, row, split..row.occupied());
         }
         if let Some(range) = url_at(&bytes, offset) {
-            return Some(Target::Url(
-                String::from_utf8_lossy(&bytes[range]).into_owned(),
+            let origin = Point {
+                line: first,
+                column: 0,
+            };
+            return Some((
+                Target::Url(String::from_utf8_lossy(&bytes[range.clone()]).into_owned()),
+                Span {
+                    start: self.reach(origin, range.start),
+                    end: self.reach(origin, range.end - 1),
+                },
             ));
         }
-        self.word_at(Point { line, column })
-            .map(|span| path_candidate(&self.text(span)).to_owned())
-            .filter(|path| !path.is_empty())
-            .map(Target::Path)
+        self.word_at(Point { line, column }).and_then(|span| {
+            let path = path_candidate(&self.text(span)).to_owned();
+            (!path.is_empty()).then(|| {
+                let end = self.reach(span.start, path.len() - 1);
+                (
+                    Target::Path(path),
+                    Span {
+                        start: span.start,
+                        end,
+                    },
+                )
+            })
+        })
+    }
+
+    fn reach(&self, start: Point, offset: usize) -> Point {
+        let (_, last) = self.logical(start.line);
+        let walked = (start.line..=last)
+            .flat_map(|line| {
+                let row = self.grid.absolute(line);
+                let from = if line == start.line { start.column } else { 0 };
+                (from..row.occupied())
+                    .filter(move |&column| !row.cells()[column].is_spacer())
+                    .map(move |column| (line, column))
+            })
+            .try_fold(offset, |remaining, (line, column)| {
+                let width = width_at(self.grid.absolute(line), column);
+                if remaining < width {
+                    ControlFlow::Break(Point { line, column })
+                } else {
+                    ControlFlow::Continue(remaining - width)
+                }
+            });
+        match walked {
+            ControlFlow::Break(point) => point,
+            ControlFlow::Continue(_) => Point {
+                line: last,
+                column: self.grid.absolute(last).occupied().saturating_sub(1),
+            },
+        }
     }
 
     #[must_use]
