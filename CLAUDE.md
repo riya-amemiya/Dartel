@@ -113,7 +113,7 @@ Dartel/
 │           ├── clipboard.rs  # Clipboard through the platform commands
 │           ├── control.rs    # Control socket, its listener and request threads, wire format
 │           ├── crash.rs      # Panic hook that appends a report to crash.log
-│           ├── input.rs      # Key event to byte sequence encoding
+│           ├── input.rs      # Key event to byte sequence encoding, escaped paths of dropped files
 │           ├── menu.rs       # macOS menu bar, one item per action
 │           ├── opener.rs     # Links and paths through the platform opener
 │           ├── palette.rs    # Command palette record of use, filtering, and ranking, output line filter
@@ -469,8 +469,9 @@ Build and test for that target run on the macOS CI job.
   unit-tests the check that picks the text form of a character.
   `palette.rs` unit-tests the matching, the ranking, the file format of the
   record of use, and the filter of output lines. `control.rs` unit-tests the
-  encoding and decoding of requests and replies and the lines of `list`, and
-  `remote.rs` the argument parsing and the choice of the socket.
+  encoding and decoding of requests and replies and the lines of `list`,
+  `remote.rs` the argument parsing and the choice of the socket, and
+  `input.rs` the escaping of dropped paths.
 
 ## Checking the Window on Linux Without a Display
 

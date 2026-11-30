@@ -3,7 +3,7 @@ use std::cmp::Reverse;
 use std::env;
 use std::error::Error;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -1849,28 +1849,40 @@ impl View {
         }
     }
 
+    fn enter(&mut self, text: &str) -> bool {
+        if let Some(palette) = &mut self.palette {
+            palette.query.push_str(text);
+            self.refilter();
+            return true;
+        }
+        match (&mut self.ask, &mut self.tabs[self.active].search) {
+            (Some(ask), _) => ask.path.push_str(text),
+            (None, Some(search)) => {
+                search.query.push_str(text);
+                self.find();
+            }
+            (None, None) => return false,
+        }
+        true
+    }
+
     fn ime(&mut self, ime: Ime) {
         match ime {
             Ime::Preedit(text, _) => self.preedit = text,
-            Ime::Commit(text) if self.palette.is_some() => {
-                self.preedit.clear();
-                if let Some(palette) = &mut self.palette {
-                    palette.query.push_str(&text);
-                }
-                self.refilter();
-            }
             Ime::Commit(text) => {
                 self.preedit.clear();
-                match (&mut self.ask, &mut self.tabs[self.active].search) {
-                    (Some(ask), _) => ask.path.push_str(&text),
-                    (None, Some(search)) => {
-                        search.query.push_str(&text);
-                        self.find();
-                    }
-                    (None, None) => self.session().send(text.into_bytes()),
+                if !self.enter(&text) {
+                    self.session().send(text.into_bytes());
                 }
             }
             Ime::Enabled | Ime::Disabled => self.preedit.clear(),
+        }
+        self.window.request_redraw();
+    }
+
+    fn drop_file(&mut self, path: &Path) {
+        if !self.enter(&path.to_string_lossy()) {
+            self.type_text(&input::dropped(path));
         }
         self.window.request_redraw();
     }
@@ -1953,6 +1965,7 @@ impl ApplicationHandler<Signal> for App {
                 }
             }
             WindowEvent::Ime(ime) => view.ime(ime),
+            WindowEvent::DroppedFile(path) => view.drop_file(&path),
             WindowEvent::MouseWheel { delta, .. } => view.wheel(delta),
             WindowEvent::CursorMoved { position, .. } => view.point(position),
             WindowEvent::CursorLeft { .. } => view.leave_window(),

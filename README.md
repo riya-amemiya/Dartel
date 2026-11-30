@@ -27,6 +27,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - Links from OSC 8, and URLs and file paths that open with a click
 - Mouse reporting, bracketed paste, focus events, synchronized updates, and the alternate screen
 - IME input
+- Files dropped on the window typed as their paths, with spaces and shell metacharacters escaped
 - Selection by drag, rectangle, word, or line, and copy and paste through the system clipboard
 
 ## Build and run
