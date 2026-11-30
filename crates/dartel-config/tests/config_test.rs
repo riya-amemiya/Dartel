@@ -94,7 +94,7 @@ size = 13.0
 [window]
 columns = 80
 lines = 24
-padding = 4.0
+padding = 8.0
 
 [scrollback]
 lines = 10000
@@ -249,7 +249,7 @@ fn default_config_uses_the_documented_sizes() {
             config.padding,
             config.scrollback
         ),
-        (13.0, 80, 24, 4.0, 10_000)
+        (13.0, 80, 24, 8.0, 10_000)
     );
 }
 
@@ -1677,7 +1677,7 @@ fn settings_show_text_without_quotes() {
 fn settings_show_whole_numbers_without_a_fraction() {
     let config = sample();
     assert_eq!(value(&config, "font.size"), "13");
-    assert_eq!(value(&config, "window.padding"), "4");
+    assert_eq!(value(&config, "window.padding"), "8");
     assert_eq!(value(&config, "window.columns"), "80");
 }
 

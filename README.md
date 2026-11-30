@@ -338,7 +338,7 @@ size = 13.0
 [window]
 columns = 80
 lines = 24
-padding = 4.0
+padding = 8.0
 
 [scrollback]
 lines = 10000
@@ -412,7 +412,7 @@ rerun-command = ""
 | `font.size` | 4 to 96 | 13 |
 | `window.columns` | 2 to 1000 | 80 |
 | `window.lines` | 1 to 1000 | 24 |
-| `window.padding` | 0 to 64 | 4 |
+| `window.padding` | 0 to 64 | 8 |
 | `scrollback.lines` | 0 to 1000000 | 10000 |
 | `colors.*` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored | The values above |
 | `keys.*` | A shortcut as described in [Shortcuts](#shortcuts), or `""` for none | The values above on macOS, with `ctrl+shift` in place of `cmd` on Linux |
