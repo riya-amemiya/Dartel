@@ -374,7 +374,14 @@ Build and test for that target run on the macOS CI job.
 - `Fonts::discover` runs only for a character that the glyph cache and
   `Fonts::fallbacks` do not hold, and `Fonts::preferred` holds the face ids of
   `font.fallback` resolved once in `Fonts::new`. Keep fallback work off the
-  cached paths of `Scene::compose_row` and `Fonts::rasterize`.
+  cached paths of `Scene::compose_row` and `Fonts::rasterize`. For a
+  character that takes one cell, `Fonts::discover` takes a face without a
+  `COLR`, `sbix`, or `CBDT` table when any candidate has the character, and a
+  color face only when none does, because Claude Code and other programs print
+  symbols such as U+23FA and U+26A0 for their text form. `Scene::rasterize` is
+  `#[cold]`, so `Scene::glyph` inlines into `Scene::compose_rows` with only
+  its cache lookup, and fallback and presentation work never costs the cached
+  path.
 - `Library::load` scans the system font directories. `main` starts it on the
   `dartel-fonts` thread before it builds the event loop, and `View::new` joins
   the thread after the window exists. Keep the scan off the UI thread between
@@ -404,8 +411,9 @@ Build and test for that target run on the macOS CI job.
 - Emoji sequences are joined by `Scene::unite_rows` after
   `Scene::ligate_rows`, on the same rebuilt lines, by swapping glyph quads
   that `Scene::compose_row` built, and only while a flag of `Scene::seen` is
-  set. `Scene::rasterize` sets `joiner` for a zero width joiner and `linker`
-  for a skin tone modifier or a regional indicator, and
+  set. `Scene::rasterize` sets `joiner` for a zero width joiner or the emoji
+  presentation selector U+FE0F and `linker` for a skin tone modifier or a
+  regional indicator, and
   `Scene::forget_glyphs` clears them, so a frame without these characters
   pays one check. `Scene::compose` makes that check and the check of
   `Fonts::ligatures` itself, before it calls `Scene::unite_rows` and
@@ -418,10 +426,14 @@ Build and test for that target run on the macOS CI job.
   `Scene::unite_glyphs` reads
   the glyph cache through `Scene::cached` and the marks through
   `Row::mark_entries`, and `Fonts::unite` finds the face through
-  `Fonts::drawing`, so `Scene::glyph`, `Row::marks`, and `Fonts::resolve`
-  keep the callers they had and `Scene::compose_rows` keeps its instruction
-  count. A joined glyph never changes the cells, and one wider than the cells
-  of its sequence is not drawn.
+  `Fonts::colorful` and then `Fonts::drawing`, so `Scene::glyph`,
+  `Row::marks`, and `Fonts::resolve` keep the callers they had and
+  `Scene::compose_rows` keeps its instruction count. A cell with U+FE0F among
+  its marks is a sequence of its own, so the emoji form it asks for comes from
+  a color face while the same character without the selector keeps its text
+  form. A joined glyph never changes the cells, and one wider than the cells
+  of its sequence is not drawn, except that a sequence of one cell may take
+  two.
 - `Config::keys` holds parsed shortcuts, and no key event parses text. An
   `Action` has an entry in `ACTION_NAMES`, `Action::ALL`, and `DEFAULT_KEYS`
   at the same index, an arm in `View::perform`, an item in `menu.rs`, whose id
@@ -453,7 +465,8 @@ Build and test for that target run on the macOS CI job.
   underline masks and the masks of box drawing characters, block elements,
   and Powerline arrows, the disc of the tab state dot, the filled length of a
   progress line, the layout of the command palette, and the helpers that
-  split ligature runs, find emoji sequences, and swap glyph quads.
+  split ligature runs, find emoji sequences, and swap glyph quads. `font.rs`
+  unit-tests the check that picks the text form of a character.
   `palette.rs` unit-tests the matching, the ranking, the file format of the
   record of use, and the filter of output lines. `control.rs` unit-tests the
   encoding and decoding of requests and replies and the lines of `list`, and

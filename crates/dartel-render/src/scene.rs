@@ -22,6 +22,7 @@ const TAB_CELLS: u32 = 24;
 const PICKER_COLUMNS: usize = 64;
 const PICKER_ROWS: usize = 12;
 const JOINER: char = '\u{200D}';
+const SELECTOR: char = '\u{FE0F}';
 const DOUBLE: u8 = 3;
 const QUADRANTS: [u8; 10] = [4, 8, 1, 13, 9, 7, 11, 2, 6, 14];
 const ARMS: &str = concat!(
@@ -339,6 +340,13 @@ fn linked(marks: &[(u16, char)], cells: &[Cell], first: usize, last: usize, next
             && matches!(c, '\u{1F1E6}'..='\u{1F1FF}'))
 }
 
+fn selected(marks: &[(u16, char)], cells: &[Cell], column: usize) -> bool {
+    cells[column].is_marked()
+        && marks
+            .iter()
+            .any(|&(mark, c)| usize::from(mark) == column && c == SELECTOR)
+}
+
 fn sequences(marks: &[(u16, char)], cells: &[Cell], found: &mut Vec<Range<usize>>) {
     let mut column = 0;
     while column < cells.len() {
@@ -348,7 +356,7 @@ fn sequences(marks: &[(u16, char)], cells: &[Cell], found: &mut Vec<Range<usize>
             last = end;
             end = after(cells, end);
         }
-        if last > column {
+        if last > column || selected(marks, cells, column) {
             found.push(column..end.min(cells.len()));
         }
         column = end;
@@ -932,8 +940,9 @@ impl Scene {
         Some(glyph)
     }
 
+    #[cold]
     fn rasterize(&mut self, c: char, face: usize) -> Option<Glyph> {
-        self.seen.joiner |= c == JOINER;
+        self.seen.joiner |= c == JOINER || c == SELECTOR;
         self.seen.linker |= linking(c);
         let metrics = self.fonts.metrics();
         let size = [metrics.width, metrics.height];
@@ -1566,7 +1575,7 @@ impl Scene {
         if !held && (self.stale || term.damage().is_full()) {
             self.seen = Seen::default();
             self.glyphs
-                .retain(|&(c, _), _| !(c == JOINER || linking(c)));
+                .retain(|&(c, _), _| !(c == JOINER || c == SELECTOR || linking(c)));
         }
         true
     }
@@ -1575,7 +1584,10 @@ impl Scene {
         let source = term.visible_row(line);
         let cells = &source.cells()[..source.used().min(term.cols())];
         let marks = source.mark_entries();
-        if !(marks.iter().any(|&(_, mark)| mark == JOINER) || self.seen.linker && candidates(cells))
+        if !(marks
+            .iter()
+            .any(|&(_, mark)| mark == JOINER || mark == SELECTOR)
+            || self.seen.linker && candidates(cells))
         {
             return Some(false);
         }
@@ -1621,7 +1633,7 @@ impl Scene {
             };
             let glyph = self.shaped_glyph(id, face)?;
             let fit = (i32::from(glyph.advance) + width / 2) / width;
-            if glyph.size[0] == 0 || fit > chain.len() as i32 {
+            if glyph.size[0] == 0 || fit > chain.len().max(2) as i32 {
                 continue;
             }
             let mut joined = Some(textured(
@@ -2089,13 +2101,23 @@ mod tests {
     }
 
     #[test]
-    fn variation_selector_alone_links_nothing() {
-        assert_eq!(chains("\u{2764}\u{FE0F}x"), [(0, 0); 0]);
+    fn emoji_presentation_selector_makes_a_sequence_of_its_cell() {
+        assert_eq!(chains("\u{2764}\u{FE0F}x"), [(0, 1)]);
     }
 
     #[test]
-    fn keycap_links_nothing() {
-        assert_eq!(chains("1\u{FE0F}\u{20E3}x"), [(0, 0); 0]);
+    fn emoji_presentation_selector_on_a_wide_emoji_covers_both_cells() {
+        assert_eq!(chains("x\u{1F600}\u{FE0F}x"), [(1, 3)]);
+    }
+
+    #[test]
+    fn keycap_makes_a_sequence_of_its_cell() {
+        assert_eq!(chains("1\u{FE0F}\u{20E3}x"), [(0, 1)]);
+    }
+
+    #[test]
+    fn text_presentation_selector_makes_no_sequence() {
+        assert_eq!(chains("\u{2764}\u{FE0E}x"), [(0, 0); 0]);
     }
 
     #[test]
