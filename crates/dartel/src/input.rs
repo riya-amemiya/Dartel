@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use dartel_term::Modes;
 use dartel_term::keys::{self, ALT, Action, CTRL, Encoded, Keypad, SHIFT, SUPER, Side, Stroke};
 use winit::event::{ElementState, KeyEvent, Modifiers};
@@ -53,6 +55,7 @@ const LAYOUT: [(KeyCode, char); 47] = [
     (KeyCode::Slash, '/'),
     (KeyCode::Backquote, '`'),
 ];
+const SHELL_SPECIAL: &str = " \t\\'\"`$&|;<>()[]{}*?!#~^";
 
 #[cfg(target_os = "macos")]
 fn meta(modifiers: Modifiers) -> bool {
@@ -348,5 +351,55 @@ pub fn encode(
     match &event.logical_key {
         Key::Named(key) => named(*key, modifiers, modes).or_else(|| character(event, modifiers)),
         _ => character(event, modifiers),
+    }
+}
+
+pub fn dropped(path: &Path) -> String {
+    path.to_string_lossy()
+        .chars()
+        .flat_map(|character| {
+            SHELL_SPECIAL
+                .contains(character)
+                .then_some('\\')
+                .into_iter()
+                .chain([character])
+        })
+        .chain([' '])
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::dropped;
+
+    #[test]
+    fn dropped_path_ends_with_a_space() {
+        assert_eq!(dropped(Path::new("/tmp/shot.png")), "/tmp/shot.png ");
+    }
+
+    #[test]
+    fn dropped_path_escapes_spaces_and_tabs() {
+        assert_eq!(
+            dropped(Path::new("/tmp/my shot\t1.png")),
+            "/tmp/my\\ shot\\\t1.png "
+        );
+    }
+
+    #[test]
+    fn dropped_path_escapes_shell_metacharacters() {
+        assert_eq!(
+            dropped(Path::new("/tmp/\\'\"`$&|;<>()[]{}*?!#~^")),
+            "/tmp/\\\\\\'\\\"\\`\\$\\&\\|\\;\\<\\>\\(\\)\\[\\]\\{\\}\\*\\?\\!\\#\\~\\^ "
+        );
+    }
+
+    #[test]
+    fn dropped_path_keeps_other_characters() {
+        assert_eq!(
+            dropped(Path::new("/tmp/a-b_c.d,e+f=g%h@i:j/\u{753b}\u{50cf}.png")),
+            "/tmp/a-b_c.d,e+f=g%h@i:j/\u{753b}\u{50cf}.png "
+        );
     }
 }

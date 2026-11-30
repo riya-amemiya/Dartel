@@ -41,7 +41,7 @@ flowchart TD
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, resize, hangup, and the host name |
 | `dartel-config` | `lib`, `toml` | Settings, the language, the TOML parser, the one-key edits that check a shortcut, the saved state, and the file locations |
 | `dartel-render` | `scene`, `font`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, font discovery, shaping, and rasterization, the wgpu surface, the picture textures, the draw calls, the font list and fonts of the settings window, and the egui painter of the settings window |
-| `dartel` | `main`, `app`, `session`, `control`, `remote`, `input`, `clipboard`, `opener`, `crash`, `menu`, `palette`, `settings`, `words` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette and its record of use, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket and its wire format, the `list`, `read`, `send`, `open`, and `wait` subcommands, key events, the clipboard, the launch of links, the crash log, and the macOS menu bar |
+| `dartel` | `main`, `app`, `session`, `control`, `remote`, `input`, `clipboard`, `opener`, `crash`, `menu`, `palette`, `settings`, `words` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette and its record of use, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket and its wire format, the `list`, `read`, `send`, `open`, and `wait` subcommands, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Threads and data flow
 
@@ -1284,6 +1284,15 @@ flowchart TD
   carriage returns.
 - IME preedit text is drawn at the cursor and is never sent to the shell.
   Committed text is sent as is.
+- winit sends one `WindowEvent::DroppedFile` for each file dropped on a
+  window. `View::drop_file` hands the path to `View::enter`, the same function
+  as an IME commit, so an open command palette, settings prompt, or search
+  prompt takes it as typed. Without one, `input::dropped` puts a backslash
+  before each space, tab, and shell metacharacter and a space after the path,
+  and the text goes to the shell with the same bracketed paste as Paste. zsh,
+  bash, and fish read the escaped path back unchanged, and Claude Code strips
+  the backslashes and the space from a pasted image path and attaches the
+  image.
 
 ## Platform differences
 
