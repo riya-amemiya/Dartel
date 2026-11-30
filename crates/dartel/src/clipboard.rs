@@ -14,10 +14,16 @@ const WRITERS: &[&[&str]] = &[&["pbcopy"]];
 #[cfg(not(target_os = "macos"))]
 const WRITERS: &[&[&str]] = &[&["wl-copy"], &["xclip", "-selection", "clipboard", "-in"]];
 
+#[cfg(target_os = "macos")]
+const ENVIRONMENT: &[(&str, &str)] = &[("LC_ALL", "en_US.UTF-8")];
+#[cfg(not(target_os = "macos"))]
+const ENVIRONMENT: &[(&str, &str)] = &[];
+
 pub fn read() -> Option<String> {
     READERS.iter().find_map(|command| {
         Command::new(command[0])
             .args(&command[1..])
+            .envs(ENVIRONMENT.iter().copied())
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .output()
@@ -31,6 +37,7 @@ pub fn write(text: &str) -> bool {
     WRITERS.iter().any(|command| {
         Command::new(command[0])
             .args(&command[1..])
+            .envs(ENVIRONMENT.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
