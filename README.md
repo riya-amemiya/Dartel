@@ -435,6 +435,7 @@ A character that the font family does not have is drawn from the first font in `
 | Start directory | `$HOME`, as `cd` without an argument |
 | `TERM` | `xterm-256color` |
 | `COLORTERM` | `truecolor` |
+| `LANG` | `en_US.UTF-8` on macOS when Dartel itself has none of `LC_ALL`, `LC_CTYPE`, and `LANG`, so `pbcopy`, `pbpaste`, and other programs in the shell read and write UTF-8. Otherwise the shell keeps the variables Dartel has |
 
 ## Crash log
 
