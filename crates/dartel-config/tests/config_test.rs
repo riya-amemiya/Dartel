@@ -100,29 +100,29 @@ padding = 4.0
 lines = 10000
 
 [colors]
-foreground = \"#C5C8C6\"
-background = \"#212733\"
-cursor = \"#C5C8C6\"
+foreground = \"#E0E0E0\"
+background = \"#191D27\"
+cursor = \"#E0E0E0\"
 
 [colors.normal]
-black = \"#1D1F21\"
-red = \"#CC6666\"
-green = \"#B5BD68\"
-yellow = \"#F0C674\"
-blue = \"#81A2BE\"
+black = \"#35424C\"
+red = \"#B45648\"
+green = \"#6CAA71\"
+yellow = \"#C4AC62\"
+blue = \"#6D96B4\"
 magenta = \"#BD7BCD\"
-cyan = \"#8ABEB7\"
-white = \"#C5C8C6\"
+cyan = \"#7CCBCD\"
+white = \"#DEE5EB\"
 
 [colors.bright]
-black = \"#666666\"
+black = \"#465C6D\"
 red = \"#DF6C5A\"
-green = \"#B9CA4A\"
-yellow = \"#E7C547\"
-blue = \"#7AA6DA\"
-magenta = \"#C397D8\"
-cyan = \"#70C0B1\"
-white = \"#EAEAEA\"
+green = \"#79BE7E\"
+yellow = \"#E5C872\"
+blue = \"#67B5ED\"
+magenta = \"#D389E5\"
+cyan = \"#84DDE0\"
+white = \"#E5EFF5\"
 
 [keys]
 paste = \"ctrl+shift+v\"
@@ -1705,7 +1705,7 @@ fn settings_show_no_fallback_fonts_as_an_empty_value() {
 
 #[test]
 fn settings_show_a_color_as_its_hex_code() {
-    assert_eq!(value(&sample(), "colors.bright.white"), "#EAEAEA");
+    assert_eq!(value(&sample(), "colors.bright.white"), "#E5EFF5");
 }
 
 #[test]

@@ -814,7 +814,7 @@ fn dynamic_color_queries_reply_with_the_matching_terminator() {
     let mut term = fed(1, 5, "\x1b]11;?\x07\x1b]10;?\x1b\\\x1b]12;?\x07");
     assert_eq!(
         reply(&mut term),
-        "\x1b]11;rgb:2121/2727/3333\x07\x1b]10;rgb:c5c5/c8c8/c6c6\x1b\\\x1b]12;rgb:c5c5/c8c8/c6c6\x07"
+        "\x1b]11;rgb:1919/1d1d/2727\x07\x1b]10;rgb:e0e0/e0e0/e0e0\x1b\\\x1b]12;rgb:e0e0/e0e0/e0e0\x07"
     );
 }
 
@@ -863,10 +863,32 @@ fn palette_entries_are_set_queried_and_reset() {
 }
 
 #[test]
-fn default_palette_uses_the_fish_theme_magenta_and_bright_red() {
+fn default_palette_uses_the_clear_dark_profile_of_terminal_app() {
     let term = term(1, 5);
-    assert_eq!(term.palette().indexed(5), Rgb::new(0xBD, 0x7B, 0xCD));
-    assert_eq!(term.palette().indexed(9), Rgb::new(0xDF, 0x6C, 0x5A));
+    let ansi: Vec<Rgb> = (0..16).map(|index| term.palette().indexed(index)).collect();
+    assert_eq!(
+        ansi,
+        [
+            Rgb::new(0x35, 0x42, 0x4C),
+            Rgb::new(0xB4, 0x56, 0x48),
+            Rgb::new(0x6C, 0xAA, 0x71),
+            Rgb::new(0xC4, 0xAC, 0x62),
+            Rgb::new(0x6D, 0x96, 0xB4),
+            Rgb::new(0xBD, 0x7B, 0xCD),
+            Rgb::new(0x7C, 0xCB, 0xCD),
+            Rgb::new(0xDE, 0xE5, 0xEB),
+            Rgb::new(0x46, 0x5C, 0x6D),
+            Rgb::new(0xDF, 0x6C, 0x5A),
+            Rgb::new(0x79, 0xBE, 0x7E),
+            Rgb::new(0xE5, 0xC8, 0x72),
+            Rgb::new(0x67, 0xB5, 0xED),
+            Rgb::new(0xD3, 0x89, 0xE5),
+            Rgb::new(0x84, 0xDD, 0xE0),
+            Rgb::new(0xE5, 0xEF, 0xF5),
+        ]
+    );
+    assert_eq!(term.palette().foreground, Rgb::new(0xE0, 0xE0, 0xE0));
+    assert_eq!(term.palette().background, Rgb::new(0x19, 0x1D, 0x27));
 }
 
 #[test]
