@@ -1014,7 +1014,7 @@ flowchart TD
     mask --> ligatures{"Font with ligatures"}
     raster --> ligatures
     ligatures -- yes --> shape["Shape the runs of those lines and swap in the ligature glyphs"]
-    ligatures -- no --> sequences{"Joiner, skin tone modifier, or regional indicator rasterized since the glyph cache was cleared"}
+    ligatures -- no --> sequences{"Joiner, emoji presentation selector, skin tone modifier, or regional indicator rasterized since the glyph cache was cleared"}
     shape --> sequences
     sequences -- yes --> unite["Shape the emoji sequences of those lines and swap in the joined glyphs"]
     sequences -- no --> frame
@@ -1160,8 +1160,10 @@ flowchart TD
 - Emoji sequences are joined by `Scene::unite_rows`, which runs after
   `Scene::ligate_rows` over the same rebuilt lines while a flag of
   `Scene::seen` is set. `Scene::rasterize` sets `joiner` when it rasterizes a
-  zero width joiner U+200D, and `linker` when it rasterizes a skin tone
-  modifier from U+1F3FB to U+1F3FF or a regional indicator.
+  zero width joiner U+200D or the emoji presentation selector U+FE0F, and
+  `linker` when it rasterizes a skin tone modifier from U+1F3FB to U+1F3FF or
+  a regional indicator. `Scene::rasterize` is `#[cold]`, so `Scene::glyph`
+  inlined into `Scene::compose_rows` keeps only the cache lookup.
   `Scene::forget_glyphs` clears both, so a frame of text without them pays
   one check in `Scene::compose`. `Scene::compose` tests the flags, and
   `Fonts::ligatures` for the ligatures, before it calls `Scene::unite_rows`
@@ -1171,21 +1173,28 @@ flowchart TD
   glyphs of those characters from the glyph cache, so the next one of them is
   rasterized again and sets its flag again.
 - `Scene::unite` looks for sequences only in a line that can hold one. A line
-  with a joiner among its marks can, and while `linker` is set, so can a line
+  with a joiner or U+FE0F among its marks can, and while `linker` is set, so
+  can a line
   where `candidates` finds a character from U+1F1E6 to U+1F3FF, the range
   that holds the regional indicators and the skin tone modifiers.
   `candidates` reads `Cell::code` of every cell without an early exit, so the
   compiler turns it into vector instructions.
 - `sequences` walks the cells of such a line once. A cell whose last combining mark
   is a joiner continues into the next cell, a skin tone modifier continues the
-  cell before it, and regional indicators pair from the left. A sequence keeps
-  the cells that the characters took, one or two per character.
+  cell before it, and regional indicators pair from the left. A cell with
+  U+FE0F among its marks is a sequence even when nothing links it to the next
+  cell, so a character that asks for its emoji form, a keycap included, goes
+  through the same shaping. A sequence keeps the cells that the characters
+  took, one or two per character.
 - `Fonts::unite` shapes the text of a sequence, its characters with their
-  marks, with the face that draws its first character, and keeps the glyph
-  only when shaping returns exactly one. The result is cached per style in a
-  `HashMap` keyed by the text, which is cleared when it reaches 4096 entries.
-  A glyph whose advance rounds to more cells than the sequence covers is not
-  used.
+  marks, with the first color face that has its first character, found by
+  `Fonts::colorful` and cached per character, or with the face that draws the
+  first character when no color face has it. It keeps the glyph only when
+  shaping returns exactly one. The result is cached per style in a `HashMap`
+  keyed by the text, which is cleared when it reaches 4096 entries. A glyph
+  whose advance rounds to more cells than the sequence covers is not used,
+  except that a sequence of one cell may take two, so an emoji after its
+  presentation selector in a cell of one column reaches into the next column.
 - `Scene::unite_glyphs` swaps the quad of the first character for the joined
   glyph, centered on the cells the glyph takes from the first cell of the
   sequence, and removes the quads of the other characters and their marks
@@ -1202,7 +1211,13 @@ flowchart TD
   from the face of its style and from the regular face and that
   `Fonts::fallbacks` has not seen. It tries the preferred faces in order, then
   `FALLBACKS`, the monospaced faces, and every face, and caches the result for
-  the character. A cached glyph never reaches this lookup. A load in the
+  the character. For a character that takes one cell, it skips a face with a
+  `COLR`, `sbix`, or `CBDT` table while a later face without them has the
+  character, and takes the first color face only when none does, so a symbol
+  with a text default such as U+23FA keeps its text form beside Apple Color
+  Emoji or Noto Color Emoji in the list. A character that takes two cells
+  takes the first face that has it. The variation selectors U+FE00 to U+FE0F
+  rasterize to nothing. A cached glyph never reaches this lookup. A load in the
   window builds a new `Scene`, whose empty glyph cache and stale lines draw
   the text on the screen and later text with the new fallback fonts.
 - The fragment shader reads the bound texture with `textureLoad`, so no

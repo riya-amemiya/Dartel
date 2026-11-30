@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use fontdb::{Database, Family, ID, Query, Stretch, Style, Weight};
@@ -9,6 +10,7 @@ use swash::text::cluster::{CharCluster, Parser, Token};
 use swash::text::{Codepoint, Script};
 use swash::zeno::Format;
 use swash::{CacheKey, FontRef, Tag, tag_from_bytes};
+use unicode_width::UnicodeWidthChar;
 
 #[cfg(target_os = "macos")]
 const FAMILIES: &[Family<'static>] = &[
@@ -47,6 +49,11 @@ const LIGATING: [Tag; 3] = [
     tag_from_bytes(b"clig"),
 ];
 const SHAPES: usize = 4096;
+const COLORS: [Tag; 3] = [
+    tag_from_bytes(b"COLR"),
+    tag_from_bytes(b"sbix"),
+    tag_from_bytes(b"CBDT"),
+];
 
 struct Face {
     id: ID,
@@ -114,6 +121,7 @@ pub struct Fonts {
     styles: [usize; 4],
     preferred: Vec<ID>,
     fallbacks: HashMap<char, Option<usize>>,
+    emoji: HashMap<char, Option<usize>>,
     context: ScaleContext,
     shaper: ShapeContext,
     shapes: [HashMap<String, Box<[Ligature]>>; 4],
@@ -128,6 +136,14 @@ fn ligates(font: FontRef<'_>) -> bool {
         .filter(|system| SCRIPTS.contains(&system.script_tag()))
         .flat_map(|system| system.features())
         .any(|feature| LIGATING.contains(&feature.tag()))
+}
+
+fn colored(font: FontRef<'_>) -> bool {
+    COLORS.iter().any(|&tag| font.table(tag).is_some())
+}
+
+fn textual(c: char) -> bool {
+    c.width() != Some(2)
 }
 
 fn premultiplied(mut pixels: Vec<u8>) -> Vec<u8> {
@@ -196,6 +212,7 @@ impl Fonts {
             styles: [0; 4],
             preferred,
             fallbacks: HashMap::new(),
+            emoji: HashMap::new(),
             context: ScaleContext::new(),
             shaper: ShapeContext::new(),
             shapes: Default::default(),
@@ -345,9 +362,8 @@ impl Fonts {
         Some((index, self.faces[index].font().charmap().map(c)))
     }
 
-    fn discover(&mut self, c: char) -> Option<usize> {
-        let id = self
-            .preferred
+    fn candidates(&self) -> impl Iterator<Item = ID> + '_ {
+        self.preferred
             .iter()
             .copied()
             .chain(FALLBACKS.iter().filter_map(|name| {
@@ -363,15 +379,44 @@ impl Fonts {
                     .map(|face| face.id),
             )
             .chain(self.database.faces().map(|face| face.id))
-            .find(|&id| {
-                self.database
-                    .with_face_data(id, |data, index| {
-                        FontRef::from_index(data, index as usize)
-                            .is_some_and(|font| font.charmap().map(c) != 0)
-                    })
-                    .unwrap_or(false)
-            })?;
+    }
+
+    fn covers(&self, id: ID, c: char) -> Option<bool> {
+        self.database
+            .with_face_data(id, |data, index| {
+                FontRef::from_index(data, index as usize)
+                    .filter(|font| font.charmap().map(c) != 0)
+                    .map(colored)
+            })
+            .flatten()
+    }
+
+    #[cold]
+    fn discover(&mut self, c: char) -> Option<usize> {
+        let text = textual(c);
+        let id = match self
+            .candidates()
+            .try_fold(None, |backup, id| match self.covers(id, c) {
+                Some(true) if text => ControlFlow::Continue(backup.or(Some(id))),
+                Some(_) => ControlFlow::Break(id),
+                None => ControlFlow::Continue(backup),
+            }) {
+            ControlFlow::Break(id) => id,
+            ControlFlow::Continue(backup) => backup?,
+        };
         self.load(id)
+    }
+
+    fn colorful(&mut self, c: char) -> Option<usize> {
+        if let Some(&cached) = self.emoji.get(&c) {
+            return cached;
+        }
+        let id = self
+            .candidates()
+            .find(|&id| self.covers(id, c) == Some(true));
+        let found = id.and_then(|id| self.load(id));
+        self.emoji.insert(c, found);
+        found
     }
 
     pub fn shape(&mut self, text: &str, style: usize) -> &[Ligature] {
@@ -441,7 +486,10 @@ impl Fonts {
     }
 
     fn merge(&mut self, text: &str, style: usize) -> Option<(usize, u16)> {
-        let index = self.drawing(text.chars().next()?, style)?;
+        let first = text.chars().next()?;
+        let index = self
+            .colorful(first)
+            .or_else(|| self.drawing(first, style))?;
         let mut shaper = self
             .shaper
             .builder(self.faces[index].font())
@@ -461,6 +509,9 @@ impl Fonts {
     }
 
     pub fn rasterize(&mut self, c: char, style: usize) -> Option<Raster> {
+        if matches!(c, '\u{FE00}'..='\u{FE0F}') {
+            return None;
+        }
         let (index, glyph) = self.resolve(c, style)?;
         self.render(index, glyph)
     }
@@ -504,5 +555,27 @@ impl Fonts {
                 }
             },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::textual;
+
+    #[test]
+    fn symbol_with_a_text_default_is_textual() {
+        assert!(textual('\u{23FA}'));
+        assert!(textual('\u{26A0}'));
+    }
+
+    #[test]
+    fn emoji_with_an_emoji_default_is_not_textual() {
+        assert!(!textual('\u{1F600}'));
+        assert!(!textual('\u{2705}'));
+    }
+
+    #[test]
+    fn wide_ideograph_is_not_textual() {
+        assert!(!textual('\u{4E2D}'));
     }
 }
