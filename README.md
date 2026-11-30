@@ -244,6 +244,8 @@ Text printed inside an OSC 8 link is underlined. A click with Command on macOS, 
 2. A URL in the text that starts with `http://`, `https://`, `ftp://`, or `file://`
 3. A path to a file or directory that exists. `~` stands for the home directory, and a trailing `:line` or `:line:column` is dropped. A relative path starts from the directory reported with OSC 7 and is not opened without one
 
+While Command on macOS, or Ctrl+Shift on Linux, is held, the cells of what a click would open under the pointer are shaded and underlined in the bright blue of the palette, so the extent of a link, a URL, or a path shows before the click. Nothing is shaded where a click would open nothing.
+
 ## Keyboard
 
 Dartel implements the kitty keyboard protocol. An application sets the enhancement flags 1, 2, 4, 8, and 16 with `CSI > flags u` and `CSI = flags ; mode u`, restores them with `CSI < number u`, and reads them with `CSI ? u`. The primary screen and the alternate screen each keep a stack of 16 entries. Caps Lock and Num Lock are not reported as modifiers, and media keys are not reported.
