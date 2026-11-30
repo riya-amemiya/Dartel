@@ -1,5 +1,5 @@
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 
@@ -26,14 +26,18 @@ pub fn url(url: &str) {
     launch(url.as_ref());
 }
 
-pub fn path(text: &str, directory: Option<&Path>, home: Option<&Path>) {
+pub fn resolve(text: &str, directory: Option<&Path>, home: Option<&Path>) -> Option<PathBuf> {
     let expanded = dartel_config::expand(text, home);
     let resolved = if expanded.is_absolute() {
         Some(expanded)
     } else {
         directory.map(|directory| directory.join(expanded))
     };
-    if let Some(path) = resolved.filter(|path| path.exists()) {
+    resolved.filter(|path| path.exists())
+}
+
+pub fn path(text: &str, directory: Option<&Path>, home: Option<&Path>) {
+    if let Some(path) = resolve(text, directory, home) {
         launch(path.as_os_str());
     }
 }

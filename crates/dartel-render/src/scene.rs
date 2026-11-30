@@ -13,6 +13,7 @@ use crate::gpu::{ATLAS_SIZE, Gpu, Layer, Quad};
 
 const SELECTION: Rgb = Rgb::new(0x26, 0x4F, 0x78);
 const MATCH_ALPHA: u8 = 90;
+const LINK_ALPHA: u8 = 72;
 const CURRENT_ALPHA: u8 = 170;
 const SCROLL_ALPHA: u8 = 128;
 const TRACK_ALPHA: u8 = 48;
@@ -100,6 +101,7 @@ pub struct Overlay<'a> {
     pub selection: Option<Selection>,
     pub matches: &'a [Span],
     pub current: Option<Span>,
+    pub link: Option<Span>,
     pub banner: Option<&'a str>,
     pub tabs: &'a [String],
     pub states: &'a [TabState],
@@ -1164,6 +1166,9 @@ impl Scene {
         if let Some(span) = overlay.current {
             self.highlight(term, span, term.palette().indexed(3), CURRENT_ALPHA);
         }
+        if let Some(span) = overlay.link {
+            self.compose_link(term, span);
+        }
         if let Some(text) = overlay.sticky {
             self.compose_sticky(term, text);
         }
@@ -1853,6 +1858,11 @@ impl Scene {
     }
 
     fn highlight(&mut self, term: &Term, span: Span, color: Rgb, alpha: u8) {
+        let height = self.fonts.metrics().height as i32;
+        self.shade(term, span, color, alpha, [0, height]);
+    }
+
+    fn shade(&mut self, term: &Term, span: Span, color: Rgb, alpha: u8, band: [i32; 2]) {
         let metrics = self.fonts.metrics();
         let (width, height) = (metrics.width as i32, metrics.height as i32);
         let first = term.grid().history() - term.display_offset();
@@ -1879,14 +1889,27 @@ impl Scene {
             if start < end {
                 self.quads.push(solid(
                     self.padding + start as i32 * width,
-                    self.top() + (line - first) as i32 * height,
+                    self.top() + (line - first) as i32 * height + band[0],
                     (end - start) as i32 * width,
-                    height,
+                    band[1],
                     color,
                     alpha,
                 ));
             }
         }
+    }
+
+    fn compose_link(&mut self, term: &Term, span: Span) {
+        let metrics = self.fonts.metrics();
+        let color = term.palette().indexed(12);
+        self.highlight(term, span, color, LINK_ALPHA);
+        self.shade(
+            term,
+            span,
+            color,
+            u8::MAX,
+            [metrics.underline, metrics.stroke as i32],
+        );
     }
 
     fn highlight_block(&mut self, term: &Term, span: Span, color: Rgb, alpha: u8) {

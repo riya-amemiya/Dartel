@@ -199,6 +199,7 @@ struct View {
     focused: bool,
     seen: Instant,
     pointer: PhysicalPosition<f64>,
+    present: bool,
     wheel: f64,
     pressed: Option<u8>,
     swallowed: u8,
@@ -689,6 +690,7 @@ impl View {
             focused: true,
             seen: Instant::now(),
             pointer: PhysicalPosition::new(0.0, 0.0),
+            present: false,
             wheel: 0.0,
             pressed: None,
             swallowed: 0,
@@ -1048,6 +1050,9 @@ impl View {
             tab.expire();
             *shown = tab.shown();
         }
+        let link = (self.present && self.commanding())
+            .then(|| self.hovered())
+            .flatten();
         let tab = &mut self.tabs[self.active];
         let banner = match (&self.ask, &tab.search, &self.notice) {
             (Some(ask), _, _) => Some(format!(
@@ -1122,6 +1127,7 @@ impl View {
                             .search
                             .as_ref()
                             .and_then(|search| search.matches.get(search.current).copied()),
+                        link,
                         banner: banner.as_deref(),
                         tabs: &self.labels,
                         states: &self.states,
@@ -1221,6 +1227,33 @@ impl View {
         }
     }
 
+    fn hovered(&self) -> Option<Span> {
+        let point = self.pointed();
+        let (target, span) = self.session().term().link_at(point)?;
+        match target {
+            Target::Url(_) => Some(span),
+            Target::Path(path) => {
+                opener::resolve(&path, self.directory().as_deref(), self.home.as_deref())
+                    .map(|_| span)
+            }
+        }
+    }
+
+    fn modify(&mut self, modifiers: Modifiers) {
+        let before = self.commanding();
+        self.modifiers = modifiers;
+        if self.present && before != self.commanding() {
+            self.window.request_redraw();
+        }
+    }
+
+    fn leave_window(&mut self) {
+        self.present = false;
+        if self.commanding() {
+            self.window.request_redraw();
+        }
+    }
+
     fn reporting(&self) -> Option<Modes> {
         Some(self.session().term().modes()).filter(|modes| {
             self.tabs[self.active].mouse
@@ -1304,6 +1337,10 @@ impl View {
 
     fn point(&mut self, position: PhysicalPosition<f64>) {
         self.pointer = position;
+        self.present = true;
+        if self.commanding() {
+            self.window.request_redraw();
+        }
         if let Some(modes) = self.reporting() {
             let cell = self.scene.cell_at(position.x, position.y);
             if self.reported != Some(cell) {
@@ -1908,7 +1945,7 @@ impl ApplicationHandler<Signal> for App {
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => view.rescale(scale_factor),
             WindowEvent::RedrawRequested => view.redraw(),
             WindowEvent::Focused(focused) => view.focus(focused),
-            WindowEvent::ModifiersChanged(modifiers) => view.modifiers = modifiers,
+            WindowEvent::ModifiersChanged(modifiers) => view.modify(modifiers),
             WindowEvent::KeyboardInput { event, .. } => {
                 view.key(&event);
                 if let Some(request) = view.request.take() {
@@ -1918,6 +1955,7 @@ impl ApplicationHandler<Signal> for App {
             WindowEvent::Ime(ime) => view.ime(ime),
             WindowEvent::MouseWheel { delta, .. } => view.wheel(delta),
             WindowEvent::CursorMoved { position, .. } => view.point(position),
+            WindowEvent::CursorLeft { .. } => view.leave_window(),
             WindowEvent::MouseInput { state, button, .. } => view.press(button, state),
             _ => {}
         }

@@ -255,6 +255,57 @@ fn target_at_is_absent_when_the_word_is_only_punctuation() {
 }
 
 #[test]
+fn link_at_covers_the_cells_of_an_osc_8_link() {
+    let term = fed(1, 20, "go \x1b]8;;https://e.test/x\x07docs\x1b]8;;\x07 now");
+    assert_eq!(
+        term.link_at(at(0, 4)).map(|(_, span)| span),
+        Some(span((0, 3), (0, 6)))
+    );
+}
+
+#[test]
+fn link_at_covers_the_url_in_the_text() {
+    let term = fed(1, 40, "see https://e.test/a?b=1, ok");
+    assert_eq!(
+        term.link_at(at(0, 10)).map(|(_, span)| span),
+        Some(span((0, 4), (0, 23)))
+    );
+}
+
+#[test]
+fn link_at_covers_a_url_across_a_wrapped_row() {
+    let term = fed(3, 10, "https://e.test/abc/def end");
+    assert_eq!(
+        term.link_at(at(1, 3)).map(|(_, span)| span),
+        Some(span((0, 0), (2, 1)))
+    );
+}
+
+#[test]
+fn link_at_covers_a_url_after_a_wide_character() {
+    let term = fed(1, 30, "\u{3042} https://e.test/a");
+    assert_eq!(
+        term.link_at(at(0, 5)).map(|(_, span)| span),
+        Some(span((0, 3), (0, 18)))
+    );
+}
+
+#[test]
+fn link_at_covers_only_the_path_of_a_location() {
+    let term = fed(1, 40, "error at src/main.rs:12:5: bad");
+    assert_eq!(
+        term.link_at(at(0, 12)).map(|(_, span)| span),
+        Some(span((0, 9), (0, 19)))
+    );
+}
+
+#[test]
+fn link_at_is_absent_for_a_link_with_another_scheme() {
+    let term = fed(1, 10, "\x1b]8;;x-app://run\x07x\x1b]8;;\x07");
+    assert_eq!(term.link_at(at(0, 0)), None);
+}
+
+#[test]
 fn path_candidate_drops_the_line_and_the_column() {
     assert_eq!(path_candidate("src/main.rs:12:5"), "src/main.rs");
     assert_eq!(path_candidate("src/main.rs:12"), "src/main.rs");
