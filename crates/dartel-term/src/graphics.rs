@@ -703,13 +703,15 @@ impl Term {
             b't' | b'T' | b'q' | b'f' => self.receive(&command, base64::decode(data)),
             b'p' => self.put(&command),
             b'd' => self.delete(&command),
-            b'a' | b'c' => {
+            b'a' => {
                 let id = self.target(&command);
-                let result = if command.action == b'a' {
-                    self.steer(&command, id)
-                } else {
-                    self.compose_frames(&command, id)
-                };
+                if let Err(message) = self.steer(&command, id) {
+                    self.answer(&command, id, Err(message));
+                }
+            }
+            b'c' => {
+                let id = self.target(&command);
+                let result = self.compose_frames(&command, id);
                 self.answer(&command, id, result);
             }
             _ => self.answer(&command, command.id, Err("EINVAL:unsupported action")),

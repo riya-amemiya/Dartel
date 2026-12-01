@@ -924,6 +924,9 @@ flowchart TD
   more frames, and `s=1` stops and resets the passes played. `v=1` loops
   forever, and `v=n` plays `n - 1` passes and stops on the last frame. The
   first call after a start shows the current frame from that time on.
+- `a=a` gets a reply only when it fails. kitty answers it only when the image
+  is missing, and `kitten icat` sends its control commands without `q` and
+  reads no reply, so an `OK` would reach the shell as typed input.
 - An animation off the screen or in a background tab does not move. When it
   comes back into view, it moves on by at most one pass and counts its gap
   again from that call.
