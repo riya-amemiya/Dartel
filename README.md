@@ -21,7 +21,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - Programming ligatures such as `->` and `!=` when the font has them, each covering the cells of its characters
 - Box drawing characters, block elements, and the Powerline arrows drawn by Dartel to fill the cell, so lines join without gaps between cells and rows
 - Images through Sixel and the kitty graphics protocol
-- `dartel icat` shows PNG, GIF, and JPEG files in the terminal and plays animated GIFs
+- `dartel icat` shows PNG, GIF, JPEG, and WebP files in the terminal and plays animated GIF and WebP files
 - The kitty keyboard protocol
 - Shell integration through OSC 133 and OSC 7
 - `dartel` subcommands that list, read, type into, open, and wait on tabs through a Unix socket, for agents and scripts, off by default

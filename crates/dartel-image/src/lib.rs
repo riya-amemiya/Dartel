@@ -5,6 +5,7 @@ pub mod jpeg;
 pub mod png;
 mod scale;
 pub mod sixel;
+pub mod webp;
 
 pub const MAX_SIDE: u32 = 4096;
 

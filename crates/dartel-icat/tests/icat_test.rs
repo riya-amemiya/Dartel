@@ -8,6 +8,26 @@ use dartel_image::base64;
 use dartel_pty::{Pty, Size};
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+const SQUARE: &[u8] = &[
+    0x52, 0x49, 0x46, 0x46, 0x26, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4C,
+    0x1A, 0x00, 0x00, 0x00, 0x2F, 0x01, 0x40, 0x00, 0x00, 0x17, 0x70, 0x10, 0x98, 0x43, 0xC0, 0x14,
+    0x66, 0xFE, 0x83, 0x1B, 0x08, 0x24, 0x6D, 0xF1, 0xB6, 0x3F, 0xA2, 0xFF, 0xF1, 0x00,
+];
+const NINE: &[u8] = &[
+    0x52, 0x49, 0x46, 0x46, 0x1E, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4C,
+    0x11, 0x00, 0x00, 0x00, 0x2F, 0x08, 0x00, 0x00, 0x00, 0x07, 0x50, 0xA0, 0x82, 0x14, 0xAC, 0xFF,
+    0x81, 0x88, 0xE8, 0x7F, 0x00, 0x00,
+];
+const WIDE: &[u8] = &[
+    0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4C,
+    0x17, 0x00, 0x00, 0x00, 0x2F, 0x00, 0x10, 0x00, 0x00, 0x07, 0x50, 0xA0, 0x82, 0x14, 0xAC, 0xFF,
+    0x01, 0x20, 0x21, 0xFC, 0x7F, 0xAF, 0x45, 0xF4, 0x3F, 0xFD, 0x03, 0x00,
+];
+const TALL: &[u8] = &[
+    0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4C,
+    0x17, 0x00, 0x00, 0x00, 0x2F, 0x00, 0x00, 0x00, 0x04, 0x07, 0x50, 0xA0, 0x82, 0x14, 0xAC, 0xFF,
+    0x01, 0x00, 0x45, 0xFA, 0xFF, 0x9F, 0x22, 0xFA, 0x1F, 0xFA, 0x0F, 0x00,
+];
 
 fn checksum(bytes: &[u8]) -> u32 {
     !bytes.iter().fold(u32::MAX, |sum, &byte| {
@@ -140,6 +160,60 @@ fn flat_jpeg(width: u16, height: u16) -> Vec<u8> {
         segment(0xDA, &[1, 1, 0, 0, 63, 0]),
         data,
         vec![0xFF, 0xD9],
+    ]
+    .concat()
+}
+
+fn canvas(width: u32, height: u32) -> Vec<u8> {
+    [
+        &b"RIFF"[..],
+        &[0; 4],
+        b"WEBPVP8X",
+        &10_u32.to_le_bytes(),
+        &[0; 4],
+        &(width - 1).to_le_bytes()[..3],
+        &(height - 1).to_le_bytes()[..3],
+    ]
+    .concat()
+}
+
+fn riff_chunk(kind: &[u8], data: &[u8]) -> Vec<u8> {
+    [
+        kind,
+        &(data.len() as u32).to_le_bytes(),
+        data,
+        &[0][..data.len() & 1],
+    ]
+    .concat()
+}
+
+fn movie(loops: u16, frames: &[(u8, u32, &[u8])]) -> Vec<u8> {
+    let shown: Vec<u8> = frames
+        .iter()
+        .flat_map(|&(top, duration, file)| {
+            riff_chunk(
+                b"ANMF",
+                &[
+                    &[0, 0, 0, top / 2, 0, 0, 8, 0, 0, 0, 0, 0][..],
+                    &duration.to_le_bytes()[..3],
+                    &[0],
+                    &file[12..],
+                ]
+                .concat(),
+            )
+        })
+        .collect();
+    let body = [
+        riff_chunk(b"VP8X", &[0x12, 0, 0, 0, 8, 0, 0, 2, 0, 0]),
+        riff_chunk(b"ANIM", &[&[0; 4][..], &loops.to_le_bytes()].concat()),
+        shown,
+    ]
+    .concat();
+    [
+        &b"RIFF"[..],
+        &(body.len() as u32 + 4).to_le_bytes(),
+        b"WEBP",
+        &body,
     ]
     .concat()
 }
@@ -771,6 +845,119 @@ fn jpeg_wider_than_the_largest_size_is_rejected() {
 #[test]
 fn file_with_only_the_start_of_a_jpeg_is_in_an_unknown_format() {
     assert_eq!(render(&[0xFF, 0xD8], None), Err(Error::Format));
+}
+
+#[test]
+fn webp_is_sent_as_rgba_pixels_at_its_own_size() {
+    assert_eq!(controls(SQUARE, None), ["a=T,q=2,f=32,s=2,v=2,m=0"]);
+}
+
+#[test]
+fn webp_pixels_are_sent_as_decoded() {
+    assert_eq!(
+        payload(SQUARE, None),
+        [
+            16, 32, 48, 255, 64, 80, 96, 255, 112, 128, 144, 255, 16, 32, 48, 255
+        ]
+    );
+}
+
+#[test]
+fn webp_as_wide_as_the_window_keeps_its_size() {
+    assert_eq!(controls(NINE, window(1, 9)), ["a=T,q=2,f=32,s=9,v=1,m=0"]);
+}
+
+#[test]
+fn webp_wider_than_the_window_is_shrunk_to_its_width() {
+    assert_eq!(controls(NINE, window(1, 8)), ["a=T,q=2,f=32,s=8,v=1,m=0"]);
+}
+
+#[test]
+fn webp_wider_than_the_terminal_limit_is_shrunk_to_the_limit() {
+    assert_eq!(controls(WIDE, None)[0], "a=T,q=2,f=32,s=4096,v=1,m=1");
+}
+
+#[test]
+fn webp_taller_than_the_terminal_limit_is_shrunk_to_the_limit() {
+    assert_eq!(controls(TALL, None)[0], "a=T,q=2,f=32,s=1,v=4096,m=1");
+}
+
+#[test]
+fn damaged_webp_is_rejected() {
+    assert_eq!(render(&SQUARE[..30], None), Err(Error::Damaged));
+}
+
+#[test]
+fn webp_wider_than_the_largest_size_is_rejected() {
+    assert_eq!(render(&canvas(LARGEST + 1, 1), None), Err(Error::Large));
+}
+
+#[test]
+fn webp_taller_than_the_largest_size_is_rejected() {
+    assert_eq!(render(&canvas(1, LARGEST + 1), None), Err(Error::Large));
+}
+
+#[test]
+fn animated_webp_is_sent_as_a_placement_its_frames_and_a_start() {
+    assert_eq!(
+        controls(&movie(0, &[(0, 70, NINE), (2, 30, NINE)]), None),
+        [
+            "a=T,q=2,f=32,s=9,v=3,I=1,m=0",
+            "a=a,q=2,I=1,r=1,z=70",
+            "a=f,q=2,f=32,s=9,v=3,I=1,X=1,z=30,m=0",
+            "a=a,q=2,I=1,s=3,v=1",
+        ]
+    );
+}
+
+#[test]
+fn animated_webp_frames_hold_the_whole_canvas() {
+    let row = payload(NINE, None);
+    assert_eq!(
+        payloads(&movie(0, &[(0, 70, NINE), (2, 30, NINE)]), None),
+        [
+            [&row[..], &[0; 72]].concat(),
+            Vec::new(),
+            [&row[..], &[0; 36], &row].concat(),
+            Vec::new(),
+        ]
+    );
+}
+
+#[test]
+fn animated_webp_with_a_loop_count_of_one_plays_once() {
+    assert_eq!(
+        controls(&movie(1, &[(0, 70, NINE), (2, 30, NINE)]), None)
+            .last()
+            .map(String::as_str),
+        Some("a=a,q=2,I=1,s=3,v=2")
+    );
+}
+
+#[test]
+fn animated_webp_with_a_loop_count_plays_that_many_times() {
+    assert_eq!(
+        controls(&movie(3, &[(0, 70, NINE), (2, 30, NINE)]), None)
+            .last()
+            .map(String::as_str),
+        Some("a=a,q=2,I=1,s=3,v=4")
+    );
+}
+
+#[test]
+fn webp_with_one_animation_frame_is_sent_as_a_still() {
+    assert_eq!(
+        controls(&movie(0, &[(0, 70, NINE)]), None),
+        ["a=T,q=2,f=32,s=9,v=3,m=0"]
+    );
+}
+
+#[test]
+fn animated_webp_whose_first_frame_is_damaged_is_rejected() {
+    assert_eq!(
+        render(&movie(0, &[(0, 70, &NINE[..30]), (2, 30, NINE)]), None),
+        Err(Error::Damaged)
+    );
 }
 
 #[test]

@@ -81,6 +81,8 @@ it, so open the one whose work matches the change.
   and build the error cases from parts in the test file. `gif_test.rs` packs
   its LZW streams with a small encoder in the test file, and `jpeg_test.rs`
   packs Huffman codes there for the cases ImageMagick does not write.
+  `webp_test.rs` writes lossless streams bit by bit there, and compares the
+  frames of an animation with digests of the frames that libwebp decodes.
 - `lib.rs` of `dartel-icat` unit-tests the frame limit of `animate` with a
   small quota, because `render` reaches that limit only with frames of
   256 MiB.
