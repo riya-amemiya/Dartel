@@ -1,14 +1,16 @@
 # Architecture
 
-Dartel is a terminal emulator split into eighteen crates, which sit in three
+Dartel is a terminal emulator split into twenty crates, which sit in three
 groups under `crates/`. `terminal` holds the parser, the terminal state, the
 search, and the PTY, which turn the bytes a shell writes into terminal
 state, and the encoder of the kitty keyboard protocol. `image` holds the
 image type, base64, inflate, one decoder crate for each image format under
 `codec`, and the sender of the `icat` subcommand. `app` holds the settings,
-the TOML parser, `dartel-render`, which draws the terminal state with the
-GPU, and the `dartel` binary, which owns the windows, the tabs, and the
-input. Only `dartel-render` and the binary depend on the window or the GPU.
+the TOML parser, the protocol and the clients of the control socket, the
+matching of the command palette, `dartel-render`, which draws the terminal
+state with the GPU, and the `dartel` binary, which owns the windows, the
+tabs, and the input. Only `dartel-render` and the binary depend on the
+window or the GPU.
 The directory of a crate carries its name without the `dartel-` prefix, so
 `dartel-vt` is `crates/terminal/vt` and `dartel-png` is
 `crates/image/codec/png`, except `dartel-image`, which is
@@ -26,6 +28,8 @@ flowchart TD
     render["dartel-render"]
     config["dartel-config"]
     toml["dartel-toml"]
+    control["dartel-control"]
+    palette["dartel-palette"]
     keys["dartel-keys"]
     pty["dartel-pty"]
     term["dartel-term"]
@@ -44,6 +48,8 @@ flowchart TD
     vt["dartel-vt"]
     dartel --> render
     dartel --> config
+    dartel --> control
+    dartel --> palette
     dartel --> pty
     dartel --> term
     dartel --> search
@@ -53,6 +59,8 @@ flowchart TD
     render --> term
     config --> term
     config --> toml
+    control --> config
+    palette --> config
     term --> search
     term --> image
     term --> base64
@@ -88,8 +96,10 @@ flowchart TD
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, resize, hangup, and the host name |
 | `dartel-config` | `lib`, `edit`, `files`, `from_toml`, `keys`, `state`, `to_toml` | Settings, the language, the one-key edits that check a shortcut, the saved state, and the file locations |
 | `dartel-toml` | `lib`, `parser` | TOML parser |
+| `dartel-control` | `lib`, `wire`, `remote` | Requests and replies of the control socket, their wire format, and the `list`, `read`, `send`, `open`, and `wait` subcommands with their argument parsing and socket discovery |
+| `dartel-palette` | `lib` | The record of use of the command palette, the filtering and ranking of its actions, and the filter of output lines |
 | `dartel-render` | `scene`, `font`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, font discovery, shaping, and rasterization, the wgpu surface, the picture textures, the draw calls, the font list and fonts of the settings window, and the egui painter of the settings window |
-| `dartel` | `main`, `app`, `session`, `control`, `remote`, `input`, `clipboard`, `opener`, `crash`, `menu`, `palette`, `settings`, `words` | The `config`, `shell`, and `icat` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette and its record of use, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket and its wire format, the `list`, `read`, `send`, `open`, and `wait` subcommands, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
+| `dartel` | `main`, `app`, `session`, `control`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, and `icat` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket with its listener and request threads, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Topics
 

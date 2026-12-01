@@ -1,12 +1,12 @@
 use std::path::PathBuf;
 
+use dartel_palette as palette;
 use dartel_render::Choice;
 use dartel_term::{Point, Selection, Span};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
 use super::{CommandPalette, Pick, Source, View};
-use crate::palette;
 use crate::words::words;
 
 const LINE_LIMIT: usize = 1000;

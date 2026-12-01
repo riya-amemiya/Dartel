@@ -6,7 +6,8 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::wire::field;
+use dartel_control::wire::field;
+
 use super::{Call, Link, Reply, Request};
 use crate::session::{Handle, Signal};
 

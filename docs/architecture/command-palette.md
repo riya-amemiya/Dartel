@@ -20,15 +20,16 @@ flowchart LR
   and the shortcut that opened it closes it again.
 - Enter runs a `Pick::Action` through `View::perform` and records it, and
   scrolls a `Pick::Line` to the middle of the screen and selects it.
-  `palette::lines` keeps the lines that contain every word of the query, at
-  most 1000 of them.
-- `Usage` keeps the actions that ran from the palette, the most recent first,
-  each with its count. `Usage::choices` keeps the actions whose label or
-  `[keys]` name contains every word of the query, ignoring case, and sorts the
-  five most recent first in their order, then the other used actions by count,
-  then the rest by their index in `Action::ALL`. The palette reads
-  `palette.txt` next to the state file when it opens and writes it after each
-  run, so windows share the record through the file.
+  `dartel_palette::lines` keeps the lines that contain every word of the
+  query, at most 1000 of them.
+- `Usage` of `dartel-palette` keeps the actions that ran from the palette,
+  the most recent first, each with its count. `Usage::choices` keeps the
+  actions whose label or `[keys]` name contains every word of the query,
+  ignoring case, and sorts the five most recent first in their order, then
+  the other used actions by count, then the rest by their index in
+  `Action::ALL`. The palette reads `palette.txt` next to the state file when
+  it opens and writes it after each run, so windows share the record through
+  the file.
 - An action from the palette runs through `View::perform`, the same path as
   its shortcut, so actions that need `App` reach it through `View::request`.
 - `Scene::compose_picker` draws the palette after the cursor and before the

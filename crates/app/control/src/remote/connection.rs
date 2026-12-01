@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use dartel_config::Locations;
 
-use crate::control::{Reply, Request};
+use crate::{Reply, Request};
 
 fn pick(names: Vec<OsString>) -> Result<OsString, usize> {
     let mut candidates: Vec<OsString> = names
