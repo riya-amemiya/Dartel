@@ -37,7 +37,16 @@ Dartel/
 │   │   │   ├── jpeg.rs       # JPEG decoder with a side limit, size and Exif orientation from the headers
 │   │   │   ├── png.rs        # PNG decoder with a side limit, size from the header
 │   │   │   ├── scale.rs      # Crop, scale, and premultiply, scale with straight alpha
-│   │   │   └── sixel.rs      # Sixel decoder
+│   │   │   ├── sixel.rs      # Sixel decoder
+│   │   │   └── webp/         # WebP decoder with a side limit
+│   │   │       ├── mod.rs    # RIFF chunks, size from the headers, the frames of an animation one canvas at a time
+│   │   │       ├── alpha.rs  # Alpha plane beside a lossy frame and its filters
+│   │   │       ├── filter.rs # Loop filters of a lossy frame
+│   │   │       ├── lossless.rs # Lossless frame, prefix codes, color cache, backward references, transforms
+│   │   │       ├── lossy.rs  # Lossy frame, boolean decoder, modes, coefficients
+│   │   │       ├── predict.rs # Prediction of a block from its neighbors and the inverse transforms
+│   │   │       ├── tables.rs # Quantizer steps and probabilities of a lossy frame
+│   │   │       └── yuv.rs    # Chroma upsampling and conversion to RGBA
 │   │   └── tests/
 │   │       ├── base64_test.rs
 │   │       ├── gif_test.rs
@@ -46,7 +55,8 @@ Dartel/
 │   │       ├── jpeg_test.rs
 │   │       ├── png_test.rs
 │   │       ├── scale_test.rs
-│   │       └── sixel_test.rs
+│   │       ├── sixel_test.rs
+│   │       └── webp_test.rs
 │   ├── dartel-term/          # Terminal state
 │   │   ├── benches/
 │   │   │   └── throughput.rs # Parser and grid throughput over generated input

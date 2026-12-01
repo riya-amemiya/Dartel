@@ -39,7 +39,7 @@ flowchart TD
 | --- | --- | --- |
 | `dartel-vt` | `lib`, `params`, `scan` | VT state machine that calls a `Perform` implementation, and the length of the leading run of printable ASCII with NEON, SSE2, and scalar implementations |
 | `dartel-search` | `lib` | Literal and regex search over a byte buffer, and the URL around a byte offset |
-| `dartel-image` | `lib`, `base64`, `gif`, `inflate`, `jpeg`, `png`, `sixel`, `scale` | Base64 decoding and encoding, zlib, PNG, GIF, JPEG, and Sixel decoding into RGBA pixels, the frames of an animation, and scaling into premultiplied pixels or pixels with straight alpha |
+| `dartel-image` | `lib`, `base64`, `gif`, `inflate`, `jpeg`, `png`, `sixel`, `scale`, `webp` | Base64 decoding and encoding, zlib, PNG, GIF, JPEG, WebP, and Sixel decoding into RGBA pixels, the frames of an animation, and scaling into premultiplied pixels or pixels with straight alpha |
 | `dartel-icat` | `lib` | The kitty graphics commands that show an image file, the width of the terminal window in columns and pixels, and the shrinking of an image the terminal would refuse |
 | `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `color`, `find`, `graphics`, `placeholder`, `keys`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the kitty keyboard encoding, and the `Perform` implementation |
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, resize, hangup, and the host name |
