@@ -1,0 +1,322 @@
+use std::sync::{Arc, Weak};
+
+use dartel_image::{Image, MAX_SIDE};
+use dartel_sixel as sixel;
+
+use super::command::append;
+use super::{
+    Anchor, Command, MAX_SIXEL, MISSING_IMAGE, Picture, QUOTA, Showing, Spot, Tile, Virtual,
+};
+use crate::Term;
+use crate::placeholder::{self, Seat};
+
+impl Virtual {
+    fn tile(&self, seat: &Seat) -> Option<Tile> {
+        let [cell_w, cell_h] = self.cell.map(u32::from);
+        let (x, y) = (
+            seat.column.checked_mul(cell_w)?,
+            seat.line.checked_mul(cell_h)?,
+        );
+        (x < self.picture.width && y < self.picture.height).then(|| Tile {
+            picture: Arc::clone(&self.picture),
+            column: seat.at as u16,
+            left: 0,
+            top: 0,
+            x,
+            y,
+            width: cell_w.min(self.picture.width - x),
+            height: cell_h.min(self.picture.height - y),
+            cell: self.cell,
+            image: self.image,
+            placement: self.placement,
+            fragile: false,
+        })
+    }
+}
+
+impl Showing {
+    pub(super) fn render(&self, image: &Image) -> Vec<u8> {
+        let scaled = image.premultiplied(self.source, self.inner[0], self.inner[1]);
+        if self.area == self.inner {
+            scaled
+        } else {
+            framed(&scaled, self.inner, self.area)
+        }
+    }
+}
+
+fn fitted(
+    command: &Command,
+    image: &Image,
+    [cell_w, cell_h]: [u32; 2],
+) -> Result<(Showing, [u32; 2]), &'static str> {
+    let (x, y) = (command.x.min(image.width), command.y.min(image.height));
+    let span = |wanted: u32, room: u32| if wanted == 0 { room } else { wanted.min(room) };
+    let (w, h) = (
+        span(command.w, image.width - x),
+        span(command.h, image.height - y),
+    );
+    if w == 0 || h == 0 {
+        return Err("EINVAL:the source rectangle is outside the image");
+    }
+    let columns = command.columns.min(MAX_SIDE / cell_w);
+    let rows = command.rows.min(MAX_SIDE / cell_h);
+    let fit = |along: u32, from: u32, across: u32| {
+        ((u64::from(along) * u64::from(across) / u64::from(from)) as u32).clamp(1, MAX_SIDE)
+    };
+    let (area, inner) = match (columns * cell_w, rows * cell_h) {
+        (0, 0) => ([w, h], [w, h]),
+        (across, 0) => ([across, fit(across, w, h)], [across, fit(across, w, h)]),
+        (0, down) => ([fit(down, h, w), down], [fit(down, h, w), down]),
+        (across, down) if u64::from(across) * u64::from(h) <= u64::from(down) * u64::from(w) => {
+            ([across, down], [across, fit(across, w, h).min(down)])
+        }
+        (across, down) => ([across, down], [fit(down, h, w).min(across), down]),
+    };
+    Ok((
+        Showing {
+            picture: Weak::new(),
+            source: [x, y, w, h],
+            inner,
+            area,
+        },
+        [columns, rows],
+    ))
+}
+
+fn framed(pixels: &[u8], inner: [u32; 2], outer: [u32; 2]) -> Vec<u8> {
+    let (left, top) = (
+        ((outer[0] - inner[0]) / 2) as usize,
+        ((outer[1] - inner[1]) / 2) as usize,
+    );
+    let mut canvas = vec![0; outer[0] as usize * outer[1] as usize * 4];
+    for (line, row) in pixels.chunks_exact(inner[0] as usize * 4).enumerate() {
+        let start = ((top + line) * outer[0] as usize + left) * 4;
+        canvas[start..start + row.len()].copy_from_slice(row);
+    }
+    canvas
+}
+
+impl Term {
+    pub fn set_cell_size(&mut self, width: u16, height: u16) {
+        self.graphics.cell = [width.max(1), height.max(1)];
+    }
+
+    pub(crate) fn sixel_begin(&mut self, transparent: bool) {
+        self.graphics.sixel = Some((transparent, Vec::new()));
+    }
+
+    pub(crate) fn sixel_feed(&mut self, bytes: &[u8]) {
+        if let Some((_, data)) = &mut self.graphics.sixel {
+            append(data, bytes, MAX_SIXEL);
+        }
+    }
+
+    pub(crate) fn sixel_end(&mut self) {
+        let Some((transparent, data)) = self.graphics.sixel.take() else {
+            return;
+        };
+        let background = self.palette.background;
+        let Some(image) = sixel::decode(
+            &data,
+            (!transparent).then_some([background.r, background.g, background.b]),
+        ) else {
+            return;
+        };
+        let picture = self.picture(image.width, image.height, image.pixels);
+        let rows = picture.height.div_ceil(u32::from(self.graphics.cell[1]));
+        self.lay(
+            &Spot {
+                picture,
+                left: 0,
+                top: 0,
+                rows,
+                image: 0,
+                placement: 0,
+                fragile: true,
+            },
+            true,
+        );
+        self.linefeed();
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn has_virtual_placements(&self) -> bool {
+        !self.graphics.virtuals.is_empty()
+    }
+
+    #[must_use]
+    pub fn placeholder_tiles(&self, line: usize) -> Vec<Tile> {
+        if self.graphics.virtuals.is_empty() {
+            return Vec::new();
+        }
+        placeholder::seats(self.visible_row(line), |id| self.style(id))
+            .filter_map(|seat| {
+                self.graphics
+                    .virtuals
+                    .iter()
+                    .rev()
+                    .find(|held| {
+                        held.image == seat.image
+                            && (seat.placement == 0 || held.placement == seat.placement)
+                    })?
+                    .tile(&seat)
+            })
+            .collect()
+    }
+
+    pub(super) fn put(&mut self, command: &Command) {
+        let id = self.target(command);
+        let result = match self.graphics.current(id) {
+            Some(image) => self.place(command, id, &image),
+            None => Err(MISSING_IMAGE),
+        };
+        self.answer(command, id, result);
+    }
+
+    pub(super) fn place(
+        &mut self,
+        command: &Command,
+        id: u32,
+        image: &Image,
+    ) -> Result<(), &'static str> {
+        if command.anchor == Anchor::Relative {
+            return Err("EINVAL:unsupported placement");
+        }
+        if command.anchor == Anchor::Placeholder && id == 0 {
+            return Err("EINVAL:a virtual placement needs an image id");
+        }
+        let cell = self.graphics.cell;
+        let [cell_w, cell_h] = cell.map(u32::from);
+        let (showing, [columns, rows]) = fitted(command, image, [cell_w, cell_h])?;
+        let area = showing.area;
+        let (left, top) = (
+            command.offset[0].min(cell_w - 1),
+            command.offset[1].min(cell_h - 1),
+        );
+        if id != 0 && command.placement != 0 {
+            self.strip(|tile| tile.image == id && tile.placement == command.placement);
+            self.graphics
+                .virtuals
+                .retain(|held| held.image != id || held.placement != command.placement);
+        }
+        let picture = self.picture(area[0], area[1], showing.render(image));
+        if id != 0 {
+            let showings = self.graphics.showings.entry(id).or_default();
+            showings.retain(|held| held.picture.strong_count() > 0);
+            showings.push(Showing {
+                picture: Arc::downgrade(&picture),
+                ..showing
+            });
+        }
+        if command.anchor == Anchor::Placeholder {
+            self.graphics.virtuals.push(Virtual {
+                image: id,
+                placement: command.placement,
+                picture,
+                cell,
+            });
+            self.damage.full = true;
+            return Ok(());
+        }
+        self.lay(
+            &Spot {
+                picture,
+                left,
+                top,
+                rows: if rows == 0 {
+                    (top + area[1]).div_ceil(cell_h)
+                } else {
+                    rows
+                },
+                image: id,
+                placement: command.placement,
+                fragile: false,
+            },
+            !command.stay,
+        );
+        if !command.stay {
+            let column = self.cursor.column
+                + if columns == 0 {
+                    (left + area[0]).div_ceil(cell_w)
+                } else {
+                    columns
+                } as usize;
+            if column < self.cols() {
+                self.move_to_column(column);
+            } else {
+                self.carriage_return();
+                self.linefeed();
+            }
+        }
+        Ok(())
+    }
+
+    fn picture(&mut self, width: u32, height: u32, pixels: Vec<u8>) -> Arc<Picture> {
+        self.graphics.serial += 1;
+        let picture = Arc::new(Picture {
+            serial: self.graphics.serial,
+            width,
+            height,
+            pixels,
+        });
+        self.graphics.placed.push(Arc::downgrade(&picture));
+        let dropped = self.graphics.trim_pictures(QUOTA);
+        if !dropped.is_empty() {
+            self.graphics
+                .virtuals
+                .retain(|held| !dropped.contains(&held.picture.serial));
+            self.strip(|tile| dropped.contains(&tile.picture.serial));
+        }
+        picture
+    }
+
+    fn lay(&mut self, spot: &Spot, advance: bool) {
+        let cell = self.graphics.cell;
+        let [cell_w, cell_h] = cell.map(u32::from);
+        let (start, column) = (self.cursor.line, self.cursor.column);
+        let width = spot
+            .picture
+            .width
+            .min((self.cols() - column) as u32 * cell_w - spot.left);
+        let covered = column..column + (spot.left + width).div_ceil(cell_w) as usize;
+        for index in 0..spot.rows {
+            let line = if advance {
+                self.cursor.line
+            } else {
+                start + index as usize
+            };
+            if line >= self.lines() {
+                break;
+            }
+            let skip = if index == 0 { spot.top } else { 0 };
+            let y = (index * cell_h).saturating_sub(spot.top);
+            let row = self.grid.row_mut(line);
+            if spot.fragile {
+                row.uncover(covered.clone());
+            }
+            row.place(Tile {
+                picture: Arc::clone(&spot.picture),
+                column: column as u16,
+                left: spot.left as u16,
+                top: skip as u16,
+                x: 0,
+                y,
+                width,
+                height: (cell_h - skip).min(spot.picture.height - y),
+                cell,
+                image: spot.image,
+                placement: spot.placement,
+                fragile: spot.fragile,
+            });
+            if advance && index + 1 < spot.rows {
+                if self.cursor.line != self.bottom && self.cursor.line + 1 >= self.lines() {
+                    break;
+                }
+                self.linefeed();
+            }
+        }
+        self.damage.full = true;
+    }
+}
