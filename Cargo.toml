@@ -1,14 +1,14 @@
 [workspace]
 members = [
-    "crates/dartel",
-    "crates/dartel-config",
-    "crates/dartel-icat",
-    "crates/dartel-image",
-    "crates/dartel-pty",
-    "crates/dartel-render",
-    "crates/dartel-search",
-    "crates/dartel-term",
-    "crates/dartel-vt",
+    "crates/app/config",
+    "crates/app/dartel",
+    "crates/app/render",
+    "crates/image/core",
+    "crates/image/icat",
+    "crates/terminal/pty",
+    "crates/terminal/search",
+    "crates/terminal/term",
+    "crates/terminal/vt",
 ]
 resolver = "3"
 
@@ -18,14 +18,14 @@ version = "0.4.1"
 repository = "https://github.com/riya-amemiya/Dartel"
 
 [workspace.dependencies]
-dartel-config = { path = "crates/dartel-config" }
-dartel-icat = { path = "crates/dartel-icat" }
-dartel-image = { path = "crates/dartel-image" }
-dartel-pty = { path = "crates/dartel-pty" }
-dartel-render = { path = "crates/dartel-render" }
-dartel-search = { path = "crates/dartel-search" }
-dartel-term = { path = "crates/dartel-term" }
-dartel-vt = { path = "crates/dartel-vt" }
+dartel-config = { path = "crates/app/config" }
+dartel-icat = { path = "crates/image/icat" }
+dartel-image = { path = "crates/image/core" }
+dartel-pty = { path = "crates/terminal/pty" }
+dartel-render = { path = "crates/app/render" }
+dartel-search = { path = "crates/terminal/search" }
+dartel-term = { path = "crates/terminal/term" }
+dartel-vt = { path = "crates/terminal/vt" }
 egui = { version = "=0.37.0", default-features = false }
 egui-wgpu = { version = "=0.37.0", default-features = false }
 egui-winit = { version = "=0.37.0", default-features = false }

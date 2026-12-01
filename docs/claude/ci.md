@@ -10,7 +10,7 @@
   `Dartel.app` for `aarch64-apple-darwin` and the `dartel` binary for
   `x86_64-unknown-linux-gnu`, then creates a GitHub Release with generated
   notes and both packages attached. A pull request that touches the workflow
-  or `crates/dartel/macos/` runs the packaging jobs without creating a
+  or `crates/app/dartel/macos/` runs the packaging jobs without creating a
   release.
 - `dependabot.yml` opens weekly grouped updates for cargo and GitHub Actions.
 - `.mergify.yml` protects `main` and queues squash merges. Both wait for the

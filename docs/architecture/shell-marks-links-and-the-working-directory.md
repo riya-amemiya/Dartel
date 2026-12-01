@@ -36,7 +36,7 @@
   and the first visible line is still in the output.
 - OSC 7 stores the host and the percent-decoded path of a `file` URL, and
   `Term::directory` returns them.
-- The scripts in `crates/dartel/shell` print these marks for zsh, bash, and
+- The scripts in `crates/app/dartel/shell` print these marks for zsh, bash, and
   fish. `include_str!` embeds them in the binary, and `dartel shell NAME`
   prints one. `Session::spawn` passes `std::env::current_exe` to
   `dartel_pty::login_shell`, which sets `DARTEL_BIN` to that path when it is

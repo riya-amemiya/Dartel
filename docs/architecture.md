@@ -1,9 +1,15 @@
 # Architecture
 
-Dartel is a terminal emulator split into eight crates. Six library crates
-turn the bytes a shell writes into terminal state and have no window or GPU
-dependency. `dartel-render` draws that state with the GPU, and the `dartel`
-binary owns the windows, the tabs, and the input.
+Dartel is a terminal emulator split into nine crates, which sit in three
+groups under `crates/`. `terminal` holds the parser, the terminal state, the
+search, and the PTY, which turn the bytes a shell writes into terminal
+state. `image` holds the image decoders and the sender of the `icat`
+subcommand. `app` holds the settings, `dartel-render`, which draws the
+terminal state with the GPU, and the `dartel` binary, which owns the
+windows, the tabs, and the input. Only `dartel-render` and the binary depend
+on the window or the GPU. The directory of a crate carries its name without
+the `dartel-` prefix, so `dartel-vt` is `crates/terminal/vt`, except
+`dartel-image`, which is `crates/image/core`.
 
 ## Crates and modules
 
