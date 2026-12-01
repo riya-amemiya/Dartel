@@ -30,7 +30,8 @@ it, so open the one whose work matches the change.
   animation, progress lines, or `dartel-icat`.
 - Read [`docs/claude/invariants-rendering.md`](docs/claude/invariants-rendering.md)
   before changing `Scene`, `Gpu`, quads, glyphs, drawn box and block
-  characters, fonts, ligatures, or emoji sequences in `dartel-render`.
+  characters, fonts, ligatures, or emoji sequences in `dartel-render` or
+  `dartel-font`.
 - Read [`docs/claude/invariants-windows.md`](docs/claude/invariants-windows.md)
   before changing the reader thread, windows, tabs, `App`, `View`, or the
   crash hook in the `dartel` crate, or the control socket in it and in
@@ -66,8 +67,8 @@ it, so open the one whose work matches the change.
 - Express platform differences with `cfg`, and keep the macOS and Linux
   variants of a constant or function next to each other.
 - `unsafe` appears in five files: `scan/neon.rs` and `scan/sse2.rs` in
-  `dartel-vt`, `lib.rs` in `dartel-pty`, and `gpu.rs` and `font/mod.rs` in
-  `dartel-render`. Keep new code safe.
+  `dartel-vt`, `lib.rs` in `dartel-pty`, `gpu.rs` in `dartel-render`, and
+  `lib.rs` in `dartel-font`. Keep new code safe.
 - A library crate has no dependency on the window. `dartel-render` is the only
   library crate that depends on `wgpu` and `winit`.
 - Code, tests, commit messages, and documentation are written in English.
@@ -95,15 +96,16 @@ it, so open the one whose work matches the change.
 - A test that depends on an environment variable calls a function that takes
   the value as an argument, such as `start_directory` and
   `Locations::resolve`, because `std::env::set_var` is unsafe.
-- The `dartel-render` and `dartel` crates have no integration tests. Check
-  them on a display. The files under `scene/` unit-test their private
-  helpers: `glyphs.rs` the underline masks and the disc of the tab state dot,
-  `drawn.rs` the masks of box drawing characters, block elements, and
-  Powerline arrows, `tabs.rs` the filled length of a progress line, `text.rs`
-  the layout of the command palette, `ligature.rs` the split of ligature runs
-  and the swap of glyph quads, `emoji.rs` the search for emoji sequences,
-  `frame.rs` the scroll thumb, and `mod.rs` the leftover height of the grid.
-  `font/fallback.rs` unit-tests the check that picks the text form of a
+- The `dartel-render`, `dartel-font`, and `dartel` crates have no
+  integration tests. Check them on a display. The files under `scene/` of
+  `dartel-render` unit-test their private helpers: `glyphs.rs` the
+  underline masks and the disc of the tab state dot, `drawn.rs` the masks of
+  box drawing characters, block elements, and Powerline arrows, `tabs.rs`
+  the filled length of a progress line, `text.rs` the layout of the command
+  palette, `ligature.rs` the split of ligature runs and the swap of glyph
+  quads, `emoji.rs` the search for emoji sequences, `frame.rs` the scroll
+  thumb, and `mod.rs` the leftover height of the grid. `fallback.rs` of
+  `dartel-font` unit-tests the check that picks the text form of a
   character. In the `dartel` crate, `control/link.rs` unit-tests the lines
   of `list`, `input/mod.rs` the escaping of dropped paths, and
   `app/selection.rs` the rows that a selecting drag past the text scrolls.

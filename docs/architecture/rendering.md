@@ -131,11 +131,11 @@ flowchart TD
   outline one light stroke wide, mirrored for the left-pointing pair.
 - Glyphs for ASCII are cached in an array indexed by face and byte. Other
   glyphs are cached in a `HashMap` keyed by character and face.
-- `font::Library` is the list of the installed fonts, and `Library::load`
-  builds it by scanning the system font directories. `Fonts::new` takes a
-  `Library` and keeps it, so the caller chooses the thread of the scan. Each
-  `Scene` has a `Library` of its own, because loading a face changes its entry
-  in the list.
+- `dartel_font::Library` is the list of the installed fonts, and
+  `Library::load` builds it by scanning the system font directories.
+  `Fonts::new` takes a `Library` and keeps it, so the caller chooses the
+  thread of the scan. Each `Scene` has a `Library` of its own, because
+  loading a face changes its entry in the list.
 - `Fonts::new` reads the writing systems of the regular face once and sets
   `Fonts::ligatures` when the default or Latin script has the `calt`, `liga`,
   or `clig` feature. Without it, `Scene::compose` does no ligature work, and
@@ -204,10 +204,10 @@ flowchart TD
   with `swap`, as `Scene::join_glyphs` does. Joined glyphs share the cache of
   ligature glyphs. The cells do not change, so the cursor, selection, search,
   copy, and the columns after a sequence are the same as without it.
-- `font::Fonts` loads four faces of one family and finds a fallback face per
-  character on first use. The family is the one in the settings when it is
-  installed, and the platform list otherwise. Color glyphs are stored
-  premultiplied.
+- `dartel_font::Fonts` loads four faces of one family and finds a fallback
+  face per character on first use. The family is the one in the settings
+  when it is installed, and the platform list otherwise. Color glyphs are
+  stored premultiplied.
 - `Fonts::new` takes the names of `font.fallback` and keeps the face ids of
   the installed ones in `Fonts::preferred`, so a name that is not installed is
   dropped once. `Fonts::discover` runs only for a character that is missing

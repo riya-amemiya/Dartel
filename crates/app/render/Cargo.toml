@@ -5,11 +5,10 @@ version.workspace = true
 repository.workspace = true
 
 [dependencies]
+dartel-font.workspace = true
 dartel-term.workspace = true
 egui.workspace = true
 egui-wgpu.workspace = true
-fontdb.workspace = true
-swash.workspace = true
 unicode-width.workspace = true
 wgpu.workspace = true
 winit.workspace = true

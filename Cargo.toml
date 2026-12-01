@@ -3,6 +3,7 @@ members = [
     "crates/app/config",
     "crates/app/control",
     "crates/app/dartel",
+    "crates/app/font",
     "crates/app/palette",
     "crates/app/render",
     "crates/app/toml",
@@ -34,6 +35,7 @@ dartel-base64 = { path = "crates/image/base64" }
 dartel-color = { path = "crates/terminal/color" }
 dartel-config = { path = "crates/app/config" }
 dartel-control = { path = "crates/app/control" }
+dartel-font = { path = "crates/app/font" }
 dartel-gif = { path = "crates/image/codec/gif" }
 dartel-icat = { path = "crates/image/icat" }
 dartel-image = { path = "crates/image/core" }

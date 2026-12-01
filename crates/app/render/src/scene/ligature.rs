@@ -1,9 +1,9 @@
+use dartel_font::Ligature;
 use dartel_term::{Cell, Modes, Term};
 
 use super::drawn::drawn;
 use super::paint::{centering, face, look, textured};
 use super::{Row, Scene};
-use crate::font::Ligature;
 use crate::gpu::Quad;
 
 fn joinable(cell: Cell) -> bool {

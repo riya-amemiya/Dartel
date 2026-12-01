@@ -12,9 +12,9 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
+use dartel_font::{Fonts, Library, Ligature, Metrics};
 use dartel_term::{Attrs, Picture, Progress, Rgb, Selection, Span};
 
-use crate::font::{Fonts, Library, Ligature, Metrics};
 use crate::gpu::{Layer, Quad};
 
 pub use text::picker_caret;

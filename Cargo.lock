@@ -480,6 +480,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dartel-font"
+version = "0.4.1"
+dependencies = [
+ "fontdb",
+ "swash",
+ "unicode-width",
+]
+
+[[package]]
 name = "dartel-gif"
 version = "0.4.1"
 dependencies = [
@@ -545,12 +554,11 @@ dependencies = [
 name = "dartel-render"
 version = "0.4.1"
 dependencies = [
+ "dartel-font",
  "dartel-term",
  "dartel-vt",
  "egui",
  "egui-wgpu",
- "fontdb",
- "swash",
  "unicode-width",
  "wgpu",
  "winit",
