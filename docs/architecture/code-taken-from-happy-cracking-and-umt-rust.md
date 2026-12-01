@@ -20,6 +20,7 @@ had, so they were moved into happy-cracking, and `hrg` runs them too.
 | --- | --- |
 | Bitmask scans in `grep/searcher/bitcount.rs` | `dartel_vt::scan::printable_run` |
 
-`umt_rust` is a direct dependency of `dartel-term`. `umt_hexa_to_rgba` parses
-OSC color specifications and the colors of the settings file, and
-`umt_from_base64` decodes OSC 52 clipboard payloads.
+`umt_rust` is a direct dependency of `dartel-color` and `dartel-term`. In
+`dartel-color`, `umt_hexa_to_rgba` parses OSC color specifications and the
+colors of the settings file, and in `dartel-term`, `umt_from_base64` decodes
+OSC 52 clipboard payloads.

@@ -458,10 +458,17 @@ name = "dartel-base64"
 version = "0.4.1"
 
 [[package]]
+name = "dartel-color"
+version = "0.4.1"
+dependencies = [
+ "umt_rust",
+]
+
+[[package]]
 name = "dartel-config"
 version = "0.4.1"
 dependencies = [
- "dartel-term",
+ "dartel-color",
  "dartel-toml",
 ]
 
@@ -570,6 +577,7 @@ name = "dartel-term"
 version = "0.4.1"
 dependencies = [
  "dartel-base64",
+ "dartel-color",
  "dartel-image",
  "dartel-inflate",
  "dartel-png",

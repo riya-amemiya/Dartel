@@ -168,7 +168,7 @@ Dartel/
 │   │       │   └── lib.rs        # Window size of a terminal, choice between the PNG as it is and RGBA pixels, animation commands, chunked escape codes
 │   │       └── tests/
 │   │           └── icat_test.rs
-│   └── terminal/             # Parser, terminal state, search, and the PTY
+│   └── terminal/             # Parser, terminal state, colors, search, and the PTY
 │       ├── vt/                   # dartel-vt, the VT parser, depends on memchr and hc-internal
 │       │   ├── src/
 │       │   │   ├── lib.rs        # Perform trait, Parser, and Parser::advance
@@ -196,7 +196,6 @@ Dartel/
 │       │   │   ├── lib.rs        # Term, cursor view, damage, public accessors
 │       │   │   ├── cell.rs       # 8-byte cell
 │       │   │   ├── charset.rs    # DEC special graphics
-│       │   │   ├── color.rs      # Rgb, Color, Palette, xterm 256-color table
 │       │   │   ├── find/         # Reading of the screen and the scrollback
 │       │   │   │   ├── mod.rs    # Point, Span, Selection, Target
 │       │   │   │   ├── link.rs   # Words, lines, link targets, path candidates
@@ -232,6 +231,9 @@ Dartel/
 │       │       ├── find_test.rs  # Term::search, words, link targets, prompt rows
 │       │       ├── graphics_test.rs
 │       │       └── term_test.rs
+│       ├── color/                # dartel-color, the colors of the terminal and the settings
+│       │   └── src/
+│       │       └── lib.rs        # Rgb, Color, Palette, xterm 256-color table
 │       ├── keys/                 # dartel-keys, no dependency
 │       │   ├── src/
 │       │   │   └── lib.rs        # Kitty keyboard protocol encoder
