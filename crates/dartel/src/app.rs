@@ -41,6 +41,7 @@ const NOTICE: Duration = Duration::from_secs(4);
 const LINE_LIMIT: usize = 1000;
 const PROGRESS_TIMEOUT: Duration = Duration::from_secs(15);
 const MULTI_CLICK: Duration = Duration::from_millis(500);
+const DRIFT: Duration = Duration::from_millis(50);
 const SHIFTED: &str = "!@#$%^&*()_+{}|:\"<>?~";
 const TABS: [Action; 9] = [
     Action::Tab1,
@@ -207,6 +208,7 @@ struct View {
     blink: Instant,
     blinking: bool,
     animation: Option<Instant>,
+    drift: Option<Instant>,
     caret: Option<(usize, usize)>,
     clicks: Option<(Instant, Point, u8)>,
 }
@@ -266,6 +268,17 @@ fn caption(title: &str) -> &str {
 
 fn label(index: usize, title: &str) -> String {
     format!("{} {title}", index + 1)
+}
+
+fn overshoot(y: f64, top: i32, bottom: i32, height: u32) -> isize {
+    let rows = |pixels: f64| (pixels / f64::from(height)) as isize + 1;
+    if y < f64::from(top) {
+        rows(f64::from(top) - y)
+    } else if y >= f64::from(bottom) {
+        -rows(y - f64::from(bottom))
+    } else {
+        0
+    }
 }
 
 fn held(state: ModifiersState) -> dartel_config::Modifiers {
@@ -698,6 +711,7 @@ impl View {
             blink: Instant::now(),
             blinking: false,
             animation: None,
+            drift: None,
             caret: None,
             clicks: None,
         };
@@ -1191,6 +1205,7 @@ impl View {
             }),
             self.notice.as_ref().map(|(_, since)| *since + NOTICE),
             self.animation,
+            self.drift,
         ]
         .into_iter()
         .flatten()
@@ -1359,21 +1374,53 @@ impl View {
             return;
         }
         if let Some((anchor, block)) = self.tabs[self.active].anchor {
-            let head = self.pointed();
-            let selection = (anchor != head).then(|| {
-                if block {
-                    Selection::Block(Span::block(anchor, head))
-                } else {
-                    Selection::Stream(Span {
-                        start: anchor.min(head),
-                        end: anchor.max(head),
-                    })
-                }
-            });
-            if selection != self.tabs[self.active].selection {
-                self.tabs[self.active].selection = selection;
-                self.window.request_redraw();
+            self.extend(anchor, block);
+            if self.drift.is_none() {
+                self.glide();
             }
+        }
+    }
+
+    fn extend(&mut self, anchor: Point, block: bool) {
+        let head = self.pointed();
+        let selection = (anchor != head).then(|| {
+            if block {
+                Selection::Block(Span::block(anchor, head))
+            } else {
+                Selection::Stream(Span {
+                    start: anchor.min(head),
+                    end: anchor.max(head),
+                })
+            }
+        });
+        if selection != self.tabs[self.active].selection {
+            self.tabs[self.active].selection = selection;
+            self.window.request_redraw();
+        }
+    }
+
+    fn glide(&mut self) {
+        let Some((anchor, block)) = self.tabs[self.active].anchor else {
+            self.drift = None;
+            return;
+        };
+        let lines = self.session().term().lines();
+        let rows = overshoot(
+            self.pointer.y,
+            self.scene.cell_origin(0, 0).1,
+            self.scene.cell_origin(lines, 0).1,
+            self.scene.metrics().height,
+        );
+        let moved = rows != 0 && {
+            let mut term = self.session().term();
+            let offset = term.display_offset();
+            term.scroll_display(rows);
+            term.display_offset() != offset
+        };
+        self.drift = moved.then(|| Instant::now() + DRIFT);
+        if moved {
+            self.extend(anchor, block);
+            self.window.request_redraw();
         }
     }
 
@@ -1892,6 +1939,9 @@ impl ApplicationHandler<Signal> for App {
     fn new_events(&mut self, _event_loop: &ActiveEventLoop, cause: StartCause) {
         if matches!(cause, StartCause::ResumeTimeReached { .. }) {
             for view in &mut self.views {
+                if view.drift.is_some_and(|due| due <= Instant::now()) {
+                    view.glide();
+                }
                 if view.deadline().is_some() {
                     view.animation = None;
                     view.window.request_redraw();
@@ -1990,5 +2040,30 @@ impl ApplicationHandler<Signal> for App {
                 .min()
                 .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::overshoot;
+
+    #[test]
+    fn pointer_inside_the_text_scrolls_nothing() {
+        assert_eq!(overshoot(10.0, 10, 110, 20), 0);
+        assert_eq!(overshoot(109.5, 10, 110, 20), 0);
+    }
+
+    #[test]
+    fn pointer_above_the_text_scrolls_up_one_row_per_line_height() {
+        assert_eq!(overshoot(9.5, 10, 110, 20), 1);
+        assert_eq!(overshoot(-10.0, 10, 110, 20), 2);
+        assert_eq!(overshoot(-50.0, 10, 110, 20), 4);
+    }
+
+    #[test]
+    fn pointer_below_the_text_scrolls_down_one_row_per_line_height() {
+        assert_eq!(overshoot(110.0, 10, 110, 20), -1);
+        assert_eq!(overshoot(130.0, 10, 110, 20), -2);
+        assert_eq!(overshoot(175.0, 10, 110, 20), -4);
     }
 }

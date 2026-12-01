@@ -470,8 +470,9 @@ Build and test for that target run on the macOS CI job.
   `palette.rs` unit-tests the matching, the ranking, the file format of the
   record of use, and the filter of output lines. `control.rs` unit-tests the
   encoding and decoding of requests and replies and the lines of `list`,
-  `remote.rs` the argument parsing and the choice of the socket, and
-  `input.rs` the escaping of dropped paths.
+  `remote.rs` the argument parsing and the choice of the socket,
+  `input.rs` the escaping of dropped paths, and `app.rs` the rows that a
+  selecting drag past the text scrolls.
 
 ## Checking the Window on Linux Without a Display
 
