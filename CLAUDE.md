@@ -57,6 +57,10 @@ it, so open the one whose work matches the change.
   reference it from the crates with `workspace = true`.
 - Pin every GitHub Action to a commit hash and write the release tag in a
   trailing comment, for example `actions/checkout@<hash> # v7.0.1`.
+- A crate sits in one of the groups `crates/app`, `crates/image`, and
+  `crates/terminal`, in a directory named after the crate without its
+  `dartel-` prefix. `dartel-image` is `crates/image/core`, and the binary is
+  `crates/app/dartel`.
 - Express platform differences with `cfg`, and keep the macOS and Linux
   variants of a constant or function next to each other.
 - `unsafe` appears in five files: `scan/neon.rs` and `scan/sse2.rs` in
