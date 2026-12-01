@@ -46,13 +46,14 @@ An image is at most 4096 pixels on each side. Each tab keeps up to 256 MiB of im
 
 ## Showing image files
 
-`dartel icat FILE...` shows PNG files, one below the other, in the terminal that runs it. Dartel puts no `dartel` command on `PATH`, so run it as `"$DARTEL_BIN" icat FILE...` or through the `dartel` function under [Control socket](control-socket.md).
+`dartel icat FILE...` shows PNG and GIF files, one below the other, in the terminal that runs it. Dartel puts no `dartel` command on `PATH`, so run it as `"$DARTEL_BIN" icat FILE...` or through the `dartel` function under [Control socket](control-socket.md).
 
 ```console
 $ dartel icat photo.png diagram.png
 ```
 
-- Each file is sent with the kitty graphics protocol inside the escape code, so the command works in Dartel and in other terminals that read PNG data that way. It reads no reply, and a terminal without the protocol shows nothing.
+- Each file is sent with the kitty graphics protocol inside the escape code, so the command works in Dartel and in other terminals that read image data that way. It reads no reply, and a terminal without the protocol shows nothing.
 - An image starts in the first column. One wider than the window is scaled to the width of the window, and its height follows its aspect ratio.
-- An image larger than 4096 pixels on a side is decoded by the command, shrunk to at most the width of the window and 4096 pixels on each side, and sent as RGBA pixels. An image larger than 16384 pixels on a side is refused.
-- A file that is not a PNG image, or one the command cannot read, stops the command with a message and status 1. The images before it stay on the screen.
+- A PNG of at most 4096 pixels on each side is sent as it is. Every other image is decoded by the command and sent as RGBA pixels, shrunk to at most the width of the window and 4096 pixels on each side when it is larger. An image larger than 16384 pixels on a side is refused.
+- A GIF with several frames plays as an animation. A delay under 20 ms becomes 100 ms. A file without a loop count plays once, a loop count of 0 plays forever, and a loop count of `n` plays `n + 1` times. Frames are sent until the next one would pass the 256 MiB that the terminal keeps for one image, and a damaged frame ends the animation with the frame before it.
+- A file in another format, or one the command cannot read, stops the command with a message and status 1. The images before it stay on the screen.

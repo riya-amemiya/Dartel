@@ -11,12 +11,17 @@
   and swaps it into the tiles, so `Gpu` uploads it as a new texture.
 - `dartel_icat::render` reads no reply, so every command it writes carries
   `q=2`. It sends a PNG as it is while both sides are at most `MAX_SIDE`, with
-  `c` set to the columns of the window when the image is wider, and otherwise
-  decodes it with `png::decode_within`, shrinks it with `Image::scaled`, and
-  sends RGBA pixels. It ends with a newline only when the image stops short
+  `c` set to the columns of the window when the image is wider. Every other
+  image is decoded with a side limit of `LARGEST` and sent as RGBA pixels,
+  shrunk with `Image::scaled` only when it is wider than the window or past
+  `MAX_SIDE` on a side. It ends with a newline only when the image stops short
   of the last column, because the terminal moves the cursor to the next line
   itself when a placement reaches that column. A new format adds its size
   reader and its decoder to `dartel-image` and takes the RGBA path.
+- An animation goes through `animate` in `dartel-icat`, which takes any
+  `Animation` and holds one frame at a time. `QUOTA` there equals `QUOTA` in
+  `graphics.rs`, because the terminal refuses the frame that passes it and
+  the command reads no reply that would say so.
 - A virtual placement of a Unicode placeholder holds its `Picture` in
   `Graphics::virtuals` and puts no tile on a row. The U+10EEEE cells that show
   it are text, and `Row::combine` stores their marks without setting the

@@ -25,7 +25,12 @@ flowchart TD
   blocks and stops at an output limit. `png` checks the checksum of every
   chunk and reads every color type and bit depth, the five filters, and Adam7
   interlacing, and it keeps the high byte of 16-bit samples. `sixel` paints
-  into rows that grow as the data moves right and down.
+  into rows that grow as the data moves right and down. `gif` expands LZW
+  codes through a table that keeps the first eight bytes, the link to the
+  prefix, and the length of every string, so a short string is one write of
+  eight bytes. It looks up the colors a row at a time, draws each frame on
+  one screen with its disposal method, and hands out that screen once per
+  frame through `Animation`, so no caller holds every frame.
 - A `Picture` is the premultiplied RGBA pixels of one placement at its display
   size, with a serial number that orders the pictures of one `Term`.
   `Image::premultiplied` crops the source rectangle and scales it by averaging

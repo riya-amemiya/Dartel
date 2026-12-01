@@ -1,4 +1,5 @@
 pub mod base64;
+pub mod gif;
 pub mod inflate;
 pub mod png;
 mod scale;
@@ -11,6 +12,24 @@ pub struct Image {
     pub width: u32,
     pub height: u32,
     pub pixels: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Repeat {
+    Forever,
+    Times(u32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Frame<'a> {
+    pub image: &'a Image,
+    pub delay: u32,
+}
+
+pub trait Animation {
+    fn advance(&mut self) -> Option<Frame<'_>>;
+
+    fn repeat(&self) -> Repeat;
 }
 
 impl Image {

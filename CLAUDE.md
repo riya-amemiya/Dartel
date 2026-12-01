@@ -78,7 +78,11 @@ it, so open the one whose work matches the change.
 - Terminal tests feed bytes through `Parser::advance` and assert on the grid,
   the cursor, or the reply bytes.
 - Decoder tests in `dartel-image` read bytes that ImageMagick and gzip wrote,
-  and build the error cases from parts in the test file.
+  and build the error cases from parts in the test file. `gif_test.rs` packs
+  its LZW streams with a small encoder in the test file.
+- `lib.rs` of `dartel-icat` unit-tests the frame limit of `animate` with a
+  small quota, because `render` reaches that limit only with frames of
+  256 MiB.
 - A test that depends on an environment variable calls a function that takes
   the value as an argument, such as `start_directory` and
   `Locations::resolve`, because `std::env::set_var` is unsafe.
