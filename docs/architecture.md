@@ -87,8 +87,8 @@ flowchart TD
 | `dartel-image` | `lib`, `scale` | RGBA pixels of an image, the frames of an animation, and scaling into premultiplied pixels or pixels with straight alpha |
 | `dartel-base64` | `lib` | Base64 decoding and encoding |
 | `dartel-inflate` | `lib` | Deflate and zlib decoding with an output limit |
-| `dartel-gif` | `lib` | GIF decoding into RGBA pixels, and the frames of an animated GIF |
-| `dartel-jpeg` | `lib` | JPEG decoding into RGBA pixels |
+| `dartel-gif` | `lib`, `draw`, `lzw`, `reader` | GIF decoding into RGBA pixels, and the frames of an animated GIF |
+| `dartel-jpeg` | `lib`, `coefficients`, `decoder`, `frame`, `huffman`, `idct`, `orient`, `output`, `reader`, `tables`, `upsample` | JPEG decoding into RGBA pixels |
 | `dartel-png` | `lib` | PNG decoding into RGBA pixels |
 | `dartel-sixel` | `lib` | Sixel decoding into RGBA pixels |
 | `dartel-webp` | `lib`, `alpha`, `filter`, `lossless`, `lossy`, `predict`, `tables`, `yuv` | WebP decoding into RGBA pixels, and the frames of an animated WebP |

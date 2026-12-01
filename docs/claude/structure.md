@@ -133,12 +133,25 @@ Dartel/
 │   │   ├── codec/                # Decoders, one crate per format, each depends on dartel-image
 │   │   │   ├── gif/                  # dartel-gif
 │   │   │   │   ├── src/
-│   │   │   │   │   └── lib.rs        # GIF decoder, the frames of an animation one screen at a time
+│   │   │   │   │   ├── lib.rs        # Size from the header, extensions, the frames of an animation one screen at a time
+│   │   │   │   │   ├── draw.rs       # One frame onto the screen, interlacing, palette lookup
+│   │   │   │   │   ├── lzw.rs        # LZW expansion
+│   │   │   │   │   └── reader.rs     # Sub-blocks and color tables
 │   │   │   │   └── tests/
 │   │   │   │       └── gif_test.rs
 │   │   │   ├── jpeg/                 # dartel-jpeg
 │   │   │   │   ├── src/
-│   │   │   │   │   └── lib.rs        # JPEG decoder with a side limit, size and Exif orientation from the headers
+│   │   │   │   │   ├── lib.rs        # Marker loop, size from the headers, decode with a side limit
+│   │   │   │   │   ├── coefficients.rs # Zigzag order, the sequential scan and the four progressive scans of a block
+│   │   │   │   │   ├── decoder.rs    # Scans of a frame, MCU rows, the coefficients kept for the last scan
+│   │   │   │   │   ├── frame.rs      # Frame header, components, the walk over the blocks of a scan
+│   │   │   │   │   ├── huffman.rs    # Huffman table with its lookahead and paired lookups
+│   │   │   │   │   ├── idct.rs       # Inverse DCT
+│   │   │   │   │   ├── orient.rs     # Exif orientation and the turn of the pixels
+│   │   │   │   │   ├── output.rs     # Color spaces and the conversion of finished bands to RGBA
+│   │   │   │   │   ├── reader.rs     # Bit reader over entropy-coded bytes without stuffed zeros
+│   │   │   │   │   ├── tables.rs     # Huffman tables, quantization tables, and the restart interval of a file
+│   │   │   │   │   └── upsample.rs   # Chroma upsampling with the triangle filter
 │   │   │   │   └── tests/
 │   │   │   │       └── jpeg_test.rs
 │   │   │   ├── png/                  # dartel-png, depends on dartel-inflate
@@ -156,8 +169,19 @@ Dartel/
 │   │   │       │   ├── lib.rs        # RIFF chunks, size from the headers, the frames of an animation one canvas at a time
 │   │   │       │   ├── alpha.rs      # Alpha plane beside a lossy frame and its filters
 │   │   │       │   ├── filter.rs     # Loop filters of a lossy frame
-│   │   │       │   ├── lossless.rs   # Lossless frame, prefix codes, color cache, backward references, transforms
-│   │   │       │   ├── lossy.rs      # Lossy frame, boolean decoder, modes, coefficients
+│   │   │       │   ├── lossless/     # Lossless frame
+│   │   │       │   │   ├── mod.rs    # Image stream with its transforms and sub-images, size from the header
+│   │   │       │   │   ├── bits.rs   # Bit reader
+│   │   │       │   │   ├── code.rs   # Prefix code tables and code groups
+│   │   │       │   │   ├── entropy.rs # Pixel loop, color cache, backward references
+│   │   │       │   │   └── transform.rs # Predictor, color, subtract green, and palette transforms
+│   │   │       │   ├── lossy/        # Lossy frame
+│   │   │       │   │   ├── mod.rs    # Frame and its types, size from the header, the loop over the macroblocks
+│   │   │       │   │   ├── boolean.rs # Boolean decoder
+│   │   │       │   │   ├── header.rs # Frame header, quantizers, filter strengths
+│   │   │       │   │   ├── modes.rs  # Prediction modes of a macroblock
+│   │   │       │   │   ├── reconstruct.rs # Prediction and inverse transform of a macroblock
+│   │   │       │   │   └── residuals.rs # Coefficients of a macroblock
 │   │   │       │   ├── predict.rs    # Prediction of a block from its neighbors and the inverse transforms
 │   │   │       │   ├── tables.rs     # Quantizer steps and probabilities of a lossy frame
 │   │   │       │   └── yuv.rs        # Chroma upsampling and conversion to RGBA
