@@ -1,0 +1,101 @@
+# Development Commands
+
+Build and test the workspace:
+
+```sh
+cargo build
+cargo test
+```
+
+Format and lint. Clippy must pass with no warnings:
+
+```sh
+cargo fmt
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+Run the terminal, or build the optimized binary:
+
+```sh
+cargo run -p dartel
+cargo build --release -p dartel
+```
+
+Measure the throughput of the parser and the grid. The benchmark prints the
+best and the median rate of each input in MiB/s. Arguments are optional and
+take the form `key=value`: `size` is the MiB of each input, `lines` and `cols`
+are the grid, `piece` is the bytes of one `Parser::advance` call, `runs` is the
+number of repetitions, and `only` keeps the inputs whose name contains it:
+
+```sh
+cargo bench -p dartel-term --bench throughput
+cargo bench -p dartel-term --bench throughput -- size=16 runs=3 only=sgr
+```
+
+Measure the time of one `Scene::compose` call. The benchmark fills a screen
+with each input and prints the best and the median time in microseconds for
+three frames: `full` rebuilds every line, `scroll` follows one new line, and
+`idle` follows no change. It opens no window. `lines`, `cols`, `runs`, and
+`only` work as above, and `frames` is the number of frames in one run:
+
+```sh
+cargo bench -p dartel-render --bench compose
+cargo bench -p dartel-render --bench compose -- lines=50 cols=200 only=seq
+```
+
+Write the settings in use to a TOML file, or load a TOML file and keep it for
+later starts:
+
+```sh
+cargo run -p dartel -- config save [FILE]
+cargo run -p dartel -- config load [FILE]
+```
+
+Print the shell integration script for zsh, bash, or fish. A shell that
+Dartel starts has `DARTEL_BIN` set to the Dartel executable, and the line in
+its startup file runs this subcommand through that variable:
+
+```sh
+cargo run -p dartel -- shell zsh
+cargo run -p dartel -- shell bash
+cargo run -p dartel -- shell fish
+```
+
+Show PNG files in the terminal that runs the command. The command writes
+kitty graphics commands to standard output and reads no reply:
+
+```sh
+cargo run -p dartel -- icat FILE...
+```
+
+Drive the tabs of a running Dartel through its control socket, which opens
+only while `control.enabled` is on. A shell that Dartel starts has
+`DARTEL_SESSION` set to its tab id and, while the socket is open,
+`DARTEL_SOCKET` set to the socket path:
+
+```sh
+cargo run -p dartel -- list
+cargo run -p dartel -- read ID [--lines N | --output]
+cargo run -p dartel -- send ID [--enter] TEXT...
+cargo run -p dartel -- open [--cwd DIR] [COMMAND...]
+cargo run -p dartel -- wait ID [--timeout SECONDS]
+```
+
+## Toolchain
+
+CI installs the newest stable toolchain on every run. A new stable release can
+add clippy lints that fail the lint job, so update the local toolchain before
+linting:
+
+```sh
+rustup update stable
+```
+
+Clippy can check the macOS target from Linux:
+
+```sh
+rustup target add aarch64-apple-darwin
+cargo clippy --workspace --all-targets --target aarch64-apple-darwin -- -D warnings
+```
+
+Build and test for that target run on the macOS CI job.

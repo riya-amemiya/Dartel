@@ -1,0 +1,117 @@
+# Terminal state
+
+```mermaid
+classDiagram
+    class Term {
+        Grid grid
+        Grid inactive
+        StyleTable styles
+        Pen pen
+        Palette palette
+        Modes modes
+        Graphics graphics
+        Damage damage
+        usize display_offset
+    }
+    class Grid {
+        Vec~Row~ rows
+        usize head
+        usize lines
+        usize cols
+        usize history_limit
+    }
+    class Row {
+        Vec~Cell~ cells
+        Box~Extras~ extras
+        u16 used
+        bool wide
+        bool wrapped
+        u8 tags
+    }
+    class Extras {
+        Vec marks
+        Vec~Tile~ tiles
+    }
+    class Cell {
+        u64 bits
+    }
+    class StyleTable {
+        Vec~Style~ styles
+        HashMap ids
+        Array recent
+    }
+    class Damage {
+        Vec~bool~ lines
+        bool full
+        usize shift
+    }
+    Term *-- Grid
+    Term *-- StyleTable
+    Term *-- Damage
+    Grid *-- Row
+    Row *-- Cell
+    Row o-- Extras
+    Cell ..> StyleTable : StyleId is an index
+```
+
+- `Cell` is one `u64`. The low 32 bits hold the code point, the next 16 hold
+  the `StyleId`, and the bits above them are the flags for wide characters,
+  the spacer cell after a wide character, and attached combining marks. The
+  default cell is zero.
+- `Row` stores combining marks outside the cells, as `(column, char)` pairs,
+  with at most 8 marks per cell, and `tiles` holds the parts of images that
+  the row shows. Both live in `Extras`. A row allocates it for its first mark
+  or tile and frees it when both are empty, so `Row::extras` is `None` for a
+  row of plain text and a `Row` is 40 bytes. `Row::marks` gives the marks of
+  one cell, and `Row::mark_entries` gives all pairs of the row in the order
+  they were added. `wrapped` records that the row
+  continues on the next row, and `tags` holds the shell marks of the row.
+- `Row::used` counts the leading cells that may differ from the default cell,
+  so clearing a row and erasing to the end of a line write only those cells.
+  `Row::wide` records that the row may hold a wide character. A write looks
+  for a wide character to split only when `wide` is set and the write starts
+  inside the used cells, and it looks at marks and tiles only when the row has
+  `Extras`.
+- `Grid` is a ring of rows, a `Vec<Row>` and the index `head` of its oldest
+  row. The last `lines` rows are the screen and the rows before them are
+  scrollback. When scrollback is full, a line feed at the bottom clears the
+  oldest row and advances `head`, so that row becomes the last row without a
+  move. Scrolling inside a region rotates that part of the `Vec`. A change to
+  the number of rows first rotates the ring until `head` is zero.
+- `Term` owns two grids, one for the primary screen and one for the alternate
+  screen. `grid` is whichever is active and `inactive` is the other, and
+  switching screens swaps them. The alternate grid keeps no scrollback.
+- A `Color` is one `u32`. The top byte tells the default color, a palette
+  index, and a direct color apart, and the low bytes hold the index or the
+  three channels.
+- `StyleTable` interns each distinct `Style`. The key joins the three colors,
+  the attributes, and the link id into a `u128` without converting them. A
+  `StyleId` is a `u16`, and when the table is full, `Term` rebuilds it from
+  the styles that cells still reference. A direct-mapped array of 16 recent
+  keys answers a repeated lookup before the hash map.
+- `Pen` defers interning. SGR sequences only change `pen.style` and mark the
+  pen as stale, and the style is interned when the next character is written.
+- `Damage` marks the lines a frame has to rebuild. Scrolling the view or
+  resizing sets `full`.
+- A linefeed that scrolls the whole screen keeps `full` clear. The marks move
+  up with their rows, the rows that came in at the bottom are marked, and
+  `shift` counts the rows the screen moved since the last frame. `full` is set
+  instead when the screen moved by its whole height, when a scroll region is
+  set, or while the view shows history. While `full` is set, a scroll only
+  reads the flag.
+
+Printable ASCII takes a short path through `Term::write_ascii`. While insert
+mode is off and the active character set is ASCII, a run is copied into the
+row in one loop per line without a width lookup. Other characters arrive in
+runs through `Term::write_chars`. Under the same two conditions it writes the
+characters that end before the last column into the cursor row in one loop. A
+character that needs a wrap, reaches the last column, or has no width goes
+through `Term::write_char`, which handles width, wide characters at the right
+margin, and combining marks. A range check decides the width of the common
+CJK, Latin, Greek, Cyrillic, and box drawing characters before the
+`unicode-width` table is read.
+
+Resizing rewraps the primary screen when the column count changes. Rows joined
+by `wrapped` are merged into logical lines and split again at the new width,
+and the cursor follows its cell. The alternate screen is truncated or padded
+instead, because full-screen applications redraw it themselves.

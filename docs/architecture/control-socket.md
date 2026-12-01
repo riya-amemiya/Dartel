@@ -1,0 +1,75 @@
+# Control socket
+
+While `Config::control` is set, `App` holds a `Control`, which owns the
+socket file `control-PID.sock` in the directory of the state file and a
+`dartel-control` thread that accepts connections on it. Each connection gets
+a short-lived `dartel-request` thread. The `list`, `read`, `send`, `open`,
+and `wait` subcommands of the same binary are the clients, in `remote`.
+
+```mermaid
+sequenceDiagram
+    participant CLI as dartel subcommand
+    participant Request as dartel-request thread
+    participant UI as UI thread
+    participant Term as Term behind a Mutex
+    participant Write as dartel-write thread
+
+    CLI->>Request: NUL-separated fields, then shutdown of the write side
+    Request->>UI: Call Tabs on the channel, then Signal Control
+    UI-->>Request: one Entry per tab with a Handle
+    Request->>Term: lock, take the text, the title, or the state, unlock
+    Request->>Write: typed bytes through the Handle
+    Request-->>CLI: ok, timeout, or error line, then the payload until EOF
+```
+
+- `Signal` stays `Copy`. A request that needs the windows sends a `Call` on
+  an mpsc channel that `App` drains when `Signal::Control` arrives, and the
+  `Call` carries the sender of its own reply. `Call::Tabs` returns an `Entry`
+  for every tab, with its window number, tab number, whether it is active,
+  and a `Handle`, and the id the next session will take, so an id below it
+  names a closed tab. `Call::Open` opens a tab through `View::open` and
+  returns its id. The UI thread only clones handles and opens tabs, so a slow
+  or silent client never holds it.
+- A `Handle` is a clone of the `Arc` that the threads of a session share and
+  of the sender of its writer thread. A request thread locks the `Term`
+  through it, copies what it needs, and unlocks before it writes to the
+  socket. It does not set `frame_waiting`, which belongs to the UI thread.
+- `read` takes the span of `Term::tail`, the last lines up to the last row
+  with text, and copies it with `Term::text`. `read --output` copies
+  `Term::last_output`. `send` puts the bytes on the channel of the writer
+  thread, as a key press does. `open` writes the command line to the new
+  session right after `Session::spawn`, and the PTY keeps it until the shell
+  reads it.
+- `wait` locks the `Term` every 100 ms to read `Term::running`,
+  `Term::last_status`, and `Term::finished`, the count of `OSC 133 ; D`
+  marks, and stops when the command ends, the timeout passes, the shell
+  exits, or the socket closes. `Handle::send` keeps the count at the time of
+  the input, and `Handle::settled` holds a `wait` until the count has moved
+  past it, so a `wait` right after `send` or `open` does not end before the
+  shell starts the command.
+- The socket opens in `App::new` and after every `App::apply`, the path of a
+  load and of a change in the settings window, when the setting is on and no
+  `Control` exists, and closes when the setting is off. Dropping `Control`
+  sets its stop flag, connects to the socket once so that the blocked accept
+  returns, and removes the file. `App::finish` drops it before the event loop
+  exits.
+- The socket file is created with mode 0600 after a leftover file at the same
+  path is removed, and the directory is created with mode 0700 when it is
+  missing. The path of the open socket is kept in `Common` beside the session
+  counter, and `View::open` passes it to `dartel_pty::login_shell` with the
+  session id, which sets `DARTEL_SOCKET` and `DARTEL_SESSION`.
+- A request is read with a timeout of 10 seconds and a limit of 16 MiB. A
+  reply starts with `ok`, `timeout`, or `error` and a message on one line,
+  and the payload of `ok` and `timeout` follows until the end of the stream.
+
+```mermaid
+flowchart TD
+    cli["dartel list, read, send, open, or wait"] --> parse["Parse the arguments into a Request"]
+    parse --> find{"--socket, DARTEL_SOCKET, or one control-*.sock in the state directory"}
+    find -- none or several --> fail["One line on standard error, exit 1"]
+    find -- found --> connect["Connect, write the Request, shut down the write side"]
+    connect --> reply{"First line of the reply"}
+    reply -- ok --> out["Payload to standard output, exit 0"]
+    reply -- timeout --> late["Payload to standard output, exit 2"]
+    reply -- error --> fail
+```

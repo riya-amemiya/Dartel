@@ -1,0 +1,129 @@
+# Codebase Structure
+
+```tree
+Dartel/
+├── Cargo.toml                # Workspace manifest, pinned dependencies, lint table
+├── rustfmt.toml              # Formatting options that stable rustfmt accepts
+├── .mergify.yml              # Merge protection and merge queue rules
+├── crates/
+│   ├── dartel-vt/            # VT parser, depends on memchr and hc-internal
+│   │   ├── src/
+│   │   │   ├── lib.rs        # Parser state machine and the Perform trait
+│   │   │   ├── params.rs     # CSI parameters and subparameters
+│   │   │   └── scan/         # Length of the leading printable ASCII run
+│   │   │       ├── mod.rs    # Picks the implementation by target feature
+│   │   │       ├── neon.rs   # aarch64
+│   │   │       ├── scalar.rs # Fallback and reference behavior
+│   │   │       └── sse2.rs   # x86_64
+│   │   └── tests/
+│   │       ├── scan_test.rs
+│   │       └── vt_test.rs
+│   ├── dartel-search/        # Search over a byte buffer, depends on hc-internal
+│   │   ├── src/
+│   │   │   └── lib.rs        # Literal and regex queries, parallel scan, URL detection
+│   │   └── tests/
+│   │       └── search_test.rs
+│   ├── dartel-icat/          # Image files as kitty graphics commands, Unix only
+│   │   ├── src/
+│   │   │   └── lib.rs        # Window size of a terminal, choice between the PNG as it is and shrunk RGBA pixels, chunked escape codes
+│   │   └── tests/
+│   │       └── icat_test.rs
+│   ├── dartel-image/         # Image decoders, no dependency
+│   │   ├── src/
+│   │   │   ├── lib.rs        # Image and its constructors
+│   │   │   ├── base64.rs     # Base64 decoder and encoder
+│   │   │   ├── inflate.rs    # Deflate and zlib decoder
+│   │   │   ├── png.rs        # PNG decoder with a side limit, size from the header
+│   │   │   ├── scale.rs      # Crop, scale, and premultiply, scale with straight alpha
+│   │   │   └── sixel.rs      # Sixel decoder
+│   │   └── tests/
+│   │       ├── base64_test.rs
+│   │       ├── image_test.rs
+│   │       ├── inflate_test.rs
+│   │       ├── png_test.rs
+│   │       ├── scale_test.rs
+│   │       └── sixel_test.rs
+│   ├── dartel-term/          # Terminal state
+│   │   ├── benches/
+│   │   │   └── throughput.rs # Parser and grid throughput over generated input
+│   │   ├── src/
+│   │   │   ├── lib.rs        # Term, cursor view, damage, public accessors
+│   │   │   ├── cell.rs       # 8-byte cell
+│   │   │   ├── charset.rs    # DEC special graphics
+│   │   │   ├── color.rs      # Rgb, Color, Palette, xterm 256-color table
+│   │   │   ├── find.rs       # Scrollback search, text extraction, words, link targets, prompt rows
+│   │   │   ├── graphics.rs   # Kitty graphics commands, animation, and virtual placements, Sixel placement, pictures and tiles
+│   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow
+│   │   │   ├── keys.rs       # Kitty keyboard protocol encoder
+│   │   │   ├── modes.rs      # Terminal mode flags
+│   │   │   ├── osc.rs        # OSC title, palette, clipboard, directory, link, notification, progress, and shell mark sequences
+│   │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
+│   │   │   ├── placeholder.rs # Unicode placeholder character, row and column diacritics, cell resolution
+│   │   │   ├── row.rs        # Row edits, wide characters, combining marks, shell marks, image tiles
+│   │   │   ├── screen.rs     # Writing, cursor movement, erase, alternate screen
+│   │   │   ├── sgr.rs        # SGR attributes and colors
+│   │   │   └── style.rs      # Style interning
+│   │   └── tests/
+│   │       ├── find_test.rs  # Term::search, words, link targets, prompt rows
+│   │       ├── graphics_test.rs
+│   │       ├── keys_test.rs
+│   │       └── term_test.rs
+│   ├── dartel-pty/           # Unix only
+│   │   ├── src/
+│   │   │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and a UTF-8 LANG on macOS, resize, hangup, host name
+│   │   └── tests/
+│   │       └── pty_test.rs
+│   ├── dartel-config/        # Settings
+│   │   ├── src/
+│   │   │   ├── lib.rs        # Config, language, shortcuts, TOML and state codecs, one-key edits, locations, save, load
+│   │   │   └── toml.rs       # TOML parser
+│   │   └── tests/
+│   │       ├── config_test.rs
+│   │       └── toml_test.rs
+│   ├── dartel-render/        # GPU renderer
+│   │   ├── benches/
+│   │   │   └── compose.rs    # Time of one Scene::compose call over generated screens
+│   │   └── src/
+│   │       ├── lib.rs        # Exports
+│   │       ├── font.rs       # System font scan, font discovery, fallback, shaping, rasterization, font list
+│   │       ├── form.rs       # egui painter and fonts of the settings window
+│   │       ├── gpu.rs        # wgpu surface, glyph atlas, picture textures, draw calls
+│   │       ├── scene.rs      # Rows to quads, glyph cache, ligatures, emoji sequences, drawn box and block glyphs, pictures, overlays, command palette, tab bar, tab state dots, progress lines
+│   │       └── shader.wgsl   # Vertex and fragment shader
+│   └── dartel/               # Binary crate
+│       ├── macos/
+│       │   ├── Info.plist    # Bundle metadata for Dartel.app
+│       │   ├── icon.png      # 1024 px rendering of icon.svg, source of Dartel.icns
+│       │   └── icon.svg      # Application icon drawing
+│       ├── shell/            # Shell integration scripts embedded in the binary
+│       │   ├── dartel.bash   # PROMPT_COMMAND and PS0 hooks
+│       │   ├── dartel.fish   # fish_prompt and fish_preexec handlers, command line in OSC 133 C
+│       │   └── dartel.zsh    # precmd and preexec hooks, command line in OSC 133 C
+│       └── src/
+│           ├── main.rs       # config, shell, icat, and control subcommands, font scan and event loop start
+│           ├── app.rs        # winit handler, windows, tabs, selection, prompts, shortcuts, control calls
+│           ├── clipboard.rs  # Clipboard through the platform commands
+│           ├── control.rs    # Control socket, its listener and request threads, wire format
+│           ├── crash.rs      # Panic hook that appends a report to crash.log
+│           ├── input.rs      # Key event to byte sequence encoding, escaped paths of dropped files
+│           ├── menu.rs       # macOS menu bar, one item per action
+│           ├── opener.rs     # Links and paths through the platform opener
+│           ├── palette.rs    # Command palette record of use, filtering, and ranking, output line filter
+│           ├── remote.rs     # list, read, send, open, and wait subcommands, socket discovery
+│           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket
+│           ├── settings.rs   # Settings window built with egui
+│           └── words.rs      # English and Japanese strings
+├── docs/
+│   ├── architecture.md       # Crates and modules, index of the design notes
+│   ├── architecture/         # Design notes with diagrams, one file per topic
+│   ├── claude/               # Parts of CLAUDE.md, each read for one kind of work
+│   └── readme/               # User documentation, one file per topic
+└── .github/
+    ├── dependabot.yml        # Weekly cargo and GitHub Actions updates
+    ├── ISSUE_TEMPLATE/       # Bug report and feature request forms
+    ├── PULL_REQUEST_TEMPLATE.md
+    └── workflows/
+        ├── codeql.yml        # CodeQL for Rust and workflow files
+        ├── release.yml       # Release notes and packaged builds on a version tag
+        └── static-check.yml  # Build, test, format check, clippy
+```

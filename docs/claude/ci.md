@@ -1,0 +1,20 @@
+# CI/CD Pipeline
+
+- `static-check.yml` runs on pull requests and pushes to `main`. The `test`
+  job builds and tests the workspace. The `lint` job runs
+  `cargo fmt --all -- --check` and clippy. Both jobs run for
+  `aarch64-apple-darwin` on `macos-latest` and for `x86_64-unknown-linux-gnu`
+  on `ubuntu-latest`.
+- `codeql.yml` runs CodeQL on the Rust sources and the workflow files.
+- `release.yml` runs when a tag shaped like `1.2.3` is pushed. It packages
+  `Dartel.app` for `aarch64-apple-darwin` and the `dartel` binary for
+  `x86_64-unknown-linux-gnu`, then creates a GitHub Release with generated
+  notes and both packages attached. A pull request that touches the workflow
+  or `crates/dartel/macos/` runs the packaging jobs without creating a
+  release.
+- `dependabot.yml` opens weekly grouped updates for cargo and GitHub Actions.
+- `.mergify.yml` protects `main` and queues squash merges. Both wait for the
+  four `static-check.yml` jobs and the two CodeQL `Analyze` jobs. A CI job
+  that should gate merging needs its check name added there. A pull request
+  that someone other than `riya-amemiya` opened also waits for an approving
+  review from `riya-amemiya`.

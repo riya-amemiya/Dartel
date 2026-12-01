@@ -1,0 +1,39 @@
+# Invariants of the Parser, the Terminal State, and the Grid
+
+- `Cell` is 8 bytes, one `u64` whose zero value is the default cell. Do not
+  add a field without measuring throughput.
+- `Row::used` is an upper bound on the leading cells that differ from the
+  default cell, and `Row::wide` is set once a wide character was written.
+  Every method of `Row` that writes cells keeps both, because clearing a row,
+  the check for a split wide character, and `Scene::compose_row` rely on
+  them. `Scene::compose_row` reads no cell past `Row::used`.
+- `Row` is 40 bytes. Combining marks, image tiles, and the command line of an
+  output row live in `Extras` behind `Row::extras`, which is `None` unless
+  the row holds one of them. A method that can empty them calls
+  `Row::prune`, because `Row::release` takes the slow path for every row
+  whose `extras` is set. Do not add a field without measuring throughput.
+- `Grid` is a ring. `Grid::slot` maps a row index to its place in the `Vec`,
+  and a method that changes the number of rows calls `Grid::settle` first.
+- A change to `pen.style` is followed by `Term::restyle`, which makes the next
+  character intern the style again.
+- A wide character is a wide cell followed by a spacer cell. Row edits go
+  through `Row::release`, which blanks the other half of a split wide
+  character and drops combining marks in the edited range.
+- Every change to visible content marks damage through `Term::touch` or
+  `damage.full`. `Scene` rebuilds only damaged lines, so a missed mark leaves
+  stale pixels.
+- A linefeed that scrolls the whole screen moves the damage marks up with the
+  rows and counts the rows in `Damage::shift` instead of setting
+  `damage.full`, and `Scene` moves its cached lines by that count.
+  `Term::reset_damage` follows every `Scene::compose`, because a shift that
+  stays would move the cached lines twice. `Term::scroll_up` only reads
+  `damage.full` while it is set, so measure throughput after changing it.
+- A `StyleId` is an index into `StyleTable`, and ids change when the table is
+  compacted. Nothing outside `Term` keeps a `StyleId` between frames.
+- `Term::intern` reaches `StyleTable` at offset 0 of `Term`. A new field of
+  `Term` that rustc places first costs an instruction per call there, so
+  compare the instruction counts of the parser benchmark in callgrind after
+  adding one. That is why `Term::last_status` keeps an `Option<i32>`, which
+  sorts after the table, and not an `Option<i64>`.
+- The NEON and SSE2 implementations of `scan::printable_run` return the same
+  value as the scalar one for every input.

@@ -1,0 +1,59 @@
+# Images
+
+Sixel and the kitty graphics protocol end in the same structure. `dartel-image`
+decodes the data into RGBA pixels, `Term` turns one placement into one
+`Picture` and cuts it into tiles, one per row, and `Scene` turns each tile into
+a quad.
+
+```mermaid
+flowchart TD
+    apc["APC that starts with G, through Perform apc_dispatch"] --> keys["Parse the control keys"]
+    keys --> more{"More chunks follow"}
+    more -- yes --> keep["Decode the base64 of the chunk and keep the bytes"]
+    keep --> keys
+    more -- no --> load["Inflate, then read RGB, RGBA, or PNG"]
+    load --> store["Keep the image under its id"]
+    store --> place["Crop, scale, and premultiply into a Picture"]
+    dcs["DCS with final byte q, through Perform hook, put, and unhook"] --> sixel["Decode the Sixel data"]
+    sixel --> place
+    place --> tiles["One Tile on each Row the picture covers"]
+    tiles --> quads["Scene builds one quad per tile"]
+    quads --> draw["Gpu draws each Picture from its own texture"]
+```
+
+- `dartel-image` has no dependency. `inflate` reads stored, fixed, and dynamic
+  blocks and stops at an output limit. `png` checks the checksum of every
+  chunk and reads every color type and bit depth, the five filters, and Adam7
+  interlacing, and it keeps the high byte of 16-bit samples. `sixel` paints
+  into rows that grow as the data moves right and down.
+- A `Picture` is the premultiplied RGBA pixels of one placement at its display
+  size, with a serial number that orders the pictures of one `Term`.
+  `Image::premultiplied` crops the source rectangle and scales it by averaging
+  the source pixels under each output pixel.
+- A `Tile` is the part of a `Picture` that one row shows. It holds the first
+  column, the offset inside the cell, the source rectangle, and the cell size
+  at placement. Tiles live in `Row`, so scrolling, the scrollback limit, and
+  reflow move and drop them with their row.
+- Tiles of the kitty protocol stay when cells are written or erased, and
+  `Row::clear`, which the partial forms of erase display use, keeps them.
+  Sixel tiles are fragile. `Row::release` cuts the written columns out of
+  them, and `Row::clear` drops them. `Row::reset`, which runs when a row is
+  recycled or the whole screen is cleared, drops every tile.
+- A kitty placement moves the cursor as kitty does, right by the columns of
+  the placement and down to its last row. The protocol text says down by the
+  number of rows. A Sixel image leaves the cursor on the row below the image,
+  in the column where the image started.
+- Each chunk of a kitty transfer is decoded from base64 on its own, because
+  chafa pads every chunk. A transfer keeps at most the bytes of one image of
+  4096 by 4096 pixels.
+- `Term` keeps the transmitted images by id, the newest id for each image
+  number, and a weak reference to every placed `Picture`. Both sets are held
+  to 256 MiB by dropping the oldest entries. The frames of animations count
+  toward the images.
+- Replies to graphics commands and to `CSI 14 t` and `CSI 16 t` go through the
+  reply buffer that other queries use. The window sets the cell size with
+  `Term::set_cell_size`.
+- Relative placements, the indexed formats, feature queries, and transmission
+  through files or shared memory are refused, with an `EINVAL` reply when the
+  command names an image. `umt_from_base64` returns a UTF-8 string, so image
+  payloads are decoded by `dartel_image::base64` instead.

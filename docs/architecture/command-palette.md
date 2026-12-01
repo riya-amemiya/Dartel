@@ -1,0 +1,47 @@
+# Command palette
+
+```mermaid
+flowchart LR
+    open["command-palette action"] --> load["Usage::load reads palette.txt"]
+    load --> filter["Usage::choices filters and ranks Action::ALL"]
+    type["Typed text or IME commit"] --> filter
+    filter --> picker["Overlay::picker"]
+    enter["Enter"] --> record["Usage::record, Usage::save"]
+    record --> perform["View::perform"]
+```
+
+- `View::palette` holds the open palette of a window: its `Source`, the
+  query, the `Pick` and the `Choice` row of each match, and the selected row.
+  `Source::Actions` carries the `Usage`, and its rows show the label from
+  `Words::actions` and the shortcut from `Config::keys`. `Source::Lines`
+  carries the output lines of a command, read once when Filter Output opens
+  it, and its rows show each matching line with its number in the output.
+  Keys go to the palette before the settings prompts and the search prompt,
+  and the shortcut that opened it closes it again.
+- Enter runs a `Pick::Action` through `View::perform` and records it, and
+  scrolls a `Pick::Line` to the middle of the screen and selects it.
+  `palette::lines` keeps the lines that contain every word of the query, at
+  most 1000 of them.
+- `Usage` keeps the actions that ran from the palette, the most recent first,
+  each with its count. `Usage::choices` keeps the actions whose label or
+  `[keys]` name contains every word of the query, ignoring case, and sorts the
+  five most recent first in their order, then the other used actions by count,
+  then the rest by their index in `Action::ALL`. The palette reads
+  `palette.txt` next to the state file when it opens and writes it after each
+  run, so windows share the record through the file.
+- An action from the palette runs through `View::perform`, the same path as
+  its shortcut, so actions that need `App` reach it through `View::request`.
+- `Scene::compose_picker` draws the palette after the cursor and before the
+  tab bar: a box of at most 64 columns centered on the first line, the query
+  with a bar caret, a faint rule under it, and up to 12 rows with the
+  selected row in the selection color and the shortcut aligned right. While
+  the palette is open, the IME preedit joins the query, the terminal caret is
+  hidden, and the IME cursor area follows `picker_caret`.
+- Run Command Again reads `Term::command_line` of the focused command and
+  types it with the same bracketed paste as Paste, then a carriage return,
+  after it moves the view to the bottom. It refuses while `Term::running` is
+  set or the alternate screen is active.
+- `Scene::compose_sticky` draws the text of `Term::sticky_line` on the first
+  line, on the tinted band of the palette with a faint rule under it, before
+  the scroll position bar. `redraw` reads it only while the view is scrolled
+  back, so a frame at the bottom pays one comparison.

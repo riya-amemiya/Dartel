@@ -1,0 +1,36 @@
+# Invariants of Threads, Windows, Tabs, and the Control Socket
+
+- The reader thread parses into `Term` while it holds the mutex. Keep the work
+  under that lock short and never block on I/O there. The request threads of
+  the control socket lock it through a `Handle`, copy what they need, and
+  unlock before they write to the socket.
+- The UI thread never waits on the control socket. A request thread reaches
+  `App` only by sending a `Call` on the channel and `Signal::Control`
+  through the event loop proxy, and the `Call` carries the sender of its
+  reply. `App::answer` clones handles and opens tabs and does nothing that
+  waits. `Signal` stays `Copy`, so a new request that needs the windows adds
+  a `Call` variant, not data in `Signal`.
+- `App` holds a `Control` exactly while `Config::control` is on and the socket
+  could be opened, and `App::steer` runs in `App::new` and after every
+  `App::apply`. Dropping a `Control` connects to its own socket to wake the
+  accept and then removes the file, so a `Control` is never replaced while
+  another one lives at the same path. `App::finish` drops it before the event
+  loop exits. `Common::socket` holds its path, which every new shell gets as
+  `DARTEL_SOCKET`.
+- Every tab is resized with the window, and `Scene::invalidate` runs when the
+  active tab changes, because `Scene` caches the rows of one `Term`.
+- `View::labels` and `View::states` hold one entry per tab, and
+  `View::arrange` rebuilds both after a tab opens or closes, because
+  `View::wake` indexes them by the position of the tab.
+- `App` holds one `View` per window, and each `View` owns its window, `Gpu`,
+  `Scene`, and tabs. Session ids come from one counter in the `Common` that
+  `App` shares with every `View`, so an id names one session in the whole
+  process, and the control socket names tabs by these ids.
+  `Signal::Wake` and `Signal::Exit` reach the `View` that holds the session,
+  and a `WindowEvent` reaches the `View` whose window has its `WindowId`. A
+  `View` asks `App` for work on other windows through `View::request`.
+- `crash::install` runs before `run` starts any thread, so a panic on any
+  thread of the window appends its message, location, thread name, and
+  backtrace to `crash.log` next to the state file, and then the previous hook
+  prints the message. The hook works only while a thread panics, so it costs
+  nothing on the hot paths.

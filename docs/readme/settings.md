@@ -1,0 +1,140 @@
+# Settings
+
+Dartel reads a settings file only when asked. `load` parses a TOML file and keeps the result, and every later start uses the kept result without reading the TOML file again. `save` writes the settings in use to a TOML file, with every key.
+
+```sh
+dartel config save [FILE]
+dartel config load [FILE]
+```
+
+`FILE` defaults to `$XDG_CONFIG_HOME/dartel/dartel.toml`, or `~/.config/dartel/dartel.toml` when the variable is unset. The kept result lives in `$XDG_STATE_HOME/dartel/settings.bin`, or `~/.local/state/dartel/settings.bin`. Both platforms use these paths.
+
+In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the colors, and the shortcuts to every open window at once. The scrollback limit applies to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
+
+Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so does Settings… in the Dartel menu. It shows every key below as a control.
+
+- The language and the font family are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button.
+- The control socket is a checkbox.
+- The sizes and the scrollback limit are number fields that change by dragging or by typing.
+- Each color is a swatch that opens a color picker, with its hex code beside it.
+- Each shortcut is a text field in the form described in [Shortcuts](shortcuts.md), applied with Enter. A shortcut that a load would reject is put back, and the bottom of the window shows the reason in English.
+
+A change reaches every open window as a load does, and it is kept for the next start. A change other than the font size keeps the size that a font size shortcut set in each window. The settings window never writes the TOML file, and a save writes the changed settings to it.
+
+`interface.language` chooses English or Japanese for the menu bar, the settings window, the prompts, and the notices. Error messages stay in English.
+
+A file may leave out any key, and a missing key keeps its default. An unknown key, a wrong type, or a value outside its range stops the load with the line number, and the kept result stays as it was.
+
+```toml
+[interface]
+language = "en"
+
+[control]
+enabled = false
+
+[font]
+family = "Menlo"
+fallback = []
+size = 13.0
+
+[window]
+columns = 80
+lines = 24
+padding = 8.0
+
+[scrollback]
+lines = 10000
+
+[colors]
+foreground = "#E0E0E0"
+background = "#191D27"
+cursor = "#E0E0E0"
+
+[colors.normal]
+black = "#35424C"
+red = "#B45648"
+green = "#6CAA71"
+yellow = "#C4AC62"
+blue = "#6D96B4"
+magenta = "#BD7BCD"
+cyan = "#7CCBCD"
+white = "#DEE5EB"
+
+[colors.bright]
+black = "#465C6D"
+red = "#DF6C5A"
+green = "#79BE7E"
+yellow = "#E5C872"
+blue = "#67B5ED"
+magenta = "#D389E5"
+cyan = "#84DDE0"
+white = "#E5EFF5"
+
+[keys]
+paste = "cmd+v"
+copy = "cmd+c"
+copy-output = "cmd+o"
+search = "cmd+f"
+previous-prompt = "cmd+up"
+next-prompt = "cmd+down"
+new-tab = "cmd+t"
+close-tab = "cmd+w"
+new-window = "cmd+n"
+previous-tab = "cmd+left"
+next-tab = "cmd+right"
+tab-1 = "cmd+1"
+tab-2 = "cmd+2"
+tab-3 = "cmd+3"
+tab-4 = "cmd+4"
+tab-5 = "cmd+5"
+tab-6 = "cmd+6"
+tab-7 = "cmd+7"
+tab-8 = "cmd+8"
+tab-9 = "cmd+9"
+zoom-in = "cmd++"
+zoom-out = "cmd+-"
+zoom-reset = "cmd+0"
+save-settings = "cmd+s"
+load-settings = "cmd+l"
+page-up = "shift+pageup"
+page-down = "shift+pagedown"
+mouse-reporting = "cmd+r"
+settings = "cmd+,"
+command-palette = "cmd+shift+p"
+filter-output = ""
+rerun-command = ""
+```
+
+| Key | Range | Default |
+| --- | --- | --- |
+| `interface.language` | `"en"` for English or `"ja"` for Japanese | `"en"` |
+| `control.enabled` | `true` opens the [control socket](control-socket.md), `false` keeps it closed | `false` |
+| `font.family` | A font family name | `Menlo` on macOS, `DejaVu Sans Mono` on Linux |
+| `font.fallback` | An array of at most 16 font family names, each 1 to 255 bytes of UTF-8 | `[]` |
+| `font.size` | 4 to 96 | 13 |
+| `window.columns` | 2 to 1000 | 80 |
+| `window.lines` | 1 to 1000 | 24 |
+| `window.padding` | 0 to 64 | 8 |
+| `scrollback.lines` | 0 to 1000000 | 10000 |
+| `colors.*` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored | The values above |
+| `keys.*` | A shortcut as described in [Shortcuts](shortcuts.md), or `""` for none | The values above on macOS, with `ctrl+shift` in place of `cmd` on Linux |
+
+`window.padding` is the space between the grid and every edge of the window. When the height of the window is not a whole number of lines, half of the height left over goes above the grid and the rest below it.
+
+When the font family is not installed, Dartel uses the first available of Menlo and Monaco on macOS or DejaVu Sans Mono and Liberation Mono on Linux.
+
+When the regular face of the font family has the `calt`, `liga`, or `clig` feature for the default or Latin script, Dartel shapes text with it and draws the ligatures that the font produces. A ligature takes the cells of the characters it replaces, so the columns of the text around it stay where they are. Only characters of one style in one row join, and a wide character, a character with a combining mark, a box drawing character, a block element, or a Powerline arrow ends the sequence. Selection, search, copy, and the cursor keep working on the cells. There is no setting for this.
+
+Dartel draws an emoji sequence as one emoji when the first color emoji font that has its first character, or the font that draws that character when no color emoji font has it, shapes the whole sequence into one glyph. A sequence is characters joined by the zero width joiner U+200D, an emoji followed by a skin tone modifier from U+1F3FB to U+1F3FF, two regional indicators that form a flag, paired from the left, or a character followed by the emoji presentation selector U+FE0F, such as U+26A0 U+FE0F and the keycaps. The emoji is drawn from the first cell of the sequence, and the other cells of the sequence stay empty. The cells do not change, so the cursor, selection, search, copy, and the columns of the text after the sequence stay where they are. A sequence that the font does not join, and a joined glyph wider than the cells of the sequence, are drawn one character at a time, except that the emoji of a character in one cell with U+FE0F after it may reach into the next cell. There is no setting for this.
+
+A character that the font family does not have is drawn from the first font in `font.fallback` that has it, in the order of the array, such as `fallback = ["IPAGothic", "Noto Sans CJK JP"]`. A name that is not installed is skipped. When none of them has the character, Dartel looks in Hiragino Sans, Apple Color Emoji, and Apple Symbols on macOS, or in Noto Sans Mono CJK JP, Noto Sans CJK JP, IPAGothic, Noto Color Emoji, and DejaVu Sans Mono on Linux, then in the installed monospaced fonts, and then in every installed font. A character that takes one cell, such as the symbols U+23FA and U+26A0 that Claude Code prints, is drawn from the first of these fonts without color glyphs that has it, and from a color emoji font only when none does, so it keeps its text form. A character that takes two cells, such as U+1F600, is drawn from the first font that has it.
+
+## Defaults outside the settings file
+
+| Setting | Value |
+| --- | --- |
+| Shell | `$SHELL` as a login shell, or `/bin/zsh` on macOS and `/bin/sh` on Linux when it is unset |
+| Start directory | `$HOME`, as `cd` without an argument |
+| `TERM` | `xterm-256color` |
+| `COLORTERM` | `truecolor` |
+| `LANG` | `en_US.UTF-8` on macOS when Dartel itself has none of `LC_ALL`, `LC_CTYPE`, and `LANG`, so `pbcopy`, `pbpaste`, and other programs in the shell read and write UTF-8. Otherwise the shell keeps the variables Dartel has |

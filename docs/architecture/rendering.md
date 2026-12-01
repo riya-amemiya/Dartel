@@ -1,0 +1,228 @@
+# Rendering
+
+`Scene` converts rows into `Quad` instances. A `Quad` is 20 bytes and holds a
+pixel rectangle, a texture rectangle, and a color. A frame without images is
+one instanced draw call over a four-vertex triangle strip. A frame with images
+draws the text, each picture from its own texture, and the overlays in
+separate calls over ranges of the same instance buffer.
+
+```mermaid
+flowchart TD
+    damage["Damaged lines in Term"] --> rebuild["Rebuild the cached quads of those lines"]
+    rebuild --> cached{"Glyph in the cache"}
+    cached -- yes --> frame["Concatenate backgrounds, glyphs, pictures, and overlays"]
+    cached -- no --> drawn{"Box drawing, block element, or Powerline arrow"}
+    drawn -- yes --> mask["Draw a mask of one cell and keep it for the atlas"]
+    drawn -- no --> raster["Rasterize with swash and keep it for the atlas"]
+    mask --> ligatures{"Font with ligatures"}
+    raster --> ligatures
+    ligatures -- yes --> shape["Shape the runs of those lines and swap in the ligature glyphs"]
+    ligatures -- no --> sequences{"Joiner, emoji presentation selector, skin tone modifier, or regional indicator rasterized since the glyph cache was cleared"}
+    shape --> sequences
+    sequences -- yes --> unite["Shape the emoji sequences of those lines and swap in the joined glyphs"]
+    sequences -- no --> frame
+    unite --> frame
+    frame --> upload["Upload the kept glyphs to the atlas"]
+    upload --> buffer["Write the instance buffer"]
+    buffer --> draw["One instanced draw call per layer"]
+```
+
+- `Scene` caches the background quads and glyph quads of each line. A frame
+  rebuilds only the lines that `Damage` reports.
+- Before it rebuilds lines, `Scene::compose` rotates the cached lines up by
+  `Damage::shift` and moves their quads by that many cell heights, so a frame
+  after a scroll rebuilds only the lines that came in at the bottom and the
+  lines that changed.
+- `Scene::compose_row` reads a row up to `Row::used`, because the cells after
+  it are default cells. Inside that range it stops before the run of equal
+  blank cells that ends the row and covers the run with one background quad.
+  A run whose style draws an underline or a strikethrough is read cell by
+  cell, because each of its cells gets a quad.
+- The selection is drawn on every frame in opaque `#264F78`, after the
+  background quads of the rows and before their glyph quads, so the text stays
+  on top of it.
+- Overlays are appended after the cached quads on every frame. They are search
+  matches, the scroll position bar, the cursor, the banner on the last line,
+  the IME preedit text, and the tab bar. The banner shows the search prompt, a
+  settings prompt, or a notice, and keeps the end of a text that is wider than
+  the window.
+- The scroll position bar is one quad on the right edge of the window, drawn
+  only while the view is scrolled back. Its length is the share of all rows
+  that the screen shows, at least one cell, and its position follows the first
+  visible row.
+- The cached quads of the lines start below the tab bar. Showing or hiding the
+  bar marks every line stale.
+- A tab whose `TabState` is `Running` or `Attention` gets one textured quad of
+  a disc, colored with palette color 4 or 3 and centered one cell from the
+  right end of the tab. `Scene::dot` rasterizes the disc once into the atlas
+  with a diameter of three eighths of the cell height, and
+  `Scene::forget_glyphs` drops it with the glyphs. The title stops two cells
+  before the right end, so the dot never covers it.
+- `Scene::compose_progress` draws a progress as two solid quads two strokes
+  thick, a track in the foreground color at low opacity and the filled share
+  in palette color 4, 1, or 3 for progress, error, and pause. An
+  indeterminate progress fills the whole track in palette color 4 at half
+  opacity. The line runs along the bottom of each tab in the tab bar, and
+  along the top of the window for the active tab while the bar is hidden.
+- `Scene` keeps the picture quads of each line beside its background and glyph
+  quads. A frame appends them after the glyphs, ordered by serial number, and
+  lists the quads as layers: the text, one layer for each run of quads that
+  share a `Picture`, and the overlays. `Gpu::draw` binds the atlas or the
+  texture of the picture for each layer and draws its range of instances. A
+  frame without quads, such as a cleared screen with a hidden cursor, only
+  clears the surface, because wgpu panics on an empty vertex buffer slice.
+- `Gpu` creates the texture of a `Picture` when a frame first uses it. The key
+  is the address of the `Arc<Picture>`, because serial numbers repeat across
+  tabs. A texture is dropped when its `Picture` is gone, or when the textures
+  pass 256 MiB and the frame does not use it. A picture larger than the
+  texture limit of the device is not drawn. A frame change of an animation
+  replaces the `Picture` of each placement, so the next draw drops the texture
+  of the old frame and uploads the new one. The weak reference in the texture
+  entry keeps the old allocation, so the new `Picture` cannot take its
+  address before the entry is dropped.
+- The texture rectangle of a quad has an origin and a size, and a size of zero
+  marks a solid quad. A tile placed at another cell size is drawn scaled, from
+  the nearest texel.
+- The glyph atlas is one 2048 by 2048 RGBA texture filled shelf by shelf.
+  `Scene` picks the place of a new glyph and keeps its pixels until
+  `Scene::flush` uploads them, so `Scene::compose` takes no `Gpu`, and the
+  upload runs after the UI thread has released the `Term`. When the atlas is
+  full, the glyph cache and the kept pixels are dropped and the visible lines
+  are rasterized again.
+- `cargo bench -p dartel-render --bench compose` times `Scene::compose`
+  without a window. It fills a `Term` with generated lines and measures a
+  frame that rebuilds every line, a frame after one new line, and a frame
+  after no change.
+- Straight and double underlines are solid quads. Curly, dotted, and dashed
+  underlines are masks one cell wide that `Scene` draws into the atlas on
+  first use, one per pattern, and every underlined cell gets one textured quad
+  tinted with the underline color. The curly mask holds one period of a
+  cosine wave and the dotted and dashed masks repeat a whole number of times,
+  so neighboring cells join without a seam. The mask starts at the underline
+  position and moves up when it would pass the bottom of the cell. The masks
+  are dropped with the glyph cache, so a full atlas or a new font size draws
+  them again.
+- Box drawing characters from U+2500 to U+257F, block elements from U+2580
+  to U+259F, and the Powerline arrows from U+E0B0 to U+E0B3 are not taken
+  from the font. When such a character is first rasterized, `Scene` draws a
+  mask the size of one cell into the atlas and caches it as a glyph whose
+  left edge, top, and advance put it on the top left corner of the cell. From
+  then on it goes through the glyph cache and `Scene::compose_row` like any
+  other glyph, so the check costs nothing per cell. The masks come from a pure
+  function of the code point, the cell size, and `Metrics::stroke`.
+- A box drawing character is described by the weight of its four arms, none,
+  light, heavy, or double, read from a table of four digits per character.
+  A light line is `Metrics::stroke` thick, a heavy line is twice that or a
+  fifth of the cell width, and the gap of a double line is the light stroke or
+  an eighth of the cell width. Horizontal lines are centered on the height of
+  the cell and vertical lines on its width, with the same integer rounding for
+  every character, so an arm meets the edge of the cell on the same pixels as
+  the straight line of its weight in the next cell. Each arm runs from the
+  edge into the perpendicular lines, and the lines of a double arm stop at
+  the near or far line of a double crossing depending on which arms exist, so
+  double corners and tees keep their inner gaps. Dashed lines clear a whole
+  number of gaps that split evenly at the cell edges. Rounded corners are a
+  quarter circle that ends one pixel before the edge and continues as a
+  straight line, and diagonals run from corner to corner. Curves and slopes
+  are antialiased by their distance to the line.
+- Block elements fill rectangles in eighths of the cell, with at least one
+  pixel, and the shades are the whole cell at a quarter, a half, and three
+  quarters of full alpha. The Powerline arrows are a filled triangle and its
+  outline one light stroke wide, mirrored for the left-pointing pair.
+- Glyphs for ASCII are cached in an array indexed by face and byte. Other
+  glyphs are cached in a `HashMap` keyed by character and face.
+- `font::Library` is the list of the installed fonts, and `Library::load`
+  builds it by scanning the system font directories. `Fonts::new` takes a
+  `Library` and keeps it, so the caller chooses the thread of the scan. Each
+  `Scene` has a `Library` of its own, because loading a face changes its entry
+  in the list.
+- `Fonts::new` reads the writing systems of the regular face once and sets
+  `Fonts::ligatures` when the default or Latin script has the `calt`, `liga`,
+  or `clig` feature. Without it, `Scene::compose` does no ligature work, and
+  `Scene::compose_row` is the same code for every font.
+- With ligatures, `Scene::ligate_rows` runs after `Scene::compose_rows` over
+  the same rebuilt lines. `Scene::ligate` splits the cells of a line into
+  runs of at least two cells of one style, and a run ends at a default cell, a
+  wide character, its spacer, a cell with combining marks, and a character
+  that `Scene` draws itself. `Fonts::shape` shapes each run with swash and
+  keeps a `Ligature` for every cluster whose first glyph differs from the
+  glyph of its character, or that covers more than one character. The result
+  is cached per face in a `HashMap` keyed by the text of the run, which is
+  cleared when it reaches 4096 entries.
+- `Scene::join_glyphs` edits the glyph quads that `Scene::compose_row` built.
+  For each cell of a ligature it rebuilds the quad of the cell's own glyph,
+  finds it after the previous edit, and replaces it with the ligature glyph
+  on the first cell or removes it on the others. A ligature glyph is placed
+  like a character glyph across the cells of the ligature, so the columns
+  around it do not move, and a glyph that reaches into the previous cell draws
+  there. Ligature glyphs are cached in a `HashMap` keyed by glyph id and the
+  index of the loaded face, so a glyph of a fallback face never shares a key
+  with a glyph of the font family. They go through `Scene::place` and
+  `Scene::flush` like other glyphs, and are dropped with the glyph cache. The
+  cursor, selection, and search read the cells and ignore ligatures.
+- Emoji sequences are joined by `Scene::unite_rows`, which runs after
+  `Scene::ligate_rows` over the same rebuilt lines while a flag of
+  `Scene::seen` is set. `Scene::rasterize` sets `joiner` when it rasterizes a
+  zero width joiner U+200D or the emoji presentation selector U+FE0F, and
+  `linker` when it rasterizes a skin tone modifier from U+1F3FB to U+1F3FF or
+  a regional indicator. `Scene::rasterize` is `#[cold]`, so `Scene::glyph`
+  inlined into `Scene::compose_rows` keeps only the cache lookup.
+  `Scene::forget_glyphs` clears both, so a frame of text without them pays
+  one check in `Scene::compose`. `Scene::compose` tests the flags, and
+  `Fonts::ligatures` for the ligatures, before it calls `Scene::unite_rows`
+  and `Scene::ligate_rows`, so a frame that needs neither makes neither call.
+  A frame that rebuilds every line and finds
+  no line that can hold a sequence clears both flags as well, and drops the
+  glyphs of those characters from the glyph cache, so the next one of them is
+  rasterized again and sets its flag again.
+- `Scene::unite` looks for sequences only in a line that can hold one. A line
+  with a joiner or U+FE0F among its marks can, and while `linker` is set, so
+  can a line
+  where `candidates` finds a character from U+1F1E6 to U+1F3FF, the range
+  that holds the regional indicators and the skin tone modifiers.
+  `candidates` reads `Cell::code` of every cell without an early exit, so the
+  compiler turns it into vector instructions.
+- `sequences` walks the cells of such a line once. A cell whose last combining mark
+  is a joiner continues into the next cell, a skin tone modifier continues the
+  cell before it, and regional indicators pair from the left. A cell with
+  U+FE0F among its marks is a sequence even when nothing links it to the next
+  cell, so a character that asks for its emoji form, a keycap included, goes
+  through the same shaping. A sequence keeps the cells that the characters
+  took, one or two per character.
+- `Fonts::unite` shapes the text of a sequence, its characters with their
+  marks, with the first color face that has its first character, found by
+  `Fonts::colorful` and cached per character, or with the face that draws the
+  first character when no color face has it. It keeps the glyph only when
+  shaping returns exactly one. The result is cached per style in a `HashMap`
+  keyed by the text, which is cleared when it reaches 4096 entries. A glyph
+  whose advance rounds to more cells than the sequence covers is not used,
+  except that a sequence of one cell may take two, so an emoji after its
+  presentation selector in a cell of one column reaches into the next column.
+- `Scene::unite_glyphs` swaps the quad of the first character for the joined
+  glyph, centered on the cells the glyph takes from the first cell of the
+  sequence, and removes the quads of the other characters and their marks
+  with `swap`, as `Scene::join_glyphs` does. Joined glyphs share the cache of
+  ligature glyphs. The cells do not change, so the cursor, selection, search,
+  copy, and the columns after a sequence are the same as without it.
+- `font::Fonts` loads four faces of one family and finds a fallback face per
+  character on first use. The family is the one in the settings when it is
+  installed, and the platform list otherwise. Color glyphs are stored
+  premultiplied.
+- `Fonts::new` takes the names of `font.fallback` and keeps the face ids of
+  the installed ones in `Fonts::preferred`, so a name that is not installed is
+  dropped once. `Fonts::discover` runs only for a character that is missing
+  from the face of its style and from the regular face and that
+  `Fonts::fallbacks` has not seen. It tries the preferred faces in order, then
+  `FALLBACKS`, the monospaced faces, and every face, and caches the result for
+  the character. For a character that takes one cell, it skips a face with a
+  `COLR`, `sbix`, or `CBDT` table while a later face without them has the
+  character, and takes the first color face only when none does, so a symbol
+  with a text default such as U+23FA keeps its text form beside Apple Color
+  Emoji or Noto Color Emoji in the list. A character that takes two cells
+  takes the first face that has it. The variation selectors U+FE00 to U+FE0F
+  rasterize to nothing. A cached glyph never reaches this lookup. A load in the
+  window builds a new `Scene`, whose empty glyph cache and stale lines draw
+  the text on the screen and later text with the new fallback fonts.
+- The fragment shader reads the bound texture with `textureLoad`, so no
+  sampler is bound. The surface uses a non-sRGB format and premultiplied alpha
+  blending.

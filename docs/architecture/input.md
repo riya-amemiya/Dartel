@@ -1,0 +1,57 @@
+# Input
+
+- `input::encode` turns a key event into bytes. While kitty keyboard flags are
+  set it asks `keys::encode` first, and otherwise it uses the terminal modes
+  for application cursor keys. A key release is encoded only for that
+  protocol.
+- Shortcuts are handled before encoding. `View::action` tries the shortcut of
+  every `Action` in `Config::keys`. A shortcut applies when the held modifiers
+  contain its modifiers. A letter is compared with the logical key, ignoring
+  case. A digit or a symbol matches through the physical key that carries it
+  on a US layout, and a symbol that needs Shift there also matches through the
+  logical key. A named key is compared with the logical key. The shortcut with
+  the most modifiers wins, a physical match wins over a logical one, and the
+  order of `Action::ALL` breaks the remaining ties. A press with Command on
+  macOS, or Super on Linux, that matches no shortcut is not sent to the shell.
+  A key release that matches a shortcut is not sent either.
+- A press with Command on macOS, or Ctrl+Shift on Linux, opens the target
+  under the pointer. The `[keys]` table does not change this modifier. Two
+  and three presses on one cell within 500 ms select a word and a line.
+- A selection is a `Selection`, either `Stream`, which follows the text from
+  one point to another, or `Block`, a rectangle. A drag that starts with Alt
+  held, which is Option on macOS, makes a `Block` whose `Span` comes from
+  `Span::block` and holds the top left and the bottom right cells.
+  `Term::block_columns` widens the columns of a row over a wide character that
+  either side cuts, and `Scene` draws one quad per row from it.
+- A selecting drag that moves the pointer above or below the text starts
+  `View::glide`. It scrolls the view by the rows that `overshoot` counts, one
+  plus one for each full line height between the pointer and the text,
+  extends the selection to the cell under the pointer, and sets
+  `View::drift` 50 ms ahead, which `View::deadline` returns, so the pointer
+  may rest outside the window while the view keeps scrolling.
+  `App::new_events` runs it again when the deadline passes. It stops when the
+  view cannot scroll further, when the pointer comes back over the text, and
+  when the button is released.
+- A settings prompt takes keys before the search prompt, and the search prompt
+  takes them before the shell.
+- Mouse events are reported to the application when it enabled a mouse mode,
+  in SGR or X10 encoding. Holding Shift keeps the event for local selection.
+  `Tab::mouse` is true for a new tab, and `Action::MouseReporting` flips it.
+  While it is false, `View::reporting` returns `None`, so clicks, drags, and
+  the wheel act as if no mouse mode were enabled.
+- A press on the tab bar selects a tab and is never reported or used for
+  selection, and neither is its release.
+- When the application enabled bracketed paste, paste removes `ESC` from the
+  text and wraps it in the markers. Otherwise it converts line breaks to
+  carriage returns.
+- IME preedit text is drawn at the cursor and is never sent to the shell.
+  Committed text is sent as is.
+- winit sends one `WindowEvent::DroppedFile` for each file dropped on a
+  window. `View::drop_file` hands the path to `View::enter`, the same function
+  as an IME commit, so an open command palette, settings prompt, or search
+  prompt takes it as typed. Without one, `input::dropped` puts a backslash
+  before each space, tab, and shell metacharacter and a space after the path,
+  and the text goes to the shell with the same bracketed paste as Paste. zsh,
+  bash, and fish read the escaped path back unchanged, and Claude Code strips
+  the backslashes and the space from a pasted image path and attaches the
+  image.
