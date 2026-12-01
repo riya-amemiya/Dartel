@@ -44,12 +44,13 @@ flowchart TD
   alpha chunk beside a lossy frame, and animations. A lossy frame is a VP8
   key frame. The decoder reads its modes and coefficients with the boolean
   decoder, predicts each block from its neighbors, adds the inverse
-  transform, runs the simple or the normal loop filter along an edge 16
-  pixels at a time, and widens chroma with the 9-3-3-1 filter of libwebp
-  before the conversion to RGB. A lossless frame reads prefix codes through
-  a table of at most 11 bits with second tables for longer codes, the color
-  cache, and backward references, and then undoes the predictor, color,
-  subtract green, and palette transforms. An animation draws each frame on
+  transform, and runs the simple or the normal loop filter over the edges of
+  a macroblock in lanes of 16 pixels. After each macroblock row it converts
+  the rows that no later filter changes to RGBA, with the 9-3-3-1 chroma
+  filter of libwebp. A lossless frame reads prefix codes through a table of
+  at most 11 bits with second tables for longer codes, the color cache, and
+  backward references, and then undoes the predictor, color, subtract green,
+  and palette transforms. An animation draws each frame on
   one canvas with its blend and disposal flags and hands out that canvas
   once per frame, so its frames equal the output of `WebPAnimDecoder` of
   libwebp.
