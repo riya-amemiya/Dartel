@@ -84,9 +84,9 @@ sequenceDiagram
 
 The UI thread sleeps in `ControlFlow::Wait`. It switches to
 `ControlFlow::WaitUntil` only while a cursor blink, a synchronized-update
-timeout, a notice, or the next frame of a running animation on the screen is
-pending. A frame is skipped while the application
-holds synchronized update mode, for at most 150 ms.
+timeout, a notice, the next frame of a running animation on the screen, or the
+next scroll of a selecting drag past the text is pending. A frame is skipped
+while the application holds synchronized update mode, for at most 150 ms.
 
 A key press that is sent to the shell requests no frame by itself. The echo
 comes back through the reader thread, and its `Signal::Wake` draws the one
@@ -1270,6 +1270,15 @@ flowchart TD
   `Span::block` and holds the top left and the bottom right cells.
   `Term::block_columns` widens the columns of a row over a wide character that
   either side cuts, and `Scene` draws one quad per row from it.
+- A selecting drag that moves the pointer above or below the text starts
+  `View::glide`. It scrolls the view by the rows that `overshoot` counts, one
+  plus one for each full line height between the pointer and the text,
+  extends the selection to the cell under the pointer, and sets
+  `View::drift` 50 ms ahead, which `View::deadline` returns, so the pointer
+  may rest outside the window while the view keeps scrolling.
+  `App::new_events` runs it again when the deadline passes. It stops when the
+  view cannot scroll further, when the pointer comes back over the text, and
+  when the button is released.
 - A settings prompt takes keys before the search prompt, and the search prompt
   takes them before the shell.
 - Mouse events are reported to the application when it enabled a mouse mode,
