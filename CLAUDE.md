@@ -107,6 +107,9 @@ it, so open the one whose work matches the change.
   character. In the `dartel` crate, `control/link.rs` unit-tests the lines
   of `list`, `input/mod.rs` the escaping of dropped paths, and
   `app/selection.rs` the rows that a selecting drag past the text scrolls.
+- `dartel-color` has no test file. `term_test.rs` checks the palette and the
+  color specifications of OSC sequences through `Term`, and `config_test.rs`
+  the colors of the settings.
 - In `dartel-control`, `remote/parse.rs` unit-tests the argument parsing and
   `remote/connection.rs` the choice of the socket, and `wire_test.rs` checks
   the encoding and decoding of requests and replies. `lib.rs` of

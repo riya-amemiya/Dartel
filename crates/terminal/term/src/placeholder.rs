@@ -1,4 +1,5 @@
-use super::color::Color;
+use dartel_color::Color;
+
 use super::row::Row;
 use super::style::{Style, StyleId};
 

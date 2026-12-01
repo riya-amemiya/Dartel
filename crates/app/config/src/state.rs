@@ -1,4 +1,4 @@
-use dartel_term::Rgb;
+use dartel_color::Rgb;
 
 use crate::keys::{Action, Keys, code, decoded};
 use crate::{

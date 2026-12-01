@@ -6,6 +6,7 @@ repository.workspace = true
 
 [dependencies]
 dartel-base64.workspace = true
+dartel-color.workspace = true
 dartel-image.workspace = true
 dartel-inflate.workspace = true
 dartel-png.workspace = true

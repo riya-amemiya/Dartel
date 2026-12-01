@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use dartel_term::Rgb;
+use dartel_color::Rgb;
 
 use crate::keys::Action;
 use crate::{Config, SHADES};

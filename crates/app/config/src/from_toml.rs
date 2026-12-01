@@ -1,6 +1,6 @@
 use std::ops::RangeInclusive;
 
-use dartel_term::Rgb;
+use dartel_color::Rgb;
 
 use crate::keys::{Action, Fault, Shortcut, chord};
 use crate::toml::{self, Entry, Table, Value};

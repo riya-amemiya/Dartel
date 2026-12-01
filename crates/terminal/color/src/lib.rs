@@ -68,7 +68,8 @@ impl Color {
     }
 
     #[inline]
-    pub(super) fn bits(self) -> u32 {
+    #[must_use]
+    pub fn bits(self) -> u32 {
         self.0
     }
 }
