@@ -1,5 +1,5 @@
-use dartel_image::webp::{decode, frames, size};
 use dartel_image::{Animation, Repeat};
+use dartel_webp::{decode, frames, size};
 
 const SIDE: u32 = 4096;
 const ORDER: [usize; 19] = [

@@ -1,4 +1,4 @@
-use dartel_image::base64::{decode, encode};
+use dartel_base64::{decode, encode};
 
 #[test]
 fn empty_input_decodes_to_nothing() {

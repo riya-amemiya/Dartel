@@ -5,7 +5,12 @@ use std::fmt;
 use std::io::Write;
 use std::os::fd::AsFd;
 
-use dartel_image::{Animation, Image, MAX_SIDE, Repeat, base64, gif, jpeg, png, webp};
+use dartel_base64 as base64;
+use dartel_gif as gif;
+use dartel_image::{Animation, Image, MAX_SIDE, Repeat};
+use dartel_jpeg as jpeg;
+use dartel_png as png;
+use dartel_webp as webp;
 use rustix::termios::tcgetwinsize;
 
 pub const LARGEST: u32 = 16384;

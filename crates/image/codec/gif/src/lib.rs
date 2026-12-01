@@ -1,4 +1,4 @@
-use super::{Animation, Frame, Image, Repeat};
+use dartel_image::{Animation, Frame, Image, Repeat};
 
 const TABLE: usize = 4096;
 const CHUNK: usize = 1 << 16;

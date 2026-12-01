@@ -1,4 +1,4 @@
-use dartel_image::png::{decode, decode_within, size};
+use dartel_png::{decode, decode_within, size};
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 const GRID: &[u8] = &[

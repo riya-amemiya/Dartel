@@ -5,7 +5,7 @@ use super::filter::{self, Planes, Strength};
 use super::predict::{self, BPS, DC, HE, TM, U_AT, V_AT, VE, WORK, Work, Y_AT};
 use super::tables::{AC, BANDS, CATEGORIES, COEFFICIENTS, MODES, UPDATES, ZIGZAG};
 use super::yuv;
-use crate::Image;
+use dartel_image::Image;
 
 const TREE: [i8; 18] = [
     0, 1, -1, 2, -2, 3, 4, 6, -3, 5, -4, -5, -6, 7, -7, 8, -8, -9,

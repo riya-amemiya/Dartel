@@ -1,11 +1,4 @@
-pub mod base64;
-pub mod gif;
-pub mod inflate;
-pub mod jpeg;
-pub mod png;
 mod scale;
-pub mod sixel;
-pub mod webp;
 
 pub const MAX_SIDE: u32 = 4096;
 

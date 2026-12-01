@@ -59,8 +59,9 @@ it, so open the one whose work matches the change.
   trailing comment, for example `actions/checkout@<hash> # v7.0.1`.
 - A crate sits in one of the groups `crates/app`, `crates/image`, and
   `crates/terminal`, in a directory named after the crate without its
-  `dartel-` prefix. `dartel-image` is `crates/image/core`, and the binary is
-  `crates/app/dartel`.
+  `dartel-` prefix. `dartel-image` is `crates/image/core`, the binary is
+  `crates/app/dartel`, and the decoder of an image format sits one level
+  deeper, as `dartel-png` in `crates/image/codec/png`.
 - Express platform differences with `cfg`, and keep the macOS and Linux
   variants of a constant or function next to each other.
 - `unsafe` appears in five files: `scan/neon.rs` and `scan/sse2.rs` in
@@ -81,7 +82,7 @@ it, so open the one whose work matches the change.
 - Non-ASCII test data uses `\u{...}` escapes.
 - Terminal tests feed bytes through `Parser::advance` and assert on the grid,
   the cursor, or the reply bytes.
-- Decoder tests in `dartel-image` read bytes that ImageMagick and gzip wrote,
+- Decoder tests under `crates/image` read bytes that ImageMagick and gzip wrote,
   and build the error cases from parts in the test file. `gif_test.rs` packs
   its LZW streams with a small encoder in the test file, and `jpeg_test.rs`
   packs Huffman codes there for the cases ImageMagick does not write.
@@ -128,7 +129,7 @@ it, so open the one whose work matches the change.
   what comes from `hc-internal` and the one design that was ported instead.
 - `umt_rust` already provides hex color parsing and base64 decoding. Prefer it
   over a new dependency when it has the function. `umt_from_base64` returns a
-  UTF-8 string, so binary payloads go through `dartel_image::base64`.
+  UTF-8 string, so binary payloads go through `dartel-base64`.
 - The settings file has no parser dependency. `dartel-config` parses TOML in
   `toml.rs`, and a new setting needs a field in `Config`, its key in
   `from_toml` and `to_toml`, its bytes in `encode` and `decode`, and a row in

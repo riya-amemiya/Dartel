@@ -1,4 +1,4 @@
-use dartel_image::inflate::{inflate, zlib};
+use dartel_inflate::{inflate, zlib};
 
 const REPEATED: [u8; 5] = [0x4B, 0x4C, 0xC4, 0x04, 0x00];
 const QUICK: [u8; 56] = [

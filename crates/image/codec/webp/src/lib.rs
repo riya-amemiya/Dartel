@@ -6,7 +6,7 @@ mod predict;
 mod tables;
 mod yuv;
 
-use super::{Animation, Frame, Image, Repeat};
+use dartel_image::{Animation, Frame, Image, Repeat};
 
 const ANIMATION: u8 = 0x02;
 

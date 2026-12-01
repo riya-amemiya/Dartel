@@ -1,7 +1,7 @@
 use std::array;
 use std::num::Wrapping;
 
-use super::Image;
+use dartel_image::Image;
 
 const UNZIG: [usize; 64] = [
     0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
