@@ -1,0 +1,34 @@
+# Invariants of Images and Graphics
+
+- An image is one `Picture` cut into `Tile`s that live in the rows it covers.
+  `Row::reset` drops every tile, `Row::clear` keeps the tiles of the kitty
+  protocol, and `Row::release` cuts the written cells out of Sixel tiles. A new
+  way to blank a row picks one of the three.
+- A `Picture` holds premultiplied RGBA. Its serial number orders the pictures
+  of one `Term` and repeats across tabs, so `Gpu` keys textures by the address
+  of the `Arc<Picture>`. The pixels of a `Picture` never change. A frame change
+  of an animation builds a new `Picture` with the serial number of the old one
+  and swaps it into the tiles, so `Gpu` uploads it as a new texture.
+- `dartel_icat::render` reads no reply, so every command it writes carries
+  `q=2`. It sends a PNG as it is while both sides are at most `MAX_SIDE`, with
+  `c` set to the columns of the window when the image is wider, and otherwise
+  decodes it with `png::decode_within`, shrinks it with `Image::scaled`, and
+  sends RGBA pixels. It ends with a newline only when the image stops short
+  of the last column, because the terminal moves the cursor to the next line
+  itself when a placement reaches that column. A new format adds its size
+  reader and its decoder to `dartel-image` and takes the RGBA path.
+- A virtual placement of a Unicode placeholder holds its `Picture` in
+  `Graphics::virtuals` and puts no tile on a row. The U+10EEEE cells that show
+  it are text, and `Row::combine` stores their marks without setting the
+  marked flag, so neither `Scene::compose_row` nor text extraction reads
+  them. `Scene::compose` adds their tiles after `compose_rows` for the lines
+  it rebuilt, through `Term::placeholder_tiles`, so a change to virtual
+  placements sets `damage.full`. Keep placeholder checks out of
+  `Scene::compose_row` and the write paths.
+- `Term` has no clock. `Term::animate` takes the time, shows the frames that
+  are due, and returns the next deadline only for a running animation with a
+  tile on the screen. It returns at once when no image has animation state,
+  and the window calls it for the active tab on every frame. The 15 second
+  timeout of a progress line lives in `View` for the same reason, and
+  `Term::take_progress_change` reports every `OSC 9 ; 4` so that a repeated
+  value renews it.

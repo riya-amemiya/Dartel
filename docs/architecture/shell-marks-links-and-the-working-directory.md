@@ -1,0 +1,93 @@
+# Shell marks, links, and the working directory
+
+- OSC 133 writes shell marks into `Row::tags`. `A` tags the cursor row as a
+  prompt and `C` tags it as the start of output. `D` with an exit code other
+  than 0 tags the nearest prompt row at or above the cursor as failed. A
+  reflow moves the tags of a logical line to its first row, and the marks are
+  ignored on the alternate screen.
+- `C` sets `Term::running`, and `A` and `D` clear it. A full-screen
+  application that a command started keeps it set, because the marks are
+  ignored on the alternate screen.
+- `D` sets `Term::last_status` to its exit code when the code is a number
+  that fits in an `i32`, and to nothing otherwise, and `C` clears it. The
+  field is an `Option<i32>` because an `Option<i64>` took the first place in
+  the layout of `Term`, ahead of the `StyleTable`, and `Term::intern` paid
+  one more instruction per call to reach the table.
+- OSC 9 with a message and OSC 777 with `notify` set the same flag as the
+  bell. OSC 9 with `4` as its first parameter reports progress instead:
+  `Term::progress_command` sets `Term::progress` from the state and the
+  value, keeps the previous value for an error, a pause, or an indeterminate
+  state without one, caps the value at 100, and ignores an unknown state. `A`
+  clears the progress.
+- `Term::prompt_before`, `Term::prompt_after`, and `Term::last_output` read
+  the tags for the prompt shortcuts and the copy of the last output. `Scene`
+  draws a bar in palette color 9 in the left padding of a failed prompt row.
+- `C` with a `cmdline_url` parameter of at most 4096 decoded bytes keeps the
+  command line in the `Extras` of the output row, beside the marks and the
+  tiles. A reflow moves it with the tags to the first row of the logical
+  line, `Row::clear` and `Row::reset` drop it with the tags, and
+  `Row::prune` keeps `Extras` while it is set.
+- `Term::focused_command` names the output row of the command that the
+  command actions work on: the last one at or above the cursor while the view
+  is at the bottom, and otherwise the first output row after the prompt at or
+  above the first visible line, up to the next prompt. `Term::output_of`
+  gives the span of its output, `Term::command_line` its command line, and
+  `Term::sticky_line` the row above it while that row is above the screen
+  and the first visible line is still in the output.
+- OSC 7 stores the host and the percent-decoded path of a `file` URL, and
+  `Term::directory` returns them.
+- The scripts in `crates/dartel/shell` print these marks for zsh, bash, and
+  fish. `include_str!` embeds them in the binary, and `dartel shell NAME`
+  prints one. `Session::spawn` passes `std::env::current_exe` to
+  `dartel_pty::login_shell`, which sets `DARTEL_BIN` to that path when it is
+  absolute and removes the variable otherwise, so the line in a startup file
+  finds the executable inside `Dartel.app`. It also sets `DARTEL_SESSION` to
+  the session id, and `DARTEL_SOCKET` to the path of the control socket
+  while it is open, and removes `DARTEL_SOCKET` otherwise.
+- Each script prints `A` from the hook that runs before the prompt and `C`
+  from the hook that runs before a command: `precmd` and `preexec` in zsh,
+  `PROMPT_COMMAND` and `PS0` in bash, and the `fish_prompt` and
+  `fish_preexec` events in fish. The command hook sets a flag, and the
+  prompt hook prints `D` with the exit status only while the flag is set, so
+  an empty command line and the first prompt print no `D`. The prompt hook
+  prints OSC 7 when `PWD` differs from the last reported directory. The path
+  keeps ASCII letters, digits, and `/ . _ ~ -`, and every other byte becomes
+  `%XX`. The host is `$HOST`, `$HOSTNAME`, or `$hostname`, which Dartel
+  compares with the `uname` node name. bash prepends its hook to
+  `PROMPT_COMMAND` so that `$?` is still the status of the command, and its
+  `PS0` sets the flag through an arithmetic expression in a substring length
+  that expands to nothing. A bash without `PS0` prints neither `C` nor `D`.
+- OSC 8 interns the URI in a table of `Term` and stores its id in the `Style`,
+  so a link adds no bytes to a cell. The table holds 65535 URIs of at most
+  4096 bytes each, and `Scene` underlines the cells that carry a link id.
+- `Term::target_at` resolves a point for a modified click. A cell with an OSC
+  8 link gives that link when its scheme is `http`, `https`, `ftp`, `file`, or
+  `mailto`, and nothing otherwise. Without a link, `dartel_search::url_at`
+  looks for a URL around the point in the logical line, and the word under
+  the point is the last candidate, as a path. `opener` runs `open` or
+  `xdg-open` and waits for it on a `dartel-open` thread.
+- `Term::link_at` gives the same target with its span, and `Term::target_at`
+  is that target alone. An OSC 8 link covers the run of cells around the
+  point with the same link id, through `Term::run_at`, which also finds the
+  word of `Term::word_at`. A URL covers the cells of its byte range in the
+  logical line, and a path covers the cells of the path that `path_candidate`
+  keeps, both mapped back by `Term::reach`. While the modifier of a link
+  click is held and the pointer is in the window, `View::redraw` asks
+  `View::hovered` for the span, which keeps a path only when
+  `opener::resolve` finds it on disk, and passes it as `Overlay::link`.
+  `View::hovered` locks the terminal only for `Term::link_at` and checks the
+  disk after the lock is released. `Scene::compose_link` shades the span and
+  underlines it in palette color 12 after the search matches. A change of the
+  modifiers, a pointer move with the modifier held, and the pointer leaving
+  the window request a frame.
+- `Term::tail` gives the span of the last lines up to the last row with an
+  occupied cell, so the blank rows at the bottom of the screen are left out,
+  and `dartel read` copies it with `Term::text`.
+- `Term::text` copies a `Stream` selection and ends a row with `\n` unless it
+  is `wrapped`. `Term::block_text` copies a `Block` selection, takes the
+  columns of `Term::block_columns` from every row, and puts `\n` between rows.
+  Both stop a row at its last occupied cell and keep combining marks with
+  their cell.
+- `Term::word_at` and `Term::line_at` give the spans of a double click and a
+  triple click. A word ends at a space, a tab, or one of
+  `` " ' ` ( ) [ ] { } < > | ; , ``.

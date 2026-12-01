@@ -1,0 +1,29 @@
+# Settings window
+
+`App` holds at most one `Settings`, which owns a second winit window, a
+`Form`, an egui `Context`, and an `egui_winit::State`.
+
+- `Form` is the painter. `gpu::Link` creates the wgpu instance, surface,
+  device, and queue for a window, and both `Gpu::new` and `Form::new` use it.
+  `Form::draw` applies the texture deltas of egui, draws the tessellated
+  primitives with `egui_wgpu::Renderer`, and frees the textures egui released.
+  It drains the deltas on every path, because egui panics when a delta with
+  entries is dropped.
+- The window opens from the `Scene` of the window that asked. `Scene::families`
+  lists every installed family with whether it is monospaced, and
+  `Scene::interface_fonts` gives egui the faces it draws with: the interface
+  fonts of the platform, the font of the terminal, and the fallback fonts for
+  Japanese. egui has no font of its own here, because its default fonts are
+  turned off.
+- `Settings::draft` is the `Config` the controls edit. After a frame,
+  `Settings::redraw` returns the draft as soon as it differs from the applied
+  `Config` and no control is being dragged, so dragging a number or a color
+  applies once, at the release.
+- A shortcut field is checked on focus loss through `Config::with`, so the
+  window accepts the shortcuts a load accepts, with the same message.
+- egui runs only on an event of the settings window or at the repaint
+  deadline that egui returns, which `App::about_to_wait` adds to the deadlines
+  of the terminal windows.
+- egui-winit is built without its clipboard. On Linux, a paste key fills its
+  clipboard from `clipboard::read` before the event reaches it, and a copy in
+  egui goes to `clipboard::write`.

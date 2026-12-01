@@ -1,0 +1,66 @@
+# Invariants of Rendering and Fonts
+
+- The counts in `Scene::layers` add up to the length of `Scene::quads`. The
+  texture rectangle of a `Quad` has a size, and a size of zero means a solid
+  quad. A frame can have no quad, such as a cleared screen with a hidden
+  cursor, and `Gpu::draw` then only clears the surface, because wgpu panics
+  when `set_vertex_buffer` gets an empty slice.
+- `Scene::compose` takes no `Gpu`. The pixels of a new glyph wait in `Scene`,
+  and `Scene::flush` uploads them to the atlas. The window calls it after
+  `Scene::compose` and before `Gpu::draw`, because a glyph that was not
+  uploaded draws as an empty rectangle.
+- Box drawing characters, block elements, and Powerline arrows are drawn by
+  `Scene::rasterize` as masks of one cell, and `Scene::compose_row` draws
+  them as ordinary cached glyphs. A horizontal line of one weight sits on the
+  same rows in every character, and a vertical line on the same columns, so a
+  new character draws its arms through `draw_arms` and the `ARMS` table.
+- `Fonts::discover` runs only for a character that the glyph cache and
+  `Fonts::fallbacks` do not hold, and `Fonts::preferred` holds the face ids of
+  `font.fallback` resolved once in `Fonts::new`. Keep fallback work off the
+  cached paths of `Scene::compose_row` and `Fonts::rasterize`. For a
+  character that takes one cell, `Fonts::discover` takes a face without a
+  `COLR`, `sbix`, or `CBDT` table when any candidate has the character, and a
+  color face only when none does, because Claude Code and other programs print
+  symbols such as U+23FA and U+26A0 for their text form. `Scene::rasterize` is
+  `#[cold]`, so `Scene::glyph` inlines into `Scene::compose_rows` with only
+  its cache lookup, and fallback and presentation work never costs the cached
+  path.
+- `Library::load` scans the system font directories. `main` starts it on the
+  `dartel-fonts` thread before it builds the event loop, and `View::new` joins
+  the thread after the window exists. Keep the scan off the UI thread between
+  the start of the process and the first frame.
+- `Fonts::ligatures` is decided once in `Fonts::new`. Ligatures are applied by
+  `Scene::ligate_rows` after `Scene::compose_rows`, on the same rebuilt lines,
+  by swapping glyph quads that `Scene::compose_row` built, so
+  `Scene::compose_row` carries no ligature code. Keep it that way, and compare
+  `Scene::compose_rows` in callgrind before and after a change near it,
+  because a second caller of one of its inlined callees changes its
+  instruction count. A ligature covers the cells of its characters and never
+  crosses a style change, a wide character, a cell with combining marks, or a
+  character that `Scene` draws itself.
+- Emoji sequences are joined by `Scene::unite_rows` after
+  `Scene::ligate_rows`, on the same rebuilt lines, by swapping glyph quads
+  that `Scene::compose_row` built, and only while a flag of `Scene::seen` is
+  set. `Scene::rasterize` sets `joiner` for a zero width joiner or the emoji
+  presentation selector U+FE0F and `linker` for a skin tone modifier or a
+  regional indicator, and
+  `Scene::forget_glyphs` clears them, so a frame without these characters
+  pays one check. `Scene::compose` makes that check and the check of
+  `Fonts::ligatures` itself, before it calls `Scene::unite_rows` and
+  `Scene::ligate_rows`, because a call that returns at once still costs every
+  frame. A frame that rebuilds every line and finds no line with
+  such a character clears them too, and drops the glyphs of those characters
+  from the glyph cache, because a clear flag with such a glyph still cached
+  would leave its sequences apart. While `linker` is set, every rebuilt line
+  is scanned by `candidates`, so keep that scan free of branches.
+  `Scene::unite_glyphs` reads
+  the glyph cache through `Scene::cached` and the marks through
+  `Row::mark_entries`, and `Fonts::unite` finds the face through
+  `Fonts::colorful` and then `Fonts::drawing`, so `Scene::glyph`,
+  `Row::marks`, and `Fonts::resolve` keep the callers they had and
+  `Scene::compose_rows` keeps its instruction count. A cell with U+FE0F among
+  its marks is a sequence of its own, so the emoji form it asks for comes from
+  a color face while the same character without the selector keeps its text
+  form. A joined glyph never changes the cells, and one wider than the cells
+  of its sequence is not drawn, except that a sequence of one cell may take
+  two.

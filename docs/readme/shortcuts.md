@@ -1,0 +1,42 @@
+# Shortcuts
+
+| Action | macOS | Linux | Name in `[keys]` |
+| --- | --- | --- | --- |
+| Paste | Command+V | Ctrl+Shift+V | `paste` |
+| Copy the selection | Command+C | Ctrl+Shift+C | `copy` |
+| Copy the output of a command | Command+O | Ctrl+Shift+O | `copy-output` |
+| List the output lines of a command that contain a text | None | None | `filter-output` |
+| Run a command again | None | None | `rerun-command` |
+| Search scrollback | Command+F | Ctrl+Shift+F | `search` |
+| Scroll to the previous or the next prompt | Command+Up, Command+Down | Ctrl+Shift+Up, Ctrl+Shift+Down | `previous-prompt`, `next-prompt` |
+| Open a tab | Command+T | Ctrl+Shift+T | `new-tab` |
+| Close the tab | Command+W | Ctrl+Shift+W | `close-tab` |
+| Open a window | Command+N | Ctrl+Shift+N | `new-window` |
+| Select the previous or the next tab, wrapping around at the ends | Command+Left, Command+Right | Ctrl+Shift+Left, Ctrl+Shift+Right | `previous-tab`, `next-tab` |
+| Select one of the first nine tabs | Command+1 to Command+9 | Ctrl+Shift+1 to Ctrl+Shift+9 | `tab-1` to `tab-9` |
+| Make the font larger or smaller | Command+=, Command+- | Ctrl+Shift+=, Ctrl+Shift+- | `zoom-in`, `zoom-out` |
+| Return to the font size of the settings | Command+0 | Ctrl+Shift+0 | `zoom-reset` |
+| Save the settings to a file | Command+S | Ctrl+Shift+S | `save-settings` |
+| Load the settings from a file | Command+L | Ctrl+Shift+L | `load-settings` |
+| Scroll one page | Shift+PageUp, Shift+PageDown | Shift+PageUp, Shift+PageDown | `page-up`, `page-down` |
+| Stop or resume passing the mouse to the application of the tab | Command+R | Ctrl+Shift+R | `mouse-reporting` |
+| Open the settings window | Command+, | Ctrl+Shift+, | `settings` |
+| Open or close the command palette | Command+Shift+P | Ctrl+Shift+P | `command-palette` |
+| Open the link, URL, or path under the pointer | Command+click | Ctrl+Shift+click | |
+| Select a rectangle | Option+drag | Alt+drag | |
+
+The `[keys]` table of the [settings](settings.md) changes the keyboard shortcuts, one entry per name in the last column. A value is modifiers and one key joined with `+`, such as `"cmd+shift+c"`, and `""` leaves the action without a shortcut.
+
+- The modifiers are `cmd`, `ctrl`, `shift`, and `alt`. `cmd` is Command on macOS and the Super key on Linux, and `alt` is Option on macOS.
+- The key is one letter, one digit, one ASCII symbol, or one of `up`, `down`, `left`, `right`, `pageup`, `pagedown`, `home`, `end`, `enter`, `tab`, `escape`, `space`, `backspace`, `delete`, `insert`, and `f1` to `f12`. The `+` key is written `"cmd++"`. Case does not matter.
+- A shortcut applies while all of its modifiers are held, and other modifiers may be held too. When two shortcuts apply, the one with more modifiers wins.
+- A letter is compared with the character the key types, ignoring case. A digit or a symbol matches the key that carries it on a US layout. A symbol that needs Shift on a US layout, such as `+`, also matches any key that types it. A named key is compared with the key the layout reports.
+- Two actions with the same shortcut stop the load with the line number and both names.
+
+The default of `zoom-in` is written `cmd++` on macOS and `ctrl+shift++` on Linux. It matches the key that carries `=` and `+` on a US layout, and any key that types `+`. A key pressed with Command on macOS, or with Super on Linux, never reaches the shell, even when no shortcut uses it.
+
+The command palette lists every action of the table above by its menu name with its shortcut, except the palette itself. Typing narrows the list to the actions whose name contains every typed word, ignoring case, and the name in the `[keys]` table counts too, so `zoom` finds Bigger and `new-tab` works in Japanese. Up and Down move the selection, Enter runs the selected action, and Escape closes the palette. The five actions run last from the palette come first, the most recent at the top, then the other actions that ran from it, the most used first, and then the rest in the order of the table. The record is kept in `palette.txt` next to the state file, so the order stays across starts.
+
+While the search prompt is open, Enter moves to the previous match, Shift+Enter moves to the next match, and Escape closes the prompt. A query is a regex, and it is matched as plain text when it does not compile. Matching ignores case unless the query contains an uppercase letter.
+
+A font size shortcut changes the size of the window it is pressed in by one point within the range of the settings, 4 to 96. The next start uses the size of the last load again, and a save in the window writes the size in use in that window.

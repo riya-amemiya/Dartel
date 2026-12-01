@@ -1,0 +1,78 @@
+# Windows
+
+`App` holds a list of `View`s, one per window. A `View` owns its window, its
+`Gpu`, its `Scene`, its tabs, and the state of its prompts, notices, IME
+preedit, pointer, and font size, so nothing of one window changes another.
+
+```mermaid
+flowchart TD
+    event["WindowEvent with a WindowId"] --> find["Find the View whose window has the id"]
+    find --> handle["The View handles the event"]
+    signal["Signal Wake or Exit with a session id"] --> locate["Find the View and the tab that hold the session"]
+    locate --> handle
+    menu["Signal Menu with an action, macOS only"] --> focused["Find the focused View"]
+    focused --> handle
+    handle --> request{"View request set"}
+    request -- "Window" --> create["App creates a View from App config"]
+    request -- "Apply" --> apply["App applies the config to every View and keeps it"]
+    request -- "Settings" --> open["App opens or focuses the settings window"]
+    form["WindowEvent for the settings window"] --> settings["Settings runs egui"]
+    settings -- "a changed Config" --> keep["App keeps the state file and applies the config"]
+    handle --> empty{"Tabs left in the View"}
+    empty -- no --> remove["Remove the View"]
+    remove --> last{"Views left"}
+    last -- no --> quit["Exit the event loop"]
+```
+
+- Session ids come from one counter in the `Rc<Common>` that `App` hands to
+  every `View`, so an id names one session in the whole process, and `App`
+  finds the tab of a signal by its id across all windows. `Common` also holds
+  the path of the open control socket for the shells of new tabs.
+- `View::seen` is the time the window was created or last gained the focus,
+  and `dartel open` without a known session picks the window where it is
+  latest.
+- A `View` cannot reach the event loop or the other windows. A shortcut or a
+  prompt that needs them sets `View::request`, and `App` takes it after the
+  key event.
+- The new-window shortcut requests a window that starts in the directory
+  `View::directory` gives for the active tab, the rule a new tab uses. `App`
+  builds the `View` from its own `Config`, so the window has the size in cells
+  of the settings and the font size of the settings.
+- A settings load requests `Apply` with the loaded `Config`, and a change in
+  the settings window returns its `Config` to `App`, which first writes it to
+  the state file through `dartel_config::keep`. Both end in `App::apply`, which
+  runs `View::apply` on every window, gives the `Config` to the settings
+  window, and replaces its own `Config`, which later windows start from.
+- `View::apply` keeps the font size that a zoom shortcut set in the window
+  while the font size of the settings stays the same, so a color or a shortcut
+  change leaves every zoom alone.
+- The close request of a window calls `Session::close` for each of its tabs.
+  A window whose last tab closed is removed, and the event loop exits after
+  the last window.
+- Each `Gpu` creates its own wgpu instance, adapter, and device. `Gpu::new`
+  picks the adapter for the surface of its window and builds the pipeline for
+  the format of that surface, and the atlas and the uniform buffer hold the
+  glyphs of one `Scene` and the size of one window.
+- While any window waits for a timer, the event loop wakes at the earliest
+  deadline of all windows and requests a frame from each window that has one.
+- On macOS, `menu::Bar` builds the menu bar with `muda` when `App` resumes,
+  with one item for each `Action` whose id is the name of the action. The
+  handler of `muda` sends `Signal::Menu` with the action through the event loop
+  proxy, and `App::command` runs `View::perform` on the focused window and then
+  serves its request, as after a key event. `View::shortcut` calls the same
+  `View::perform`, so a menu item and a shortcut do the same thing.
+- `Bar::bind` turns each `Shortcut` of `Config::keys` into the key equivalent
+  of its item, at start and after every settings load. AppKit matches key
+  equivalents before the key reaches the input method and the window, so a
+  shortcut on a menu item works while an IME is composing, and its key press
+  never reaches `View::key`.
+- `App::about_to_wait` gives the Allow Mouse Reporting item the state of
+  `Tab::mouse` of the active tab of the focused window. `Bar::check` keeps the
+  last state and calls into AppKit only when it changes.
+- `Bar::install` takes the language and labels the items from `words` and
+  the menu titles in `menu.rs`. A change of `Config::language` builds the
+  menu bar again, with the check mark it had.
+- While the settings window has focus, `App::command` gives Paste and Copy to
+  its text fields as egui events, Close Tab closes it, and Settings does
+  nothing. Key equivalents never reach that window, so without this a
+  Command+V there would paste into a terminal.
