@@ -540,10 +540,12 @@ needs shell integration in the tab and prints `3` here.
 Images were checked in that window with these programs:
 
 ```sh
-apt-get install -y -qq chafa libsixel-bin
+apt-get install -y -qq chafa libsixel-bin kitty
 img2sixel image.png
 chafa --format sixels image.png
 chafa --format kitty image.png
+kitten icat image.png
+kitten icat animation.gif
 ```
 
 ## Application Icon

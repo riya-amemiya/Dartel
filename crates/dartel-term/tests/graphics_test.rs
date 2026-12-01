@@ -774,10 +774,10 @@ fn control_of_an_unknown_image_is_reported_missing() {
 }
 
 #[test]
-fn control_is_acknowledged() {
+fn control_that_succeeds_gets_no_reply() {
     let mut term = animation();
     feed(&mut term, &order("a=a,i=1,s=3"));
-    assert_eq!(reply(&mut term), answer(1, "OK"));
+    assert_eq!(reply(&mut term), "");
 }
 
 #[test]
