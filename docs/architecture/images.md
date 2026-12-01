@@ -36,10 +36,24 @@ flowchart TD
   baseline, extended sequential, and progressive frames with 8-bit samples,
   one, three, or four components, any sampling factors, restart intervals,
   and the Exif orientation, and refuses arithmetic coding, lossless,
-  hierarchical, and 12-bit frames. It decodes Huffman codes through a 9-bit
-  lookahead table, and it uses the accurate integer inverse DCT, the triangle
-  filter for chroma at half the width or height, and the color constants of
-  libjpeg, so its pixels equal the output of libjpeg-turbo. `webp` walks the
+  hierarchical, and 12-bit frames. It copies the entropy-coded bytes up to
+  the next marker into one buffer without the stuffed zeros, refills 64 bits
+  from it without a branch, and skips the bytes that a scan leaves before
+  that marker. A 10-bit table gives the run, the value, and the length of a
+  coefficient in one lookup, and a 9-bit lookahead table reads the codes it
+  does not hold. A sequential frame whose first scan holds every component
+  is decoded one MCU row at a time: each component keeps three bands of
+  samples, and a finished band goes through the triangle filter for chroma
+  at half the width or height and the color conversion into the output.
+  Every other frame keeps its coefficients and takes the same path after its
+  last scan, and so does a file whose later markers change the color space
+  or add a scan, which the decoder then reads a second time. The inverse DCT
+  is the accurate integer transform of libjpeg in sums of 16-bit products,
+  over four columns when the coefficients end within the first ten of the
+  zigzag order, with a 32-bit path for values outside 16 bits. With the
+  color constants of libjpeg, its pixels equal the output of libjpeg-turbo.
+  The Exif orientations that mirror or turn by a half turn change the
+  pixels in place, and the others take one copy. `webp` walks the
   chunks of the RIFF container and reads lossy frames, lossless frames, the
   alpha chunk beside a lossy frame, and animations. A lossy frame is a VP8
   key frame. The decoder reads its modes and coefficients with the boolean
