@@ -9,10 +9,13 @@ Dartel/
 │   ├── app/                  # Settings, the GPU renderer, and the binary
 │   │   ├── config/               # dartel-config, the settings
 │   │   │   ├── src/
-│   │   │   │   ├── lib.rs        # Config, language, shortcuts, TOML and state codecs, one-key edits, locations, save, load
-│   │   │   │   └── toml.rs       # TOML parser
+│   │   │   │   └── lib.rs        # Config, language, shortcuts, TOML and state codecs, one-key edits, locations, save, load
 │   │   │   └── tests/
-│   │   │       ├── config_test.rs
+│   │   │       └── config_test.rs
+│   │   ├── toml/                 # dartel-toml, no dependency
+│   │   │   ├── src/
+│   │   │   │   └── lib.rs        # TOML parser
+│   │   │   └── tests/
 │   │   │       └── toml_test.rs
 │   │   ├── render/               # dartel-render, the GPU renderer
 │   │   │   ├── benches/
@@ -132,7 +135,6 @@ Dartel/
 │       │   │   ├── find.rs       # Scrollback search, text extraction, words, link targets, prompt rows
 │       │   │   ├── graphics.rs   # Kitty graphics commands, animation, and virtual placements, Sixel placement, pictures and tiles
 │       │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow
-│       │   │   ├── keys.rs       # Kitty keyboard protocol encoder
 │       │   │   ├── modes.rs      # Terminal mode flags
 │       │   │   ├── osc.rs        # OSC title, palette, clipboard, directory, link, notification, progress, and shell mark sequences
 │       │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
@@ -144,8 +146,12 @@ Dartel/
 │       │   └── tests/
 │       │       ├── find_test.rs  # Term::search, words, link targets, prompt rows
 │       │       ├── graphics_test.rs
-│       │       ├── keys_test.rs
 │       │       └── term_test.rs
+│       ├── keys/                 # dartel-keys, no dependency
+│       │   ├── src/
+│       │   │   └── lib.rs        # Kitty keyboard protocol encoder
+│       │   └── tests/
+│       │       └── keys_test.rs
 │       └── pty/                  # dartel-pty, Unix only
 │           ├── src/
 │           │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and a UTF-8 LANG on macOS, resize, hangup, host name

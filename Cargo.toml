@@ -3,6 +3,7 @@ members = [
     "crates/app/config",
     "crates/app/dartel",
     "crates/app/render",
+    "crates/app/toml",
     "crates/image/base64",
     "crates/image/codec/gif",
     "crates/image/codec/jpeg",
@@ -12,6 +13,7 @@ members = [
     "crates/image/core",
     "crates/image/icat",
     "crates/image/inflate",
+    "crates/terminal/keys",
     "crates/terminal/pty",
     "crates/terminal/search",
     "crates/terminal/term",
@@ -32,12 +34,14 @@ dartel-icat = { path = "crates/image/icat" }
 dartel-image = { path = "crates/image/core" }
 dartel-inflate = { path = "crates/image/inflate" }
 dartel-jpeg = { path = "crates/image/codec/jpeg" }
+dartel-keys = { path = "crates/terminal/keys" }
 dartel-png = { path = "crates/image/codec/png" }
 dartel-pty = { path = "crates/terminal/pty" }
 dartel-render = { path = "crates/app/render" }
 dartel-search = { path = "crates/terminal/search" }
 dartel-sixel = { path = "crates/image/codec/sixel" }
 dartel-term = { path = "crates/terminal/term" }
+dartel-toml = { path = "crates/app/toml" }
 dartel-vt = { path = "crates/terminal/vt" }
 dartel-webp = { path = "crates/image/codec/webp" }
 egui = { version = "=0.37.0", default-features = false }

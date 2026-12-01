@@ -439,6 +439,7 @@ version = "0.4.1"
 dependencies = [
  "dartel-config",
  "dartel-icat",
+ "dartel-keys",
  "dartel-pty",
  "dartel-render",
  "dartel-search",
@@ -459,6 +460,7 @@ name = "dartel-config"
 version = "0.4.1"
 dependencies = [
  "dartel-term",
+ "dartel-toml",
 ]
 
 [[package]]
@@ -496,6 +498,10 @@ version = "0.4.1"
 dependencies = [
  "dartel-image",
 ]
+
+[[package]]
+name = "dartel-keys"
+version = "0.4.1"
 
 [[package]]
 name = "dartel-png"
@@ -557,6 +563,10 @@ dependencies = [
  "umt_rust",
  "unicode-width",
 ]
+
+[[package]]
+name = "dartel-toml"
+version = "0.4.1"
 
 [[package]]
 name = "dartel-vt"
