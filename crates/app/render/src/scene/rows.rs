@@ -1,0 +1,199 @@
+use std::sync::Arc;
+
+use dartel_term::{Attrs, Modes, Rgb, Term};
+
+use super::Scene;
+use super::glyphs::pattern_of;
+use super::paint::{centering, look, pictured, solid, textured};
+
+impl Scene {
+    #[cold]
+    pub(super) fn compose_placeholders(&mut self, term: &Term) {
+        let metrics = self.fonts.metrics();
+        let (width, height) = (metrics.width as i32, metrics.height as i32);
+        let (padding, top) = (self.padding, self.top());
+        for line in 0..term.lines() {
+            if !(self.stale || term.damage().line(line)) {
+                continue;
+            }
+            let origin = top + line as i32 * height;
+            self.rows[line]
+                .pictures
+                .extend(term.placeholder_tiles(line).iter().map(|tile| {
+                    (
+                        Arc::clone(&tile.picture),
+                        pictured(
+                            tile,
+                            [padding + i32::from(tile.column) * width, origin],
+                            [width, height],
+                        ),
+                    )
+                }));
+        }
+    }
+
+    pub(super) fn compose_rows(&mut self, term: &Term) -> bool {
+        (0..term.lines())
+            .all(|line| !(self.stale || term.damage().line(line)) || self.compose_row(term, line))
+    }
+
+    fn compose_row(&mut self, term: &Term, line: usize) -> bool {
+        let metrics = self.fonts.metrics();
+        let (width, height) = (metrics.width as i32, metrics.height as i32);
+        let top = self.top() + line as i32 * height;
+        let reverse = term.modes().contains(Modes::REVERSE_VIDEO);
+        let source = term.visible_row(line);
+        let mut row = std::mem::take(&mut self.rows[line]);
+        row.backgrounds.clear();
+        row.glyphs.clear();
+        row.pictures.clear();
+        row.pictures.extend(source.tiles().iter().map(|tile| {
+            (
+                Arc::clone(&tile.picture),
+                pictured(
+                    tile,
+                    [self.padding + i32::from(tile.column) * width, top],
+                    [width, height],
+                ),
+            )
+        }));
+        let padding = self.padding;
+        let strip = |start: usize, end: usize, color: Rgb| {
+            solid(
+                padding + start as i32 * width,
+                top,
+                (end - start) as i32 * width,
+                height,
+                color,
+                u8::MAX,
+            )
+        };
+        let cells = &source.cells()[..source.used().min(term.cols())];
+        let last = cells
+            .last()
+            .copied()
+            .filter(|_| cells.len() == term.cols())
+            .unwrap_or_default();
+        let tail = look(term.style(last.style()), term.palette(), reverse);
+        let body = if last.is_blank()
+            && !tail.attrs.contains(Attrs::ANY_UNDERLINE)
+            && !tail.attrs.contains(Attrs::STRIKETHROUGH)
+        {
+            cells
+                .iter()
+                .rposition(|cell| *cell != last)
+                .map_or(0, |index| index + 1)
+        } else {
+            cells.len()
+        };
+        let mut current = (last.style(), tail);
+        let mut fill: Option<(usize, Rgb)> = None;
+        let mut complete = true;
+        'cells: for (column, cell) in cells[..body].iter().enumerate() {
+            if cell.style() != current.0 {
+                current = (
+                    cell.style(),
+                    look(term.style(cell.style()), term.palette(), reverse),
+                );
+            }
+            let look = current.1;
+            let left = padding + column as i32 * width;
+            if fill.map(|(_, color)| color) != look.background {
+                if let Some((start, color)) = fill {
+                    row.backgrounds.push(strip(start, column, color));
+                }
+                fill = look.background.map(|color| (column, color));
+            }
+            if let Some(base) = cell.ch() {
+                let span = if cell.is_wide() { 2 * width } else { width };
+                let mut shift = None;
+                for c in std::iter::once(base).chain(
+                    cell.is_marked()
+                        .then(|| source.marks(column))
+                        .into_iter()
+                        .flatten(),
+                ) {
+                    let Some(glyph) = self.glyph(c, look.face) else {
+                        complete = false;
+                        break 'cells;
+                    };
+                    let shift = *shift.get_or_insert_with(|| centering(span, glyph));
+                    if glyph.size[0] > 0 {
+                        row.glyphs.push(textured(
+                            left + shift + i32::from(glyph.left),
+                            top + metrics.ascent - i32::from(glyph.top),
+                            glyph,
+                            look.foreground,
+                        ));
+                    }
+                }
+            }
+            if look.attrs.contains(Attrs::ANY_UNDERLINE) {
+                if let Some(pattern) = pattern_of(look.attrs) {
+                    let Some(glyph) = self.pattern(pattern) else {
+                        complete = false;
+                        break 'cells;
+                    };
+                    if glyph.size[0] > 0 {
+                        row.glyphs.push(textured(
+                            left,
+                            top + i32::from(glyph.top),
+                            glyph,
+                            look.underline,
+                        ));
+                    }
+                } else {
+                    row.glyphs.push(solid(
+                        left,
+                        top + metrics.underline,
+                        width,
+                        metrics.stroke as i32,
+                        look.underline,
+                        u8::MAX,
+                    ));
+                }
+            }
+            if look.attrs.contains(Attrs::DOUBLE_UNDERLINE) {
+                row.glyphs.push(solid(
+                    left,
+                    top + metrics.underline + 2 * metrics.stroke as i32,
+                    width,
+                    metrics.stroke as i32,
+                    look.underline,
+                    u8::MAX,
+                ));
+            }
+            if look.attrs.contains(Attrs::STRIKETHROUGH) {
+                row.glyphs.push(solid(
+                    left,
+                    top + metrics.strikeout,
+                    width,
+                    metrics.stroke as i32,
+                    look.foreground,
+                    u8::MAX,
+                ));
+            }
+        }
+        if body < term.cols() && fill.map(|(_, color)| color) != tail.background {
+            if let Some((start, color)) = fill {
+                row.backgrounds.push(strip(start, body, color));
+            }
+            fill = tail.background.map(|color| (body, color));
+        }
+        if let Some((start, color)) = fill {
+            row.backgrounds.push(strip(start, term.cols(), color));
+        }
+        if source.is_failed() {
+            row.backgrounds.push(solid(
+                (self.padding - 2 * metrics.stroke as i32).max(0),
+                top,
+                2 * metrics.stroke as i32,
+                height,
+                term.palette().indexed(9),
+                u8::MAX,
+            ));
+        }
+        self.rows[line] = row;
+        complete
+    }
+}

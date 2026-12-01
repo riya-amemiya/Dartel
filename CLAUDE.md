@@ -65,7 +65,7 @@ it, so open the one whose work matches the change.
 - Express platform differences with `cfg`, and keep the macOS and Linux
   variants of a constant or function next to each other.
 - `unsafe` appears in five files: `scan/neon.rs` and `scan/sse2.rs` in
-  `dartel-vt`, `lib.rs` in `dartel-pty`, and `gpu.rs` and `font.rs` in
+  `dartel-vt`, `lib.rs` in `dartel-pty`, and `gpu.rs` and `font/mod.rs` in
   `dartel-render`. Keep new code safe.
 - A library crate has no dependency on the window. `dartel-render` is the only
   library crate that depends on `wgpu` and `winit`.
@@ -95,12 +95,15 @@ it, so open the one whose work matches the change.
   the value as an argument, such as `start_directory` and
   `Locations::resolve`, because `std::env::set_var` is unsafe.
 - The `dartel-render` and `dartel` crates have no integration tests. Check
-  them on a display. `scene.rs` unit-tests the private helpers that build the
-  underline masks and the masks of box drawing characters, block elements,
-  and Powerline arrows, the disc of the tab state dot, the filled length of a
-  progress line, the layout of the command palette, and the helpers that
-  split ligature runs, find emoji sequences, and swap glyph quads. `font.rs`
-  unit-tests the check that picks the text form of a character.
+  them on a display. The files under `scene/` unit-test their private
+  helpers: `glyphs.rs` the underline masks and the disc of the tab state dot,
+  `drawn.rs` the masks of box drawing characters, block elements, and
+  Powerline arrows, `tabs.rs` the filled length of a progress line, `text.rs`
+  the layout of the command palette, `ligature.rs` the split of ligature runs
+  and the swap of glyph quads, `emoji.rs` the search for emoji sequences,
+  `frame.rs` the scroll thumb, and `mod.rs` the leftover height of the grid.
+  `font/fallback.rs` unit-tests the check that picks the text form of a
+  character.
   `palette.rs` unit-tests the matching, the ranking, the file format of the
   record of use, and the filter of output lines. In `control`, `wire.rs`
   unit-tests the encoding and decoding of requests and replies and `link.rs`
