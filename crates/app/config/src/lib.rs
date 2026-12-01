@@ -12,7 +12,7 @@ pub use keys::{Action, Key, Keys, Modifiers, Named, Shortcut};
 
 use std::ops::RangeInclusive;
 
-use dartel_term::{Palette, Rgb};
+use dartel_color::{Palette, Rgb};
 
 #[cfg(target_os = "macos")]
 const FONT_FAMILY: &str = "Menlo";

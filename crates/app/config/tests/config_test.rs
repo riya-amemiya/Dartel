@@ -3,11 +3,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use dartel_color::{Palette, Rgb};
 use dartel_config::{
     Action, Config, Error, Key, Keys, Language, Locations, Modifiers, Named, Shortcut, active,
     expand, keep, load, save, toml,
 };
-use dartel_term::{Palette, Rgb};
 
 #[cfg(target_os = "macos")]
 const DEFAULT_SHORTCUTS: [&str; 32] = [

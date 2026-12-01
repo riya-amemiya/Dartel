@@ -1,0 +1,11 @@
+[package]
+name = "dartel-color"
+edition.workspace = true
+version.workspace = true
+repository.workspace = true
+
+[dependencies]
+umt_rust.workspace = true
+
+[lints]
+workspace = true

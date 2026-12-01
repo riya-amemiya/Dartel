@@ -1,16 +1,16 @@
 # Architecture
 
-Dartel is a terminal emulator split into twenty crates, which sit in three
-groups under `crates/`. `terminal` holds the parser, the terminal state, the
-search, and the PTY, which turn the bytes a shell writes into terminal
-state, and the encoder of the kitty keyboard protocol. `image` holds the
-image type, base64, inflate, one decoder crate for each image format under
-`codec`, and the sender of the `icat` subcommand. `app` holds the settings,
-the TOML parser, the protocol and the clients of the control socket, the
-matching of the command palette, `dartel-render`, which draws the terminal
-state with the GPU, and the `dartel` binary, which owns the windows, the
-tabs, and the input. Only `dartel-render` and the binary depend on the
-window or the GPU.
+Dartel is a terminal emulator split into twenty-one crates, which sit in
+three groups under `crates/`. `terminal` holds the parser, the terminal
+state, the search, and the PTY, which turn the bytes a shell writes into
+terminal state, the colors and the palette, and the encoder of the kitty
+keyboard protocol. `image` holds the image type, base64, inflate, one
+decoder crate for each image format under `codec`, and the sender of the
+`icat` subcommand. `app` holds the settings, the TOML parser, the protocol
+and the clients of the control socket, the matching of the command palette,
+`dartel-render`, which draws the terminal state with the GPU, and the
+`dartel` binary, which owns the windows, the tabs, and the input. Only
+`dartel-render` and the binary depend on the window or the GPU.
 The directory of a crate carries its name without the `dartel-` prefix, so
 `dartel-vt` is `crates/terminal/vt` and `dartel-png` is
 `crates/image/codec/png`, except `dartel-image`, which is
@@ -31,6 +31,7 @@ flowchart TD
     control["dartel-control"]
     palette["dartel-palette"]
     keys["dartel-keys"]
+    color["dartel-color"]
     pty["dartel-pty"]
     term["dartel-term"]
     search["dartel-search"]
@@ -57,7 +58,7 @@ flowchart TD
     dartel --> keys
     dartel --> vt
     render --> term
-    config --> term
+    config --> color
     config --> toml
     control --> config
     palette --> config
@@ -68,6 +69,7 @@ flowchart TD
     term --> png
     term --> sixel
     term --> vt
+    term --> color
     icat --> image
     icat --> base64
     icat --> gif
@@ -91,7 +93,8 @@ flowchart TD
 | `dartel-sixel` | `lib` | Sixel decoding into RGBA pixels |
 | `dartel-webp` | `lib`, `alpha`, `filter`, `lossless`, `lossy`, `predict`, `tables`, `yuv` | WebP decoding into RGBA pixels, and the frames of an animated WebP |
 | `dartel-icat` | `lib` | The kitty graphics commands that show an image file, the width of the terminal window in columns and pixels, and the shrinking of an image the terminal would refuse |
-| `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `color`, `find`, `graphics`, `placeholder`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the stack of kitty keyboard flags, and the `Perform` implementation |
+| `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `find`, `graphics`, `placeholder`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the stack of kitty keyboard flags, and the `Perform` implementation |
+| `dartel-color` | `lib` | `Rgb` and its color specifications, the packed `Color` of a style, and `Palette` with the xterm 256-color table |
 | `dartel-keys` | `lib` | The kitty keyboard protocol encoding of one key stroke |
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, resize, hangup, and the host name |
 | `dartel-config` | `lib`, `edit`, `files`, `from_toml`, `keys`, `state`, `to_toml` | Settings, the language, the one-key edits that check a shortcut, the saved state, and the file locations |
