@@ -1,0 +1,179 @@
+use std::time::{Duration, Instant};
+
+use dartel_render::{Overlay, Picker, picker_caret};
+use dartel_term::{Modes, Point, Span};
+use winit::dpi::{PhysicalPosition, PhysicalSize};
+
+use super::tabs::{caption, label, take_progress};
+use super::{BLINK, PROGRESS_TIMEOUT, View};
+use crate::words::words;
+
+const SYNC_TIMEOUT: Duration = Duration::from_millis(150);
+const NOTICE: Duration = Duration::from_secs(4);
+
+impl View {
+    pub(super) fn redraw(&mut self) {
+        if self
+            .notice
+            .as_ref()
+            .is_some_and(|(_, since)| since.elapsed() >= NOTICE)
+        {
+            self.notice = None;
+        }
+        for (shown, tab) in self.progress.iter_mut().zip(&mut self.tabs) {
+            tab.expire();
+            *shown = tab.shown();
+        }
+        let link = (self.present && self.commanding())
+            .then(|| self.hovered())
+            .flatten();
+        let tab = &mut self.tabs[self.active];
+        let banner = match (&self.ask, &tab.search, &self.notice) {
+            (Some(ask), _, _) => Some(format!(
+                "{}{}{}",
+                ask.transfer.prompt(&self.config),
+                ask.path,
+                self.preedit
+            )),
+            (None, Some(search), _) => Some(format!(
+                "{}{}{}  {}/{}",
+                words(self.config.language).find,
+                search.query,
+                self.preedit,
+                (search.current + 1).min(search.matches.len()),
+                search.matches.len()
+            )),
+            (None, None, Some((message, _))) => Some(message.clone()),
+            (None, None, None) => None,
+        };
+        let query = self
+            .palette
+            .as_ref()
+            .map(|palette| format!("{}{}", palette.query, self.preedit));
+        let (clear, clipboard, bell, caret) =
+            {
+                let mut term = tab.session.frame();
+                if term.modes().contains(Modes::SYNC_UPDATE)
+                    && tab.held.get_or_insert_with(Instant::now).elapsed() < SYNC_TIMEOUT
+                {
+                    return;
+                }
+                tab.held = None;
+                if term.take_title_change() {
+                    term.title().clone_into(&mut tab.title);
+                    self.labels[self.active] = label(self.active, &tab.title);
+                    self.window.set_title(caption(&tab.title));
+                }
+                self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
+                self.animation = term.animate(Instant::now());
+                let bell = term.take_bell();
+                tab.running = term.running();
+                tab.attention |= bell && !self.focused;
+                take_progress(&mut tab.progress, &mut term);
+                self.states[self.active] = tab.state();
+                self.progress[self.active] = tab.shown();
+                let sticky = term.sticky_line().map(|line| {
+                    term.text(Span {
+                        start: Point { line, column: 0 },
+                        end: Point {
+                            line,
+                            column: term.cols() - 1,
+                        },
+                    })
+                });
+                self.scene.compose(
+                    &term,
+                    &Overlay {
+                        focused: self.focused,
+                        caret: self.ask.is_none()
+                            && tab.search.is_none()
+                            && query.is_none()
+                            && (!self.blinking
+                                || (self.blink.elapsed().as_millis() / BLINK.as_millis())
+                                    .is_multiple_of(2)),
+                        preedit: if query.is_some() { "" } else { &self.preedit },
+                        selection: tab.selection,
+                        matches: tab
+                            .search
+                            .as_ref()
+                            .map_or(&[], |search| search.matches.as_slice()),
+                        current: tab
+                            .search
+                            .as_ref()
+                            .and_then(|search| search.matches.get(search.current).copied()),
+                        link,
+                        banner: banner.as_deref(),
+                        tabs: &self.labels,
+                        states: &self.states,
+                        progress: &self.progress,
+                        active: self.active,
+                        width: self.size.width,
+                        picker: self.palette.as_ref().zip(query.as_deref()).map(
+                            |(palette, query)| Picker {
+                                query,
+                                choices: &palette.choices,
+                                selected: palette.selected,
+                            },
+                        ),
+                        sticky: sticky.as_deref(),
+                    },
+                );
+                term.reset_damage();
+                (
+                    term.palette().background,
+                    term.take_clipboard(),
+                    bell,
+                    query
+                        .as_deref()
+                        .map_or((term.cursor().line, term.cursor().column), |query| {
+                            (0, picker_caret(term.cols(), query))
+                        }),
+                )
+            };
+        self.deliver(clipboard, bell);
+        if self.caret != Some(caret) {
+            self.caret = Some(caret);
+            let origin = self.scene.cell_origin(caret.0, caret.1);
+            self.window.set_ime_cursor_area(
+                PhysicalPosition::new(origin.0, origin.1),
+                PhysicalSize::new(self.scene.metrics().width, self.scene.metrics().height),
+            );
+        }
+        self.scene.flush(&self.gpu);
+        self.window.pre_present_notify();
+        if !self.gpu.draw(
+            self.scene.quads(),
+            self.scene.layers(),
+            [
+                f64::from(clear.r) / 255.0,
+                f64::from(clear.g) / 255.0,
+                f64::from(clear.b) / 255.0,
+            ],
+        ) {
+            self.window.request_redraw();
+        }
+    }
+
+    pub(super) fn deadline(&self) -> Option<Instant> {
+        [
+            self.tabs[self.active]
+                .held
+                .map(|since| since + SYNC_TIMEOUT),
+            self.blinking.then(|| {
+                self.blink
+                    + BLINK * (self.blink.elapsed().as_millis() / BLINK.as_millis() + 1) as u32
+            }),
+            self.notice.as_ref().map(|(_, since)| *since + NOTICE),
+            self.animation,
+            self.drift,
+        ]
+        .into_iter()
+        .flatten()
+        .chain(
+            self.tabs
+                .iter()
+                .filter_map(|tab| tab.progress.map(|(_, since)| since + PROGRESS_TIMEOUT)),
+        )
+        .min()
+    }
+}
