@@ -1,0 +1,70 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use fontdb::{Family, ID, Query};
+
+use super::{FALLBACKS, Fonts, REGULAR, Typeface};
+
+#[cfg(target_os = "macos")]
+const INTERFACE: &[&str] = &["Hiragino Sans", "Helvetica Neue"];
+#[cfg(not(target_os = "macos"))]
+const INTERFACE: &[&str] = &["Noto Sans CJK JP", "DejaVu Sans", "Liberation Sans"];
+
+impl Fonts {
+    pub fn families(&self) -> Vec<(String, bool)> {
+        let mut families = BTreeMap::new();
+        for face in self.database.faces() {
+            if let Some((name, _)) = face.families.first()
+                && !name.starts_with('.')
+            {
+                families
+                    .entry(name.clone())
+                    .and_modify(|monospaced| *monospaced |= face.monospaced)
+                    .or_insert(face.monospaced);
+            }
+        }
+        families.into_iter().collect()
+    }
+
+    fn named(&self, names: &[&str]) -> Vec<ID> {
+        names
+            .iter()
+            .filter_map(|name| {
+                self.database.query(&Query {
+                    families: &[Family::Name(name)],
+                    ..Query::default()
+                })
+            })
+            .collect()
+    }
+
+    fn typefaces(&mut self, ids: &[ID]) -> Vec<Typeface> {
+        let mut seen = Vec::new();
+        ids.iter()
+            .filter_map(|&id| {
+                if seen.contains(&id) {
+                    return None;
+                }
+                seen.push(id);
+                let slot = self.load(id)?;
+                Some(Typeface {
+                    data: Arc::clone(&self.faces[slot].data),
+                    index: self.database.face(id)?.index,
+                })
+            })
+            .collect()
+    }
+
+    pub fn interface(&mut self) -> [Vec<Typeface>; 2] {
+        let regular = self.faces[self.styles[REGULAR]].id;
+        let fallbacks = self.named(FALLBACKS);
+        let proportional: Vec<ID> = self
+            .named(INTERFACE)
+            .into_iter()
+            .chain([regular])
+            .chain(fallbacks.iter().copied())
+            .collect();
+        let monospace: Vec<ID> = [regular].into_iter().chain(fallbacks).collect();
+        [self.typefaces(&proportional), self.typefaces(&monospace)]
+    }
+}

@@ -1,0 +1,291 @@
+mod drawn;
+mod emoji;
+mod frame;
+mod glyphs;
+mod ligature;
+mod paint;
+mod rows;
+mod tabs;
+mod text;
+
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::Arc;
+
+use dartel_term::{Attrs, Picture, Progress, Rgb, Selection, Span};
+
+use crate::font::{Fonts, Library, Ligature, Metrics};
+use crate::gpu::{Layer, Quad};
+
+pub use text::picker_caret;
+
+const SELECTION: Rgb = Rgb::new(0x26, 0x4F, 0x78);
+const JOINER: char = '\u{200D}';
+const SELECTOR: char = '\u{FE0F}';
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Glyph {
+    origin: [u16; 2],
+    size: [u16; 2],
+    left: i16,
+    top: i16,
+    advance: i16,
+    colored: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pattern {
+    Curly,
+    Dotted,
+    Dashed,
+}
+
+#[derive(Debug, Default)]
+struct Row {
+    backgrounds: Vec<Quad>,
+    glyphs: Vec<Quad>,
+    pictures: Vec<(Arc<Picture>, Quad)>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Look {
+    foreground: Rgb,
+    background: Option<Rgb>,
+    underline: Rgb,
+    attrs: Attrs,
+    face: usize,
+}
+
+pub struct Overlay<'a> {
+    pub focused: bool,
+    pub caret: bool,
+    pub preedit: &'a str,
+    pub selection: Option<Selection>,
+    pub matches: &'a [Span],
+    pub current: Option<Span>,
+    pub link: Option<Span>,
+    pub banner: Option<&'a str>,
+    pub tabs: &'a [String],
+    pub states: &'a [TabState],
+    pub progress: &'a [Option<Progress>],
+    pub active: usize,
+    pub width: u32,
+    pub picker: Option<Picker<'a>>,
+    pub sticky: Option<&'a str>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Choice {
+    pub text: String,
+    pub hint: String,
+}
+
+pub struct Picker<'a> {
+    pub query: &'a str,
+    pub choices: &'a [Choice],
+    pub selected: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TabState {
+    Idle,
+    Running,
+    Attention,
+}
+
+struct Label<'a> {
+    line: usize,
+    column: usize,
+    text: &'a str,
+    ink: Rgb,
+    paper: Rgb,
+    underlined: bool,
+}
+
+struct Patch {
+    origin: [u32; 2],
+    size: [u32; 2],
+    pixels: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Seen {
+    joiner: bool,
+    linker: bool,
+}
+
+pub struct Scene {
+    fonts: Fonts,
+    ascii: [[Option<Glyph>; 128]; 4],
+    glyphs: HashMap<(char, usize), Glyph>,
+    shaped: HashMap<(u16, usize), Glyph>,
+    joins: Vec<Ligature>,
+    chains: Vec<Range<usize>>,
+    seen: Seen,
+    text: String,
+    patterns: [Option<Glyph>; 3],
+    dot: Option<Glyph>,
+    pen: [u32; 2],
+    shelf: u32,
+    patches: Vec<Patch>,
+    rows: Vec<Row>,
+    quads: Vec<Quad>,
+    layers: Vec<Layer>,
+    padding: i32,
+    lift: i32,
+    bar: bool,
+    stale: bool,
+}
+
+fn slack(room: i32, cell: u32) -> i32 {
+    if room < cell as i32 {
+        0
+    } else {
+        room % cell as i32 / 2
+    }
+}
+
+impl Scene {
+    #[must_use]
+    pub fn new(
+        library: Library,
+        font_family: &str,
+        font_fallback: &[String],
+        font_size: f32,
+        padding: i32,
+    ) -> Option<Scene> {
+        Some(Scene {
+            fonts: Fonts::new(library, font_family, font_fallback, font_size)?,
+            ascii: [[None; 128]; 4],
+            glyphs: HashMap::new(),
+            shaped: HashMap::new(),
+            joins: Vec::new(),
+            chains: Vec::new(),
+            seen: Seen::default(),
+            text: String::new(),
+            patterns: [None; 3],
+            dot: None,
+            pen: [0; 2],
+            shelf: 0,
+            patches: Vec::new(),
+            rows: Vec::new(),
+            quads: Vec::new(),
+            layers: Vec::new(),
+            padding,
+            lift: 0,
+            bar: false,
+            stale: true,
+        })
+    }
+
+    pub fn balance(&mut self, height: u32) {
+        let lift = slack(
+            height as i32 - self.header() - 2 * self.padding,
+            self.fonts.metrics().height,
+        );
+        self.stale |= self.lift != lift;
+        self.lift = lift;
+    }
+
+    pub fn invalidate(&mut self) {
+        self.stale = true;
+    }
+
+    fn header(&self) -> i32 {
+        if self.bar {
+            self.fonts.metrics().height as i32 + self.padding
+        } else {
+            0
+        }
+    }
+
+    fn top(&self) -> i32 {
+        self.padding + self.header() + self.lift
+    }
+
+    #[must_use]
+    pub fn metrics(&self) -> Metrics {
+        self.fonts.metrics()
+    }
+
+    #[must_use]
+    pub fn families(&self) -> Vec<(String, bool)> {
+        self.fonts.families()
+    }
+
+    pub fn interface_fonts(&mut self) -> egui::FontDefinitions {
+        crate::form::definitions(self.fonts.interface())
+    }
+
+    pub fn rescale(&mut self, font_size: f32, padding: i32) {
+        self.fonts.set_size(font_size);
+        self.padding = padding;
+        self.forget_glyphs();
+    }
+
+    #[must_use]
+    pub fn grid_size(&self, width: u32, height: u32) -> (usize, usize) {
+        let metrics = self.fonts.metrics();
+        let cells = |pixels: i32, cell: u32| {
+            ((pixels - 2 * self.padding).max(0) as u32 / cell).max(1) as usize
+        };
+        (
+            cells(height as i32 - self.header(), metrics.height),
+            cells(width as i32, metrics.width),
+        )
+    }
+
+    #[must_use]
+    pub fn cell_at(&self, x: f64, y: f64) -> (usize, usize) {
+        let metrics = self.fonts.metrics();
+        let cell = |pixels: f64, origin: i32, cell: u32| {
+            ((pixels as i32 - origin).max(0) as u32 / cell) as usize
+        };
+        (
+            cell(y, self.top(), metrics.height),
+            cell(x, self.padding, metrics.width),
+        )
+    }
+
+    #[must_use]
+    pub fn quads(&self) -> &[Quad] {
+        &self.quads
+    }
+
+    #[must_use]
+    pub fn layers(&self) -> &[Layer] {
+        &self.layers
+    }
+
+    #[must_use]
+    pub fn cell_origin(&self, line: usize, column: usize) -> (i32, i32) {
+        (
+            self.padding + column as i32 * self.fonts.metrics().width as i32,
+            self.top() + line as i32 * self.fonts.metrics().height as i32,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::slack;
+
+    pub(super) fn column(pixels: &[u8], width: usize, x: usize) -> Vec<u8> {
+        pixels.iter().skip(x).step_by(width).copied().collect()
+    }
+
+    #[test]
+    fn leftover_height_goes_half_above_the_grid() {
+        assert_eq!(slack(100, 16), 2);
+    }
+
+    #[test]
+    fn height_of_whole_lines_leaves_no_leftover() {
+        assert_eq!(slack(96, 16), 0);
+    }
+
+    #[test]
+    fn height_below_one_line_leaves_no_leftover() {
+        assert_eq!(slack(10, 16), 0);
+    }
+}
