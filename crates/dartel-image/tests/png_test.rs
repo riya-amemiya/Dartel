@@ -1,4 +1,4 @@
-use dartel_image::png::decode;
+use dartel_image::png::{decode, decode_within, size};
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 const GRID: &[u8] = &[
@@ -534,4 +534,57 @@ fn broken_compressed_data_is_rejected() {
         (b"IEND", &[]),
     ]));
     assert_eq!(image, None);
+}
+
+#[test]
+fn size_is_read_from_the_header() {
+    assert_eq!(size(GRID), Some([5, 5]));
+}
+
+#[test]
+fn size_past_the_decoding_limit_is_still_read() {
+    let bytes = file(&[(b"IHDR", &header(4097, 70000, 8, 0, [0; 3]))]);
+    assert_eq!(size(&bytes), Some([4097, 70000]));
+}
+
+#[test]
+fn size_of_a_file_without_the_signature_is_unknown() {
+    assert_eq!(size(&GRID[1..]), None);
+}
+
+#[test]
+fn size_of_a_file_that_starts_with_another_chunk_is_unknown() {
+    assert_eq!(size(&file(&[(b"IDAT", &[0; 13])])), None);
+}
+
+#[test]
+fn size_of_a_file_cut_inside_the_header_is_unknown() {
+    assert_eq!(size(&GRID[..23]), None);
+}
+
+#[test]
+fn image_past_the_default_limit_is_decoded_within_a_larger_limit() {
+    let image = decode_within(
+        &picture(
+            &header(4097, 1, 8, 0, [0; 3]),
+            &[&[0][..], &[7; 4097]].concat(),
+        ),
+        4097,
+    );
+    assert_eq!(
+        image.map(|image| (image.width, image.height, image.pixels)),
+        Some((4097, 1, gray(&[7; 4097])))
+    );
+}
+
+#[test]
+fn image_wider_than_the_given_limit_is_rejected() {
+    let bytes = picture(&header(3, 1, 8, 0, [0; 3]), &[0; 4]);
+    assert_eq!(decode_within(&bytes, 2), None);
+}
+
+#[test]
+fn image_taller_than_the_given_limit_is_rejected() {
+    let bytes = picture(&header(1, 3, 8, 0, [0; 3]), &[0; 6]);
+    assert_eq!(decode_within(&bytes, 2), None);
 }

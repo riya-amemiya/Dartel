@@ -438,6 +438,7 @@ name = "dartel"
 version = "0.4.1"
 dependencies = [
  "dartel-config",
+ "dartel-icat",
  "dartel-pty",
  "dartel-render",
  "dartel-search",
@@ -454,6 +455,15 @@ name = "dartel-config"
 version = "0.4.1"
 dependencies = [
  "dartel-term",
+]
+
+[[package]]
+name = "dartel-icat"
+version = "0.4.1"
+dependencies = [
+ "dartel-image",
+ "dartel-pty",
+ "rustix 1.1.6",
 ]
 
 [[package]]

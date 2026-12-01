@@ -17,6 +17,7 @@ flowchart TD
     pty["dartel-pty"]
     term["dartel-term"]
     search["dartel-search"]
+    icat["dartel-icat"]
     image["dartel-image"]
     vt["dartel-vt"]
     dartel --> render
@@ -24,24 +25,27 @@ flowchart TD
     dartel --> pty
     dartel --> term
     dartel --> search
+    dartel --> icat
     dartel --> vt
     render --> term
     config --> term
     term --> search
     term --> image
     term --> vt
+    icat --> image
 ```
 
 | Crate | Modules | Responsibility |
 | --- | --- | --- |
 | `dartel-vt` | `lib`, `params`, `scan` | VT state machine that calls a `Perform` implementation, and the length of the leading run of printable ASCII with NEON, SSE2, and scalar implementations |
 | `dartel-search` | `lib` | Literal and regex search over a byte buffer, and the URL around a byte offset |
-| `dartel-image` | `lib`, `base64`, `inflate`, `png`, `sixel`, `scale` | Base64, zlib, PNG, and Sixel decoding into RGBA pixels, and scaling into premultiplied pixels |
+| `dartel-image` | `lib`, `base64`, `inflate`, `png`, `sixel`, `scale` | Base64 decoding and encoding, zlib, PNG, and Sixel decoding into RGBA pixels, and scaling into premultiplied pixels or pixels with straight alpha |
+| `dartel-icat` | `lib` | The kitty graphics commands that show an image file, the width of the terminal window in columns and pixels, and the shrinking of an image the terminal would refuse |
 | `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `color`, `find`, `graphics`, `placeholder`, `keys`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the kitty keyboard encoding, and the `Perform` implementation |
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, resize, hangup, and the host name |
 | `dartel-config` | `lib`, `toml` | Settings, the language, the TOML parser, the one-key edits that check a shortcut, the saved state, and the file locations |
 | `dartel-render` | `scene`, `font`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, font discovery, shaping, and rasterization, the wgpu surface, the picture textures, the draw calls, the font list and fonts of the settings window, and the egui painter of the settings window |
-| `dartel` | `main`, `app`, `session`, `control`, `remote`, `input`, `clipboard`, `opener`, `crash`, `menu`, `palette`, `settings`, `words` | The `config` and `shell` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette and its record of use, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket and its wire format, the `list`, `read`, `send`, `open`, and `wait` subcommands, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
+| `dartel` | `main`, `app`, `session`, `control`, `remote`, `input`, `clipboard`, `opener`, `crash`, `menu`, `palette`, `settings`, `words` | The `config`, `shell`, and `icat` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette and its record of use, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket and its wire format, the `list`, `read`, `send`, `open`, and `wait` subcommands, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Threads and data flow
 
@@ -942,6 +946,47 @@ flowchart TD
   the screen wakes no more often than before. The wake clears the kept
   deadline and the frame it requested sets the next one, so a window whose
   frame is not drawn does not wake for the animation again.
+
+### The icat subcommand
+
+`dartel icat FILE...` is the sending side of the kitty graphics protocol. It
+runs in a shell inside a terminal, writes escape codes to standard output, and
+never opens a window. `dartel-icat` builds the bytes, and `main` reads the
+files and writes them.
+
+```mermaid
+flowchart TD
+    file["Bytes of one file"] --> size{"png size reads a header"}
+    size -- no --> format["Error Format"]
+    size -- yes --> small{"Both sides at most MAX_SIDE"}
+    small -- yes --> wide{"Wider than the window"}
+    wide -- yes --> columns["PNG as it is, f=100 with c set to the columns"]
+    wide -- no --> plain["PNG as it is, f=100"]
+    small -- no --> huge{"A side past LARGEST"}
+    huge -- yes --> large["Error Large"]
+    huge -- no --> decode["png decode_within, then Image scaled"]
+    decode --> pixels["RGBA pixels, f=32 with s and v"]
+    columns --> chunks["Base64 in chunks of 4096 characters, m=1 on all but the last"]
+    plain --> chunks
+    pixels --> chunks
+```
+
+- `Window::of` reads the columns and the pixel width of the terminal from the
+  window size of standard output. A `Window` keeps the columns and the width
+  of one cell. Without one, as when the output is a pipe, an image keeps its
+  size.
+- A PNG that the terminal can decode is sent as it is, so the command does
+  not inflate it. When it is wider than the window, `c` names the columns of
+  the window and the terminal computes the rows from the aspect ratio.
+- `MAX_SIDE` is the limit of the terminal, so an image past it is decoded by
+  the command. `png::decode_within` takes the side limit, 16384 pixels here,
+  and `Image::scaled` shrinks the image to the width of the window and
+  `MAX_SIDE` on each side by averaging the covered pixels, weighted by alpha.
+- Every command carries `q=2`, because the command reads no reply and a reply
+  would reach the shell as typed input.
+- The image starts with a carriage return. A newline follows only when the
+  image stops short of the last column, because a placement that reaches it
+  moves the cursor to the next line.
 
 ## Search
 

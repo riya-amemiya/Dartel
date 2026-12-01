@@ -36,13 +36,18 @@ Dartel/
 │   │   │   └── lib.rs        # Literal and regex queries, parallel scan, URL detection
 │   │   └── tests/
 │   │       └── search_test.rs
+│   ├── dartel-icat/          # Image files as kitty graphics commands, Unix only
+│   │   ├── src/
+│   │   │   └── lib.rs        # Window size of a terminal, choice between the PNG as it is and shrunk RGBA pixels, chunked escape codes
+│   │   └── tests/
+│   │       └── icat_test.rs
 │   ├── dartel-image/         # Image decoders, no dependency
 │   │   ├── src/
 │   │   │   ├── lib.rs        # Image and its constructors
-│   │   │   ├── base64.rs     # Base64 decoder
+│   │   │   ├── base64.rs     # Base64 decoder and encoder
 │   │   │   ├── inflate.rs    # Deflate and zlib decoder
-│   │   │   ├── png.rs        # PNG decoder
-│   │   │   ├── scale.rs      # Crop, scale, and premultiply
+│   │   │   ├── png.rs        # PNG decoder with a side limit, size from the header
+│   │   │   ├── scale.rs      # Crop, scale, and premultiply, scale with straight alpha
 │   │   │   └── sixel.rs      # Sixel decoder
 │   │   └── tests/
 │   │       ├── base64_test.rs
@@ -108,7 +113,7 @@ Dartel/
 │       │   ├── dartel.fish   # fish_prompt and fish_preexec handlers, command line in OSC 133 C
 │       │   └── dartel.zsh    # precmd and preexec hooks, command line in OSC 133 C
 │       └── src/
-│           ├── main.rs       # config, shell, and control subcommands, font scan and event loop start
+│           ├── main.rs       # config, shell, icat, and control subcommands, font scan and event loop start
 │           ├── app.rs        # winit handler, windows, tabs, selection, prompts, shortcuts, control calls
 │           ├── clipboard.rs  # Clipboard through the platform commands
 │           ├── control.rs    # Control socket, its listener and request threads, wire format
@@ -194,6 +199,13 @@ its startup file runs this subcommand through that variable:
 cargo run -p dartel -- shell zsh
 cargo run -p dartel -- shell bash
 cargo run -p dartel -- shell fish
+```
+
+Show PNG files in the terminal that runs the command. The command writes
+kitty graphics commands to standard output and reads no reply:
+
+```sh
+cargo run -p dartel -- icat FILE...
 ```
 
 Drive the tabs of a running Dartel through its control socket, which opens
@@ -325,6 +337,14 @@ Build and test for that target run on the macOS CI job.
   of the `Arc<Picture>`. The pixels of a `Picture` never change. A frame change
   of an animation builds a new `Picture` with the serial number of the old one
   and swaps it into the tiles, so `Gpu` uploads it as a new texture.
+- `dartel_icat::render` reads no reply, so every command it writes carries
+  `q=2`. It sends a PNG as it is while both sides are at most `MAX_SIDE`, with
+  `c` set to the columns of the window when the image is wider, and otherwise
+  decodes it with `png::decode_within`, shrinks it with `Image::scaled`, and
+  sends RGBA pixels. It ends with a newline only when the image stops short
+  of the last column, because the terminal moves the cursor to the next line
+  itself when a placement reaches that column. A new format adds its size
+  reader and its decoder to `dartel-image` and takes the RGBA path.
 - A virtual placement of a Unicode placeholder holds its `Picture` in
   `Graphics::virtuals` and puts no tile on a row. The U+10EEEE cells that show
   it are text, and `Row::combine` stores their marks without setting the
@@ -546,6 +566,7 @@ chafa --format sixels image.png
 chafa --format kitty image.png
 kitten icat image.png
 kitten icat animation.gif
+"$DARTEL_BIN" icat image.png
 ```
 
 ## Application Icon
