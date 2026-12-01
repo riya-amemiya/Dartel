@@ -1,9 +1,9 @@
+use dartel_font::{Metrics, Raster};
 use dartel_term::{Attrs, PLACEHOLDER};
 
 use super::drawn::drawing;
 use super::emoji::linking;
 use super::{Glyph, JOINER, Patch, Pattern, SELECTOR, Scene, Seen};
-use crate::font::{Metrics, Raster};
 use crate::gpu::{ATLAS_SIZE, Gpu};
 
 pub(super) fn pattern_of(attrs: Attrs) -> Option<Pattern> {

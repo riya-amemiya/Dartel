@@ -11,6 +11,7 @@ const INTERFACE: &[&str] = &["Hiragino Sans", "Helvetica Neue"];
 const INTERFACE: &[&str] = &["Noto Sans CJK JP", "DejaVu Sans", "Liberation Sans"];
 
 impl Fonts {
+    #[must_use]
     pub fn families(&self) -> Vec<(String, bool)> {
         let mut families = BTreeMap::new();
         for face in self.database.faces() {

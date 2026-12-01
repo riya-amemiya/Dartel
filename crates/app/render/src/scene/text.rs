@@ -1,9 +1,9 @@
+use dartel_font::REGULAR;
 use dartel_term::Term;
 use unicode_width::UnicodeWidthChar;
 
 use super::paint::{blend, centering, solid, textured, tint};
 use super::{Label, Picker, SELECTION, Scene};
-use crate::font::REGULAR;
 
 const RULE_ALPHA: u8 = 48;
 const PICKER_COLUMNS: usize = 64;

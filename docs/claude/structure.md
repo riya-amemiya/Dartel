@@ -6,7 +6,7 @@ Dartel/
 ├── rustfmt.toml              # Formatting options that stable rustfmt accepts
 ├── .mergify.yml              # Merge protection and merge queue rules
 ├── crates/
-│   ├── app/                  # Settings, the control socket protocol, the command palette, the GPU renderer, and the binary
+│   ├── app/                  # Settings, the control socket protocol, the command palette, fonts, the GPU renderer, and the binary
 │   │   ├── config/               # dartel-config, the settings
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Config and its defaults, the language, the limits of the settings
@@ -44,17 +44,18 @@ Dartel/
 │   │   │   │   └── lib.rs        # Record of use, filtering, and ranking, output line filter
 │   │   │   └── tests/
 │   │   │       └── palette_test.rs
+│   │   ├── font/                 # dartel-font, system fonts, fallback, shaping, and rasterization
+│   │   │   └── src/
+│   │   │       ├── lib.rs        # Library and its system font scan, Fonts, metrics
+│   │   │       ├── fallback.rs   # Face that holds a character, text faces and color faces
+│   │   │       ├── families.rs   # Font list and the fonts of the settings window
+│   │   │       ├── raster.rs     # Rasterization of a glyph
+│   │   │       └── shape.rs      # Ligature shaping and joined emoji sequences
 │   │   ├── render/               # dartel-render, the GPU renderer
 │   │   │   ├── benches/
 │   │   │   │   └── compose.rs    # Time of one Scene::compose call over generated screens
 │   │   │   └── src/
 │   │   │       ├── lib.rs        # Exports
-│   │   │       ├── font/         # Fonts
-│   │   │       │   ├── mod.rs    # Library and its system font scan, Fonts, metrics
-│   │   │       │   ├── fallback.rs # Face that holds a character, text faces and color faces
-│   │   │       │   ├── families.rs # Font list and the fonts of the settings window
-│   │   │       │   ├── raster.rs # Rasterization of a glyph
-│   │   │       │   └── shape.rs  # Ligature shaping and joined emoji sequences
 │   │   │       ├── form.rs       # egui painter and fonts of the settings window
 │   │   │       ├── gpu.rs        # wgpu surface, glyph atlas, picture textures, draw calls
 │   │   │       ├── scene/        # Terminal state to quads

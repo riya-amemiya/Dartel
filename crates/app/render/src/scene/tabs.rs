@@ -1,9 +1,9 @@
+use dartel_font::REGULAR;
 use dartel_term::{Palette, Progress, ProgressState};
 use unicode_width::UnicodeWidthChar;
 
 use super::paint::{blend, centering, solid, textured, tint};
 use super::{Overlay, Scene, TabState};
-use crate::font::REGULAR;
 
 const TRACK_ALPHA: u8 = 48;
 const INDETERMINATE_ALPHA: u8 = 128;

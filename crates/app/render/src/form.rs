@@ -1,11 +1,11 @@
 use std::error::Error;
 use std::sync::Arc;
 
+use dartel_font::Typeface;
 use egui::{ClippedPrimitive, FontData, FontDefinitions, FontFamily, TexturesDelta};
 use egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor};
 use winit::window::Window;
 
-use crate::font::Typeface;
 use crate::gpu::Link;
 
 pub(crate) fn definitions([proportional, monospace]: [Vec<Typeface>; 2]) -> FontDefinitions {

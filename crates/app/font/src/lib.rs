@@ -116,6 +116,7 @@ pub struct Fonts {
 }
 
 impl Fonts {
+    #[must_use]
     pub fn new(
         Library(database): Library,
         family: &str,
@@ -199,10 +200,12 @@ impl Fonts {
         Some(fonts)
     }
 
+    #[must_use]
     pub fn metrics(&self) -> Metrics {
         self.metrics
     }
 
+    #[must_use]
     pub fn ligatures(&self) -> bool {
         self.ligatures
     }
@@ -248,6 +251,7 @@ impl Fonts {
         }
     }
 
+    #[must_use]
     pub fn face(&self, style: usize) -> usize {
         self.styles[style]
     }

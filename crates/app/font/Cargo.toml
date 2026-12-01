@@ -1,0 +1,13 @@
+[package]
+name = "dartel-font"
+edition.workspace = true
+version.workspace = true
+repository.workspace = true
+
+[dependencies]
+fontdb.workspace = true
+swash.workspace = true
+unicode-width.workspace = true
+
+[lints]
+workspace = true
