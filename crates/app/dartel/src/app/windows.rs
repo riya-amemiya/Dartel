@@ -1,0 +1,207 @@
+use std::cell::{Cell, RefCell};
+use std::error::Error;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::mpsc;
+use std::thread::JoinHandle;
+
+#[cfg(target_os = "macos")]
+use dartel_config::Action;
+use dartel_config::{Config, Locations};
+use dartel_render::Library;
+use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
+
+use super::{App, Common, Request, View, scan};
+use crate::session::Signal;
+use crate::settings::Settings;
+
+impl App {
+    pub fn new(
+        proxy: EventLoopProxy<Signal>,
+        config: Config,
+        locations: Option<Locations>,
+        library: JoinHandle<Library>,
+    ) -> App {
+        let (caller, calls) = mpsc::channel();
+        let mut app = App {
+            proxy,
+            config,
+            locations,
+            library: Some(library),
+            common: Rc::new(Common {
+                spawned: Cell::new(0),
+                socket: RefCell::new(None),
+            }),
+            views: Vec::new(),
+            settings: None,
+            calls,
+            caller,
+            control: None,
+            #[cfg(target_os = "macos")]
+            menu: None,
+        };
+        if let Err(message) = app.steer() {
+            eprintln!("dartel: {message}");
+        }
+        app
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn install_menu(&mut self) {
+        let checked = self.menu.as_ref().is_none_or(crate::menu::Bar::checked);
+        match crate::menu::Bar::install(
+            &self.config.keys,
+            self.config.language,
+            checked,
+            self.proxy.clone(),
+        ) {
+            Ok(bar) => self.menu = Some(bar),
+            Err(error) => eprintln!("dartel: the menu bar could not be built: {error}"),
+        }
+    }
+
+    fn apply(&mut self, config: Config) {
+        for view in &mut self.views {
+            view.apply(config.clone());
+        }
+        if let Some(settings) = &mut self.settings {
+            settings.adopt(&config);
+        }
+        #[cfg(target_os = "macos")]
+        let relabel = config.language != self.config.language;
+        self.config = config;
+        #[cfg(target_os = "macos")]
+        if relabel {
+            self.install_menu();
+        } else if let Some(menu) = &self.menu {
+            menu.bind(&self.config.keys);
+        }
+        if let Err(message) = self.steer() {
+            eprintln!("dartel: {message}");
+            if let Some(settings) = &mut self.settings {
+                settings.notify(message.clone());
+            }
+            for view in &mut self.views {
+                view.notify(message.clone());
+            }
+        }
+    }
+
+    pub(super) fn adopt(&mut self, config: Config) {
+        if let Some(locations) = &self.locations
+            && let Err(error) = dartel_config::keep(&config, &locations.state)
+            && let Some(settings) = &mut self.settings
+        {
+            settings.notify(format!("settings were not kept: {error}"));
+        }
+        self.apply(config);
+    }
+
+    fn open_settings(&mut self, event_loop: &ActiveEventLoop, index: usize) {
+        if let Some(settings) = &self.settings {
+            settings.focus();
+            return;
+        }
+        let view = &mut self.views[index];
+        match Settings::new(
+            event_loop,
+            self.config.clone(),
+            view.scene.families(),
+            view.scene.interface_fonts(),
+        ) {
+            Ok(settings) => self.settings = Some(settings),
+            Err(error) => view.notify(format!("the settings window could not be opened: {error}")),
+        }
+    }
+
+    pub(super) fn view(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        directory: Option<PathBuf>,
+    ) -> Result<View, Box<dyn Error>> {
+        View::new(
+            event_loop,
+            self.proxy.clone(),
+            self.config.clone(),
+            self.locations.clone(),
+            self.library.take().map_or_else(scan, Ok)?,
+            Rc::clone(&self.common),
+            directory,
+        )
+    }
+
+    pub(super) fn locate(&self, id: u64) -> Option<(usize, usize)> {
+        self.views.iter().enumerate().find_map(|(window, view)| {
+            view.tabs
+                .iter()
+                .position(|tab| tab.session.id() == id)
+                .map(|tab| (window, tab))
+        })
+    }
+
+    pub(super) fn serve(&mut self, event_loop: &ActiveEventLoop, index: usize, request: Request) {
+        match request {
+            Request::Window(directory) => match self.view(event_loop, directory) {
+                Ok(view) => self.views.push(view),
+                Err(error) => {
+                    self.views[index].notify(format!("a window could not be opened: {error}"));
+                }
+            },
+            Request::Apply(config) => self.apply(*config),
+            Request::Settings => self.open_settings(event_loop, index),
+        }
+    }
+
+    pub(super) fn finish(&mut self, event_loop: &ActiveEventLoop, index: usize) {
+        if self.views[index].tabs.is_empty() {
+            self.views.remove(index);
+            if self.views.is_empty() {
+                self.control = None;
+                event_loop.exit();
+            }
+        }
+    }
+
+    pub(super) fn signal(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        id: u64,
+        deliver: impl FnOnce(&mut View, usize),
+    ) {
+        if let Some((window, tab)) = self.locate(id) {
+            deliver(&mut self.views[window], tab);
+            self.finish(event_loop, window);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn command(&mut self, event_loop: &ActiveEventLoop, action: Action) {
+        if let Some(settings) = &mut self.settings
+            && settings.focused()
+        {
+            match action {
+                Action::Paste => return settings.paste(),
+                Action::Copy => return settings.copy(),
+                Action::CloseTab => {
+                    self.settings = None;
+                    return;
+                }
+                Action::Settings => return,
+                _ => {}
+            }
+        }
+        let Some(index) = self
+            .views
+            .iter()
+            .position(|view| view.focused)
+            .or(self.views.len().checked_sub(1))
+        else {
+            return;
+        };
+        self.views[index].perform(action);
+        if let Some(request) = self.views[index].request.take() {
+            self.serve(event_loop, index, request);
+        }
+        self.finish(event_loop, index);
+    }
+}

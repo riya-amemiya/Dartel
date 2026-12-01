@@ -38,17 +38,43 @@ Dartel/
 │   │       │   └── dartel.zsh    # precmd and preexec hooks, command line in OSC 133 C
 │   │       └── src/
 │   │           ├── main.rs       # config, shell, icat, and control subcommands, font scan and event loop start
-│   │           ├── app.rs        # winit handler, windows, tabs, selection, prompts, shortcuts, control calls
+│   │           ├── app/          # winit handler, windows, and tabs
+│   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
+│   │           │   ├── actions.rs # View::perform, one arm per action
+│   │           │   ├── calls.rs  # Calls from the control socket
+│   │           │   ├── command_palette.rs # Command palette and the filter of output lines
+│   │           │   ├── draw.rs   # Redraw of a window and the time of its next frame
+│   │           │   ├── handler.rs # ApplicationHandler of winit
+│   │           │   ├── keyboard.rs # Key events, IME, paste, dropped files
+│   │           │   ├── mouse.rs  # Pointer, link hover, mouse reports, wheel
+│   │           │   ├── prompt.rs # Prompts that save and load the settings
+│   │           │   ├── search.rs # Search prompt
+│   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy
+│   │           │   ├── shortcuts.rs # Match of a key event with the shortcut of an action
+│   │           │   ├── tabs.rs   # Tabs of a window, their labels and states
+│   │           │   ├── view.rs   # Creation of a window, resize, zoom, focus
+│   │           │   └── windows.rs # App, its windows, the menu bar, the settings window
 │   │           ├── clipboard.rs  # Clipboard through the platform commands
-│   │           ├── control.rs    # Control socket, its listener and request threads, wire format
+│   │           ├── control/      # Control socket
+│   │           │   ├── mod.rs    # Requests, replies, and calls, start and end of the socket
+│   │           │   ├── link.rs   # Listener and request threads, the lines of list
+│   │           │   └── wire.rs   # Wire format of requests and replies
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log
-│   │           ├── input.rs      # Key event to byte sequence encoding, escaped paths of dropped files
+│   │           ├── input/        # Key event to byte sequence encoding
+│   │           │   ├── mod.rs    # Choice of the encoding, escaped paths of dropped files
+│   │           │   ├── kitty.rs  # Stroke of the kitty keyboard protocol from a key event
+│   │           │   └── legacy.rs # Encoding without the protocol
 │   │           ├── menu.rs       # macOS menu bar, one item per action
 │   │           ├── opener.rs     # Links and paths through the platform opener
 │   │           ├── palette.rs    # Command palette record of use, filtering, and ranking, output line filter
-│   │           ├── remote.rs     # list, read, send, open, and wait subcommands, socket discovery
+│   │           ├── remote/       # list, read, send, open, and wait subcommands
+│   │           │   ├── mod.rs    # Run of a subcommand and its output
+│   │           │   ├── connection.rs # Socket discovery and the exchange with the socket
+│   │           │   └── parse.rs  # Argument parsing
 │   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket
-│   │           ├── settings.rs   # Settings window built with egui
+│   │           ├── settings/     # Settings window built with egui
+│   │           │   ├── mod.rs    # Window, events, redraw
+│   │           │   └── sections.rs # Controls of each section
 │   │           └── words.rs      # English and Japanese strings
 │   ├── image/                # Image types, one crate per format, and the sender of the icat subcommand
 │   │   ├── core/                 # dartel-image, the image and animation types, no dependency

@@ -1,0 +1,120 @@
+use std::time::{Duration, Instant};
+
+use dartel_term::{Point, Selection, Span};
+
+use super::View;
+use crate::clipboard;
+
+const MULTI_CLICK: Duration = Duration::from_millis(500);
+const DRIFT: Duration = Duration::from_millis(50);
+
+fn overshoot(y: f64, top: i32, bottom: i32, height: u32) -> isize {
+    let rows = |pixels: f64| (pixels / f64::from(height)) as isize + 1;
+    if y < f64::from(top) {
+        rows(f64::from(top) - y)
+    } else if y >= f64::from(bottom) {
+        -rows(y - f64::from(bottom))
+    } else {
+        0
+    }
+}
+
+impl View {
+    pub(super) fn click(&mut self) {
+        let point = self.pointed();
+        let count = match self.clicks {
+            Some((at, last, count)) if at.elapsed() < MULTI_CLICK && last == point && count < 3 => {
+                count + 1
+            }
+            _ => 1,
+        };
+        self.clicks = Some((Instant::now(), point, count));
+        let block = self.blocking();
+        let tab = &mut self.tabs[self.active];
+        tab.selection = match count {
+            2 => tab.session.term().word_at(point).map(Selection::Stream),
+            3 => Some(Selection::Stream(tab.session.term().line_at(point))),
+            _ => None,
+        };
+        tab.anchor = (count == 1).then_some((point, block));
+        self.window.request_redraw();
+    }
+
+    pub(super) fn extend(&mut self, anchor: Point, block: bool) {
+        let head = self.pointed();
+        let selection = (anchor != head).then(|| {
+            if block {
+                Selection::Block(Span::block(anchor, head))
+            } else {
+                Selection::Stream(Span {
+                    start: anchor.min(head),
+                    end: anchor.max(head),
+                })
+            }
+        });
+        if selection != self.tabs[self.active].selection {
+            self.tabs[self.active].selection = selection;
+            self.window.request_redraw();
+        }
+    }
+
+    pub(super) fn glide(&mut self) {
+        let Some((anchor, block)) = self.tabs[self.active].anchor else {
+            self.drift = None;
+            return;
+        };
+        let lines = self.session().term().lines();
+        let rows = overshoot(
+            self.pointer.y,
+            self.scene.cell_origin(0, 0).1,
+            self.scene.cell_origin(lines, 0).1,
+            self.scene.metrics().height,
+        );
+        let moved = rows != 0 && {
+            let mut term = self.session().term();
+            let offset = term.display_offset();
+            term.scroll_display(rows);
+            term.display_offset() != offset
+        };
+        self.drift = moved.then(|| Instant::now() + DRIFT);
+        if moved {
+            self.extend(anchor, block);
+            self.window.request_redraw();
+        }
+    }
+
+    pub(super) fn copy(&self) {
+        if let Some(selection) = self.tabs[self.active].selection {
+            let text = match selection {
+                Selection::Stream(span) => self.session().term().text(span),
+                Selection::Block(span) => self.session().term().block_text(span),
+            };
+            clipboard::write(&text);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::overshoot;
+
+    #[test]
+    fn pointer_inside_the_text_scrolls_nothing() {
+        assert_eq!(overshoot(10.0, 10, 110, 20), 0);
+        assert_eq!(overshoot(109.5, 10, 110, 20), 0);
+    }
+
+    #[test]
+    fn pointer_above_the_text_scrolls_up_one_row_per_line_height() {
+        assert_eq!(overshoot(9.5, 10, 110, 20), 1);
+        assert_eq!(overshoot(-10.0, 10, 110, 20), 2);
+        assert_eq!(overshoot(-50.0, 10, 110, 20), 4);
+    }
+
+    #[test]
+    fn pointer_below_the_text_scrolls_down_one_row_per_line_height() {
+        assert_eq!(overshoot(110.0, 10, 110, 20), -1);
+        assert_eq!(overshoot(130.0, 10, 110, 20), -2);
+        assert_eq!(overshoot(175.0, 10, 110, 20), -4);
+    }
+}

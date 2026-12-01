@@ -1,0 +1,159 @@
+use dartel_config::Action;
+use dartel_term::Modes;
+
+use super::{CommandPalette, Request, Search, Source, Transfer, View};
+use crate::clipboard;
+use crate::palette::Usage;
+use crate::words::words;
+
+const TABS: [Action; 9] = [
+    Action::Tab1,
+    Action::Tab2,
+    Action::Tab3,
+    Action::Tab4,
+    Action::Tab5,
+    Action::Tab6,
+    Action::Tab7,
+    Action::Tab8,
+    Action::Tab9,
+];
+
+impl View {
+    fn jump(&self, forward: bool) {
+        let mut term = self.session().term();
+        let first = term.grid().history() - term.display_offset();
+        let prompt = if forward {
+            term.prompt_after(first)
+        } else {
+            term.prompt_before(first)
+        };
+        if forward || prompt.is_some() {
+            let delta = prompt.map_or(0, |line| term.grid().history().saturating_sub(line))
+                as isize
+                - term.display_offset() as isize;
+            term.scroll_display(delta);
+        }
+        self.window.request_redraw();
+    }
+
+    fn copy_output(&self) {
+        let output = {
+            let term = self.session().term();
+            term.focused_command()
+                .and_then(|command| term.output_of(command))
+                .map(|span| term.text(span))
+        };
+        if let Some(text) = output {
+            clipboard::write(text.trim_end());
+        }
+    }
+
+    fn rerun(&mut self) {
+        let words = words(self.config.language);
+        let command = {
+            let term = self.session().term();
+            if term.running() || term.modes().contains(Modes::ALTERNATE) {
+                Err(words.busy)
+            } else {
+                term.focused_command()
+                    .and_then(|command| term.command_line(command))
+                    .map(str::to_owned)
+                    .ok_or(words.unknown_command)
+            }
+        };
+        match command {
+            Ok(text) => {
+                self.session().term().reset_display();
+                self.type_text(&text);
+                self.session().send(b"\r".to_vec());
+                self.window.request_redraw();
+            }
+            Err(message) => self.notify(message.to_owned()),
+        }
+    }
+
+    pub(super) fn perform(&mut self, action: Action) {
+        match action {
+            Action::Paste => self.paste(),
+            Action::Copy => self.copy(),
+            Action::CopyOutput => self.copy_output(),
+            Action::Search => {
+                self.ask = None;
+                self.tabs[self.active].search = Some(Search::default());
+                self.window.request_redraw();
+            }
+            Action::PreviousPrompt => self.jump(false),
+            Action::NextPrompt => self.jump(true),
+            Action::NewTab => {
+                if let Err(error) = self.open(self.directory()) {
+                    self.notify(format!("a tab could not be opened: {error}"));
+                }
+            }
+            Action::CloseTab => self.close(self.active),
+            Action::NewWindow => self.request = Some(Request::Window(self.directory())),
+            Action::PreviousTab => self.cycle(false),
+            Action::NextTab => self.cycle(true),
+            Action::Tab1
+            | Action::Tab2
+            | Action::Tab3
+            | Action::Tab4
+            | Action::Tab5
+            | Action::Tab6
+            | Action::Tab7
+            | Action::Tab8
+            | Action::Tab9 => {
+                if let Some(index) = TABS.iter().position(|tab| *tab == action)
+                    && index < self.tabs.len()
+                    && index != self.active
+                {
+                    self.leave();
+                    self.select(index);
+                }
+            }
+            Action::ZoomIn => self.zoom(self.config.font_size + 1.0),
+            Action::ZoomOut => self.zoom(self.config.font_size - 1.0),
+            Action::ZoomReset => self.zoom(self.base_size),
+            Action::SaveSettings => self.prompt(Transfer::Save),
+            Action::LoadSettings => self.prompt(Transfer::Load),
+            Action::PageUp => {
+                let page = self.session().term().lines() as isize;
+                self.scroll(page);
+            }
+            Action::PageDown => {
+                let page = self.session().term().lines() as isize;
+                self.scroll(-page);
+            }
+            Action::MouseReporting => {
+                let tab = &mut self.tabs[self.active];
+                tab.mouse = !tab.mouse;
+                let words = words(self.config.language);
+                let state = if tab.mouse {
+                    words.mouse_on
+                } else {
+                    words.mouse_off
+                };
+                self.notify(state.to_owned());
+            }
+            Action::Settings => self.request = Some(Request::Settings),
+            Action::CommandPalette => {
+                self.palette = match self.palette {
+                    Some(_) => None,
+                    None => Some(CommandPalette::new(Source::Actions(
+                        self.usage_file()
+                            .map_or_else(Usage::default, |file| Usage::load(&file)),
+                    ))),
+                };
+                self.ask = None;
+                self.tabs[self.active].search = None;
+                self.refilter();
+            }
+            Action::FilterOutput => {
+                if self.palette.take().is_none() {
+                    self.filter_output();
+                }
+                self.window.request_redraw();
+            }
+            Action::RerunCommand => self.rerun(),
+        }
+    }
+}
