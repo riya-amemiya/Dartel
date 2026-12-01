@@ -87,12 +87,98 @@ fn commands(output: &[u8]) -> Vec<(String, Vec<u8>)> {
         .trim_matches(['\r', '\n'])
         .split_terminator("\x1b\\")
         .map(|command| {
-            let (control, data) = command
-                .strip_prefix("\x1b_G")
-                .and_then(|command| command.split_once(';'))
-                .unwrap();
+            let command = command.strip_prefix("\x1b_G").unwrap();
+            let (control, data) = command.split_once(';').unwrap_or((command, ""));
             (control.to_owned(), data.as_bytes().to_vec())
         })
+        .collect()
+}
+
+fn blocks(data: &[u8]) -> Vec<u8> {
+    data.chunks(255)
+        .flat_map(|chunk| [&[chunk.len() as u8][..], chunk].concat())
+        .chain([0])
+        .collect()
+}
+
+fn pack(codes: &[u16]) -> Vec<u8> {
+    let (mut next, mut size, mut first) = (6_u16, 3_u32, true);
+    let (mut bytes, mut hold, mut count) = (Vec::new(), 0_u32, 0_u32);
+    for &code in codes {
+        hold |= u32::from(code) << count;
+        count += size;
+        while count >= 8 {
+            bytes.push(hold as u8);
+            hold >>= 8;
+            count -= 8;
+        }
+        if !(4..=5).contains(&code) {
+            if !first && next < 4096 {
+                next += 1;
+                if next == 1 << size && size < 12 {
+                    size += 1;
+                }
+            }
+            first = false;
+        }
+    }
+    if count > 0 {
+        bytes.push(hold as u8);
+    }
+    bytes
+}
+
+fn picture(rect: [u16; 4], index: u16) -> Vec<u8> {
+    let count = usize::from(rect[2]) * usize::from(rect[3]);
+    [
+        &[0x2C][..],
+        &rect.map(u16::to_le_bytes).concat(),
+        &[0, 2],
+        &blocks(&pack(&[&[4][..], &vec![index; count], &[5]].concat())),
+    ]
+    .concat()
+}
+
+fn delay(hundredths: u16) -> Vec<u8> {
+    [&[0x21, 0xF9, 4, 0][..], &hundredths.to_le_bytes(), &[0, 0]].concat()
+}
+
+fn netscape(count: u16) -> Vec<u8> {
+    [
+        &[0x21, 0xFF, 11][..],
+        b"NETSCAPE2.0",
+        &[3, 1],
+        &count.to_le_bytes(),
+        &[0],
+    ]
+    .concat()
+}
+
+fn gif(width: u16, height: u16, parts: &[&[u8]]) -> Vec<u8> {
+    [
+        &b"GIF89a"[..],
+        &width.to_le_bytes(),
+        &height.to_le_bytes(),
+        &[0x81, 0, 0, 0, 0, 0, 7, 7, 7, 255, 0, 0, 0, 0, 255],
+        &parts.concat(),
+        &[0x3B],
+    ]
+    .concat()
+}
+
+fn payloads(data: &[u8], window: Option<Window>) -> Vec<Vec<u8>> {
+    commands(&render(data, window).unwrap())
+        .into_iter()
+        .fold(Vec::new(), |mut payloads: Vec<Vec<u8>>, (control, data)| {
+            if control.starts_with("a=") {
+                payloads.push(data);
+            } else {
+                payloads.last_mut().unwrap().extend_from_slice(&data);
+            }
+            payloads
+        })
+        .iter()
+        .map(|text| base64::decode(text).unwrap_or_default())
         .collect()
 }
 
@@ -154,8 +240,8 @@ fn terminal_reports_its_window() {
 }
 
 #[test]
-fn file_that_is_no_png_is_rejected() {
-    assert_eq!(render(b"GIF89a", None), Err(Error::Format));
+fn file_in_an_unknown_format_is_rejected() {
+    assert_eq!(render(b"not an image", None), Err(Error::Format));
 }
 
 #[test]
@@ -307,8 +393,262 @@ fn shrunk_png_narrower_than_the_window_ends_with_a_newline() {
 }
 
 #[test]
-fn error_names_a_file_that_is_no_png() {
-    assert_eq!(Error::Format.to_string(), "the file is not a PNG image");
+fn gif_is_sent_as_rgba_pixels_at_its_own_size() {
+    assert_eq!(
+        controls(&gif(3, 2, &[&picture([0, 0, 3, 2], 1)]), None),
+        ["a=T,q=2,f=32,s=3,v=2,m=0"]
+    );
+}
+
+#[test]
+fn gif_pixels_are_sent_as_they_were_decoded() {
+    assert_eq!(
+        payload(&gif(3, 2, &[&picture([0, 0, 3, 2], 1)]), None),
+        [7, 7, 7, 255].repeat(6)
+    );
+}
+
+#[test]
+fn gif_as_wide_as_the_window_keeps_its_size() {
+    assert_eq!(
+        controls(&gif(80, 1, &[&picture([0, 0, 80, 1], 1)]), window(10, 80)),
+        ["a=T,q=2,f=32,s=80,v=1,m=0"]
+    );
+}
+
+#[test]
+fn gif_wider_than_the_window_is_shrunk_to_it() {
+    assert_eq!(
+        controls(&gif(100, 2, &[&picture([0, 0, 100, 2], 2)]), window(10, 80)),
+        ["a=T,q=2,f=32,s=80,v=1,m=0"]
+    );
+}
+
+#[test]
+fn shrunk_gif_keeps_its_colors() {
+    assert_eq!(
+        payload(&gif(100, 2, &[&picture([0, 0, 100, 2], 2)]), window(10, 80)),
+        [255, 0, 0, 255].repeat(80)
+    );
+}
+
+#[test]
+fn gif_taller_than_the_terminal_limit_is_shrunk_to_the_limit() {
+    assert_eq!(
+        controls(&gif(1, 5000, &[&picture([0, 0, 1, 5000], 1)]), None)[0],
+        "a=T,q=2,f=32,s=1,v=4096,m=1"
+    );
+}
+
+#[test]
+fn damaged_gif_is_rejected() {
+    assert_eq!(render(&gif(2, 2, &[]), None), Err(Error::Damaged));
+}
+
+#[test]
+fn gif_wider_than_the_largest_size_is_rejected() {
+    assert_eq!(
+        render(&gif(16385, 1, &[&picture([0, 0, 1, 1], 1)]), None),
+        Err(Error::Large)
+    );
+}
+
+#[test]
+fn animation_is_sent_as_a_placement_its_frames_and_a_start() {
+    assert_eq!(
+        controls(
+            &gif(
+                2,
+                1,
+                &[
+                    &netscape(0),
+                    &delay(7),
+                    &picture([0, 0, 2, 1], 1),
+                    &delay(3),
+                    &picture([1, 0, 1, 1], 2),
+                ]
+            ),
+            None
+        ),
+        [
+            "a=T,q=2,f=32,s=2,v=1,I=1,m=0",
+            "a=a,q=2,I=1,r=1,z=70",
+            "a=f,q=2,f=32,s=2,v=1,I=1,X=1,z=30,m=0",
+            "a=a,q=2,I=1,s=3,v=1",
+        ]
+    );
+}
+
+#[test]
+fn animation_frames_hold_the_whole_screen() {
+    assert_eq!(
+        payloads(
+            &gif(
+                2,
+                1,
+                &[&picture([0, 0, 2, 1], 1), &picture([1, 0, 1, 1], 2)]
+            ),
+            None
+        ),
+        [
+            [7, 7, 7, 255, 7, 7, 7, 255].to_vec(),
+            Vec::new(),
+            [7, 7, 7, 255, 255, 0, 0, 255].to_vec(),
+            Vec::new(),
+        ]
+    );
+}
+
+#[test]
+fn animation_without_a_loop_count_plays_once() {
+    assert_eq!(
+        controls(
+            &gif(
+                1,
+                1,
+                &[&picture([0, 0, 1, 1], 1), &picture([0, 0, 1, 1], 2)]
+            ),
+            None
+        )
+        .last()
+        .map(String::as_str),
+        Some("a=a,q=2,I=1,s=3,v=2")
+    );
+}
+
+#[test]
+fn animation_with_a_loop_count_plays_the_loops_after_the_first_pass() {
+    assert_eq!(
+        controls(
+            &gif(
+                1,
+                1,
+                &[
+                    &netscape(2),
+                    &picture([0, 0, 1, 1], 1),
+                    &picture([0, 0, 1, 1], 2)
+                ]
+            ),
+            None
+        )
+        .last()
+        .map(String::as_str),
+        Some("a=a,q=2,I=1,s=3,v=4")
+    );
+}
+
+#[test]
+fn animation_frames_are_shrunk_to_the_size_of_the_first() {
+    assert_eq!(
+        controls(
+            &gif(
+                100,
+                2,
+                &[&picture([0, 0, 100, 2], 1), &picture([0, 0, 1, 1], 2)]
+            ),
+            window(10, 80)
+        ),
+        [
+            "a=T,q=2,f=32,s=80,v=1,I=1,m=0",
+            "a=a,q=2,I=1,r=1,z=100",
+            "a=f,q=2,f=32,s=80,v=1,I=1,X=1,z=100,m=0",
+            "a=a,q=2,I=1,s=3,v=2",
+        ]
+    );
+}
+
+#[test]
+fn animation_ends_with_one_newline_after_its_last_command() {
+    let output = render(
+        &gif(
+            1,
+            1,
+            &[&picture([0, 0, 1, 1], 1), &picture([0, 0, 1, 1], 2)],
+        ),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            output.ends_with(b"v=2\x1b\\\n"),
+            output.iter().position(|&byte| byte == b'\n')
+        ),
+        (true, Some(output.len() - 1))
+    );
+}
+
+#[test]
+fn animation_that_reaches_the_last_column_ends_without_a_newline() {
+    assert_eq!(
+        render(
+            &gif(
+                80,
+                1,
+                &[&picture([0, 0, 80, 1], 1), &picture([0, 0, 1, 1], 2)]
+            ),
+            window(10, 80)
+        )
+        .unwrap()
+        .last(),
+        Some(&b'\\')
+    );
+}
+
+#[test]
+fn animation_whose_first_frame_is_damaged_is_rejected() {
+    assert_eq!(
+        render(
+            &gif(
+                1,
+                1,
+                &[
+                    &[
+                        &[0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2][..],
+                        &blocks(&pack(&[4, 7]))
+                    ]
+                    .concat(),
+                    &picture([0, 0, 1, 1], 2)
+                ]
+            ),
+            None
+        ),
+        Err(Error::Damaged)
+    );
+}
+
+#[test]
+fn animation_stops_at_a_damaged_frame() {
+    assert_eq!(
+        controls(
+            &gif(
+                1,
+                1,
+                &[
+                    &picture([0, 0, 1, 1], 1),
+                    &[
+                        &[0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2][..],
+                        &blocks(&pack(&[4, 7]))
+                    ]
+                    .concat(),
+                    &picture([0, 0, 1, 1], 2)
+                ]
+            ),
+            None
+        ),
+        [
+            "a=T,q=2,f=32,s=1,v=1,I=1,m=0",
+            "a=a,q=2,I=1,r=1,z=100",
+            "a=a,q=2,I=1,s=3,v=2",
+        ]
+    );
+}
+
+#[test]
+fn error_names_a_file_in_an_unknown_format() {
+    assert_eq!(
+        Error::Format.to_string(),
+        "the file is not in an image format that icat reads"
+    );
 }
 
 #[test]

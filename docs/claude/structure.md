@@ -25,19 +25,21 @@ Dartel/
 │   │       └── search_test.rs
 │   ├── dartel-icat/          # Image files as kitty graphics commands, Unix only
 │   │   ├── src/
-│   │   │   └── lib.rs        # Window size of a terminal, choice between the PNG as it is and shrunk RGBA pixels, chunked escape codes
+│   │   │   └── lib.rs        # Window size of a terminal, choice between the PNG as it is and RGBA pixels, animation commands, chunked escape codes
 │   │   └── tests/
 │   │       └── icat_test.rs
 │   ├── dartel-image/         # Image decoders, no dependency
 │   │   ├── src/
-│   │   │   ├── lib.rs        # Image and its constructors
+│   │   │   ├── lib.rs        # Image and its constructors, the frame and animation types
 │   │   │   ├── base64.rs     # Base64 decoder and encoder
+│   │   │   ├── gif.rs        # GIF decoder, the frames of an animation one screen at a time
 │   │   │   ├── inflate.rs    # Deflate and zlib decoder
 │   │   │   ├── png.rs        # PNG decoder with a side limit, size from the header
 │   │   │   ├── scale.rs      # Crop, scale, and premultiply, scale with straight alpha
 │   │   │   └── sixel.rs      # Sixel decoder
 │   │   └── tests/
 │   │       ├── base64_test.rs
+│   │       ├── gif_test.rs
 │   │       ├── image_test.rs
 │   │       ├── inflate_test.rs
 │   │       ├── png_test.rs

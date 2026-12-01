@@ -7,19 +7,22 @@ files and writes them.
 
 ```mermaid
 flowchart TD
-    file["Bytes of one file"] --> size{"png size reads a header"}
-    size -- no --> format["Error Format"]
-    size -- yes --> small{"Both sides at most MAX_SIDE"}
+    file["Bytes of one file"] --> small{"PNG with both sides at most MAX_SIDE"}
     small -- yes --> wide{"Wider than the window"}
     wide -- yes --> columns["PNG as it is, f=100 with c set to the columns"]
     wide -- no --> plain["PNG as it is, f=100"]
-    small -- no --> huge{"A side past LARGEST"}
+    small -- no --> size{"png size or gif size reads a header"}
+    size -- no --> format["Error Format"]
+    size -- yes --> huge{"A side past LARGEST"}
     huge -- yes --> large["Error Large"]
-    huge -- no --> decode["png decode_within, then Image scaled"]
+    huge -- no --> several{"GIF with more than one frame"}
+    several -- no --> decode["png decode_within or gif decode, then Image scaled when the image is too large"]
     decode --> pixels["RGBA pixels, f=32 with s and v"]
+    several -- yes --> film["First frame with an image number, a=f for each later frame, a=a to start"]
     columns --> chunks["Base64 in chunks of 4096 characters, m=1 on all but the last"]
     plain --> chunks
     pixels --> chunks
+    film --> chunks
 ```
 
 - `Window::of` reads the columns and the pixel width of the terminal from the
@@ -29,12 +32,27 @@ flowchart TD
 - A PNG that the terminal can decode is sent as it is, so the command does
   not inflate it. When it is wider than the window, `c` names the columns of
   the window and the terminal computes the rows from the aspect ratio.
-- `MAX_SIDE` is the limit of the terminal, so an image past it is decoded by
-  the command. `png::decode_within` takes the side limit, 16384 pixels here,
-  and `Image::scaled` shrinks the image to the width of the window and
-  `MAX_SIDE` on each side by averaging the covered pixels, weighted by alpha.
+- `MAX_SIDE` is the limit of the terminal, so a PNG past it is decoded by the
+  command, and so is every GIF, which the terminal cannot read. The decoders
+  take the side limit, 16384 pixels here. `Image::scaled` shrinks the image to
+  the width of the window and `MAX_SIDE` on each side by averaging the covered
+  pixels, weighted by alpha, and only when the image is larger than that.
+  Otherwise the pixels are sent as they were decoded.
+- A GIF with more than one frame is sent as an animation. `Frames::count`
+  walks the blocks of the file without decoding, so a still GIF is decoded
+  once. `animate` takes any `Animation`, which hands out one composed screen
+  at a time, so the command never holds every frame. It sends the first frame
+  as the placement with the image number 1, sets the gap of that frame with
+  `a=a` and `r=1`, sends each later frame with `a=f`, `X=1`, and its gap in
+  `z`, and starts the animation with `a=a`, `s=3`, and the loop count in `v`.
+  A number names the newest image that carries it, so one fixed number serves
+  every file. Every frame is shrunk to the size of the first.
+- The terminal refuses a frame once the root frame and the frames of one image
+  pass 256 MiB, so `animate` stops before the frame that would pass it.
+  `QUOTA` in `dartel-icat` holds the same value as `QUOTA` in `graphics.rs`.
 - Every command carries `q=2`, because the command reads no reply and a reply
   would reach the shell as typed input.
 - The image starts with a carriage return. A newline follows only when the
   image stops short of the last column, because a placement that reaches it
-  moves the cursor to the next line.
+  moves the cursor to the next line. For an animation it follows the last
+  command.
