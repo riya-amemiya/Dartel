@@ -52,7 +52,8 @@ flowchart TD
   every file. Every frame is shrunk to the size of the first.
 - The terminal refuses a frame once the root frame and the frames of one image
   pass 256 MiB, so `animate` stops before the frame that would pass it.
-  `QUOTA` in `dartel-icat` holds the same value as `QUOTA` in `graphics.rs`.
+  `QUOTA` in `dartel-icat` holds the same value as `QUOTA` in
+  `graphics/mod.rs`.
 - Every command carries `q=2`, because the command reads no reply and a reply
   would reach the shell as typed input.
 - The image starts with a carriage return. A newline follows only when the

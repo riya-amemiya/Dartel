@@ -1,0 +1,168 @@
+mod animation;
+mod command;
+mod delete;
+mod frames;
+mod place;
+mod store;
+mod transmit;
+
+use std::collections::{HashMap, VecDeque};
+use std::ops::Range;
+use std::sync::{Arc, Weak};
+use std::time::Instant;
+
+use dartel_image::{Image, MAX_SIDE};
+
+const QUOTA: usize = 256 << 20;
+const MAX_UPLOAD: usize = MAX_SIDE as usize * MAX_SIDE as usize * 4;
+const MAX_INFLATED: usize = 64 << 20;
+const MAX_SIXEL: usize = 32 << 20;
+const DEFAULT_CELL: [u16; 2] = [8, 16];
+const DEFAULT_GAP: i64 = 40;
+const MISSING_IMAGE: &str = "ENOENT:no image with this id";
+const MISSING_FRAME: &str = "ENOENT:no frame with this number";
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub serial: u64,
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Tile {
+    pub picture: Arc<Picture>,
+    pub column: u16,
+    pub left: u16,
+    pub top: u16,
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    pub cell: [u16; 2],
+    pub(super) image: u32,
+    pub(super) placement: u32,
+    pub(super) fragile: bool,
+}
+
+impl Tile {
+    #[must_use]
+    pub fn columns(&self) -> Range<usize> {
+        let first = usize::from(self.column);
+        first
+            ..first
+                + (usize::from(self.left) + self.width as usize).div_ceil(usize::from(self.cell[0]))
+    }
+
+    pub(super) fn slice(&self, columns: Range<usize>) -> Tile {
+        let skip = ((columns.start - usize::from(self.column)) * usize::from(self.cell[0])) as u32;
+        Tile {
+            column: columns.start as u16,
+            x: self.x + skip,
+            width: (self.width - skip).min((columns.len() * usize::from(self.cell[0])) as u32),
+            ..self.clone()
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Anchor {
+    #[default]
+    Cursor,
+    Placeholder,
+    Relative,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Command {
+    action: u8,
+    quiet: u32,
+    format: u32,
+    medium: u8,
+    compression: u8,
+    more: bool,
+    width: u32,
+    height: u32,
+    id: u32,
+    number: u32,
+    placement: u32,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    offset: [u32; 2],
+    columns: u32,
+    rows: u32,
+    stay: bool,
+    anchor: Anchor,
+    delete: u8,
+    depth: i64,
+}
+
+struct Spot {
+    picture: Arc<Picture>,
+    left: u32,
+    top: u32,
+    rows: u32,
+    image: u32,
+    placement: u32,
+    fragile: bool,
+}
+
+#[derive(Clone, Debug)]
+struct Virtual {
+    image: u32,
+    placement: u32,
+    picture: Arc<Picture>,
+    cell: [u16; 2],
+}
+
+#[derive(Clone, Debug)]
+struct Showing {
+    picture: Weak<Picture>,
+    source: [u32; 4],
+    inner: [u32; 2],
+    area: [u32; 2],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Play {
+    Stopped,
+    Loading,
+    Running,
+}
+
+#[derive(Clone, Debug)]
+struct Frame {
+    image: Arc<Image>,
+    gap: i64,
+}
+
+#[derive(Clone, Debug)]
+struct Animation {
+    frames: Vec<Frame>,
+    root_gap: i64,
+    current: usize,
+    play: Play,
+    loops: u32,
+    played: u32,
+    shown: Option<Instant>,
+    stale: bool,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Graphics {
+    cell: [u16; 2],
+    images: HashMap<u32, Arc<Image>>,
+    order: VecDeque<u32>,
+    numbers: HashMap<u32, u32>,
+    animations: HashMap<u32, Animation>,
+    showings: HashMap<u32, Vec<Showing>>,
+    virtuals: Vec<Virtual>,
+    upload: Option<(Command, Option<Vec<u8>>)>,
+    sixel: Option<(bool, Vec<u8>)>,
+    placed: Vec<Weak<Picture>>,
+    serial: u64,
+    assigned: u32,
+}

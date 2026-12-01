@@ -121,7 +121,10 @@ Dartel/
 │   └── terminal/             # Parser, terminal state, search, and the PTY
 │       ├── vt/                   # dartel-vt, the VT parser, depends on memchr and hc-internal
 │       │   ├── src/
-│       │   │   ├── lib.rs        # Parser state machine and the Perform trait
+│       │   │   ├── lib.rs        # Perform trait, Parser, and Parser::advance
+│       │   │   ├── ground.rs     # Fast paths for printable runs, CSI sequences, and UTF-8
+│       │   │   ├── machine.rs    # State machine that takes one byte at a time, ESC, CSI, and DCS dispatch
+│       │   │   ├── strings.rs    # OSC, DCS, and APC strings
 │       │   │   ├── params.rs     # CSI parameters and subparameters
 │       │   │   └── scan/         # Length of the leading printable ASCII run
 │       │   │       ├── mod.rs    # Picks the implementation by target feature
@@ -144,15 +147,35 @@ Dartel/
 │       │   │   ├── cell.rs       # 8-byte cell
 │       │   │   ├── charset.rs    # DEC special graphics
 │       │   │   ├── color.rs      # Rgb, Color, Palette, xterm 256-color table
-│       │   │   ├── find.rs       # Scrollback search, text extraction, words, link targets, prompt rows
-│       │   │   ├── graphics.rs   # Kitty graphics commands, animation, and virtual placements, Sixel placement, pictures and tiles
+│       │   │   ├── find/         # Reading of the screen and the scrollback
+│       │   │   │   ├── mod.rs    # Point, Span, Selection, Target
+│       │   │   │   ├── link.rs   # Words, lines, link targets, path candidates
+│       │   │   │   ├── prompt.rs # Prompt rows, command output, command lines
+│       │   │   │   └── text.rs   # Scrollback search and text extraction
+│       │   │   ├── graphics/     # Images
+│       │   │   │   ├── mod.rs    # Picture, Tile, Command, Animation, Graphics, and their limits
+│       │   │   │   ├── animation.rs # Animation control and the frame that is due
+│       │   │   │   ├── command.rs # Kitty graphics command parsing, chunks, replies
+│       │   │   │   ├── delete.rs # Deletion of images and placements
+│       │   │   │   ├── frames.rs # Animation frames and their composition
+│       │   │   │   ├── place.rs  # Placements, virtual placements, Sixel placement, tiles on rows
+│       │   │   │   ├── store.rs  # Stored images, their ids, and the quota
+│       │   │   │   └── transmit.rs # Image data of a transmission
 │       │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow
 │       │   │   ├── modes.rs      # Terminal mode flags
 │       │   │   ├── osc.rs        # OSC title, palette, clipboard, directory, link, notification, progress, and shell mark sequences
 │       │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
 │       │   │   ├── placeholder.rs # Unicode placeholder character, row and column diacritics, cell resolution
-│       │   │   ├── row.rs        # Row edits, wide characters, combining marks, shell marks, image tiles
-│       │   │   ├── screen.rs     # Writing, cursor movement, erase, alternate screen
+│       │   │   ├── row/          # One row of cells
+│       │   │   │   ├── mod.rs    # Row, Extras, flags, cells, shell marks
+│       │   │   │   ├── edit.rs   # Row edits, wide characters, release of a range
+│       │   │   │   └── extras.rs # Combining marks, image tiles, the command line of an output row
+│       │   │   ├── screen/       # Term methods that change the screen
+│       │   │   │   ├── mod.rs    # Pen style, style interning, damage of a line
+│       │   │   │   ├── cursor.rs # Linefeed, tabs, cursor movement, saved cursor
+│       │   │   │   ├── edit.rs   # Scrolling, insert, delete, erase, scroll region
+│       │   │   │   ├── reset.rs  # Alternate screen, soft reset, reset
+│       │   │   │   └── write.rs  # Writing of ASCII runs and characters, wrap, repeat
 │       │   │   ├── sgr.rs        # SGR attributes and colors
 │       │   │   └── style.rs      # Style interning
 │       │   └── tests/

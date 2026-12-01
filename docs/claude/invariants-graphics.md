@@ -21,7 +21,7 @@
   RGBA path.
 - An animation goes through `animate` in `dartel-icat`, which takes any
   `Animation` and holds one frame at a time. `QUOTA` there equals `QUOTA` in
-  `graphics.rs`, because the terminal refuses the frame that passes it and
+  `graphics/mod.rs`, because the terminal refuses the frame that passes it and
   the command reads no reply that would say so.
 - A virtual placement of a Unicode placeholder holds its `Picture` in
   `Graphics::virtuals` and puts no tile on a row. The U+10EEEE cells that show
