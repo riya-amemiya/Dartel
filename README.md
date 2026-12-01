@@ -21,6 +21,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - Programming ligatures such as `->` and `!=` when the font has them, each covering the cells of its characters
 - Box drawing characters, block elements, and the Powerline arrows drawn by Dartel to fill the cell, so lines join without gaps between cells and rows
 - Images through Sixel and the kitty graphics protocol
+- `dartel icat` shows PNG files in the terminal
 - The kitty keyboard protocol
 - Shell integration through OSC 133 and OSC 7
 - `dartel` subcommands that list, read, type into, open, and wait on tabs through a Unix socket, for agents and scripts, off by default
@@ -311,6 +312,19 @@ An image is at most 4096 pixels on each side. Each tab keeps up to 256 MiB of im
 - A new animation is stopped. The root frame has no gap until `a=a` gives it one, so a running animation skips it.
 - A frame number past the last frame gets `ENOENT`, and frame data outside the image gets `EINVAL`. A frame that would make the frames of one image larger than 256 MiB gets `ENOSPC`.
 - An animation plays only while one of its placements is on the screen of the active tab, and it waits where it is while it is out of view.
+
+### Showing image files
+
+`dartel icat FILE...` shows PNG files, one below the other, in the terminal that runs it. Dartel puts no `dartel` command on `PATH`, so run it as `"$DARTEL_BIN" icat FILE...` or through the `dartel` function under [Control socket](#control-socket).
+
+```console
+$ dartel icat photo.png diagram.png
+```
+
+- Each file is sent with the kitty graphics protocol inside the escape code, so the command works in Dartel and in other terminals that read PNG data that way. It reads no reply, and a terminal without the protocol shows nothing.
+- An image starts in the first column. One wider than the window is scaled to the width of the window, and its height follows its aspect ratio.
+- An image larger than 4096 pixels on a side is decoded by the command, shrunk to at most the width of the window and 4096 pixels on each side, and sent as RGBA pixels. An image larger than 16384 pixels on a side is refused.
+- A file that is not a PNG image, or one the command cannot read, stops the command with a message and status 1. The images before it stay on the screen.
 
 ## Settings
 

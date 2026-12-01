@@ -1,3 +1,31 @@
+const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+fn letters(first: u8, second: u8, third: u8) -> [u8; 4] {
+    let value = u32::from_be_bytes([0, first, second, third]);
+    [18, 12, 6, 0].map(|shift| ALPHABET[(value >> shift & 63) as usize])
+}
+
+#[must_use]
+pub fn encode(bytes: &[u8]) -> Vec<u8> {
+    let (triples, rest) = bytes.as_chunks::<3>();
+    let mut text = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
+    for &[first, second, third] in triples {
+        text.extend_from_slice(&letters(first, second, third));
+    }
+    match *rest {
+        [first] => {
+            text.extend_from_slice(&letters(first, 0, 0)[..2]);
+            text.extend_from_slice(b"==");
+        }
+        [first, second] => {
+            text.extend_from_slice(&letters(first, second, 0)[..3]);
+            text.push(b'=');
+        }
+        _ => {}
+    }
+    text
+}
+
 fn sextet(byte: u8) -> Option<u32> {
     Some(u32::from(match byte {
         b'A'..=b'Z' => byte - b'A',

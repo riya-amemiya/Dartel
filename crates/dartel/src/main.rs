@@ -15,11 +15,14 @@ mod words;
 use std::env;
 use std::error::Error;
 use std::ffi::OsString;
+use std::fmt::Display;
+use std::fs;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use dartel_config::Locations;
+use dartel_icat::Window;
 use winit::event_loop::EventLoop;
 
 use app::App;
@@ -29,6 +32,7 @@ const USAGE: &str = "usage: dartel
        dartel config save [FILE]
        dartel config load [FILE]
        dartel shell zsh | bash | fish
+       dartel icat FILE...
        dartel list [--socket PATH]
        dartel read ID [--lines N | --output] [--socket PATH]
        dartel send ID [--enter] [--socket PATH] TEXT...
@@ -79,6 +83,17 @@ fn shell(script: &str) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn icat(files: &[OsString]) -> Result<(), Box<dyn Error>> {
+    let window = Window::of(io::stdout());
+    for file in files {
+        let named = |error: &dyn Display| format!("{}: {error}", Path::new(file).display());
+        let data = fs::read(file).map_err(|error| named(&error))?;
+        io::stdout()
+            .write_all(&dartel_icat::render(&data, window).map_err(|error| named(&error))?)?;
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
     let words: Vec<&str> = arguments
@@ -92,6 +107,7 @@ fn main() -> ExitCode {
         ["shell", "zsh"] => shell(ZSH),
         ["shell", "bash"] => shell(BASH),
         ["shell", "fish"] => shell(FISH),
+        ["icat", _, ..] => icat(&arguments[1..]),
         [command, ..] if remote::COMMANDS.contains(command) => return remote::run(&arguments),
         _ => {
             eprintln!("{USAGE}");

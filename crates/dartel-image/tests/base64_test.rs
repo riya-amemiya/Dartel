@@ -1,4 +1,4 @@
-use dartel_image::base64::decode;
+use dartel_image::base64::{decode, encode};
 
 #[test]
 fn empty_input_decodes_to_nothing() {
@@ -53,4 +53,34 @@ fn single_trailing_character_is_rejected() {
 #[test]
 fn padding_inside_the_text_is_rejected() {
     assert_eq!(decode(b"Zg==Zg=="), None);
+}
+
+#[test]
+fn empty_input_encodes_to_nothing() {
+    assert_eq!(encode(b""), b"");
+}
+
+#[test]
+fn three_bytes_encode_to_four_characters() {
+    assert_eq!(encode(b"foo"), b"Zm9v");
+}
+
+#[test]
+fn one_trailing_byte_takes_two_padding_characters() {
+    assert_eq!(encode(b"f"), b"Zg==");
+}
+
+#[test]
+fn two_trailing_bytes_take_one_padding_character() {
+    assert_eq!(encode(b"fo"), b"Zm8=");
+}
+
+#[test]
+fn several_groups_encode_in_order() {
+    assert_eq!(encode(b"foobar"), b"Zm9vYmFy");
+}
+
+#[test]
+fn two_highest_values_encode_to_plus_and_slash() {
+    assert_eq!(encode(&[0xFB, 0xFF, 0xBF]), b"+/+/");
 }

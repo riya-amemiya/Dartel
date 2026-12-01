@@ -9,12 +9,12 @@ fn span(index: u32, from: u32, to: u32) -> Range<usize> {
 }
 
 impl Image {
-    #[must_use]
-    pub fn premultiplied(
+    fn resampled(
         &self,
         [left, top, across, down]: [u32; 4],
         width: u32,
         height: u32,
+        finish: impl Fn([u64; 4], u64) -> [u8; 4],
     ) -> Vec<u8> {
         let columns: Vec<Range<usize>> =
             (0..width).map(|index| span(index, across, width)).collect();
@@ -36,15 +36,43 @@ impl Image {
                         sum[3] += alpha;
                     }
                 }
-                let count = (rows.len() * column.len()) as u64;
-                pixels.extend_from_slice(&[
-                    ((sum[0] + 255 * count / 2) / (255 * count)) as u8,
-                    ((sum[1] + 255 * count / 2) / (255 * count)) as u8,
-                    ((sum[2] + 255 * count / 2) / (255 * count)) as u8,
-                    ((sum[3] + count / 2) / count) as u8,
-                ]);
+                pixels.extend_from_slice(&finish(sum, (rows.len() * column.len()) as u64));
             }
         }
         pixels
+    }
+
+    #[must_use]
+    pub fn premultiplied(&self, source: [u32; 4], width: u32, height: u32) -> Vec<u8> {
+        self.resampled(source, width, height, |sum, count| {
+            [
+                ((sum[0] + 255 * count / 2) / (255 * count)) as u8,
+                ((sum[1] + 255 * count / 2) / (255 * count)) as u8,
+                ((sum[2] + 255 * count / 2) / (255 * count)) as u8,
+                ((sum[3] + count / 2) / count) as u8,
+            ]
+        })
+    }
+
+    #[must_use]
+    pub fn scaled(&self, width: u32, height: u32) -> Image {
+        Image {
+            width,
+            height,
+            pixels: self.resampled(
+                [0, 0, self.width, self.height],
+                width,
+                height,
+                |sum, count| {
+                    let alpha = sum[3].max(1);
+                    [
+                        ((sum[0] + alpha / 2) / alpha) as u8,
+                        ((sum[1] + alpha / 2) / alpha) as u8,
+                        ((sum[2] + alpha / 2) / alpha) as u8,
+                        ((sum[3] + count / 2) / count) as u8,
+                    ]
+                },
+            ),
+        }
     }
 }

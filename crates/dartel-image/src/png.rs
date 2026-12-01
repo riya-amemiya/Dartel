@@ -42,7 +42,7 @@ struct Header {
 }
 
 impl Header {
-    fn parse(data: &[u8]) -> Option<Header> {
+    fn parse(data: &[u8], side: u32) -> Option<Header> {
         let &[
             w0,
             w1,
@@ -68,7 +68,7 @@ impl Header {
             color,
             interlaced: interlace == 1,
         };
-        let sides = 1..=MAX_SIDE as usize;
+        let sides = 1..=side as usize;
         (sides.contains(&header.width)
             && sides.contains(&header.height)
             && match color {
@@ -236,7 +236,42 @@ fn unfilter(kind: u8, step: usize, previous: &[u8], line: &mut [u8]) -> Option<(
 }
 
 #[must_use]
+pub fn size(data: &[u8]) -> Option<[u32; 2]> {
+    let &[
+        0,
+        0,
+        0,
+        13,
+        b'I',
+        b'H',
+        b'D',
+        b'R',
+        w0,
+        w1,
+        w2,
+        w3,
+        h0,
+        h1,
+        h2,
+        h3,
+        ..,
+    ] = data.strip_prefix(&SIGNATURE)?
+    else {
+        return None;
+    };
+    Some([
+        u32::from_be_bytes([w0, w1, w2, w3]),
+        u32::from_be_bytes([h0, h1, h2, h3]),
+    ])
+}
+
+#[must_use]
 pub fn decode(data: &[u8]) -> Option<Image> {
+    decode_within(data, MAX_SIDE)
+}
+
+#[must_use]
+pub fn decode_within(data: &[u8], side: u32) -> Option<Image> {
     let mut rest = data.strip_prefix(&SIGNATURE)?;
     let mut header = None;
     let (mut palette, mut alpha): (&[u8], &[u8]) = (&[], &[]);
@@ -251,7 +286,7 @@ pub fn decode(data: &[u8]) -> Option<Image> {
         }
         rest = tail;
         match kind {
-            b"IHDR" => header = Some(Header::parse(payload)?),
+            b"IHDR" => header = Some(Header::parse(payload, side)?),
             b"PLTE" => palette = payload,
             b"tRNS" => alpha = payload,
             b"IDAT" => body.extend_from_slice(payload),
@@ -293,5 +328,9 @@ pub fn decode(data: &[u8]) -> Option<Image> {
             rest = tail;
         }
     }
-    Image::from_rgba(header.width as u32, header.height as u32, pixels)
+    Some(Image {
+        width: header.width as u32,
+        height: header.height as u32,
+        pixels,
+    })
 }
