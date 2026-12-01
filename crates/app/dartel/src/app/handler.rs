@@ -1,0 +1,118 @@
+use std::time::Instant;
+
+use winit::application::ApplicationHandler;
+use winit::event::{StartCause, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::window::WindowId;
+
+use super::{App, View};
+use crate::session::Signal;
+use crate::settings::Settings;
+
+impl ApplicationHandler<Signal> for App {
+    fn new_events(&mut self, _event_loop: &ActiveEventLoop, cause: StartCause) {
+        if matches!(cause, StartCause::ResumeTimeReached { .. }) {
+            for view in &mut self.views {
+                if view.drift.is_some_and(|due| due <= Instant::now()) {
+                    view.glide();
+                }
+                if view.deadline().is_some() {
+                    view.animation = None;
+                    view.window.request_redraw();
+                }
+            }
+            if let Some(settings) = &mut self.settings
+                && settings
+                    .deadline()
+                    .is_some_and(|deadline| deadline <= Instant::now())
+            {
+                settings.wake();
+            }
+        }
+    }
+
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if !self.views.is_empty() {
+            return;
+        }
+        match self.view(event_loop, None) {
+            Ok(view) => self.views.push(view),
+            Err(error) => {
+                eprintln!("dartel: {error}");
+                event_loop.exit();
+            }
+        }
+        #[cfg(target_os = "macos")]
+        self.install_menu();
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, signal: Signal) {
+        match signal {
+            Signal::Wake(id) => self.signal(event_loop, id, View::wake),
+            Signal::Exit(id) => self.signal(event_loop, id, View::close),
+            Signal::Control => self.answer(),
+            #[cfg(target_os = "macos")]
+            Signal::Menu(action) => self.command(event_loop, action),
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if let Some(settings) = &mut self.settings
+            && settings.id() == id
+        {
+            if matches!(event, WindowEvent::CloseRequested) {
+                self.settings = None;
+            } else if let Some(config) = settings.event(&event) {
+                self.adopt(config);
+            }
+            return;
+        }
+        let Some(index) = self.views.iter().position(|view| view.window.id() == id) else {
+            return;
+        };
+        let view = &mut self.views[index];
+        match event {
+            WindowEvent::CloseRequested => {
+                for tab in view.tabs.drain(..) {
+                    tab.session.close();
+                }
+            }
+            WindowEvent::Resized(size) => view.resize(size),
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => view.rescale(scale_factor),
+            WindowEvent::RedrawRequested => view.redraw(),
+            WindowEvent::Focused(focused) => view.focus(focused),
+            WindowEvent::ModifiersChanged(modifiers) => view.modify(modifiers),
+            WindowEvent::KeyboardInput { event, .. } => {
+                view.key(&event);
+                if let Some(request) = view.request.take() {
+                    self.serve(event_loop, index, request);
+                }
+            }
+            WindowEvent::Ime(ime) => view.ime(ime),
+            WindowEvent::DroppedFile(path) => view.drop_file(&path),
+            WindowEvent::MouseWheel { delta, .. } => view.wheel(delta),
+            WindowEvent::CursorMoved { position, .. } => view.point(position),
+            WindowEvent::CursorLeft { .. } => view.leave_window(),
+            WindowEvent::MouseInput { state, button, .. } => view.press(button, state),
+            _ => {}
+        }
+        self.finish(event_loop, index);
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "macos")]
+        if let Some(menu) = &mut self.menu
+            && let Some(view) = self.views.iter().find(|view| view.focused)
+        {
+            menu.check(view.tabs[view.active].mouse);
+        }
+        event_loop.set_control_flow(
+            self.views
+                .iter()
+                .filter_map(View::deadline)
+                .chain(self.settings.as_ref().and_then(Settings::deadline))
+                .min()
+                .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
+        );
+    }
+}

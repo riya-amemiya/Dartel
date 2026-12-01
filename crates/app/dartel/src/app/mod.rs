@@ -1,0 +1,172 @@
+mod actions;
+mod calls;
+mod command_palette;
+mod draw;
+mod handler;
+mod keyboard;
+mod mouse;
+mod prompt;
+mod search;
+mod selection;
+mod shortcuts;
+mod tabs;
+mod view;
+mod windows;
+
+use std::cell::{Cell, RefCell};
+use std::io;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use dartel_config::{Action, Config, Locations};
+use dartel_render::{Choice, Gpu, Library, Scene, TabState};
+use dartel_term::{Point, Progress, Selection, Span};
+use winit::dpi::{PhysicalPosition, PhysicalSize};
+use winit::event::Modifiers;
+use winit::event_loop::EventLoopProxy;
+use winit::window::Window;
+
+use crate::control::{Call, Control};
+use crate::palette::Usage;
+use crate::session::{Session, Signal};
+use crate::settings::Settings;
+
+const BLINK: Duration = Duration::from_millis(500);
+const PROGRESS_TIMEOUT: Duration = Duration::from_secs(15);
+
+pub struct App {
+    proxy: EventLoopProxy<Signal>,
+    config: Config,
+    locations: Option<Locations>,
+    library: Option<JoinHandle<Library>>,
+    common: Rc<Common>,
+    views: Vec<View>,
+    settings: Option<Settings>,
+    calls: Receiver<Call>,
+    caller: Sender<Call>,
+    control: Option<Control>,
+    #[cfg(target_os = "macos")]
+    menu: Option<crate::menu::Bar>,
+}
+
+struct Common {
+    spawned: Cell<u64>,
+    socket: RefCell<Option<PathBuf>>,
+}
+
+enum Request {
+    Window(Option<PathBuf>),
+    Apply(Box<Config>),
+    Settings,
+}
+
+#[derive(Default)]
+struct Search {
+    query: String,
+    matches: Vec<Span>,
+    current: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Transfer {
+    Save,
+    Load,
+}
+
+struct Ask {
+    transfer: Transfer,
+    path: String,
+}
+
+enum Source {
+    Actions(Usage),
+    Lines(Vec<(usize, String)>),
+}
+
+#[derive(Clone, Copy)]
+enum Pick {
+    Action(Action),
+    Line(usize),
+}
+
+struct CommandPalette {
+    source: Source,
+    query: String,
+    picks: Vec<Pick>,
+    choices: Vec<Choice>,
+    selected: usize,
+}
+
+impl CommandPalette {
+    fn new(source: Source) -> CommandPalette {
+        CommandPalette {
+            source,
+            query: String::new(),
+            picks: Vec::new(),
+            choices: Vec::new(),
+            selected: 0,
+        }
+    }
+}
+
+struct Tab {
+    session: Session,
+    title: String,
+    anchor: Option<(Point, bool)>,
+    selection: Option<Selection>,
+    search: Option<Search>,
+    held: Option<Instant>,
+    mouse: bool,
+    running: bool,
+    attention: bool,
+    progress: Option<(Progress, Instant)>,
+}
+
+struct View {
+    window: Arc<Window>,
+    gpu: Gpu,
+    scene: Scene,
+    proxy: EventLoopProxy<Signal>,
+    config: Config,
+    locations: Option<Locations>,
+    home: Option<PathBuf>,
+    host: String,
+    base_size: f64,
+    size: PhysicalSize<u32>,
+    tabs: Vec<Tab>,
+    labels: Vec<String>,
+    states: Vec<TabState>,
+    progress: Vec<Option<Progress>>,
+    active: usize,
+    common: Rc<Common>,
+    request: Option<Request>,
+    ask: Option<Ask>,
+    palette: Option<CommandPalette>,
+    notice: Option<(String, Instant)>,
+    modifiers: Modifiers,
+    preedit: String,
+    focused: bool,
+    seen: Instant,
+    pointer: PhysicalPosition<f64>,
+    present: bool,
+    wheel: f64,
+    pressed: Option<u8>,
+    swallowed: u8,
+    reported: Option<(usize, usize)>,
+    blink: Instant,
+    blinking: bool,
+    animation: Option<Instant>,
+    drift: Option<Instant>,
+    caret: Option<(usize, usize)>,
+    clicks: Option<(Instant, Point, u8)>,
+}
+
+pub fn scan() -> io::Result<JoinHandle<Library>> {
+    thread::Builder::new()
+        .name("dartel-fonts".into())
+        .spawn(Library::load)
+}
