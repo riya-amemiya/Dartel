@@ -201,6 +201,19 @@ dartel wait ID [--timeout SECONDS]
 
 Each of them also takes `--socket PATH`. Options of `send` and `open` come before the text and the command, and `--` ends the options.
 
+Dartel puts no `dartel` command on `PATH`. On macOS the executable is `Dartel.app/Contents/MacOS/dartel`, and a shell that Dartel starts has its absolute path in `DARTEL_BIN`. With fish set up by Home Manager, this `programs.fish.interactiveShellInit` loads the shell integration and, only in a shell that Dartel started, defines a `dartel` function that runs the executable with its arguments:
+
+```nix
+interactiveShellInit = ''
+  test -n "$DARTEL_BIN"; and "$DARTEL_BIN" shell fish | source
+  if test -n "$DARTEL_BIN"
+      function dartel
+          "$DARTEL_BIN" $argv
+      end
+  end
+'';
+```
+
 `dartel list` prints one line per tab of every window. The fields are separated by tabs: the id of the tab, the number of its window counted from 1 in the order the windows opened, the number of the tab counted from 1 in its window, `1` for the active tab of its window and `0` otherwise, `1` while a command runs in the tab and `0` otherwise, the working directory that the shell reported with OSC 7 or nothing, and the title. Control characters in the directory and the title become spaces.
 
 ```console
