@@ -5,7 +5,7 @@ use std::fmt;
 use std::io::Write;
 use std::os::fd::AsFd;
 
-use dartel_image::{Animation, Image, MAX_SIDE, Repeat, base64, gif, png};
+use dartel_image::{Animation, Image, MAX_SIDE, Repeat, base64, gif, jpeg, png};
 use rustix::termios::tcgetwinsize;
 
 pub const LARGEST: u32 = 16384;
@@ -157,6 +157,7 @@ pub fn render(data: &[u8], window: Option<Window>) -> Result<Vec<u8>, Error> {
     }
     let [width, height] = png::size(data)
         .or_else(|| gif::size(data))
+        .or_else(|| jpeg::size(data))
         .ok_or(Error::Format)?;
     if width.max(height) > LARGEST {
         return Err(Error::Large);
@@ -172,6 +173,7 @@ pub fn render(data: &[u8], window: Option<Window>) -> Result<Vec<u8>, Error> {
     }
     let image = png::decode_within(data, LARGEST)
         .or_else(|| gif::decode(data, LARGEST))
+        .or_else(|| jpeg::decode(data, LARGEST))
         .ok_or(Error::Damaged)?;
     Ok(escape(
         &format!("f=32,s={across},v={down}"),
