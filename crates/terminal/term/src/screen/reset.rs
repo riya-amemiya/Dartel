@@ -1,0 +1,69 @@
+use crate::charset::Charset;
+use crate::graphics::Graphics;
+use crate::{Cell, Cursor, Modes, Outbox, Saved, Style, StyleId, Term};
+
+impl Term {
+    pub(crate) fn set_alternate(&mut self, enable: bool, clear: bool) {
+        if enable == self.modes.contains(Modes::ALTERNATE) {
+            return;
+        }
+        std::mem::swap(&mut self.grid, &mut self.inactive);
+        std::mem::swap(&mut self.saved, &mut self.inactive_saved);
+        std::mem::swap(&mut self.keyboard, &mut self.inactive_keyboard);
+        self.modes.set(Modes::ALTERNATE, enable);
+        if enable && clear {
+            let blank = self.blank();
+            self.grid.clear(blank);
+        }
+        self.display_offset = 0;
+        self.damage.full = true;
+    }
+
+    pub(crate) fn alignment_test(&mut self) {
+        let (lines, cols) = (self.lines(), self.cols());
+        for line in 0..lines {
+            self.grid
+                .row_mut(line)
+                .reset(cols, Cell::ascii(b'E', StyleId::DEFAULT));
+        }
+        self.top = 0;
+        self.bottom = lines - 1;
+        self.cursor = Cursor::default();
+        self.damage.full = true;
+    }
+
+    pub(crate) fn soft_reset(&mut self) {
+        self.modes.set(Modes::CURSOR_VISIBLE, true);
+        self.modes.set(Modes::AUTOWRAP, true);
+        self.modes.set(Modes::ORIGIN, false);
+        self.modes.set(Modes::INSERT, false);
+        self.modes.set(Modes::APP_CURSOR, false);
+        self.modes.set(Modes::APP_KEYPAD, false);
+        self.top = 0;
+        self.bottom = self.lines() - 1;
+        self.pen.style = Style::default();
+        self.restyle();
+        self.charsets = [Charset::default(); 4];
+        self.shift = 0;
+        self.saved = Saved::default();
+        self.cursor.pending_wrap = false;
+        self.refresh_fast_print();
+    }
+
+    pub(crate) fn reset(&mut self) {
+        *self = Term {
+            outbox: Outbox {
+                title_changed: !self.title.is_empty(),
+                progress_changed: self.outbox.progress_changed || self.progress.is_some(),
+                ..std::mem::take(&mut self.outbox)
+            },
+            graphics: Graphics::new(self.graphics.cell()),
+            ..Term::with_palette(
+                self.lines(),
+                self.cols(),
+                self.history_limit,
+                self.base_palette.clone(),
+            )
+        };
+    }
+}

@@ -1,0 +1,211 @@
+use unicode_width::UnicodeWidthChar;
+
+use crate::{Cursor, Modes, Term};
+
+#[inline]
+fn width(c: char) -> Option<usize> {
+    match c {
+        '\u{3041}'..='\u{3096}'
+        | '\u{30A1}'..='\u{30FA}'
+        | '\u{4E00}'..='\u{9FFF}'
+        | '\u{AC00}'..='\u{D7A3}'
+        | '\u{FF01}'..='\u{FF60}' => Some(2),
+        '\u{A1}'..='\u{AC}'
+        | '\u{AE}'..='\u{2FF}'
+        | '\u{391}'..='\u{3A1}'
+        | '\u{3A3}'..='\u{3FF}'
+        | '\u{400}'..='\u{482}'
+        | '\u{2500}'..='\u{259F}' => Some(1),
+        _ => c.width(),
+    }
+}
+
+impl Term {
+    #[inline]
+    pub(crate) fn write_ascii(&mut self, bytes: &[u8]) {
+        if !self.fast_print {
+            for &byte in bytes {
+                self.write_char(char::from(byte));
+            }
+            return;
+        }
+        let style = self.pen_id();
+        let cols = self.cols();
+        let Cursor {
+            line,
+            column,
+            pending_wrap,
+        } = self.cursor;
+        if !pending_wrap
+            && column + bytes.len() < cols
+            && let Some(&last) = bytes.last()
+        {
+            self.grid.row_mut(line).write_ascii(column, bytes, style);
+            self.touch(line);
+            self.cursor.column = column + bytes.len();
+            self.last_char = Some(char::from(last));
+            return;
+        }
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            if self.cursor.pending_wrap {
+                self.wrap();
+            }
+            let Cursor { line, column, .. } = self.cursor;
+            let count = rest.len().min(cols - column);
+            self.grid
+                .row_mut(line)
+                .write_ascii(column, &rest[..count], style);
+            self.touch(line);
+            rest = &rest[count..];
+            if column + count < cols {
+                self.cursor.column = column + count;
+            } else if self.modes.contains(Modes::AUTOWRAP) {
+                self.cursor.column = cols - 1;
+                self.cursor.pending_wrap = true;
+            } else {
+                self.cursor.column = cols - 1;
+                if let Some(last) = rest.last() {
+                    self.grid.row_mut(line).write_ascii(
+                        cols - 1,
+                        std::slice::from_ref(last),
+                        style,
+                    );
+                }
+                break;
+            }
+        }
+        self.last_char = bytes
+            .last()
+            .map(|&byte| char::from(byte))
+            .or(self.last_char);
+    }
+
+    pub(crate) fn write_chars(&mut self, chars: &[char]) {
+        let mut rest = chars;
+        while let Some(&first) = rest.first() {
+            let taken = self.write_span(rest);
+            if taken == 0 {
+                self.write_char(first);
+                rest = &rest[1..];
+            } else {
+                rest = &rest[taken..];
+            }
+        }
+    }
+
+    fn write_span(&mut self, chars: &[char]) -> usize {
+        if !self.fast_print || self.cursor.pending_wrap {
+            return 0;
+        }
+        let style = self.pen_id();
+        let cols = self.cols();
+        let Cursor { line, column, .. } = self.cursor;
+        let row = self.grid.row_mut(line);
+        let mut end = column;
+        let mut taken = 0;
+        for &c in chars {
+            let Some(span @ 1..) = width(c) else {
+                break;
+            };
+            if end + span >= cols {
+                break;
+            }
+            row.write(end, c, span, style);
+            end += span;
+            taken += 1;
+        }
+        if let Some(&last) = chars[..taken].last() {
+            self.touch(line);
+            self.cursor.column = end;
+            self.last_char = Some(last);
+        }
+        taken
+    }
+
+    pub(crate) fn write_char(&mut self, c: char) {
+        let c = if self.fast_print {
+            c
+        } else {
+            self.charsets[self.shift].translate(c)
+        };
+        let Some(width) = width(c) else {
+            return;
+        };
+        if width == 0 {
+            self.combine(c);
+            return;
+        }
+        if self.cursor.pending_wrap {
+            self.wrap();
+        }
+        let cols = self.cols();
+        if self.cursor.column + width > cols {
+            if !self.modes.contains(Modes::AUTOWRAP) {
+                return;
+            }
+            let blank = self.blank();
+            let Cursor { line, column, .. } = self.cursor;
+            self.grid.row_mut(line).erase(column..cols, blank);
+            self.touch(line);
+            self.wrap();
+        }
+        let style = self.pen_id();
+        let Cursor { line, column, .. } = self.cursor;
+        if self.modes.contains(Modes::INSERT) {
+            let blank = self.blank();
+            self.grid.row_mut(line).insert(column, width, blank);
+        }
+        self.grid.row_mut(line).write(column, c, width, style);
+        self.touch(line);
+        self.last_char = Some(c);
+        if column + width < cols {
+            self.cursor.column = column + width;
+        } else {
+            self.cursor.column = cols - 1;
+            self.cursor.pending_wrap = self.modes.contains(Modes::AUTOWRAP);
+        }
+    }
+
+    fn combine(&mut self, c: char) {
+        let Cursor {
+            line,
+            column,
+            pending_wrap,
+        } = self.cursor;
+        if pending_wrap || column > 0 {
+            self.grid
+                .row_mut(line)
+                .combine(column - usize::from(!pending_wrap), c);
+            self.touch(line);
+        }
+    }
+
+    fn wrap(&mut self) {
+        self.grid.row_mut(self.cursor.line).set_wrapped(true);
+        self.cursor.column = 0;
+        self.linefeed();
+    }
+
+    pub(crate) fn repeat(&mut self, count: usize) {
+        if let Some(c) = self.last_char {
+            for _ in 0..count {
+                self.write_char(c);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use unicode_width::UnicodeWidthChar;
+
+    use super::width;
+
+    #[test]
+    fn width_matches_the_width_table_for_every_character() {
+        for c in (0..=0x0010_FFFF).filter_map(char::from_u32) {
+            assert_eq!(width(c), c.width(), "{c:?}");
+        }
+    }
+}

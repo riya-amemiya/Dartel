@@ -72,7 +72,7 @@ flowchart TD
 
 | Crate | Modules | Responsibility |
 | --- | --- | --- |
-| `dartel-vt` | `lib`, `params`, `scan` | VT state machine that calls a `Perform` implementation, and the length of the leading run of printable ASCII with NEON, SSE2, and scalar implementations |
+| `dartel-vt` | `lib`, `ground`, `machine`, `strings`, `params`, `scan` | VT state machine that calls a `Perform` implementation, and the length of the leading run of printable ASCII with NEON, SSE2, and scalar implementations |
 | `dartel-search` | `lib` | Literal and regex search over a byte buffer, and the URL around a byte offset |
 | `dartel-image` | `lib`, `scale` | RGBA pixels of an image, the frames of an animation, and scaling into premultiplied pixels or pixels with straight alpha |
 | `dartel-base64` | `lib` | Base64 decoding and encoding |
