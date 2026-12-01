@@ -1,9 +1,9 @@
 use dartel_config::Action;
+use dartel_palette::Usage;
 use dartel_term::Modes;
 
 use super::{CommandPalette, Request, Search, Source, Transfer, View};
 use crate::clipboard;
-use crate::palette::Usage;
 use crate::words::words;
 
 const TABS: [Action; 9] = [

@@ -32,8 +32,9 @@ it, so open the one whose work matches the change.
   before changing `Scene`, `Gpu`, quads, glyphs, drawn box and block
   characters, fonts, ligatures, or emoji sequences in `dartel-render`.
 - Read [`docs/claude/invariants-windows.md`](docs/claude/invariants-windows.md)
-  before changing the reader thread, windows, tabs, `App`, `View`, the
-  control socket, or the crash hook in the `dartel` crate.
+  before changing the reader thread, windows, tabs, `App`, `View`, or the
+  crash hook in the `dartel` crate, or the control socket in it and in
+  `dartel-control`.
 - Read [`docs/claude/invariants-settings.md`](docs/claude/invariants-settings.md)
   before changing `Config`, the TOML file, the state file, the settings
   window, shortcuts, actions, the macOS menu bar, or the command palette.
@@ -103,14 +104,15 @@ it, so open the one whose work matches the change.
   and the swap of glyph quads, `emoji.rs` the search for emoji sequences,
   `frame.rs` the scroll thumb, and `mod.rs` the leftover height of the grid.
   `font/fallback.rs` unit-tests the check that picks the text form of a
-  character.
-  `palette.rs` unit-tests the matching, the ranking, the file format of the
-  record of use, and the filter of output lines. In `control`, `wire.rs`
-  unit-tests the encoding and decoding of requests and replies and `link.rs`
-  the lines of `list`. In `remote`, `parse.rs` unit-tests the argument
-  parsing and `connection.rs` the choice of the socket. `input/mod.rs`
-  unit-tests the escaping of dropped paths, and `app/selection.rs` the rows
-  that a selecting drag past the text scrolls.
+  character. In the `dartel` crate, `control/link.rs` unit-tests the lines
+  of `list`, `input/mod.rs` the escaping of dropped paths, and
+  `app/selection.rs` the rows that a selecting drag past the text scrolls.
+- In `dartel-control`, `remote/parse.rs` unit-tests the argument parsing and
+  `remote/connection.rs` the choice of the socket, and `wire_test.rs` checks
+  the encoding and decoding of requests and replies. `lib.rs` of
+  `dartel-palette` unit-tests the matching, the order of the record of use,
+  and its file format, and `palette_test.rs` checks the ranking and the
+  filter of output lines.
 
 ## Notes for AI Assistants
 

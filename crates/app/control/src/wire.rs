@@ -1,0 +1,111 @@
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use super::{Opening, Reply, Request};
+
+fn number<T: std::str::FromStr>(field: &[u8]) -> Option<T> {
+    str::from_utf8(field).ok()?.parse().ok()
+}
+
+fn optional<T: std::str::FromStr>(field: &[u8]) -> Result<Option<T>, ()> {
+    if field.is_empty() {
+        Ok(None)
+    } else {
+        number(field).map(Some).ok_or(())
+    }
+}
+
+fn digits(value: Option<impl ToString>) -> Vec<u8> {
+    value.map_or_default(|value| value.to_string().into_bytes())
+}
+
+#[must_use]
+pub fn field(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
+impl Request {
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let fields = match self {
+            Request::List => vec![b"list".to_vec()],
+            Request::Read { id, lines } => {
+                vec![b"read".to_vec(), digits(Some(id)), digits(lines.as_ref())]
+            }
+            Request::Output { id } => vec![b"output".to_vec(), digits(Some(id))],
+            Request::Send { id, text } => vec![b"send".to_vec(), digits(Some(id)), text.clone()],
+            Request::Open(opening) => vec![
+                b"open".to_vec(),
+                opening
+                    .directory
+                    .as_ref()
+                    .map_or_default(|directory| directory.as_os_str().as_bytes().to_vec()),
+                digits(opening.near),
+                opening.input.clone(),
+            ],
+            Request::Wait { id, timeout } => vec![
+                b"wait".to_vec(),
+                digits(Some(id)),
+                digits(
+                    timeout.map(|timeout| u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX)),
+                ),
+            ],
+        };
+        fields.join(&0)
+    }
+
+    pub fn decode(bytes: &[u8]) -> Option<Request> {
+        let fields: Vec<&[u8]> = bytes.split(|byte| *byte == 0).collect();
+        Some(match fields.as_slice() {
+            [b"list"] => Request::List,
+            [b"read", id, lines] => Request::Read {
+                id: number(id)?,
+                lines: optional(lines).ok()?,
+            },
+            [b"output", id] => Request::Output { id: number(id)? },
+            [b"send", id, text] => Request::Send {
+                id: number(id)?,
+                text: text.to_vec(),
+            },
+            [b"open", directory, near, input] => Request::Open(Opening {
+                directory: (!directory.is_empty())
+                    .then(|| PathBuf::from(OsStr::from_bytes(directory))),
+                near: optional(near).ok()?,
+                input: input.to_vec(),
+            }),
+            [b"wait", id, timeout] => Request::Wait {
+                id: number(id)?,
+                timeout: optional(timeout).ok()?.map(Duration::from_millis),
+            },
+            _ => return None,
+        })
+    }
+}
+
+impl Reply {
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        match self {
+            Reply::Success(payload) => [b"ok\n".as_slice(), payload].concat(),
+            Reply::Timeout(payload) => [b"timeout\n".as_slice(), payload].concat(),
+            Reply::Failure(message) => format!("error {}\n", field(message)).into_bytes(),
+        }
+    }
+
+    #[must_use]
+    pub fn decode(bytes: &[u8]) -> Option<Reply> {
+        let end = bytes.iter().position(|byte| *byte == b'\n')?;
+        let (head, payload) = (&bytes[..end], &bytes[end + 1..]);
+        Some(match head {
+            b"ok" => Reply::Success(payload.to_vec()),
+            b"timeout" => Reply::Timeout(payload.to_vec()),
+            _ => {
+                Reply::Failure(String::from_utf8_lossy(head.strip_prefix(b"error ")?).into_owned())
+            }
+        })
+    }
+}

@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use dartel_config::Locations;
 
-use crate::control::{Reply, Request};
+use crate::{Reply, Request};
 use connection::{exchange, socket};
 use parse::parse;
 

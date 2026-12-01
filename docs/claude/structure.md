@@ -6,7 +6,7 @@ Dartel/
 ├── rustfmt.toml              # Formatting options that stable rustfmt accepts
 ├── .mergify.yml              # Merge protection and merge queue rules
 ├── crates/
-│   ├── app/                  # Settings, the GPU renderer, and the binary
+│   ├── app/                  # Settings, the control socket protocol, the command palette, the GPU renderer, and the binary
 │   │   ├── config/               # dartel-config, the settings
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Config and its defaults, the language, the limits of the settings
@@ -29,6 +29,21 @@ Dartel/
 │   │   │   │       └── tables.rs # Tables that dotted keys and headers open
 │   │   │   └── tests/
 │   │   │       └── toml_test.rs
+│   │   ├── control/              # dartel-control, the protocol and the clients of the control socket, Unix only
+│   │   │   ├── src/
+│   │   │   │   ├── lib.rs        # Requests and replies
+│   │   │   │   ├── remote/       # list, read, send, open, and wait subcommands
+│   │   │   │   │   ├── mod.rs    # Run of a subcommand and its output
+│   │   │   │   │   ├── connection.rs # Socket discovery and the exchange with the socket
+│   │   │   │   │   └── parse.rs  # Argument parsing
+│   │   │   │   └── wire.rs       # Wire format of requests and replies
+│   │   │   └── tests/
+│   │   │       └── wire_test.rs
+│   │   ├── palette/              # dartel-palette, the matching of the command palette
+│   │   │   ├── src/
+│   │   │   │   └── lib.rs        # Record of use, filtering, and ranking, output line filter
+│   │   │   └── tests/
+│   │   │       └── palette_test.rs
 │   │   ├── render/               # dartel-render, the GPU renderer
 │   │   │   ├── benches/
 │   │   │   │   └── compose.rs    # Time of one Scene::compose call over generated screens
@@ -83,9 +98,8 @@ Dartel/
 │   │           │   └── windows.rs # App, its windows, the menu bar, the settings window
 │   │           ├── clipboard.rs  # Clipboard through the platform commands
 │   │           ├── control/      # Control socket
-│   │           │   ├── mod.rs    # Requests, replies, and calls, start and end of the socket
-│   │           │   ├── link.rs   # Listener and request threads, the lines of list
-│   │           │   └── wire.rs   # Wire format of requests and replies
+│   │           │   ├── mod.rs    # Calls, start and end of the socket
+│   │           │   └── link.rs   # Listener and request threads, the lines of list
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log
 │   │           ├── input/        # Key event to byte sequence encoding
 │   │           │   ├── mod.rs    # Choice of the encoding, escaped paths of dropped files
@@ -93,11 +107,6 @@ Dartel/
 │   │           │   └── legacy.rs # Encoding without the protocol
 │   │           ├── menu.rs       # macOS menu bar, one item per action
 │   │           ├── opener.rs     # Links and paths through the platform opener
-│   │           ├── palette.rs    # Command palette record of use, filtering, and ranking, output line filter
-│   │           ├── remote/       # list, read, send, open, and wait subcommands
-│   │           │   ├── mod.rs    # Run of a subcommand and its output
-│   │           │   ├── connection.rs # Socket discovery and the exchange with the socket
-│   │           │   └── parse.rs  # Argument parsing
 │   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket
 │   │           ├── settings/     # Settings window built with egui
 │   │           │   ├── mod.rs    # Window, events, redraw

@@ -438,8 +438,10 @@ name = "dartel"
 version = "0.4.1"
 dependencies = [
  "dartel-config",
+ "dartel-control",
  "dartel-icat",
  "dartel-keys",
+ "dartel-palette",
  "dartel-pty",
  "dartel-render",
  "dartel-search",
@@ -461,6 +463,13 @@ version = "0.4.1"
 dependencies = [
  "dartel-term",
  "dartel-toml",
+]
+
+[[package]]
+name = "dartel-control"
+version = "0.4.1"
+dependencies = [
+ "dartel-config",
 ]
 
 [[package]]
@@ -502,6 +511,13 @@ dependencies = [
 [[package]]
 name = "dartel-keys"
 version = "0.4.1"
+
+[[package]]
+name = "dartel-palette"
+version = "0.4.1"
+dependencies = [
+ "dartel-config",
+]
 
 [[package]]
 name = "dartel-png"

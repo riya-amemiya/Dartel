@@ -1,0 +1,31 @@
+#![cfg(unix)]
+
+pub mod remote;
+pub mod wire;
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Opening {
+    pub directory: Option<PathBuf>,
+    pub near: Option<u64>,
+    pub input: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Request {
+    List,
+    Read { id: u64, lines: Option<usize> },
+    Output { id: u64 },
+    Send { id: u64, text: Vec<u8> },
+    Open(Opening),
+    Wait { id: u64, timeout: Option<Duration> },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reply {
+    Success(Vec<u8>),
+    Timeout(Vec<u8>),
+    Failure(String),
+}

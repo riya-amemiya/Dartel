@@ -23,6 +23,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use dartel_config::{Action, Config, Locations};
+use dartel_palette::Usage;
 use dartel_render::{Choice, Gpu, Library, Scene, TabState};
 use dartel_term::{Point, Progress, Selection, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
@@ -31,7 +32,6 @@ use winit::event_loop::EventLoopProxy;
 use winit::window::Window;
 
 use crate::control::{Call, Control};
-use crate::palette::Usage;
 use crate::session::{Session, Signal};
 use crate::settings::Settings;
 

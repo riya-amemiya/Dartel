@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use super::{Command, Options};
-use crate::control::{Opening, Request};
+use crate::{Opening, Request};
 
 const FLAGS: [&str; 2] = ["enter", "output"];
 

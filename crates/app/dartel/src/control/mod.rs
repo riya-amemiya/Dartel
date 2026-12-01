@@ -1,5 +1,4 @@
 mod link;
-mod wire;
 
 use std::fs::{self, DirBuilder, Permissions};
 use std::io::{self, ErrorKind};
@@ -11,35 +10,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::thread;
-use std::time::Duration;
 
+use dartel_control::{Opening, Reply, Request};
 use winit::event_loop::EventLoopProxy;
 
 use crate::session::{Handle, Signal};
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Opening {
-    pub directory: Option<PathBuf>,
-    pub near: Option<u64>,
-    pub input: Vec<u8>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Request {
-    List,
-    Read { id: u64, lines: Option<usize> },
-    Output { id: u64 },
-    Send { id: u64, text: Vec<u8> },
-    Open(Opening),
-    Wait { id: u64, timeout: Option<Duration> },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Reply {
-    Success(Vec<u8>),
-    Timeout(Vec<u8>),
-    Failure(String),
-}
 
 pub struct Entry {
     pub window: usize,

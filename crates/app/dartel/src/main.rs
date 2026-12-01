@@ -6,8 +6,6 @@ mod input;
 #[cfg(target_os = "macos")]
 mod menu;
 mod opener;
-mod palette;
-mod remote;
 mod session;
 mod settings;
 mod words;
@@ -22,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use dartel_config::Locations;
+use dartel_control::remote;
 use dartel_icat::Window;
 use winit::event_loop::EventLoop;
 

@@ -4,7 +4,9 @@ While `Config::control` is set, `App` holds a `Control`, which owns the
 socket file `control-PID.sock` in the directory of the state file and a
 `dartel-control` thread that accepts connections on it. Each connection gets
 a short-lived `dartel-request` thread. The `list`, `read`, `send`, `open`,
-and `wait` subcommands of the same binary are the clients, in `remote`.
+and `wait` subcommands of the same binary are the clients. `dartel-control`
+holds `Request`, `Reply`, their wire format in `wire`, and the clients in
+`remote`, and the `dartel` crate holds the socket and its threads.
 
 ```mermaid
 sequenceDiagram

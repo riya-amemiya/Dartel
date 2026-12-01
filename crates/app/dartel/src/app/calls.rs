@@ -1,5 +1,7 @@
+use dartel_control::Opening;
+
 use super::App;
-use crate::control::{Call, Control, Entry, Opening, Tabs};
+use crate::control::{Call, Control, Entry, Tabs};
 
 impl App {
     pub(super) fn steer(&mut self) -> Result<(), String> {
