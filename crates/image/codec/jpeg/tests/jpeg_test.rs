@@ -410,6 +410,17 @@ const SIXTEEN_ZEROS_PIXELS: &[u8] = &[
     126, 136, 125, 129, 132, 130, 126, 124, 127, 131, 131, 127, 124, 126, 130, 132, 129, 125, 136,
     126, 119, 123, 133, 137, 130, 120,
 ];
+const WIDE_COEFFICIENT_PIXELS: &[u8] = &[
+    255, 255, 0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255, 255, 0, 0, 0,
+    255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255, 255,
+    0, 0, 0, 0, 0, 0, 255, 255, 255, 0, 0, 0, 0, 0, 255, 255, 255, 0, 0,
+];
+const WIDE_COLUMN_PIXELS: &[u8] = &[
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255,
+];
 const EOB: (u32, u32) = (0x00, 8);
 const ZRL: (u32, u32) = (0xF0, 8);
 
@@ -619,6 +630,16 @@ fn sequential(width: u16, height: u16, fields: &[(u32, u32)]) -> Vec<u8> {
     ])
 }
 
+fn scaled(quant: u8, fields: &[(u32, u32)]) -> Vec<u8> {
+    file(&[
+        &segment(0xDB, &[&[0][..], &[quant; 64]].concat()),
+        &tables(),
+        &frame(0xC0, 8, 8, &[[1, 0x11, 0]]),
+        &scan(&[[1, 0]], [0, 63, 0]),
+        &stream(fields),
+    ])
+}
+
 fn flat() -> Vec<u8> {
     sequential(8, 8, &[&dc(128)[..], &[EOB]].concat())
 }
@@ -768,6 +789,20 @@ fn jfif_marker_outweighs_an_adobe_rgb_transform() {
         pixels(&splice(FULL, 20, 0, &adobe(0))),
         Some(rgb(FULL_PIXELS))
     );
+}
+
+#[test]
+fn adobe_marker_after_the_scan_names_the_colors() {
+    let data = splice(FULL, 2, 18, &[]);
+    let data = splice(&data, data.len() - 2, 0, &adobe(0));
+    assert_eq!(pixels(&data), Some(rgb(RGB_PIXELS)));
+}
+
+#[test]
+fn jfif_marker_after_the_scan_outweighs_an_adobe_rgb_transform() {
+    let data = splice(FULL, 2, 18, &adobe(0));
+    let data = splice(&data, data.len() - 2, 0, &FULL[2..20]);
+    assert_eq!(pixels(&data), Some(rgb(FULL_PIXELS)));
 }
 
 #[test]
@@ -1358,6 +1393,83 @@ fn huffman_tables_redefined_between_scans_are_used() {
         &stream(&[&dc(128)[..], &[EOB], &dc(64), &[EOB], &dc(-63), &[EOB]].concat()),
     ]);
     assert_eq!(pixels(&separate), pixels(&together));
+}
+
+#[test]
+fn later_scan_of_a_component_replaces_its_samples() {
+    let together = |luma: i32| {
+        file(&[
+            &ones(),
+            &tables(),
+            &frame(0xC0, 8, 8, &[[1, 0x11, 0], [2, 0x11, 0], [3, 0x11, 0]]),
+            &scan(&[[1, 0], [2, 0], [3, 0]], [0, 63, 0]),
+            &stream(&[&dc(luma)[..], &[EOB], &dc(64), &[EOB], &dc(-63), &[EOB]].concat()),
+        ])
+    };
+    let first = together(128);
+    let again = splice(
+        &first,
+        first.len() - 2,
+        0,
+        &[
+            scan(&[[1, 0]], [0, 63, 0]),
+            stream(&[&dc(-200)[..], &[EOB]].concat()),
+        ]
+        .concat(),
+    );
+    assert_eq!(pixels(&again), pixels(&together(-200)));
+}
+
+#[test]
+fn component_missing_from_every_scan_has_samples_of_zero() {
+    let parts = [[1, 0x11, 0], [2, 0x11, 0], [3, 0x11, 0]];
+    let missing = file(&[
+        &ones(),
+        &tables(),
+        &frame(0xC0, 8, 8, &parts),
+        &scan(&[[1, 0]], [0, 63, 0]),
+        &stream(&[&dc(128)[..], &[EOB]].concat()),
+    ]);
+    let zero = file(&[
+        &ones(),
+        &tables(),
+        &frame(0xC0, 8, 8, &parts),
+        &scan(&[[1, 0], [2, 0], [3, 0]], [0, 63, 0]),
+        &stream(&[&dc(128)[..], &[EOB], &dc(-1024), &[EOB], &dc(-1024), &[EOB]].concat()),
+    ]);
+    assert_eq!(pixels(&missing), pixels(&zero));
+}
+
+#[test]
+fn restart_markers_reset_the_prediction_of_every_component() {
+    let unit = stream(&[&dc(128)[..], &[EOB], &dc(64), &[EOB], &dc(-63), &[EOB]].concat());
+    let data = file(&[
+        &ones(),
+        &tables(),
+        &frame(0xC0, 16, 8, &[[1, 0x11, 0], [2, 0x11, 0], [3, 0x11, 0]]),
+        &segment(0xDD, &[0, 1]),
+        &scan(&[[1, 0], [2, 0], [3, 0]], [0, 63, 0]),
+        &unit,
+        &[0xFF, 0xD0],
+        &unit,
+    ]);
+    let image = pixels(&data).unwrap();
+    assert!(image.chunks(64).all(|row| row[..32] == row[32..]));
+}
+
+#[test]
+fn coefficients_past_sixteen_bits_are_transformed() {
+    let data = scaled(
+        20,
+        &[&dc(0)[..], &ac(0, 2000), &ac(0, -1500), &[EOB]].concat(),
+    );
+    assert_eq!(levels(&data), Some(WIDE_COEFFICIENT_PIXELS.to_vec()));
+}
+
+#[test]
+fn columns_past_sixteen_bits_are_transformed() {
+    let data = scaled(8, &[&dc(2047)[..], &ac(1, -2047), &[EOB]].concat());
+    assert_eq!(levels(&data), Some(WIDE_COLUMN_PIXELS.to_vec()));
 }
 
 #[test]

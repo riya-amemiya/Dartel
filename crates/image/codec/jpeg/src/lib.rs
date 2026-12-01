@@ -9,9 +9,11 @@ const UNZIG: [usize; 64] = [
     52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
 ];
 const LOOKAHEAD: u32 = 9;
+const PAIRED: u32 = 10;
 
 struct Table {
     fast: [u16; 1 << LOOKAHEAD],
+    pairs: [i32; 1 << PAIRED],
     largest: [i32; 17],
     offset: [i32; 17],
     values: [u8; 256],
@@ -22,6 +24,7 @@ impl Table {
         (!dc || symbols.iter().all(|&symbol| symbol <= 15)).then_some(())?;
         let mut table = Table {
             fast: [0; 1 << LOOKAHEAD],
+            pairs: [0; 1 << PAIRED],
             largest: [-1; 17],
             offset: [0; 17],
             values: [0; 256],
@@ -41,6 +44,19 @@ impl Table {
                     table.fast[start..start + (1 << shift)]
                         .fill((length << 8 | usize::from(symbol)) as u16);
                 }
+                let size = usize::from(symbol & 15);
+                if size > 0 && length + size <= PAIRED as usize {
+                    let shift = PAIRED as usize - length;
+                    let start = (code as usize) << shift;
+                    for (rest, pair) in table.pairs[start..start + (1 << shift)]
+                        .iter_mut()
+                        .enumerate()
+                    {
+                        *pair = extend((rest >> (shift - size)) as i32, size as u32) << 16
+                            | i32::from(symbol >> 4) << 8
+                            | (length + size) as i32;
+                    }
+                }
                 code += 1;
             }
             index += usize::from(count);
@@ -50,84 +66,117 @@ impl Table {
         Some(table)
     }
 
+    fn pair(&self, reader: &mut Reader<'_>) -> Option<i32> {
+        if reader.count < 32 {
+            reader.fill()?;
+        }
+        let pair = self.pairs[(reader.bits >> (64 - PAIRED)) as usize];
+        reader.skip((pair & 31) as u32);
+        Some(pair)
+    }
+
+    fn delta(&self, reader: &mut Reader<'_>) -> Option<i32> {
+        match self.pair(reader)? {
+            0 => {
+                let size = self.unpaired(reader)?;
+                reader.value(u32::from(size))
+            }
+            pair => Some(pair >> 16),
+        }
+    }
+
+    fn unpaired(&self, reader: &mut Reader<'_>) -> Option<u8> {
+        let (length, symbol) = self.symbol(reader.bits)?;
+        reader.skip(length);
+        Some(symbol)
+    }
+
     fn decode(&self, reader: &mut Reader<'_>) -> Option<u8> {
         if reader.count < 16 {
             reader.fill()?;
         }
-        let entry = self.fast[(reader.bits >> (64 - LOOKAHEAD)) as usize];
+        self.unpaired(reader)
+    }
+
+    fn symbol(&self, bits: u64) -> Option<(u32, u8)> {
+        let entry = self.fast[(bits >> (64 - LOOKAHEAD)) as usize];
         if entry != 0 {
-            reader.skip(u32::from(entry >> 8));
-            return Some(entry as u8);
+            return Some((u32::from(entry >> 8), entry as u8));
         }
         let length = (LOOKAHEAD as usize + 1..=16)
-            .find(|&length| (reader.bits >> (64 - length)) as i32 <= self.largest[length])?;
-        let code = (reader.bits >> (64 - length)) as i32;
-        reader.skip(length as u32);
-        self.values
-            .get((code + self.offset[length]) as usize)
-            .copied()
+            .find(|&length| (bits >> (64 - length)) as i32 <= self.largest[length])?;
+        let code = (bits >> (64 - length)) as i32;
+        let symbol = *self.values.get((code + self.offset[length]) as usize)?;
+        Some((length as u32, symbol))
     }
 }
 
 struct Reader<'a> {
     data: &'a [u8],
+    end: usize,
+    clean: Vec<u8>,
+    length: usize,
     at: usize,
     bits: u64,
     count: u32,
-    ghost: u32,
 }
 
 impl<'a> Reader<'a> {
-    fn new(data: &'a [u8], at: usize) -> Reader<'a> {
-        Reader {
+    fn new(data: &'a [u8], start: usize) -> Reader<'a> {
+        let mut reader = Reader {
             data,
-            at,
+            end: start,
+            clean: Vec::new(),
+            length: 0,
+            at: 0,
             bits: 0,
             count: 0,
-            ghost: 0,
+        };
+        reader.begin(start);
+        reader
+    }
+
+    fn begin(&mut self, mut start: usize) {
+        self.clean.clear();
+        loop {
+            let rest = self.data.get(start..).unwrap_or_default();
+            let words = rest
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .take_while(|&&word| {
+                    let word = u64::from_ne_bytes(word);
+                    (!word).wrapping_sub(0x0101_0101_0101_0101) & word & 0x8080_8080_8080_8080 == 0
+                })
+                .count();
+            let run = 8 * words
+                + rest[8 * words..]
+                    .iter()
+                    .take_while(|&&byte| byte != 0xFF)
+                    .count();
+            self.clean.extend_from_slice(&rest[..run]);
+            start += run;
+            if !matches!(rest[run..], [0xFF, 0, ..]) {
+                break;
+            }
+            self.clean.push(0xFF);
+            start += 2;
         }
+        self.end = start;
+        self.length = self.clean.len();
+        self.clean.extend_from_slice(&[0; 16]);
+        (self.at, self.bits, self.count) = (0, 0, 0);
     }
 
     fn intact(&self) -> Option<()> {
-        (self.count >= 8 * self.ghost).then_some(())
+        (8 * self.at <= 8 * self.length + self.count as usize).then_some(())
     }
 
     fn fill(&mut self) -> Option<()> {
-        self.intact()?;
-        while self.count <= 56 {
-            let rest = self.data.get(self.at..).unwrap_or_default();
-            match rest
-                .first_chunk::<4>()
-                .map(|word| u32::from_be_bytes(*word))
-            {
-                Some(word)
-                    if self.count <= 32
-                        && (!word).wrapping_sub(0x0101_0101) & word & 0x8080_8080 == 0 =>
-                {
-                    self.bits |= u64::from(word) << (32 - self.count);
-                    self.count += 32;
-                    self.at += 4;
-                }
-                _ => {
-                    let byte = match rest {
-                        [0xFF, 0, ..] => {
-                            self.at += 2;
-                            0xFF
-                        }
-                        [0xFF, ..] | [] => {
-                            self.ghost += 1;
-                            0
-                        }
-                        [byte, ..] => {
-                            self.at += 1;
-                            *byte
-                        }
-                    };
-                    self.bits |= u64::from(byte) << (56 - self.count);
-                    self.count += 8;
-                }
-            }
-        }
+        let word = self.clean.get(self.at..)?.first_chunk::<8>()?;
+        self.bits |= u64::from_be_bytes(*word) >> self.count;
+        self.at += (63 - self.count as usize) / 8;
+        self.count |= 0x38;
         Some(())
     }
 
@@ -150,23 +199,26 @@ impl<'a> Reader<'a> {
     }
 
     fn value(&mut self, size: u32) -> Option<i32> {
-        let raw = self.take(size)? as i32;
-        Some(raw + ((raw - ((1 << size) >> 1)) >> 31 & (1 - (1 << size))))
+        Some(extend(self.take(size)? as i32, size))
     }
 
     fn restart(&mut self, index: usize) -> Option<()> {
         self.intact()?;
-        let rest = self.data.get(self.at..).unwrap_or_default();
+        let rest = self.data.get(self.end..).unwrap_or_default();
         let fills = rest.iter().take_while(|&&byte| byte == 0xFF).count();
         (fills > 0 && rest.get(fills).map(|&byte| usize::from(byte)) == Some(0xD0 + index))
             .then_some(())?;
-        *self = Reader::new(self.data, self.at + fills + 1);
+        self.begin(self.end + fills + 1);
         Some(())
     }
 
     fn finish(&self) -> Option<usize> {
-        self.intact().map(|()| self.at)
+        self.intact().map(|()| self.end)
     }
+}
+
+fn extend(raw: i32, size: u32) -> i32 {
+    raw + ((raw - ((1 << size) >> 1)) >> 31 & (1 - (1 << size)))
 }
 
 #[derive(Clone, Copy)]
@@ -191,8 +243,7 @@ impl Run<'_> {
     }
 
     fn difference(&mut self, table: &Table, slot: usize) -> Option<i32> {
-        let size = table.decode(&mut self.reader)?;
-        let value = self.reader.value(u32::from(size))?;
+        let value = table.delta(&mut self.reader)?;
         let prediction = &mut self.predictions[slot];
         *prediction = prediction.wrapping_add(value);
         Some(*prediction)
@@ -204,25 +255,34 @@ impl Run<'_> {
         slot: usize,
         quant: &[u16; 64],
         block: &mut [i32; 64],
-    ) -> Option<bool> {
-        block[0] = i32::from(self.difference(dc, slot)? as i16) * i32::from(quant[0]);
-        let (mut index, mut flat) = (1, true);
+    ) -> Option<usize> {
+        let reader = &mut self.reader;
+        let prediction = &mut self.predictions[slot];
+        *prediction = prediction.wrapping_add(dc.delta(reader)?);
+        block[0] = i32::from(*prediction as i16) * i32::from(quant[0]);
+        let (mut index, mut last) = (1, 0);
         while index < 64 {
-            let symbol = ac.decode(&mut self.reader)?;
-            match (usize::from(symbol >> 4), symbol & 15) {
-                (15, 0) => index += 16,
-                (_, 0) => break,
-                (zeros, size) => {
-                    index += zeros;
-                    let position = *UNZIG.get(index)?;
-                    block[position] =
-                        self.reader.value(u32::from(size))? * i32::from(quant[position]);
-                    flat = false;
-                    index += 1;
+            let (zeros, value) = match ac.pair(reader)? {
+                0 => {
+                    let symbol = ac.unpaired(reader)?;
+                    match (usize::from(symbol >> 4), symbol & 15) {
+                        (15, 0) => {
+                            index += 16;
+                            continue;
+                        }
+                        (_, 0) => break,
+                        (zeros, size) => (zeros, reader.value(u32::from(size))?),
+                    }
                 }
-            }
+                pair => ((pair >> 8 & 15) as usize, pair >> 16),
+            };
+            index += zeros;
+            let position = *UNZIG.get(index)?;
+            block[position] = value * i32::from(quant[position]);
+            last = index;
+            index += 1;
         }
-        Some(flat)
+        Some(last)
     }
 
     fn dc_first(
@@ -247,22 +307,29 @@ impl Run<'_> {
             return Some(());
         }
         let order = &UNZIG[band.start..=band.end];
+        let reader = &mut self.reader;
         let mut index = 0;
         while index < order.len() {
-            let symbol = table.decode(&mut self.reader)?;
-            match (symbol >> 4, symbol & 15) {
-                (15, 0) => index += 16,
-                (zeros, 0) => {
-                    self.skipped = (1 << zeros) - 1 + self.reader.take(u32::from(zeros))?;
-                    break;
+            let (zeros, value) = match table.pair(reader)? {
+                0 => {
+                    let symbol = table.unpaired(reader)?;
+                    match (symbol >> 4, symbol & 15) {
+                        (15, 0) => {
+                            index += 16;
+                            continue;
+                        }
+                        (zeros, 0) => {
+                            self.skipped = (1 << zeros) - 1 + reader.take(u32::from(zeros))?;
+                            break;
+                        }
+                        (zeros, size) => (usize::from(zeros), reader.value(u32::from(size))?),
+                    }
                 }
-                (zeros, size) => {
-                    index += usize::from(zeros);
-                    block[*order.get(index)?] =
-                        (self.reader.value(u32::from(size))? << band.low) as i16;
-                    index += 1;
-                }
-            }
+                pair => ((pair >> 8 & 15) as usize, pair >> 16),
+            };
+            index += zeros;
+            block[*order.get(index)?] = (value << band.low) as i16;
+            index += 1;
         }
         Some(())
     }
@@ -486,36 +553,81 @@ impl Tables {
     }
 }
 
+struct Output {
+    lines: Vec<Line>,
+    pixels: Vec<u8>,
+}
+
+impl Output {
+    fn emit(&mut self, frame: &Frame, bands: &[Vec<u8>], band: usize, space: Space) {
+        let (tall, width) = (8 * frame.down, 4 * frame.width);
+        for y in band * tall..((band + 1) * tall).min(frame.height) {
+            let mut rows: [&[u8]; 4] = [&[]; 4];
+            for ((row, line), ring) in rows.iter_mut().zip(&mut self.lines).zip(bands) {
+                *row = line.row(ring, y);
+            }
+            convert(
+                space,
+                rows,
+                self.pixels[y * width..][..width].as_chunks_mut::<4>().0,
+            );
+        }
+    }
+}
+
 struct Decoder {
     frame: Frame,
-    planes: Vec<Vec<u8>>,
+    bands: Vec<Vec<u8>>,
     blocks: Vec<Vec<[i16; 64]>>,
     quants: Vec<[u16; 64]>,
+    filled: Vec<bool>,
+    output: Output,
+    stream: bool,
+    streamed: Option<Space>,
     scanned: bool,
 }
 
 impl Decoder {
-    fn new(frame: Frame) -> Decoder {
-        let planes = frame
+    fn new(frame: Frame, stream: bool) -> Decoder {
+        let bands = frame
             .parts
             .iter()
-            .map(|part| vec![0; part.columns * part.rows * 64])
+            .map(|part| vec![0; 3 * 64 * part.down * part.columns])
             .collect();
         let blocks = frame
             .parts
             .iter()
             .map(|part| vec![[0; 64]; usize::from(frame.progressive) * part.columns * part.rows])
             .collect();
+        let output = Output {
+            lines: frame
+                .parts
+                .iter()
+                .map(|part| Line::new(&frame, part))
+                .collect(),
+            pixels: vec![0; frame.width * frame.height * 4],
+        };
         Decoder {
             quants: vec![[0; 64]; frame.parts.len()],
+            filled: vec![false; frame.parts.len()],
             frame,
-            planes,
+            bands,
             blocks,
+            output,
+            stream,
+            streamed: None,
             scanned: false,
         }
     }
 
-    fn scan(&mut self, tables: &Tables, header: &[u8], data: &[u8], start: usize) -> Option<usize> {
+    fn scan(
+        &mut self,
+        tables: &Tables,
+        header: &[u8],
+        data: &[u8],
+        start: usize,
+        space: Space,
+    ) -> Option<usize> {
         let (&count, rest) = header.split_first()?;
         let (selectors, tail) = rest.split_at_checked(2 * usize::from(count))?;
         let &[start_band, end_band, approximation] = tail else {
@@ -555,14 +667,11 @@ impl Decoder {
             predictions: vec![0; members.len()],
             skipped: 0,
         };
-        let (frame, planes, blocks, quants) = (
-            &self.frame,
-            &mut self.planes,
-            &mut self.blocks,
-            &self.quants,
-        );
         let interval = tables.interval;
-        if frame.progressive {
+        let whole = members.len() == self.frame.parts.len()
+            && (0..members.len()).all(|part| members.iter().any(|member| member.part == part));
+        if self.frame.progressive {
+            let (frame, blocks) = (&self.frame, &mut self.blocks);
             let fits = if band.start == 0 {
                 band.end == 0
             } else {
@@ -588,69 +697,147 @@ impl Decoder {
                     run.ac_refine(acs[slot]?, band, block)
                 }),
             }?;
+        } else if self.stream && !self.scanned && whole {
+            let pairs = dcs
+                .iter()
+                .zip(&acs)
+                .map(|(&dc, &ac)| Some([dc?, ac?]))
+                .collect::<Option<Vec<_>>>()?;
+            self.streamed = Some(space);
+            self.flow(&mut run, &members, &pairs, interval, space)?;
         } else {
+            let (frame, blocks) = (&self.frame, &mut self.blocks);
+            for (blocks, part) in blocks.iter_mut().zip(&frame.parts) {
+                if blocks.is_empty() {
+                    *blocks = vec![[0; 64]; part.columns * part.rows];
+                }
+            }
             let mut block = [0; 64];
             frame.walk(&mut run, &members, interval, |run, slot, x, y| {
                 let part = members[slot].part;
-                let tables = [dcs[slot]?, acs[slot]?];
-                let flat = run.sequential(tables, slot, &quants[part], &mut block)?;
-                let stride = frame.parts[part].columns * 8;
-                idct(
-                    &block,
-                    flat,
-                    &mut planes[part][y * 8 * stride + x * 8..],
-                    stride,
-                );
+                run.sequential([dcs[slot]?, acs[slot]?], slot, &[1; 64], &mut block)?;
+                blocks[part][y * frame.parts[part].columns + x] = block.map(|value| value as i16);
                 block = [0; 64];
                 Some(())
             })?;
+            for member in &members {
+                self.filled[member.part] = true;
+            }
         }
         self.scanned = true;
         run.reader.finish()
     }
 
-    fn finish(mut self, adobe: Option<u8>, jfif: bool) -> Option<Image> {
-        self.scanned.then_some(())?;
+    fn flow(
+        &mut self,
+        run: &mut Run<'_>,
+        members: &[Member],
+        pairs: &[[&Table; 2]],
+        interval: usize,
+        space: Space,
+    ) -> Option<()> {
         let frame = &self.frame;
-        for (((part, plane), blocks), quant) in frame
-            .parts
-            .iter()
-            .zip(&mut self.planes)
-            .zip(&self.blocks)
-            .zip(&self.quants)
-        {
-            let stride = part.columns * 8;
-            for (index, coefficients) in blocks.iter().enumerate() {
-                let (x, y) = (index % part.columns, index / part.columns);
-                let block = array::from_fn(|k| i32::from(coefficients[k]) * i32::from(quant[k]));
-                let flat = coefficients[1..].iter().all(|&value| value == 0);
-                idct(&block, flat, &mut plane[y * 8 * stride + x * 8..], stride);
+        let single = members.len() == 1;
+        let (columns, rows) = match members {
+            [member] => {
+                let part = &frame.parts[member.part];
+                (part.width.div_ceil(8), part.height.div_ceil(8))
+            }
+            _ => (frame.columns, frame.rows),
+        };
+        let mut block = [0; 64];
+        let mut index = 0_usize;
+        for band in 0..frame.rows {
+            let lines = if single {
+                band * frame.down..((band + 1) * frame.down).min(rows)
+            } else {
+                band..band + 1
+            };
+            for y in lines {
+                for x in 0..columns {
+                    if index != 0 && index.checked_rem(interval) == Some(0) {
+                        run.restart((index / interval - 1) % 8)?;
+                    }
+                    index += 1;
+                    for (slot, (member, &tables)) in members.iter().zip(pairs).enumerate() {
+                        let part = &frame.parts[member.part];
+                        let stride = part.columns * 8;
+                        let (across, down, top) = if single {
+                            (1, 1, y - band * part.down)
+                        } else {
+                            (part.across, part.down, 0)
+                        };
+                        for row in 0..down {
+                            for column in 0..across {
+                                let last = run.sequential(
+                                    tables,
+                                    slot,
+                                    &self.quants[member.part],
+                                    &mut block,
+                                )?;
+                                let at = (band % 3 * 8 * part.down + 8 * (top + row)) * stride
+                                    + 8 * (x * across + column);
+                                idct(&block, last, &mut self.bands[member.part][at..], stride);
+                                block = [0; 64];
+                            }
+                        }
+                    }
+                }
+            }
+            if band > 0 {
+                self.output.emit(frame, &self.bands, band - 1, space);
             }
         }
-        let space = match (frame.parts.len(), adobe) {
-            (1, _) => Space::Gray,
-            (3, Some(0)) if !jfif => Space::Rgb,
-            (3, _) => Space::Ycc,
-            (_, Some(0) | None) => Space::Cmyk,
-            _ => Space::Ycck,
-        };
-        let mut lines: Vec<Line> = frame
-            .parts
-            .iter()
-            .map(|part| Line::new(frame, part))
-            .collect();
-        let mut pixels = vec![0; frame.width * frame.height * 4];
-        for (y, out) in pixels.chunks_exact_mut(frame.width * 4).enumerate() {
-            let mut rows: [&[u8]; 4] = [&[]; 4];
-            for ((row, line), plane) in rows.iter_mut().zip(&mut lines).zip(&self.planes) {
-                *row = line.row(plane, y);
+        self.output.emit(frame, &self.bands, frame.rows - 1, space);
+        Some(())
+    }
+
+    fn finish(mut self, space: Space) -> Option<Image> {
+        self.scanned.then_some(())?;
+        let frame = &self.frame;
+        if self.streamed.is_none() {
+            for band in 0..frame.rows {
+                for ((((part, ring), blocks), quant), &filled) in frame
+                    .parts
+                    .iter()
+                    .zip(&mut self.bands)
+                    .zip(&self.blocks)
+                    .zip(&self.quants)
+                    .zip(&self.filled)
+                {
+                    let (stride, count) = (part.columns * 8, part.down * part.columns);
+                    let top = band % 3 * 8 * part.down * stride;
+                    if !frame.progressive && !filled {
+                        ring[top..top + 8 * part.down * stride].fill(0);
+                        continue;
+                    }
+                    for (index, coefficients) in blocks[band * count..][..count].iter().enumerate()
+                    {
+                        let (x, y) = (index % part.columns, index / part.columns);
+                        let block =
+                            array::from_fn(|k| i32::from(coefficients[k]) * i32::from(quant[k]));
+                        let last = UNZIG
+                            .iter()
+                            .rposition(|&position| coefficients[position] != 0)
+                            .unwrap_or(0);
+                        idct(
+                            &block,
+                            last,
+                            &mut ring[top + y * 8 * stride + x * 8..],
+                            stride,
+                        );
+                    }
+                }
+                if band > 0 {
+                    self.output.emit(frame, &self.bands, band - 1, space);
+                }
             }
-            convert(space, rows, out.as_chunks_mut::<4>().0);
+            self.output.emit(frame, &self.bands, frame.rows - 1, space);
         }
         Some(Image {
             width: frame.width as u32,
             height: frame.height as u32,
-            pixels,
+            pixels: self.output.pixels,
         })
     }
 }
@@ -683,28 +870,38 @@ fn pass(x: [Wrapping<i32>; 8]) -> [Wrapping<i32>; 8] {
     ]
 }
 
-fn idct(block: &[i32; 64], flat: bool, out: &mut [u8], stride: usize) {
-    if flat {
-        let value = (((block[0] + 4) >> 3) + 128).clamp(0, 255) as u8;
-        for line in out.chunks_mut(stride).take(8) {
-            line[..8].fill(value);
-        }
-        return;
-    }
-    let rows: [[Wrapping<i32>; 8]; 8] =
-        array::from_fn(|row| array::from_fn(|column| Wrapping(block[row * 8 + column])));
-    let mut space = [[Wrapping(0); 8]; 8];
-    for column in 0..8 {
-        let input: [Wrapping<i32>; 8] = array::from_fn(|row| rows[row][column]);
-        let output = if input[1..].iter().fold(0, |any, value| any | value.0) == 0 {
-            [input[0] << 2; 8]
-        } else {
-            pass(input).map(|value| (value + Wrapping(1 << 10)) >> 11)
-        };
-        for row in 0..8 {
-            space[row][column] = output[row];
-        }
-    }
+#[inline]
+fn narrow(x: [i16; 8]) -> [Wrapping<i32>; 8] {
+    let product = |value: i16, factor: i32| Wrapping(i32::from(value) * factor);
+    let even2 = product(x[2], 4433) + product(x[6], -10_704);
+    let even3 = product(x[2], 10_703) + product(x[6], 4433);
+    let even0 = (product(x[0], 1) + product(x[4], 1)) << 13;
+    let even1 = (product(x[0], 1) - product(x[4], 1)) << 13;
+    let (t10, t13, t11, t12) = (even0 + even3, even0 - even3, even1 + even2, even1 - even2);
+    let (o0, o1, o2, o3) = (x[7], x[5], x[3], x[1]);
+    let p0 = product(o0, -11_363) + product(o1, 9633) + product(o2, -6436) + product(o3, 2260);
+    let p1 = product(o0, 9633) + product(o1, 2261) + product(o2, -11_362) + product(o3, 6437);
+    let p2 = product(o0, -6436) + product(o1, -11_362) + product(o2, -2259) + product(o3, 9633);
+    let p3 = product(o0, 2260) + product(o1, 6437) + product(o2, 9633) + product(o3, 11_363);
+    [
+        t10 + p3,
+        t11 + p2,
+        t12 + p1,
+        t13 + p0,
+        t13 - p0,
+        t12 - p1,
+        t11 - p2,
+        t10 - p3,
+    ]
+}
+
+fn fits(values: &[i32]) -> bool {
+    values.iter().fold(0, |any, &value| {
+        any | (value.wrapping_add(0x8000) as u32 >> 16)
+    }) == 0
+}
+
+fn rows(space: &[[Wrapping<i32>; 8]; 8], out: &mut [u8], stride: usize) {
     for (row, input) in space.iter().enumerate() {
         let line = &mut out[row * stride..][..8];
         for (sample, value) in line.iter_mut().zip(pass(*input)) {
@@ -713,13 +910,94 @@ fn idct(block: &[i32; 64], flat: bool, out: &mut [u8], stride: usize) {
     }
 }
 
-#[derive(Clone, Copy)]
+fn idct(block: &[i32; 64], last: usize, out: &mut [u8], stride: usize) {
+    if last == 0 {
+        let value = (((block[0] + 4) >> 3) + 128).clamp(0, 255) as u8;
+        for line in out.chunks_mut(stride).take(8) {
+            line[..8].fill(value);
+        }
+        return;
+    }
+    let lines = block.as_chunks::<8>().0;
+    if !fits(block) {
+        let mut space = [[Wrapping(0); 8]; 8];
+        for column in 0..8 {
+            let input: [Wrapping<i32>; 8] = array::from_fn(|row| Wrapping(lines[row][column]));
+            let output = if input[1..].iter().fold(0, |any, value| any | value.0) == 0 {
+                [input[0] << 2; 8]
+            } else {
+                pass(input).map(|value| (value + Wrapping(1 << 10)) >> 11)
+            };
+            for (line, value) in space.iter_mut().zip(output) {
+                line[column] = value;
+            }
+        }
+        return rows(&space, out, stride);
+    }
+    if last < 10 {
+        inverse::<4>(lines, out, stride);
+    } else {
+        inverse::<8>(lines, out, stride);
+    }
+}
+
+fn inverse<const SIDE: usize>(lines: &[[i32; 8]], out: &mut [u8], stride: usize) {
+    let mut space = [[0; 8]; 8];
+    for column in 0..SIDE {
+        let output = narrow(array::from_fn(|row| {
+            if row < SIDE {
+                lines[row][column] as i16
+            } else {
+                0
+            }
+        }));
+        for (line, value) in space.iter_mut().zip(output) {
+            line[column] = ((value + Wrapping(1 << 10)) >> 11).0;
+        }
+    }
+    if !fits(space.as_flattened()) {
+        return rows(&space.map(|line| line.map(Wrapping)), out, stride);
+    }
+    let mut samples = [[0; 8]; 8];
+    for row in 0..8 {
+        let output = narrow(array::from_fn(|column| {
+            if column < SIDE {
+                space[row][column] as i16
+            } else {
+                0
+            }
+        }));
+        for (line, value) in samples.iter_mut().zip(output) {
+            line[row] = (((value + Wrapping(1 << 17)) >> 18).0 + 128).clamp(0, 255) as u8;
+        }
+    }
+    for row in 0..8 {
+        let line = &mut out[row * stride..][..8];
+        for (sample, column) in line.iter_mut().zip(&samples) {
+            *sample = column[row];
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Space {
     Gray,
     Ycc,
     Rgb,
     Cmyk,
     Ycck,
+}
+
+impl Space {
+    fn new(count: usize, adobe: Option<u8>, jfif: bool) -> Space {
+        match (count, adobe) {
+            (1, _) => Space::Gray,
+            (3, Some(0)) if !jfif => Space::Rgb,
+            (3, _) => Space::Ycc,
+            (_, Some(0) | None) => Space::Cmyk,
+            _ => Space::Ycck,
+        }
+    }
 }
 
 enum Fill {
@@ -773,9 +1051,9 @@ impl Line {
         }
     }
 
-    fn row<'a>(&'a mut self, plane: &'a [u8], y: usize) -> &'a [u8] {
-        let (stride, width) = (self.stride, self.width);
-        let source = |row: usize| &plane[row * stride..][..width];
+    fn row<'a>(&'a mut self, ring: &'a [u8], y: usize) -> &'a [u8] {
+        let (stride, width, tall) = (self.stride, self.width, 8 * self.down);
+        let source = |row: usize| &ring[(row / tall % 3 * tall + row % tall) * stride..][..width];
         let near = y / 2;
         let (far, upper) = if y.is_multiple_of(2) {
             (near.saturating_sub(1), true)
@@ -846,12 +1124,16 @@ fn both(sums: &[u16], out: &mut [u8]) {
     out[2 * last + 1] = ((4 * sums[last] + 7) >> 4) as u8;
 }
 
+fn high(value: i16, factor: i16) -> i16 {
+    ((i32::from(value) * i32::from(factor)) >> 16) as i16
+}
+
 fn ycc(y: u8, cb: u8, cr: u8) -> [u8; 3] {
-    let (y, cb, cr) = (i32::from(y), i32::from(cb) - 128, i32::from(cr) - 128);
+    let (y, cb, cr) = (i16::from(y), i16::from(cb) - 128, i16::from(cr) - 128);
     [
-        y + ((91_881 * cr + 32_768) >> 16),
-        y + ((-22_554 * cb - 46_802 * cr + 32_768) >> 16),
-        y + ((116_130 * cb + 32_768) >> 16),
+        y + cr + ((high(cr << 2, 26_345) + 2) >> 2),
+        y - cr + ((i32::from(cb) * -22_554 + i32::from(cr) * 18_734 + 32_768) >> 16) as i16,
+        y + 2 * cb + ((high(cb << 2, -14_942) + 2) >> 2),
     ]
     .map(|value| value.clamp(0, 255) as u8)
 }
@@ -905,31 +1187,52 @@ fn convert(space: Space, [first, second, third, fourth]: [&[u8]; 4], out: &mut [
     }
 }
 
-fn orient(image: Image, turn: u8) -> Image {
+fn orient(mut image: Image, turn: u8) -> Image {
     let (width, height) = (image.width as isize, image.height as isize);
+    let source = image.pixels.as_chunks_mut::<4>().0;
     let (start, across, down) = match turn {
-        2 => (width - 1, -1, width),
-        3 => (width * height - 1, -1, -width),
-        4 => ((height - 1) * width, 1, -width),
+        2 => {
+            for line in source.chunks_exact_mut(width as usize) {
+                line.reverse();
+            }
+            return image;
+        }
+        3 => {
+            source.reverse();
+            return image;
+        }
+        4 => {
+            let (upper, lower) = source.split_at_mut((height / 2 * width) as usize);
+            for (top, bottom) in upper
+                .chunks_exact_mut(width as usize)
+                .zip(lower.rchunks_exact_mut(width as usize))
+            {
+                top.swap_with_slice(bottom);
+            }
+            return image;
+        }
         5 => (0, width, 1),
         6 => ((height - 1) * width, -width, 1),
         7 => (width * height - 1, -width, -1),
         8 => (width - 1, width, -1),
         _ => return image,
     };
-    let (columns, rows) = if turn >= 5 {
-        (image.height, image.width)
-    } else {
-        (image.width, image.height)
-    };
+    let mut pixels = vec![0; image.pixels.len()];
     let source = image.pixels.as_chunks::<4>().0;
-    let pixels = (0..rows as isize)
-        .flat_map(|y| (0..columns as isize).map(move |x| start + x * across + y * down))
-        .flat_map(|index| source[index as usize])
-        .collect();
+    for (y, line) in pixels
+        .as_chunks_mut::<4>()
+        .0
+        .chunks_exact_mut(height as usize)
+        .enumerate()
+    {
+        let first = start + y as isize * down;
+        for (x, pixel) in line.iter_mut().enumerate() {
+            *pixel = source[(first + x as isize * across) as usize];
+        }
+    }
     Image {
-        width: columns,
-        height: rows,
+        width: image.height,
+        height: image.width,
         pixels,
     }
 }
@@ -1016,6 +1319,10 @@ pub fn size(data: &[u8]) -> Option<[u32; 2]> {
 
 #[must_use]
 pub fn decode(data: &[u8], side: u32) -> Option<Image> {
+    read(data, side, true)
+}
+
+fn read(data: &[u8], side: u32, stream: bool) -> Option<Image> {
     data.starts_with(&[0xFF, 0xD8]).then_some(())?;
     let (mut at, mut turn, mut adobe, mut jfif) = (2, 1, None, false);
     let (mut tables, mut decoder) = (Tables::default(), None);
@@ -1024,11 +1331,18 @@ pub fn decode(data: &[u8], side: u32) -> Option<Image> {
         at = next;
         match marker {
             0xC0..=0xC2 if decoder.is_none() => {
-                decoder = Some(Decoder::new(Frame::parse(marker, payload, side)?));
+                decoder = Some(Decoder::new(Frame::parse(marker, payload, side)?, stream));
             }
             0xC4 => tables.huffman(payload)?,
             0xD9 => break,
-            0xDA => at = decoder.as_mut()?.scan(&tables, payload, data, next)?,
+            0xDA => {
+                let decoder = decoder.as_mut()?;
+                if decoder.streamed.is_some() {
+                    return read(data, side, false);
+                }
+                let space = Space::new(decoder.frame.parts.len(), adobe, jfif);
+                at = decoder.scan(&tables, payload, data, next, space)?;
+            }
             0xDB => tables.quantization(payload)?,
             0xDD => tables.interval = interval(payload)?,
             0xE0 => jfif |= payload.starts_with(b"JFIF\0"),
@@ -1038,5 +1352,10 @@ pub fn decode(data: &[u8], side: u32) -> Option<Image> {
             _ => {}
         }
     }
-    Some(orient(decoder?.finish(adobe, jfif)?, turn))
+    let decoder = decoder?;
+    let space = Space::new(decoder.frame.parts.len(), adobe, jfif);
+    if decoder.streamed.is_some_and(|used| used != space) {
+        return read(data, side, false);
+    }
+    Some(orient(decoder.finish(space)?, turn))
 }
