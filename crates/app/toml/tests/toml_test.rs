@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use dartel_config::toml::{Error, Table, Value, parse};
+use dartel_toml::{Error, Table, Value, parse};
 
 fn value<'t, 'a>(table: &'t Table<'a>, path: &[&str]) -> &'t Value<'a> {
     path[1..]

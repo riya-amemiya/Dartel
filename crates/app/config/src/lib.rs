@@ -1,4 +1,4 @@
-pub mod toml;
+pub use dartel_toml as toml;
 
 use std::env;
 use std::ffi::OsString;

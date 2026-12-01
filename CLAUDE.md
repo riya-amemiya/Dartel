@@ -130,10 +130,11 @@ it, so open the one whose work matches the change.
 - `umt_rust` already provides hex color parsing and base64 decoding. Prefer it
   over a new dependency when it has the function. `umt_from_base64` returns a
   UTF-8 string, so binary payloads go through `dartel-base64`.
-- The settings file has no parser dependency. `dartel-config` parses TOML in
-  `toml.rs`, and a new setting needs a field in `Config`, its key in
-  `from_toml` and `to_toml`, its bytes in `encode` and `decode`, and a row in
-  the table of `docs/readme/settings.md`.
+- The settings file has no parser dependency outside the workspace.
+  `dartel-toml` parses TOML for `dartel-config`, and a new setting needs a
+  field in `Config`, its key in `from_toml` and `to_toml`, its bytes in
+  `encode` and `decode`, and a row in the table of
+  `docs/readme/settings.md`.
 - A new dependency needs the maintainer's approval, an exact version pin, and
   a stated purpose.
 - Keep `CLAUDE.md`, the files under `docs/claude/`, `docs/architecture.md`,

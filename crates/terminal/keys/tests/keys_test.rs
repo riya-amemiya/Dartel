@@ -1,4 +1,4 @@
-use dartel_term::keys::{
+use dartel_keys::{
     ALL_KEYS, ALT, ALTERNATES, Action, CTRL, DISAMBIGUATE, EVENT_TYPES, Encoded, Key, Keypad,
     SHIFT, Side, Stroke, TEXT, encode,
 };

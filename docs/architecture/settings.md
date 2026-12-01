@@ -34,7 +34,7 @@ flowchart LR
   state file after the language, `0` or `1`. `Config::settings` shows it as
   `true` or `false`, and `Config::with` accepts only those two words for it.
 
-- `toml::parse` is a single pass over the bytes of the input. Keys and
+- `parse` of `dartel-toml` is a single pass over the bytes of the input. Keys and
   unescaped strings borrow from the input. A table is a vector of entries in
   file order, and each entry records its line for error messages.
 - The parser follows TOML 1.0 and reads tables, arrays of tables, dotted keys,

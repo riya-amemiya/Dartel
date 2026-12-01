@@ -1,16 +1,17 @@
 # Architecture
 
-Dartel is a terminal emulator split into sixteen crates, which sit in three
+Dartel is a terminal emulator split into eighteen crates, which sit in three
 groups under `crates/`. `terminal` holds the parser, the terminal state, the
 search, and the PTY, which turn the bytes a shell writes into terminal
-state. `image` holds the image type, base64, inflate, one decoder crate for
-each image format under `codec`, and the sender of the `icat` subcommand.
-`app` holds the settings, `dartel-render`, which draws the
-terminal state with the GPU, and the `dartel` binary, which owns the
-windows, the tabs, and the input. Only `dartel-render` and the binary depend
-on the window or the GPU. The directory of a crate carries its name without
-the `dartel-` prefix, so `dartel-vt` is `crates/terminal/vt` and
-`dartel-png` is `crates/image/codec/png`, except `dartel-image`, which is
+state, and the encoder of the kitty keyboard protocol. `image` holds the
+image type, base64, inflate, one decoder crate for each image format under
+`codec`, and the sender of the `icat` subcommand. `app` holds the settings,
+the TOML parser, `dartel-render`, which draws the terminal state with the
+GPU, and the `dartel` binary, which owns the windows, the tabs, and the
+input. Only `dartel-render` and the binary depend on the window or the GPU.
+The directory of a crate carries its name without the `dartel-` prefix, so
+`dartel-vt` is `crates/terminal/vt` and `dartel-png` is
+`crates/image/codec/png`, except `dartel-image`, which is
 `crates/image/core`.
 
 ## Crates and modules
@@ -24,6 +25,8 @@ flowchart TD
     dartel["dartel, the binary"]
     render["dartel-render"]
     config["dartel-config"]
+    toml["dartel-toml"]
+    keys["dartel-keys"]
     pty["dartel-pty"]
     term["dartel-term"]
     search["dartel-search"]
@@ -45,9 +48,11 @@ flowchart TD
     dartel --> term
     dartel --> search
     dartel --> icat
+    dartel --> keys
     dartel --> vt
     render --> term
     config --> term
+    config --> toml
     term --> search
     term --> image
     term --> base64
@@ -78,9 +83,11 @@ flowchart TD
 | `dartel-sixel` | `lib` | Sixel decoding into RGBA pixels |
 | `dartel-webp` | `lib`, `alpha`, `filter`, `lossless`, `lossy`, `predict`, `tables`, `yuv` | WebP decoding into RGBA pixels, and the frames of an animated WebP |
 | `dartel-icat` | `lib` | The kitty graphics commands that show an image file, the width of the terminal window in columns and pixels, and the shrinking of an image the terminal would refuse |
-| `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `color`, `find`, `graphics`, `placeholder`, `keys`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the kitty keyboard encoding, and the `Perform` implementation |
+| `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `color`, `find`, `graphics`, `placeholder`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the stack of kitty keyboard flags, and the `Perform` implementation |
+| `dartel-keys` | `lib` | The kitty keyboard protocol encoding of one key stroke |
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, resize, hangup, and the host name |
-| `dartel-config` | `lib`, `toml` | Settings, the language, the TOML parser, the one-key edits that check a shortcut, the saved state, and the file locations |
+| `dartel-config` | `lib` | Settings, the language, the one-key edits that check a shortcut, the saved state, and the file locations |
+| `dartel-toml` | `lib` | TOML parser |
 | `dartel-render` | `scene`, `font`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, font discovery, shaping, and rasterization, the wgpu surface, the picture textures, the draw calls, the font list and fonts of the settings window, and the egui painter of the settings window |
 | `dartel` | `main`, `app`, `session`, `control`, `remote`, `input`, `clipboard`, `opener`, `crash`, `menu`, `palette`, `settings`, `words` | The `config`, `shell`, and `icat` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette and its record of use, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket and its wire format, the `list`, `read`, `send`, `open`, and `wait` subcommands, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 

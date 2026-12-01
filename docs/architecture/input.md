@@ -1,8 +1,8 @@
 # Input
 
 - `input::encode` turns a key event into bytes. While kitty keyboard flags are
-  set it asks `keys::encode` first, and otherwise it uses the terminal modes
-  for application cursor keys. A key release is encoded only for that
+  set it asks `dartel_keys::encode` first, and otherwise it uses the terminal
+  modes for application cursor keys. A key release is encoded only for that
   protocol.
 - Shortcuts are handled before encoding. `View::action` tries the shortcut of
   every `Action` in `Config::keys`. A shortcut applies when the held modifiers

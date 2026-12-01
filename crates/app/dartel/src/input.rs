@@ -1,7 +1,7 @@
 use std::path::Path;
 
+use dartel_keys::{self as keys, ALT, Action, CTRL, Encoded, Keypad, SHIFT, SUPER, Side, Stroke};
 use dartel_term::Modes;
-use dartel_term::keys::{self, ALT, Action, CTRL, Encoded, Keypad, SHIFT, SUPER, Side, Stroke};
 use winit::event::{ElementState, KeyEvent, Modifiers};
 use winit::keyboard::{Key, KeyCode, KeyLocation, NamedKey, PhysicalKey};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;

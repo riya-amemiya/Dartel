@@ -4,7 +4,6 @@ mod color;
 mod find;
 mod graphics;
 mod grid;
-pub mod keys;
 mod modes;
 mod osc;
 mod perform;
