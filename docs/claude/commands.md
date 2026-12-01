@@ -61,8 +61,8 @@ cargo run -p dartel -- shell bash
 cargo run -p dartel -- shell fish
 ```
 
-Show PNG and GIF files in the terminal that runs the command. The command
-writes kitty graphics commands to standard output and reads no reply:
+Show PNG, GIF, and JPEG files in the terminal that runs the command. The
+command writes kitty graphics commands to standard output and reads no reply:
 
 ```sh
 cargo run -p dartel -- icat FILE...

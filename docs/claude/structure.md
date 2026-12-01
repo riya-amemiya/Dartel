@@ -34,6 +34,7 @@ Dartel/
 │   │   │   ├── base64.rs     # Base64 decoder and encoder
 │   │   │   ├── gif.rs        # GIF decoder, the frames of an animation one screen at a time
 │   │   │   ├── inflate.rs    # Deflate and zlib decoder
+│   │   │   ├── jpeg.rs       # JPEG decoder with a side limit, size and Exif orientation from the headers
 │   │   │   ├── png.rs        # PNG decoder with a side limit, size from the header
 │   │   │   ├── scale.rs      # Crop, scale, and premultiply, scale with straight alpha
 │   │   │   └── sixel.rs      # Sixel decoder
@@ -42,6 +43,7 @@ Dartel/
 │   │       ├── gif_test.rs
 │   │       ├── image_test.rs
 │   │       ├── inflate_test.rs
+│   │       ├── jpeg_test.rs
 │   │       ├── png_test.rs
 │   │       ├── scale_test.rs
 │   │       └── sixel_test.rs

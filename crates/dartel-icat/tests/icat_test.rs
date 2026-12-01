@@ -78,6 +78,72 @@ fn gray(width: u32, height: u32, level: u8) -> Vec<u8> {
     ])
 }
 
+fn segment(marker: u8, payload: &[u8]) -> Vec<u8> {
+    [
+        &[0xFF, marker][..],
+        &((payload.len() + 2) as u16).to_be_bytes(),
+        payload,
+    ]
+    .concat()
+}
+
+fn jpeg_header(width: u16, height: u16) -> Vec<u8> {
+    let counts = |length: usize, count: u8| -> Vec<u8> {
+        (1..=16)
+            .map(|index| if index == length { count } else { 0 })
+            .collect()
+    };
+    [
+        &[0xFF, 0xD8][..],
+        &segment(0xDB, &[&[0][..], &[1; 64]].concat()),
+        &segment(
+            0xC4,
+            &[
+                &[0x00][..],
+                &counts(4, 12),
+                &(0..12).collect::<Vec<u8>>(),
+                &[0x10],
+                &counts(8, 1),
+                &[0],
+            ]
+            .concat(),
+        ),
+        &segment(
+            0xC0,
+            &[
+                &[8][..],
+                &height.to_be_bytes(),
+                &width.to_be_bytes(),
+                &[1, 1, 0x11, 0],
+            ]
+            .concat(),
+        ),
+    ]
+    .concat()
+}
+
+fn flat_jpeg(width: u16, height: u16) -> Vec<u8> {
+    let blocks = usize::from(width.div_ceil(8)) * usize::from(height.div_ceil(8));
+    let bits = ["100010000000000000000", &"000000000000".repeat(blocks - 1)].concat();
+    let padded = format!("{bits}{}", "1".repeat((8 - bits.len() % 8) % 8));
+    let data: Vec<u8> = padded
+        .as_bytes()
+        .chunks(8)
+        .map(|chunk| {
+            chunk
+                .iter()
+                .fold(0, |byte, &bit| byte << 1 | u8::from(bit == b'1'))
+        })
+        .collect();
+    [
+        jpeg_header(width, height),
+        segment(0xDA, &[1, 1, 0, 0, 63, 0]),
+        data,
+        vec![0xFF, 0xD9],
+    ]
+    .concat()
+}
+
 fn window(cols: u16, width: u16) -> Option<Window> {
     Window::new(cols, width)
 }
@@ -641,6 +707,70 @@ fn animation_stops_at_a_damaged_frame() {
             "a=a,q=2,I=1,s=3,v=2",
         ]
     );
+}
+
+#[test]
+fn jpeg_is_sent_as_rgba_pixels_at_its_own_size() {
+    assert_eq!(
+        controls(&flat_jpeg(16, 8), None),
+        ["a=T,q=2,f=32,s=16,v=8,m=0"]
+    );
+}
+
+#[test]
+fn jpeg_pixels_are_decoded_for_the_terminal() {
+    assert_eq!(
+        payload(&flat_jpeg(16, 8), None),
+        [144, 144, 144, 255].repeat(128)
+    );
+}
+
+#[test]
+fn jpeg_as_wide_as_the_window_keeps_its_size() {
+    assert_eq!(
+        controls(&flat_jpeg(80, 8), window(10, 80)),
+        ["a=T,q=2,f=32,s=80,v=8,m=0"]
+    );
+}
+
+#[test]
+fn jpeg_wider_than_the_window_is_shrunk_to_it() {
+    assert_eq!(
+        controls(&flat_jpeg(160, 8), window(10, 80)),
+        ["a=T,q=2,f=32,s=80,v=4,m=0"]
+    );
+}
+
+#[test]
+fn jpeg_wider_than_the_terminal_limit_is_shrunk_to_the_limit() {
+    assert_eq!(
+        controls(&flat_jpeg(4104, 8), None)[0],
+        "a=T,q=2,f=32,s=4096,v=7,m=1"
+    );
+}
+
+#[test]
+fn jpeg_taller_than_the_terminal_limit_is_shrunk_to_the_limit() {
+    assert_eq!(
+        controls(&flat_jpeg(8, 4104), None)[0],
+        "a=T,q=2,f=32,s=7,v=4096,m=1"
+    );
+}
+
+#[test]
+fn damaged_jpeg_is_rejected() {
+    let data = flat_jpeg(16, 8);
+    assert_eq!(render(&data[..data.len() - 2], None), Err(Error::Damaged));
+}
+
+#[test]
+fn jpeg_wider_than_the_largest_size_is_rejected() {
+    assert_eq!(render(&jpeg_header(16385, 8), None), Err(Error::Large));
+}
+
+#[test]
+fn file_with_only_the_start_of_a_jpeg_is_in_an_unknown_format() {
+    assert_eq!(render(&[0xFF, 0xD8], None), Err(Error::Format));
 }
 
 #[test]

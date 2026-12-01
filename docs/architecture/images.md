@@ -30,7 +30,14 @@ flowchart TD
   prefix, and the length of every string, so a short string is one write of
   eight bytes. It looks up the colors a row at a time, draws each frame on
   one screen with its disposal method, and hands out that screen once per
-  frame through `Animation`, so no caller holds every frame.
+  frame through `Animation`, so no caller holds every frame. `jpeg` reads
+  baseline, extended sequential, and progressive frames with 8-bit samples,
+  one, three, or four components, any sampling factors, restart intervals,
+  and the Exif orientation, and refuses arithmetic coding, lossless,
+  hierarchical, and 12-bit frames. It decodes Huffman codes through a 9-bit
+  lookahead table, and it uses the accurate integer inverse DCT, the triangle
+  filter for chroma at half the width or height, and the color constants of
+  libjpeg, so its pixels equal the output of libjpeg-turbo.
 - A `Picture` is the premultiplied RGBA pixels of one placement at its display
   size, with a serial number that orders the pictures of one `Term`.
   `Image::premultiplied` crops the source rectangle and scales it by averaging
