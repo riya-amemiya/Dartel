@@ -34,10 +34,25 @@ Dartel/
 │   │   │   │   └── compose.rs    # Time of one Scene::compose call over generated screens
 │   │   │   └── src/
 │   │   │       ├── lib.rs        # Exports
-│   │   │       ├── font.rs       # System font scan, font discovery, fallback, shaping, rasterization, font list
+│   │   │       ├── font/         # Fonts
+│   │   │       │   ├── mod.rs    # Library and its system font scan, Fonts, metrics
+│   │   │       │   ├── fallback.rs # Face that holds a character, text faces and color faces
+│   │   │       │   ├── families.rs # Font list and the fonts of the settings window
+│   │   │       │   ├── raster.rs # Rasterization of a glyph
+│   │   │       │   └── shape.rs  # Ligature shaping and joined emoji sequences
 │   │   │       ├── form.rs       # egui painter and fonts of the settings window
 │   │   │       ├── gpu.rs        # wgpu surface, glyph atlas, picture textures, draw calls
-│   │   │       ├── scene.rs      # Rows to quads, glyph cache, ligatures, emoji sequences, drawn box and block glyphs, pictures, overlays, command palette, tab bar, tab state dots, progress lines
+│   │   │       ├── scene/        # Terminal state to quads
+│   │   │       │   ├── mod.rs    # Scene, its shared types, cell geometry
+│   │   │       │   ├── drawn.rs  # Masks of box drawing characters, block elements, and Powerline arrows
+│   │   │       │   ├── emoji.rs  # Emoji sequences
+│   │   │       │   ├── frame.rs  # Scene::compose, pictures, selection, search matches, links, cursor, scroll thumb
+│   │   │       │   ├── glyphs.rs # Glyph cache, atlas placement, underline masks, tab state dot
+│   │   │       │   ├── ligature.rs # Ligatures
+│   │   │       │   ├── paint.rs  # Colors of a style, quads
+│   │   │       │   ├── rows.rs   # Scene::compose_rows and Scene::compose_row
+│   │   │       │   ├── tabs.rs   # Tab bar and progress lines
+│   │   │       │   └── text.rs   # Labels, sticky line, command palette
 │   │   │       └── shader.wgsl   # Vertex and fragment shader
 │   │   └── dartel/               # dartel, the binary crate
 │   │       ├── macos/
