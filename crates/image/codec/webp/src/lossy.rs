@@ -4,14 +4,14 @@ use super::alpha;
 use super::filter::{self, Planes, Strength};
 use super::predict::{self, BPS, DC, HE, TM, U_AT, V_AT, VE, WORK, Work, Y_AT};
 use super::tables::{AC, BANDS, CATEGORIES, COEFFICIENTS, MODES, UPDATES, ZIGZAG};
-use super::yuv;
+use super::yuv::Output;
 use dartel_image::Image;
 
 const TREE: [i8; 18] = [
     0, 1, -1, 2, -2, 3, 4, 6, -3, 5, -4, -5, -6, 7, -7, 8, -8, -9,
 ];
 
-type Bands = [[[u8; 11]; 3]; 8];
+type Bands = [[[u8; 11]; 3]; 17];
 
 struct Bool<'a> {
     data: &'a [u8],
@@ -54,6 +54,7 @@ impl<'a> Bool<'a> {
         }
     }
 
+    #[inline]
     fn bit(&mut self, probability: u8) -> bool {
         if self.bits < 0 {
             self.load();
@@ -70,6 +71,19 @@ impl<'a> Bool<'a> {
         self.range = (range << shift) - 1;
         self.bits -= shift as i32;
         bit
+    }
+
+    #[inline]
+    fn sign(&mut self, value: i32) -> i32 {
+        if self.bits < 0 {
+            self.load();
+        }
+        let split = self.range >> 1;
+        let mask = (split.wrapping_sub((self.value >> self.bits) as u32) as i32) >> 31;
+        self.value -= u64::from((split + 1) & mask as u32) << self.bits;
+        self.bits -= 1;
+        self.range = self.range.wrapping_add(mask as u32) | 1;
+        (value ^ mask) - mask
     }
 
     fn flag(&mut self) -> bool {
@@ -296,7 +310,7 @@ impl<'a> Frame<'a> {
             height: height as usize,
             first: bits,
             parts,
-            bands,
+            bands: bands.map(|bands| BANDS.map(|band| bands[band])),
             skip,
             tree,
             quants,
@@ -368,7 +382,7 @@ impl<'a> Frame<'a> {
         }
     }
 
-    fn planes(mut self) -> Option<Planes> {
+    fn planes(mut self, output: &mut Output<'_>) -> Option<()> {
         let columns = self.width.div_ceil(16);
         let rows = self.height.div_ceil(16);
         let stride = columns * 16;
@@ -440,8 +454,16 @@ impl<'a> Frame<'a> {
             if self.filter > 0 {
                 filter::row(&mut planes, &strengths, row, self.filter == 1);
             }
+            output.rows(
+                &planes,
+                if row + 1 == rows {
+                    self.height
+                } else {
+                    (row + 1) * 16 - 7
+                },
+            );
         }
-        Some(planes)
+        Some(())
     }
 }
 
@@ -477,7 +499,7 @@ fn coefficients(
     first: usize,
     out: &mut [i16],
 ) -> usize {
-    let mut probability = &bands[BANDS[first]][context];
+    let mut probability = &bands[first][context];
     let mut index = first;
     while index < 16 {
         if !bits.bit(probability[0]) {
@@ -488,9 +510,9 @@ fn coefficients(
             if index == 16 {
                 return 16;
             }
-            probability = &bands[BANDS[index]][0];
+            probability = &bands[index][0];
         }
-        let next = &bands[BANDS[index + 1]];
+        let next = &bands[index + 1];
         let value = if bits.bit(probability[2]) {
             let value = large(bits, probability);
             probability = &next[2];
@@ -499,7 +521,7 @@ fn coefficients(
             probability = &next[1];
             1
         };
-        let value = if bits.flag() { -value } else { value };
+        let value = bits.sign(value);
         out[ZIGZAG[index]] = (value * factors[usize::from(index > 0)]) as i16;
         index += 1;
     }
@@ -680,14 +702,15 @@ fn reconstruct(
 pub(super) fn decode(data: &[u8], transparency: Option<&[u8]>, side: u32) -> Option<Image> {
     let frame = Frame::parse(data, side)?;
     let (width, height) = (frame.width, frame.height);
-    let planes = frame.planes()?;
     let opacity = match transparency {
         Some(chunk) => Some(alpha::decode(chunk, width, height)?),
         None => None,
     };
+    let mut output = Output::new(width, height, opacity.as_deref());
+    frame.planes(&mut output)?;
     Some(Image {
         width: width as u32,
         height: height as u32,
-        pixels: yuv::rgba(&planes, width, height, opacity.as_deref()),
+        pixels: output.pixels,
     })
 }

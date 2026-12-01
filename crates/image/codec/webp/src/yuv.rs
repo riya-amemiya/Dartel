@@ -1,11 +1,11 @@
 use super::filter::Planes;
 
-fn high(value: u8, factor: i32) -> i32 {
-    (i32::from(value) * factor) >> 8
+fn high(value: u8, factor: u16) -> u16 {
+    u16::from(value) * (factor >> 8) + ((u16::from(value) * (factor & 0xFF)) >> 8)
 }
 
-fn clip(value: i32) -> u8 {
-    (value >> 6).clamp(0, 255) as u8
+fn clip(value: u16, offset: u16) -> u8 {
+    (value.saturating_sub(offset) >> 6).min(255) as u8
 }
 
 fn upsample(out: &mut [u8], near: &[u8], far: &[u8]) {
@@ -30,53 +30,82 @@ fn upsample(out: &mut [u8], near: &[u8], far: &[u8]) {
     }
 }
 
-pub(super) fn rgba(planes: &Planes, width: usize, height: usize, alpha: Option<&[u8]>) -> Vec<u8> {
-    let stride = planes.stride;
-    let half = stride / 2;
-    let last = (height - 1) >> 1;
-    let mut blue = vec![0; width];
-    let mut red = vec![0; width];
-    let mut pixels = vec![u8::MAX; width * height * 4];
-    for (row, out) in pixels.chunks_exact_mut(width * 4).enumerate() {
-        let near = (row >> 1) * half;
-        let far = if row & 1 == 1 {
-            ((row + 1) >> 1).min(last)
-        } else {
-            (row >> 1).saturating_sub(1)
-        } * half;
-        upsample(
-            &mut blue,
-            &planes.blue[near..near + half],
-            &planes.blue[far..far + half],
-        );
-        upsample(
-            &mut red,
-            &planes.red[near..near + half],
-            &planes.red[far..far + half],
-        );
-        for (((pixel, &luma), &blue), &red) in out
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(&planes.luma[row * stride..row * stride + width])
-            .zip(&blue)
-            .zip(&red)
-        {
-            let base = high(luma, 19_077);
-            pixel[0] = clip(base + high(red, 26_149) - 14_234);
-            pixel[1] = clip(base - high(blue, 6_419) - high(red, 13_320) + 8_708);
-            pixel[2] = clip(base + high(blue, 33_050) - 17_685);
-        }
-        if let Some(alpha) = alpha {
-            for (pixel, &value) in out
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .zip(&alpha[row * width..])
-            {
-                pixel[3] = value;
-            }
+fn pixel(luma: u8, blue: u8, red: u8, alpha: u8) -> [u8; 4] {
+    let base = high(luma, 19_077);
+    [
+        clip(base + high(red, 26_149), 14_234),
+        clip(base + 8_708, high(blue, 6_419) + high(red, 13_320)),
+        clip(base + high(blue, 33_050), 17_685),
+        alpha,
+    ]
+}
+
+pub(super) struct Output<'a> {
+    pub(super) pixels: Vec<u8>,
+    alpha: Option<&'a [u8]>,
+    width: usize,
+    height: usize,
+    blue: Vec<u8>,
+    red: Vec<u8>,
+    done: usize,
+}
+
+impl<'a> Output<'a> {
+    pub(super) fn new(width: usize, height: usize, alpha: Option<&'a [u8]>) -> Output<'a> {
+        Output {
+            pixels: vec![0; width * height * 4],
+            alpha,
+            width,
+            height,
+            blue: vec![0; width],
+            red: vec![0; width],
+            done: 0,
         }
     }
-    pixels
+
+    pub(super) fn rows(&mut self, planes: &Planes, ready: usize) {
+        let (width, stride) = (self.width, planes.stride);
+        let half = stride / 2;
+        let last = (self.height - 1) >> 1;
+        for row in self.done..ready.min(self.height) {
+            let near = (row >> 1) * half;
+            let far = if row & 1 == 1 {
+                ((row + 1) >> 1).min(last)
+            } else {
+                (row >> 1).saturating_sub(1)
+            } * half;
+            upsample(
+                &mut self.blue,
+                &planes.blue[near..near + half],
+                &planes.blue[far..far + half],
+            );
+            upsample(
+                &mut self.red,
+                &planes.red[near..near + half],
+                &planes.red[far..far + half],
+            );
+            let luma = &planes.luma[row * stride..row * stride + width];
+            let out = self.pixels[row * width * 4..(row + 1) * width * 4]
+                .as_chunks_mut::<4>()
+                .0;
+            if let Some(alpha) = self.alpha {
+                for ((((slot, &luma), &blue), &red), &alpha) in out
+                    .iter_mut()
+                    .zip(luma)
+                    .zip(&self.blue)
+                    .zip(&self.red)
+                    .zip(&alpha[row * width..])
+                {
+                    *slot = pixel(luma, blue, red, alpha);
+                }
+            } else {
+                for (((slot, &luma), &blue), &red) in
+                    out.iter_mut().zip(luma).zip(&self.blue).zip(&self.red)
+                {
+                    *slot = pixel(luma, blue, red, u8::MAX);
+                }
+            }
+        }
+        self.done = self.done.max(ready.min(self.height));
+    }
 }

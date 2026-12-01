@@ -131,7 +131,9 @@ const LENGTHS: usize = 24;
 const DISTANCES: usize = 40;
 const HASH: u32 = 0x1E35_A7BD;
 const BLACK: u32 = 0xFF00_0000;
+const LINK: u32 = 0x8000_0000;
 
+#[derive(Clone, Copy)]
 struct Bits<'a> {
     data: &'a [u8],
     at: usize,
@@ -155,11 +157,16 @@ impl<'a> Bits<'a> {
             self.at += (63 - self.count as usize) >> 3;
             self.count |= 0x38;
         } else {
-            while self.count <= 56 {
-                self.hold |= u64::from(self.data.get(self.at).copied().unwrap_or(0)) << self.count;
-                self.at += 1;
-                self.count += 8;
-            }
+            self.tail();
+        }
+    }
+
+    #[cold]
+    fn tail(&mut self) {
+        while self.count <= 56 {
+            self.hold |= u64::from(self.data.get(self.at).copied().unwrap_or(0)) << self.count;
+            self.at += 1;
+            self.count += 8;
         }
     }
 
@@ -248,7 +255,7 @@ impl Code {
         for (prefix, &bits) in extra.iter().enumerate() {
             if bits > 0 {
                 offsets[prefix] = table.len() as u32;
-                table[prefix] = (root + bits) << 16 | table.len() as u32;
+                table[prefix] = LINK | (root + bits) << 16 | table.len() as u32;
                 table.resize(table.len() + (1 << bits), 0);
             }
         }
@@ -283,16 +290,19 @@ impl Code {
     #[inline]
     fn read(&self, bits: &mut Bits<'_>) -> usize {
         let entry = self.table[bits.hold as usize & self.mask];
-        let length = entry >> 16;
-        if length <= self.root {
-            bits.skip(length);
+        if entry < LINK {
+            bits.skip(entry >> 16);
             return (entry & 0xFFFF) as usize;
         }
         bits.skip(self.root);
-        let entry = self.table
-            [(entry & 0xFFFF) as usize + (bits.hold as usize & ((1 << (length - self.root)) - 1))];
+        let entry = self.table[(entry & 0xFFFF) as usize
+            + (bits.hold as usize & ((1 << (((entry & !LINK) >> 16) - self.root)) - 1))];
         bits.skip(entry >> 16);
         (entry & 0xFFFF) as usize
+    }
+
+    fn only(&self) -> Option<u32> {
+        (self.root == 0).then(|| self.table[0])
     }
 }
 
@@ -306,6 +316,7 @@ struct Group {
     blue: Code,
     alpha: Code,
     distance: Code,
+    literal: Option<u32>,
 }
 
 enum Transform {
@@ -372,11 +383,20 @@ fn code(bits: &mut Bits<'_>, size: usize) -> Option<Code> {
 }
 
 fn group(bits: &mut Bits<'_>, cache: usize) -> Option<Group> {
+    let green = code(bits, LITERALS + LENGTHS + cache)?;
+    let red = code(bits, LITERALS)?;
+    let blue = code(bits, LITERALS)?;
+    let alpha = code(bits, LITERALS)?;
     Some(Group {
-        green: code(bits, LITERALS + LENGTHS + cache)?,
-        red: code(bits, LITERALS)?,
-        blue: code(bits, LITERALS)?,
-        alpha: code(bits, LITERALS)?,
+        literal: red
+            .only()
+            .zip(blue.only())
+            .zip(alpha.only())
+            .map(|((red, blue), alpha)| alpha << 24 | red << 16 | blue),
+        green,
+        red,
+        blue,
+        alpha,
         distance: code(bits, DISTANCES)?,
     })
 }
@@ -451,22 +471,46 @@ fn run(
     predict: impl Fn(u32, u32, u32, u32) -> u32,
 ) {
     let last = line.len() - 1;
-    for index in span.start..span.end.min(last) {
-        line[index] = add(
-            line[index],
-            predict(
-                line[index - 1],
-                above[index],
-                above[index - 1],
-                above[index + 1],
-            ),
+    let end = span.end.min(last).max(span.start);
+    let (done, rest) = line.split_at_mut(span.start);
+    let left = rest[..end - span.start]
+        .iter_mut()
+        .zip(&above[span.start..end])
+        .zip(&above[span.start - 1..])
+        .zip(above.get(span.start + 1..).unwrap_or_default())
+        .fold(
+            done[span.start - 1],
+            |left, (((pixel, &top), &corner), &right)| {
+                *pixel = add(*pixel, predict(left, top, corner, right));
+                *pixel
+            },
         );
-    }
     if span.contains(&last) {
         line[last] = add(
             line[last],
-            predict(line[last - 1], above[last], above[last - 1], line[0]),
+            predict(left, above[last], above[last - 1], line[0]),
         );
+    }
+}
+
+fn parallel(
+    line: &mut [u32],
+    above: &[u32],
+    span: std::ops::Range<usize>,
+    predict: impl Fn(u32, u32, u32) -> u32,
+) {
+    let last = line.len() - 1;
+    let end = span.end.min(last).max(span.start);
+    for (((pixel, &top), &corner), &right) in line[span.start..end]
+        .iter_mut()
+        .zip(&above[span.start..end])
+        .zip(&above[span.start - 1..])
+        .zip(above.get(span.start + 1..).unwrap_or_default())
+    {
+        *pixel = add(*pixel, predict(top, corner, right));
+    }
+    if span.contains(&last) {
+        line[last] = add(line[last], predict(above[last], above[last - 1], line[0]));
     }
 }
 
@@ -486,9 +530,9 @@ fn predict(pixels: &mut [u32], width: usize, shift: u32, modes: &[u32]) {
             let span = (tile << shift).max(1)..((tile + 1) << shift).min(width);
             match (mode >> 8) & 15 {
                 1 => run(line, above, span, |left, _, _, _| left),
-                2 => run(line, above, span, |_, top, _, _| top),
-                3 => run(line, above, span, |_, _, _, right| right),
-                4 => run(line, above, span, |_, _, corner, _| corner),
+                2 => parallel(line, above, span, |top, _, _| top),
+                3 => parallel(line, above, span, |_, _, right| right),
+                4 => parallel(line, above, span, |_, corner, _| corner),
                 5 => run(line, above, span, |left, top, _, right| {
                     average(average(left, right), top)
                 }),
@@ -496,8 +540,8 @@ fn predict(pixels: &mut [u32], width: usize, shift: u32, modes: &[u32]) {
                     average(left, corner)
                 }),
                 7 => run(line, above, span, |left, top, _, _| average(left, top)),
-                8 => run(line, above, span, |_, top, corner, _| average(corner, top)),
-                9 => run(line, above, span, |_, top, _, right| average(top, right)),
+                8 => parallel(line, above, span, |top, corner, _| average(corner, top)),
+                9 => parallel(line, above, span, |top, _, right| average(top, right)),
                 10 => run(line, above, span, |left, top, corner, right| {
                     average(average(left, corner), average(top, right))
                 }),
@@ -510,14 +554,14 @@ fn predict(pixels: &mut [u32], width: usize, shift: u32, modes: &[u32]) {
                 13 => run(line, above, span, |left, top, corner, _| {
                     half(left, top, corner)
                 }),
-                _ => run(line, above, span, |_, _, _, _| BLACK),
+                _ => parallel(line, above, span, |_, _, _| BLACK),
             }
         }
     }
 }
 
-fn delta(multiplier: u32, color: u32) -> i32 {
-    (i32::from(multiplier as u8 as i8) * i32::from(color as u8 as i8)) >> 5
+fn signed(value: u32) -> i16 {
+    i16::from(value as u8 as i8)
 }
 
 fn decorrelate(pixels: &mut [u32], width: usize, shift: u32, codes: &[u32]) {
@@ -525,14 +569,14 @@ fn decorrelate(pixels: &mut [u32], width: usize, shift: u32, codes: &[u32]) {
     for (row, line) in pixels.chunks_exact_mut(width).enumerate() {
         let codes = &codes[(row >> shift) * tiles..];
         for (segment, &code) in line.chunks_mut(1 << shift).zip(codes) {
+            let [green_red, green_blue, red_blue] = [code, code >> 8, code >> 16].map(signed);
             for pixel in segment {
-                let green = *pixel >> 8;
-                let red = (((*pixel >> 16) & 0xFF) as i32 + delta(code, green)) & 0xFF;
-                let blue = ((*pixel & 0xFF) as i32
-                    + delta(code >> 8, green)
-                    + delta(code >> 16, red as u32))
-                    & 0xFF;
-                *pixel = (*pixel & 0xFF00_FF00) | (red as u32) << 16 | blue as u32;
+                let green = signed(*pixel >> 8);
+                let red = ((*pixel >> 16) as u8).wrapping_add(((green_red * green) >> 5) as u8);
+                let blue = (*pixel as u8)
+                    .wrapping_add(((green_blue * green) >> 5) as u8)
+                    .wrapping_add(((red_blue * signed(u32::from(red))) >> 5) as u8);
+                *pixel = (*pixel & 0xFF00_FF00) | u32::from(red) << 16 | u32::from(blue);
             }
         }
     }
@@ -663,7 +707,7 @@ fn stream(bits: &mut Bits<'_>, width: usize, height: usize, top: bool) -> Option
 }
 
 fn entropy(
-    bits: &mut Bits<'_>,
+    reader: &mut Bits<'_>,
     width: usize,
     height: usize,
     cache: u32,
@@ -673,66 +717,65 @@ fn entropy(
 ) -> Option<Vec<u32>> {
     let total = width * height;
     let tiles = subsample(width, shift);
-    let mask = (1 << shift) - 1;
     let mut pixels = vec![0_u32; total];
     let mut colors = vec![0_u32; if cache == 0 { 0 } else { 1 << cache }];
     let (mut x, mut y, mut at, mut cached) = (0, 0, 0, 0);
-    let mut group = &groups[meta[0]];
+    let mut bits = *reader;
     while at < total {
-        if x & mask == 0 {
-            group = &groups[meta[(y >> shift) * tiles + (x >> shift)]];
-        }
-        bits.ensure(15);
-        let green = group.green.read(bits);
-        if green < LITERALS {
-            bits.ensure(45);
-            let red = group.red.read(bits);
-            let blue = group.blue.read(bits);
-            let alpha = group.alpha.read(bits);
-            pixels[at] = (alpha << 24 | red << 16 | green << 8 | blue) as u32;
-        } else if green < LITERALS + LENGTHS {
-            let length = distance(green - LITERALS, bits);
+        let group = &groups[meta[(y >> shift) * tiles + (x >> shift)]];
+        let start = at;
+        let end = at + (((x >> shift) + 1) << shift).min(width) - x;
+        while at < end {
             bits.ensure(15);
-            let symbol = group.distance.read(bits);
-            let distance = plane(distance(symbol, bits), width);
-            if distance > at || length > total - at {
-                return None;
-            }
-            if distance == 1 {
-                let value = pixels[at - 1];
-                pixels[at..at + length].fill(value);
-            } else if distance >= length {
-                pixels.copy_within(at - distance..at - distance + length, at);
-            } else {
-                for index in at..at + length {
-                    pixels[index] = pixels[index - distance];
+            let green = group.green.read(&mut bits);
+            if green < LITERALS {
+                pixels[at] = if let Some(literal) = group.literal {
+                    literal | (green << 8) as u32
+                } else {
+                    bits.ensure(45);
+                    let red = group.red.read(&mut bits);
+                    let blue = group.blue.read(&mut bits);
+                    let alpha = group.alpha.read(&mut bits);
+                    (alpha << 24 | red << 16 | green << 8 | blue) as u32
+                };
+                at += 1;
+            } else if green < LITERALS + LENGTHS {
+                let length = distance(green - LITERALS, &mut bits);
+                bits.ensure(15);
+                let symbol = group.distance.read(&mut bits);
+                let distance = plane(distance(symbol, &mut bits), width);
+                if distance > at || length > total - at {
+                    return None;
                 }
+                if distance == 1 {
+                    let value = pixels[at - 1];
+                    pixels[at..at + length].fill(value);
+                } else if distance >= length {
+                    pixels.copy_within(at - distance..at - distance + length, at);
+                } else {
+                    for index in at..at + length {
+                        pixels[index] = pixels[index - distance];
+                    }
+                }
+                at += length;
+                break;
+            } else {
+                while cached < at {
+                    let pixel = pixels[cached];
+                    colors[(pixel.wrapping_mul(HASH) >> (32 - cache)) as usize] = pixel;
+                    cached += 1;
+                }
+                pixels[at] = colors[green - LITERALS - LENGTHS];
+                at += 1;
             }
-            at += length;
-            x += length;
-            if x >= width {
-                y += x / width;
-                x %= width;
-            }
-            if at < total {
-                group = &groups[meta[(y >> shift) * tiles + (x >> shift)]];
-            }
-            continue;
-        } else {
-            while cached < at {
-                let pixel = pixels[cached];
-                colors[(pixel.wrapping_mul(HASH) >> (32 - cache)) as usize] = pixel;
-                cached += 1;
-            }
-            pixels[at] = colors[green - LITERALS - LENGTHS];
         }
-        at += 1;
-        x += 1;
-        if x == width {
-            x = 0;
-            y += 1;
+        x += at - start;
+        if x >= width {
+            y += x / width;
+            x %= width;
         }
     }
+    *reader = bits;
     (!bits.overrun()).then_some(pixels)
 }
 
