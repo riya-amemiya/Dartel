@@ -5,7 +5,12 @@ version.workspace = true
 repository.workspace = true
 
 [dependencies]
+dartel-base64.workspace = true
+dartel-gif.workspace = true
 dartel-image.workspace = true
+dartel-jpeg.workspace = true
+dartel-png.workspace = true
+dartel-webp.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true

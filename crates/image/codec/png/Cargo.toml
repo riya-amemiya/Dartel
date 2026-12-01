@@ -1,0 +1,12 @@
+[package]
+name = "dartel-png"
+edition.workspace = true
+version.workspace = true
+repository.workspace = true
+
+[dependencies]
+dartel-image.workspace = true
+dartel-inflate.workspace = true
+
+[lints]
+workspace = true

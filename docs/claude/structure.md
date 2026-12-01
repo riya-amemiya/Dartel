@@ -47,36 +47,57 @@ Dartel/
 │   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket
 │   │           ├── settings.rs   # Settings window built with egui
 │   │           └── words.rs      # English and Japanese strings
-│   ├── image/                # Image decoders and the sender of the icat subcommand
-│   │   ├── core/                 # dartel-image, image decoders without a dependency
+│   ├── image/                # Image types, one crate per format, and the sender of the icat subcommand
+│   │   ├── core/                 # dartel-image, the image and animation types, no dependency
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Image and its constructors, the frame and animation types
-│   │   │   │   ├── base64.rs     # Base64 decoder and encoder
-│   │   │   │   ├── gif.rs        # GIF decoder, the frames of an animation one screen at a time
-│   │   │   │   ├── inflate.rs    # Deflate and zlib decoder
-│   │   │   │   ├── jpeg.rs       # JPEG decoder with a side limit, size and Exif orientation from the headers
-│   │   │   │   ├── png.rs        # PNG decoder with a side limit, size from the header
-│   │   │   │   ├── scale.rs      # Crop, scale, and premultiply, scale with straight alpha
-│   │   │   │   ├── sixel.rs      # Sixel decoder
-│   │   │   │   └── webp/         # WebP decoder with a side limit
-│   │   │   │       ├── mod.rs    # RIFF chunks, size from the headers, the frames of an animation one canvas at a time
-│   │   │   │       ├── alpha.rs  # Alpha plane beside a lossy frame and its filters
-│   │   │   │       ├── filter.rs # Loop filters of a lossy frame
-│   │   │   │       ├── lossless.rs # Lossless frame, prefix codes, color cache, backward references, transforms
-│   │   │   │       ├── lossy.rs  # Lossy frame, boolean decoder, modes, coefficients
-│   │   │   │       ├── predict.rs # Prediction of a block from its neighbors and the inverse transforms
-│   │   │   │       ├── tables.rs # Quantizer steps and probabilities of a lossy frame
-│   │   │   │       └── yuv.rs    # Chroma upsampling and conversion to RGBA
+│   │   │   │   └── scale.rs      # Crop, scale, and premultiply, scale with straight alpha
 │   │   │   └── tests/
-│   │   │       ├── base64_test.rs
-│   │   │       ├── gif_test.rs
 │   │   │       ├── image_test.rs
-│   │   │       ├── inflate_test.rs
-│   │   │       ├── jpeg_test.rs
-│   │   │       ├── png_test.rs
-│   │   │       ├── scale_test.rs
-│   │   │       ├── sixel_test.rs
-│   │   │       └── webp_test.rs
+│   │   │       └── scale_test.rs
+│   │   ├── base64/               # dartel-base64, no dependency
+│   │   │   ├── src/
+│   │   │   │   └── lib.rs        # Base64 decoder and encoder
+│   │   │   └── tests/
+│   │   │       └── base64_test.rs
+│   │   ├── inflate/              # dartel-inflate, no dependency
+│   │   │   ├── src/
+│   │   │   │   └── lib.rs        # Deflate and zlib decoder
+│   │   │   └── tests/
+│   │   │       └── inflate_test.rs
+│   │   ├── codec/                # Decoders, one crate per format, each depends on dartel-image
+│   │   │   ├── gif/                  # dartel-gif
+│   │   │   │   ├── src/
+│   │   │   │   │   └── lib.rs        # GIF decoder, the frames of an animation one screen at a time
+│   │   │   │   └── tests/
+│   │   │   │       └── gif_test.rs
+│   │   │   ├── jpeg/                 # dartel-jpeg
+│   │   │   │   ├── src/
+│   │   │   │   │   └── lib.rs        # JPEG decoder with a side limit, size and Exif orientation from the headers
+│   │   │   │   └── tests/
+│   │   │   │       └── jpeg_test.rs
+│   │   │   ├── png/                  # dartel-png, depends on dartel-inflate
+│   │   │   │   ├── src/
+│   │   │   │   │   └── lib.rs        # PNG decoder with a side limit, size from the header
+│   │   │   │   └── tests/
+│   │   │   │       └── png_test.rs
+│   │   │   ├── sixel/                # dartel-sixel
+│   │   │   │   ├── src/
+│   │   │   │   │   └── lib.rs        # Sixel decoder
+│   │   │   │   └── tests/
+│   │   │   │       └── sixel_test.rs
+│   │   │   └── webp/                 # dartel-webp, WebP decoder with a side limit
+│   │   │       ├── src/
+│   │   │       │   ├── lib.rs        # RIFF chunks, size from the headers, the frames of an animation one canvas at a time
+│   │   │       │   ├── alpha.rs      # Alpha plane beside a lossy frame and its filters
+│   │   │       │   ├── filter.rs     # Loop filters of a lossy frame
+│   │   │       │   ├── lossless.rs   # Lossless frame, prefix codes, color cache, backward references, transforms
+│   │   │       │   ├── lossy.rs      # Lossy frame, boolean decoder, modes, coefficients
+│   │   │       │   ├── predict.rs    # Prediction of a block from its neighbors and the inverse transforms
+│   │   │       │   ├── tables.rs     # Quantizer steps and probabilities of a lossy frame
+│   │   │       │   └── yuv.rs        # Chroma upsampling and conversion to RGBA
+│   │   │       └── tests/
+│   │   │           └── webp_test.rs
 │   │   └── icat/                 # dartel-icat, image files as kitty graphics commands, Unix only
 │   │       ├── src/
 │   │       │   └── lib.rs        # Window size of a terminal, choice between the PNG as it is and RGBA pixels, animation commands, chunked escape codes

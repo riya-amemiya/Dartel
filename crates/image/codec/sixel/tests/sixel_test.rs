@@ -1,5 +1,5 @@
 use dartel_image::Image;
-use dartel_image::sixel::decode;
+use dartel_sixel::decode;
 
 const BLACK: [u8; 4] = [0, 0, 0, 255];
 const BLUE: [u8; 4] = [51, 51, 204, 255];

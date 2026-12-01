@@ -1,19 +1,23 @@
 # Architecture
 
-Dartel is a terminal emulator split into nine crates, which sit in three
+Dartel is a terminal emulator split into sixteen crates, which sit in three
 groups under `crates/`. `terminal` holds the parser, the terminal state, the
 search, and the PTY, which turn the bytes a shell writes into terminal
-state. `image` holds the image decoders and the sender of the `icat`
-subcommand. `app` holds the settings, `dartel-render`, which draws the
+state. `image` holds the image type, base64, inflate, one decoder crate for
+each image format under `codec`, and the sender of the `icat` subcommand.
+`app` holds the settings, `dartel-render`, which draws the
 terminal state with the GPU, and the `dartel` binary, which owns the
 windows, the tabs, and the input. Only `dartel-render` and the binary depend
 on the window or the GPU. The directory of a crate carries its name without
-the `dartel-` prefix, so `dartel-vt` is `crates/terminal/vt`, except
-`dartel-image`, which is `crates/image/core`.
+the `dartel-` prefix, so `dartel-vt` is `crates/terminal/vt` and
+`dartel-png` is `crates/image/codec/png`, except `dartel-image`, which is
+`crates/image/core`.
 
 ## Crates and modules
 
-An arrow points from a crate to a crate it depends on.
+An arrow points from a crate to a crate it depends on. Each of the five
+decoder crates under `crates/image/codec` depends on `dartel-image`, and the
+graph shows that once, from the box around them.
 
 ```mermaid
 flowchart TD
@@ -25,6 +29,15 @@ flowchart TD
     search["dartel-search"]
     icat["dartel-icat"]
     image["dartel-image"]
+    base64["dartel-base64"]
+    inflate["dartel-inflate"]
+    subgraph codec["crates/image/codec"]
+        gif["dartel-gif"]
+        jpeg["dartel-jpeg"]
+        png["dartel-png"]
+        sixel["dartel-sixel"]
+        webp["dartel-webp"]
+    end
     vt["dartel-vt"]
     dartel --> render
     dartel --> config
@@ -37,15 +50,33 @@ flowchart TD
     config --> term
     term --> search
     term --> image
+    term --> base64
+    term --> inflate
+    term --> png
+    term --> sixel
     term --> vt
     icat --> image
+    icat --> base64
+    icat --> gif
+    icat --> jpeg
+    icat --> png
+    icat --> webp
+    codec --> image
+    png --> inflate
 ```
 
 | Crate | Modules | Responsibility |
 | --- | --- | --- |
 | `dartel-vt` | `lib`, `params`, `scan` | VT state machine that calls a `Perform` implementation, and the length of the leading run of printable ASCII with NEON, SSE2, and scalar implementations |
 | `dartel-search` | `lib` | Literal and regex search over a byte buffer, and the URL around a byte offset |
-| `dartel-image` | `lib`, `base64`, `gif`, `inflate`, `jpeg`, `png`, `sixel`, `scale`, `webp` | Base64 decoding and encoding, zlib, PNG, GIF, JPEG, WebP, and Sixel decoding into RGBA pixels, the frames of an animation, and scaling into premultiplied pixels or pixels with straight alpha |
+| `dartel-image` | `lib`, `scale` | RGBA pixels of an image, the frames of an animation, and scaling into premultiplied pixels or pixels with straight alpha |
+| `dartel-base64` | `lib` | Base64 decoding and encoding |
+| `dartel-inflate` | `lib` | Deflate and zlib decoding with an output limit |
+| `dartel-gif` | `lib` | GIF decoding into RGBA pixels, and the frames of an animated GIF |
+| `dartel-jpeg` | `lib` | JPEG decoding into RGBA pixels |
+| `dartel-png` | `lib` | PNG decoding into RGBA pixels |
+| `dartel-sixel` | `lib` | Sixel decoding into RGBA pixels |
+| `dartel-webp` | `lib`, `alpha`, `filter`, `lossless`, `lossy`, `predict`, `tables`, `yuv` | WebP decoding into RGBA pixels, and the frames of an animated WebP |
 | `dartel-icat` | `lib` | The kitty graphics commands that show an image file, the width of the terminal window in columns and pixels, and the shrinking of an image the terminal would refuse |
 | `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `color`, `find`, `graphics`, `placeholder`, `keys`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the kitty keyboard encoding, and the `Perform` implementation |
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, resize, hangup, and the host name |

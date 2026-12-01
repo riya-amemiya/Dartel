@@ -1,7 +1,7 @@
 # Images
 
-Sixel and the kitty graphics protocol end in the same structure. `dartel-image`
-decodes the data into RGBA pixels, `Term` turns one placement into one
+Sixel and the kitty graphics protocol end in the same structure. The crates
+under `crates/image` decode the data into RGBA pixels, `Term` turns one placement into one
 `Picture` and cuts it into tiles, one per row, and `Scene` turns each tile into
 a quad.
 
@@ -21,7 +21,9 @@ flowchart TD
     quads --> draw["Gpu draws each Picture from its own texture"]
 ```
 
-- `dartel-image` has no dependency. `inflate` reads stored, fixed, and dynamic
+- The crates under `crates/image` depend on nothing outside it. Each decoder
+  is a crate named after its format, such as `dartel-png`, and returns the
+  `Image` of `dartel-image`. `dartel-inflate` reads stored, fixed, and dynamic
   blocks and stops at an output limit. `png` checks the checksum of every
   chunk and reads every color type and bit depth, the five filters, and Adam7
   interlacing, and it keeps the high byte of 16-bit samples. `sixel` paints
@@ -81,4 +83,4 @@ flowchart TD
 - Relative placements, the indexed formats, feature queries, and transmission
   through files or shared memory are refused, with an `EINVAL` reply when the
   command names an image. `umt_from_base64` returns a UTF-8 string, so image
-  payloads are decoded by `dartel_image::base64` instead.
+  payloads are decoded by `dartel-base64` instead.

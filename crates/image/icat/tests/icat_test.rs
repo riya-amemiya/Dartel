@@ -3,8 +3,8 @@
 use std::fs::File;
 use std::process::Command;
 
+use dartel_base64 as base64;
 use dartel_icat::{Error, LARGEST, Window, render};
-use dartel_image::base64;
 use dartel_pty::{Pty, Size};
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];

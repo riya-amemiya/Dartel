@@ -1,0 +1,8 @@
+[package]
+name = "dartel-base64"
+edition.workspace = true
+version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true

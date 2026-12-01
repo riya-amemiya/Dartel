@@ -451,6 +451,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dartel-base64"
+version = "0.4.1"
+
+[[package]]
 name = "dartel-config"
 version = "0.4.1"
 dependencies = [
@@ -458,17 +462,48 @@ dependencies = [
 ]
 
 [[package]]
-name = "dartel-icat"
+name = "dartel-gif"
 version = "0.4.1"
 dependencies = [
  "dartel-image",
+]
+
+[[package]]
+name = "dartel-icat"
+version = "0.4.1"
+dependencies = [
+ "dartel-base64",
+ "dartel-gif",
+ "dartel-image",
+ "dartel-jpeg",
+ "dartel-png",
  "dartel-pty",
+ "dartel-webp",
  "rustix 1.1.6",
 ]
 
 [[package]]
 name = "dartel-image"
 version = "0.4.1"
+
+[[package]]
+name = "dartel-inflate"
+version = "0.4.1"
+
+[[package]]
+name = "dartel-jpeg"
+version = "0.4.1"
+dependencies = [
+ "dartel-image",
+]
+
+[[package]]
+name = "dartel-png"
+version = "0.4.1"
+dependencies = [
+ "dartel-image",
+ "dartel-inflate",
+]
 
 [[package]]
 name = "dartel-pty"
@@ -502,11 +537,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "dartel-term"
+name = "dartel-sixel"
 version = "0.4.1"
 dependencies = [
  "dartel-image",
+]
+
+[[package]]
+name = "dartel-term"
+version = "0.4.1"
+dependencies = [
+ "dartel-base64",
+ "dartel-image",
+ "dartel-inflate",
+ "dartel-png",
  "dartel-search",
+ "dartel-sixel",
  "dartel-vt",
  "umt_rust",
  "unicode-width",
@@ -518,6 +564,13 @@ version = "0.4.1"
 dependencies = [
  "hc-internal",
  "memchr",
+]
+
+[[package]]
+name = "dartel-webp"
+version = "0.4.1"
+dependencies = [
+ "dartel-image",
 ]
 
 [[package]]

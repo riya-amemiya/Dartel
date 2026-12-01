@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use dartel_image::gif::{decode, frames, size};
+use dartel_gif::{decode, frames, size};
 use dartel_image::{Animation, Repeat};
 
 const STILL: &[u8] = &[

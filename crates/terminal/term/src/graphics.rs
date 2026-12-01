@@ -4,7 +4,11 @@ use std::ops::Range;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
-use dartel_image::{Image, MAX_SIDE, base64, inflate, png, sixel};
+use dartel_base64 as base64;
+use dartel_image::{Image, MAX_SIDE};
+use dartel_inflate as inflate;
+use dartel_png as png;
+use dartel_sixel as sixel;
 
 use super::placeholder::{self, Seat};
 use super::{Row, Term};

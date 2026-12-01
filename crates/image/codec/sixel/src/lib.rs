@@ -1,4 +1,4 @@
-use super::{Image, MAX_SIDE};
+use dartel_image::{Image, MAX_SIDE};
 
 const REGISTERS: usize = 256;
 const SIDE: usize = MAX_SIDE as usize;

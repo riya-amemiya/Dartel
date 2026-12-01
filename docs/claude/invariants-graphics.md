@@ -17,7 +17,8 @@
   `MAX_SIDE` on a side. It ends with a newline only when the image stops short
   of the last column, because the terminal moves the cursor to the next line
   itself when a placement reaches that column. A new format adds its size
-  reader and its decoder to `dartel-image` and takes the RGBA path.
+  reader and its decoder as a crate under `crates/image/codec` and takes the
+  RGBA path.
 - An animation goes through `animate` in `dartel-icat`, which takes any
   `Animation` and holds one frame at a time. `QUOTA` there equals `QUOTA` in
   `graphics.rs`, because the terminal refuses the frame that passes it and
