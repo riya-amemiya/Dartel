@@ -1,0 +1,200 @@
+use std::io;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use dartel_pty::Size;
+use dartel_render::{Scene, TabState};
+use dartel_term::{Modes, Progress, Term};
+use winit::dpi::PhysicalSize;
+
+use super::{PROGRESS_TIMEOUT, Tab, View};
+use crate::session::Session;
+
+pub(super) fn take_progress(slot: &mut Option<(Progress, Instant)>, term: &mut Term) {
+    if term.take_progress_change() {
+        *slot = term.progress().map(|progress| (progress, Instant::now()));
+    }
+}
+
+impl Tab {
+    pub(super) fn expire(&mut self) {
+        if self
+            .progress
+            .is_some_and(|(_, since)| since.elapsed() >= PROGRESS_TIMEOUT)
+        {
+            self.progress = None;
+        }
+    }
+
+    pub(super) fn shown(&self) -> Option<Progress> {
+        self.progress.map(|(progress, _)| progress)
+    }
+
+    pub(super) fn state(&self) -> TabState {
+        if self.attention {
+            TabState::Attention
+        } else if self.running {
+            TabState::Running
+        } else {
+            TabState::Idle
+        }
+    }
+}
+
+fn cell_size(scene: &Scene) -> [u16; 2] {
+    [scene.metrics().width, scene.metrics().height]
+        .map(|side| u16::try_from(side).unwrap_or(u16::MAX))
+}
+
+fn pty_size(scene: &Scene, size: PhysicalSize<u32>) -> Size {
+    let (lines, cols) = scene.grid_size(size.width, size.height);
+    let [width, height] = cell_size(scene).map(usize::from);
+    let clamp = |value: usize| u16::try_from(value).unwrap_or(u16::MAX);
+    Size {
+        lines: clamp(lines),
+        cols: clamp(cols),
+        width: clamp(cols * width),
+        height: clamp(lines * height),
+    }
+}
+
+pub(super) fn caption(title: &str) -> &str {
+    if title.is_empty() { "Dartel" } else { title }
+}
+
+pub(super) fn label(index: usize, title: &str) -> String {
+    format!("{} {title}", index + 1)
+}
+
+impl View {
+    pub(super) fn open(&mut self, directory: Option<PathBuf>) -> io::Result<()> {
+        self.scene.show_tabs(!self.tabs.is_empty());
+        let socket = self.common.socket.borrow().clone();
+        let opened = Session::spawn(
+            self.common.spawned.get(),
+            pty_size(&self.scene, self.size),
+            cell_size(&self.scene),
+            directory,
+            socket.as_deref(),
+            &self.config,
+            self.proxy.clone(),
+        )
+        .map(|session| {
+            self.leave();
+            self.common.spawned.set(self.common.spawned.get() + 1);
+            self.tabs.push(Tab {
+                session,
+                title: String::new(),
+                anchor: None,
+                selection: None,
+                search: None,
+                held: None,
+                mouse: true,
+                running: false,
+                attention: false,
+                progress: None,
+            });
+            self.select(self.tabs.len() - 1);
+        });
+        if !self.tabs.is_empty() {
+            self.arrange();
+        }
+        opened
+    }
+
+    pub(super) fn leave(&self) {
+        if let Some(tab) = self.tabs.get(self.active)
+            && self.focused
+            && tab.session.term().modes().contains(Modes::FOCUS)
+        {
+            tab.session.send(b"\x1b[O".to_vec());
+        }
+    }
+
+    pub(super) fn select(&mut self, index: usize) {
+        self.active = index;
+        self.scene.invalidate();
+        self.preedit.clear();
+        self.pressed = None;
+        self.reported = None;
+        self.caret = None;
+        self.blink = Instant::now();
+        let tab = &mut self.tabs[index];
+        tab.attention &= !self.focused;
+        if let Some(state) = self.states.get_mut(index) {
+            *state = tab.state();
+        }
+        self.window.set_title(caption(&tab.title));
+        if self.focused && tab.session.term().modes().contains(Modes::FOCUS) {
+            tab.session.send(b"\x1b[I".to_vec());
+        }
+        self.find();
+    }
+
+    pub(super) fn arrange(&mut self) {
+        self.scene.show_tabs(self.tabs.len() > 1);
+        self.scene.balance(self.size.height);
+        let size = pty_size(&self.scene, self.size);
+        for tab in &mut self.tabs {
+            tab.session.resize(size, cell_size(&self.scene));
+            tab.anchor = None;
+            tab.selection = None;
+        }
+        self.labels = self
+            .tabs
+            .iter()
+            .enumerate()
+            .map(|(index, tab)| label(index, &tab.title))
+            .collect();
+        self.states = self.tabs.iter().map(Tab::state).collect();
+        self.progress = self.tabs.iter().map(Tab::shown).collect();
+        self.find();
+    }
+
+    pub(super) fn wake(&mut self, index: usize) {
+        if index == self.active {
+            self.window.request_redraw();
+            return;
+        }
+        let tab = &mut self.tabs[index];
+        let (clipboard, bell) = {
+            let mut term = tab.session.frame();
+            if term.take_title_change() {
+                term.title().clone_into(&mut tab.title);
+                self.labels[index] = label(index, &tab.title);
+                self.window.request_redraw();
+            }
+            tab.running = term.running();
+            take_progress(&mut tab.progress, &mut term);
+            (term.take_clipboard(), term.take_bell())
+        };
+        tab.attention |= bell;
+        if self.states[index] != tab.state() || self.progress[index] != tab.shown() {
+            self.states[index] = tab.state();
+            self.progress[index] = tab.shown();
+            self.window.request_redraw();
+        }
+        self.deliver(clipboard, bell);
+    }
+
+    pub(super) fn cycle(&mut self, forward: bool) {
+        let count = self.tabs.len();
+        if count > 1 {
+            self.leave();
+            self.select((self.active + if forward { 1 } else { count - 1 }) % count);
+        }
+    }
+
+    pub(super) fn close(&mut self, index: usize) {
+        self.tabs.remove(index).session.close();
+        if self.tabs.is_empty() {
+            return;
+        }
+        if index == self.active {
+            self.select(index.min(self.tabs.len() - 1));
+        } else if index < self.active {
+            self.active -= 1;
+        }
+        self.arrange();
+    }
+}

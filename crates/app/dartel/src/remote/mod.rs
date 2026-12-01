@@ -1,0 +1,64 @@
+mod connection;
+mod parse;
+
+use std::env;
+use std::ffi::{OsStr, OsString};
+use std::io::{self, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use dartel_config::Locations;
+
+use crate::control::{Reply, Request};
+use connection::{exchange, socket};
+use parse::parse;
+
+pub const COMMANDS: [&str; 5] = ["list", "read", "send", "open", "wait"];
+
+#[derive(Debug, PartialEq, Eq)]
+struct Command {
+    socket: Option<PathBuf>,
+    request: Request,
+}
+
+#[derive(Default)]
+struct Options<'a> {
+    socket: Option<&'a OsStr>,
+    lines: Option<&'a OsStr>,
+    cwd: Option<&'a OsStr>,
+    timeout: Option<&'a OsStr>,
+    output: bool,
+    enter: bool,
+    words: Vec<&'a OsStr>,
+}
+
+fn print(payload: &[u8], code: ExitCode) -> ExitCode {
+    match io::stdout().write_all(payload) {
+        Ok(()) => code,
+        Err(error) => {
+            eprintln!("dartel: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+pub fn run(arguments: &[OsString]) -> ExitCode {
+    let reply = parse(arguments, env::var_os("DARTEL_SESSION").as_deref()).and_then(|command| {
+        exchange(
+            &socket(
+                command.socket,
+                env::var_os("DARTEL_SOCKET"),
+                Locations::from_env().as_ref(),
+            )?,
+            &command.request,
+        )
+    });
+    match reply {
+        Ok(Reply::Success(payload)) => print(&payload, ExitCode::SUCCESS),
+        Ok(Reply::Timeout(payload)) => print(&payload, ExitCode::from(2)),
+        Ok(Reply::Failure(message)) | Err(message) => {
+            eprintln!("dartel: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}

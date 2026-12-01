@@ -102,11 +102,12 @@ it, so open the one whose work matches the change.
   split ligature runs, find emoji sequences, and swap glyph quads. `font.rs`
   unit-tests the check that picks the text form of a character.
   `palette.rs` unit-tests the matching, the ranking, the file format of the
-  record of use, and the filter of output lines. `control.rs` unit-tests the
-  encoding and decoding of requests and replies and the lines of `list`,
-  `remote.rs` the argument parsing and the choice of the socket,
-  `input.rs` the escaping of dropped paths, and `app.rs` the rows that a
-  selecting drag past the text scrolls.
+  record of use, and the filter of output lines. In `control`, `wire.rs`
+  unit-tests the encoding and decoding of requests and replies and `link.rs`
+  the lines of `list`. In `remote`, `parse.rs` unit-tests the argument
+  parsing and `connection.rs` the choice of the socket. `input/mod.rs`
+  unit-tests the escaping of dropped paths, and `app/selection.rs` the rows
+  that a selecting drag past the text scrolls.
 
 ## Notes for AI Assistants
 

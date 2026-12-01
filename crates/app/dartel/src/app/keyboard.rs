@@ -1,0 +1,119 @@
+use std::path::Path;
+use std::time::Instant;
+
+use dartel_term::Modes;
+use winit::event::{ElementState, Ime, KeyEvent};
+
+use super::{BLINK, View};
+use crate::clipboard;
+use crate::input;
+
+impl View {
+    pub(super) fn paste(&self) {
+        if let Some(text) = clipboard::read() {
+            self.type_text(&text);
+        }
+    }
+
+    pub(super) fn type_text(&self, text: &str) {
+        self.session().send(
+            if self
+                .session()
+                .term()
+                .modes()
+                .contains(Modes::BRACKETED_PASTE)
+            {
+                format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', ""))
+            } else {
+                text.replace("\r\n", "\r").replace('\n', "\r")
+            }
+            .into_bytes(),
+        );
+    }
+
+    pub(super) fn key(&mut self, event: &KeyEvent) {
+        let pressed = event.state == ElementState::Pressed;
+        if pressed && (self.shortcut(event) || !self.preedit.is_empty()) {
+            return;
+        }
+        if pressed && self.palette.is_some() {
+            self.palette_key(event);
+            return;
+        }
+        if pressed && self.ask.is_some() {
+            self.ask_key(event);
+            return;
+        }
+        if pressed && self.tabs[self.active].search.is_some() {
+            self.search_key(event);
+            return;
+        }
+        if !pressed
+            && (self.commanding()
+                || self.action(event).is_some()
+                || self.modifiers.state().super_key()
+                || self.palette.is_some()
+                || self.ask.is_some()
+                || self.tabs[self.active].search.is_some()
+                || !self.preedit.is_empty())
+        {
+            return;
+        }
+        let (modes, keyboard, scrolled) = {
+            let term = self.session().term();
+            (term.modes(), term.keyboard(), term.display_offset() > 0)
+        };
+        if let Some(bytes) = input::encode(event, self.modifiers, modes, keyboard) {
+            if pressed {
+                let hidden = self.blinking
+                    && !(self.blink.elapsed().as_millis() / BLINK.as_millis()).is_multiple_of(2);
+                self.blink = Instant::now();
+                if scrolled {
+                    self.session().term().reset_display();
+                }
+                if self.tabs[self.active].selection.take().is_some() || scrolled || hidden {
+                    self.window.request_redraw();
+                }
+            }
+            self.session().send(bytes);
+        }
+    }
+
+    fn enter(&mut self, text: &str) -> bool {
+        if let Some(palette) = &mut self.palette {
+            palette.query.push_str(text);
+            self.refilter();
+            return true;
+        }
+        match (&mut self.ask, &mut self.tabs[self.active].search) {
+            (Some(ask), _) => ask.path.push_str(text),
+            (None, Some(search)) => {
+                search.query.push_str(text);
+                self.find();
+            }
+            (None, None) => return false,
+        }
+        true
+    }
+
+    pub(super) fn ime(&mut self, ime: Ime) {
+        match ime {
+            Ime::Preedit(text, _) => self.preedit = text,
+            Ime::Commit(text) => {
+                self.preedit.clear();
+                if !self.enter(&text) {
+                    self.session().send(text.into_bytes());
+                }
+            }
+            Ime::Enabled | Ime::Disabled => self.preedit.clear(),
+        }
+        self.window.request_redraw();
+    }
+
+    pub(super) fn drop_file(&mut self, path: &Path) {
+        if !self.enter(&path.to_string_lossy()) {
+            self.type_text(&input::dropped(path));
+        }
+        self.window.request_redraw();
+    }
+}
