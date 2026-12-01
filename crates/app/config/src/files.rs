@@ -1,0 +1,112 @@
+use std::env;
+use std::ffi::OsString;
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::Config;
+use crate::toml;
+
+#[derive(Debug)]
+pub enum Error {
+    Io(io::Error),
+    Toml(toml::Error),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Io(error) => error.fmt(formatter),
+            Error::Toml(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<io::Error> for Error {
+    fn from(error: io::Error) -> Error {
+        Error::Io(error)
+    }
+}
+
+impl From<toml::Error> for Error {
+    fn from(error: toml::Error) -> Error {
+        Error::Toml(error)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Locations {
+    pub file: PathBuf,
+    pub state: PathBuf,
+}
+
+impl Locations {
+    #[must_use]
+    pub fn resolve(
+        home: Option<OsString>,
+        config_home: Option<OsString>,
+        state_home: Option<OsString>,
+    ) -> Option<Locations> {
+        let home = home.filter(|home| !home.is_empty()).map(PathBuf::from);
+        let base = |explicit: Option<OsString>, fallback: &str| {
+            explicit
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .or_else(|| home.as_ref().map(|home| home.join(fallback)))
+        };
+        Some(Locations {
+            file: base(config_home, ".config")?.join("dartel/dartel.toml"),
+            state: base(state_home, ".local/state")?.join("dartel/settings.bin"),
+        })
+    }
+
+    #[must_use]
+    pub fn from_env() -> Option<Locations> {
+        Locations::resolve(
+            env::var_os("HOME"),
+            env::var_os("XDG_CONFIG_HOME"),
+            env::var_os("XDG_STATE_HOME"),
+        )
+    }
+}
+
+#[must_use]
+pub fn expand(text: &str, home: Option<&Path>) -> PathBuf {
+    match (text.strip_prefix('~'), home) {
+        (Some(""), Some(home)) => home.to_path_buf(),
+        (Some(rest), Some(home)) if rest.starts_with('/') => home.join(&rest[1..]),
+        _ => PathBuf::from(text),
+    }
+}
+
+fn write(path: &Path, contents: &[u8]) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, contents)
+}
+
+#[must_use]
+pub fn active(state: &Path) -> Config {
+    fs::read(state)
+        .ok()
+        .and_then(|bytes| Config::decode(&bytes))
+        .unwrap_or_default()
+}
+
+pub fn save(config: &Config, file: &Path) -> io::Result<()> {
+    write(file, config.to_toml().as_bytes())
+}
+
+pub fn keep(config: &Config, state: &Path) -> io::Result<()> {
+    write(state, &config.encode())
+}
+
+pub fn load(file: &Path, state: &Path) -> Result<Config, Error> {
+    let config = Config::from_toml(&fs::read_to_string(file)?)?;
+    keep(&config, state)?;
+    Ok(config)
+}

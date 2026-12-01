@@ -9,12 +9,24 @@ Dartel/
 │   ├── app/                  # Settings, the GPU renderer, and the binary
 │   │   ├── config/               # dartel-config, the settings
 │   │   │   ├── src/
-│   │   │   │   └── lib.rs        # Config, language, shortcuts, TOML and state codecs, one-key edits, locations, save, load
+│   │   │   │   ├── lib.rs        # Config and its defaults, the language, the limits of the settings
+│   │   │   │   ├── edit.rs       # One-key edits and the list of settings for the settings window
+│   │   │   │   ├── files.rs      # File locations, save, load, and the error type
+│   │   │   │   ├── from_toml.rs  # Config from a TOML document, the checks of each entry
+│   │   │   │   ├── keys.rs       # Shortcuts, actions, their names and defaults, the two bytes of a shortcut in the state file
+│   │   │   │   ├── state.rs      # State file codec
+│   │   │   │   └── to_toml.rs    # Config as a TOML document
 │   │   │   └── tests/
 │   │   │       └── config_test.rs
 │   │   ├── toml/                 # dartel-toml, no dependency
 │   │   │   ├── src/
-│   │   │   │   └── lib.rs        # TOML parser
+│   │   │   │   ├── lib.rs        # Error, values, entries, and tables
+│   │   │   │   └── parser/       # TOML parser
+│   │   │   │       ├── mod.rs    # Lines, keys, headers, pairs, arrays, inline tables, scalars
+│   │   │   │       ├── date.rs   # Dates and times
+│   │   │   │       ├── number.rs # Integers and floats
+│   │   │   │       ├── strings.rs # The four kinds of string and their escapes
+│   │   │   │       └── tables.rs # Tables that dotted keys and headers open
 │   │   │   └── tests/
 │   │   │       └── toml_test.rs
 │   │   ├── render/               # dartel-render, the GPU renderer
