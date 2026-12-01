@@ -86,8 +86,8 @@ flowchart TD
 | `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `color`, `find`, `graphics`, `placeholder`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the stack of kitty keyboard flags, and the `Perform` implementation |
 | `dartel-keys` | `lib` | The kitty keyboard protocol encoding of one key stroke |
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, resize, hangup, and the host name |
-| `dartel-config` | `lib` | Settings, the language, the one-key edits that check a shortcut, the saved state, and the file locations |
-| `dartel-toml` | `lib` | TOML parser |
+| `dartel-config` | `lib`, `edit`, `files`, `from_toml`, `keys`, `state`, `to_toml` | Settings, the language, the one-key edits that check a shortcut, the saved state, and the file locations |
+| `dartel-toml` | `lib`, `parser` | TOML parser |
 | `dartel-render` | `scene`, `font`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, font discovery, shaping, and rasterization, the wgpu surface, the picture textures, the draw calls, the font list and fonts of the settings window, and the egui painter of the settings window |
 | `dartel` | `main`, `app`, `session`, `control`, `remote`, `input`, `clipboard`, `opener`, `crash`, `menu`, `palette`, `settings`, `words` | The `config`, `shell`, and `icat` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette and its record of use, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket and its wire format, the `list`, `read`, `send`, `open`, and `wait` subcommands, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 

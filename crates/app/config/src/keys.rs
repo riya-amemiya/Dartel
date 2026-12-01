@@ -1,0 +1,382 @@
+use std::fmt;
+use std::ops::BitOr;
+
+use crate::ACTIONS;
+
+#[cfg(target_os = "macos")]
+const PRIMARY: Modifiers = Modifiers::CMD;
+#[cfg(not(target_os = "macos"))]
+const PRIMARY: Modifiers = Modifiers(Modifiers::CTRL.0 | Modifiers::SHIFT.0);
+
+const ACTION_NAMES: [&str; ACTIONS] = [
+    "paste",
+    "copy",
+    "copy-output",
+    "search",
+    "previous-prompt",
+    "next-prompt",
+    "new-tab",
+    "close-tab",
+    "new-window",
+    "previous-tab",
+    "next-tab",
+    "tab-1",
+    "tab-2",
+    "tab-3",
+    "tab-4",
+    "tab-5",
+    "tab-6",
+    "tab-7",
+    "tab-8",
+    "tab-9",
+    "zoom-in",
+    "zoom-out",
+    "zoom-reset",
+    "save-settings",
+    "load-settings",
+    "page-up",
+    "page-down",
+    "mouse-reporting",
+    "settings",
+    "command-palette",
+    "filter-output",
+    "rerun-command",
+];
+const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
+    ("cmd", Modifiers::CMD),
+    ("ctrl", Modifiers::CTRL),
+    ("shift", Modifiers::SHIFT),
+    ("alt", Modifiers::ALT),
+];
+const KEY_NAMES: [(&str, Named); 27] = [
+    ("up", Named::Up),
+    ("down", Named::Down),
+    ("left", Named::Left),
+    ("right", Named::Right),
+    ("pageup", Named::PageUp),
+    ("pagedown", Named::PageDown),
+    ("home", Named::Home),
+    ("end", Named::End),
+    ("enter", Named::Enter),
+    ("tab", Named::Tab),
+    ("escape", Named::Escape),
+    ("space", Named::Space),
+    ("backspace", Named::Backspace),
+    ("delete", Named::Delete),
+    ("insert", Named::Insert),
+    ("f1", Named::F1),
+    ("f2", Named::F2),
+    ("f3", Named::F3),
+    ("f4", Named::F4),
+    ("f5", Named::F5),
+    ("f6", Named::F6),
+    ("f7", Named::F7),
+    ("f8", Named::F8),
+    ("f9", Named::F9),
+    ("f10", Named::F10),
+    ("f11", Named::F11),
+    ("f12", Named::F12),
+];
+const NAMED_BASE: u8 = 0x80;
+const DEFAULT_KEYS: [Option<Shortcut>; ACTIONS] = [
+    Some(primary(Key::Character('v'))),
+    Some(primary(Key::Character('c'))),
+    Some(primary(Key::Character('o'))),
+    Some(primary(Key::Character('f'))),
+    Some(primary(Key::Named(Named::Up))),
+    Some(primary(Key::Named(Named::Down))),
+    Some(primary(Key::Character('t'))),
+    Some(primary(Key::Character('w'))),
+    Some(primary(Key::Character('n'))),
+    Some(primary(Key::Named(Named::Left))),
+    Some(primary(Key::Named(Named::Right))),
+    Some(primary(Key::Character('1'))),
+    Some(primary(Key::Character('2'))),
+    Some(primary(Key::Character('3'))),
+    Some(primary(Key::Character('4'))),
+    Some(primary(Key::Character('5'))),
+    Some(primary(Key::Character('6'))),
+    Some(primary(Key::Character('7'))),
+    Some(primary(Key::Character('8'))),
+    Some(primary(Key::Character('9'))),
+    Some(primary(Key::Character('+'))),
+    Some(primary(Key::Character('-'))),
+    Some(primary(Key::Character('0'))),
+    Some(primary(Key::Character('s'))),
+    Some(primary(Key::Character('l'))),
+    Some(Shortcut {
+        modifiers: Modifiers::SHIFT,
+        key: Key::Named(Named::PageUp),
+    }),
+    Some(Shortcut {
+        modifiers: Modifiers::SHIFT,
+        key: Key::Named(Named::PageDown),
+    }),
+    Some(primary(Key::Character('r'))),
+    Some(primary(Key::Character(','))),
+    Some(Shortcut {
+        modifiers: Modifiers(PRIMARY.0 | Modifiers::SHIFT.0),
+        key: Key::Character('p'),
+    }),
+    None,
+    None,
+];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Modifiers(u8);
+
+impl Modifiers {
+    pub const NONE: Modifiers = Modifiers(0);
+    pub const CMD: Modifiers = Modifiers(1);
+    pub const CTRL: Modifiers = Modifiers(2);
+    pub const SHIFT: Modifiers = Modifiers(4);
+    pub const ALT: Modifiers = Modifiers(8);
+
+    #[must_use]
+    pub const fn contains(self, other: Modifiers) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    #[must_use]
+    pub const fn count(self) -> u32 {
+        self.0.count_ones()
+    }
+}
+
+impl BitOr for Modifiers {
+    type Output = Modifiers;
+
+    fn bitor(self, other: Modifiers) -> Modifiers {
+        Modifiers(self.0 | other.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Named {
+    Up,
+    Down,
+    Left,
+    Right,
+    PageUp,
+    PageDown,
+    Home,
+    End,
+    Enter,
+    Tab,
+    Escape,
+    Space,
+    Backspace,
+    Delete,
+    Insert,
+    F1,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Key {
+    Character(char),
+    Named(Named),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Shortcut {
+    pub modifiers: Modifiers,
+    pub key: Key,
+}
+
+impl fmt::Display for Shortcut {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (name, modifier) in MODIFIER_NAMES {
+            if self.modifiers.contains(modifier) {
+                write!(formatter, "{name}+")?;
+            }
+        }
+        match self.key {
+            Key::Character(character) => write!(formatter, "{character}"),
+            Key::Named(named) => formatter.write_str(KEY_NAMES[named as usize].0),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Action {
+    Paste,
+    Copy,
+    CopyOutput,
+    Search,
+    PreviousPrompt,
+    NextPrompt,
+    NewTab,
+    CloseTab,
+    NewWindow,
+    PreviousTab,
+    NextTab,
+    Tab1,
+    Tab2,
+    Tab3,
+    Tab4,
+    Tab5,
+    Tab6,
+    Tab7,
+    Tab8,
+    Tab9,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
+    SaveSettings,
+    LoadSettings,
+    PageUp,
+    PageDown,
+    MouseReporting,
+    Settings,
+    CommandPalette,
+    FilterOutput,
+    RerunCommand,
+}
+
+impl Action {
+    pub const ALL: [Action; ACTIONS] = [
+        Action::Paste,
+        Action::Copy,
+        Action::CopyOutput,
+        Action::Search,
+        Action::PreviousPrompt,
+        Action::NextPrompt,
+        Action::NewTab,
+        Action::CloseTab,
+        Action::NewWindow,
+        Action::PreviousTab,
+        Action::NextTab,
+        Action::Tab1,
+        Action::Tab2,
+        Action::Tab3,
+        Action::Tab4,
+        Action::Tab5,
+        Action::Tab6,
+        Action::Tab7,
+        Action::Tab8,
+        Action::Tab9,
+        Action::ZoomIn,
+        Action::ZoomOut,
+        Action::ZoomReset,
+        Action::SaveSettings,
+        Action::LoadSettings,
+        Action::PageUp,
+        Action::PageDown,
+        Action::MouseReporting,
+        Action::Settings,
+        Action::CommandPalette,
+        Action::FilterOutput,
+        Action::RerunCommand,
+    ];
+
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        ACTION_NAMES[self as usize]
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Keys(pub(crate) [Option<Shortcut>; ACTIONS]);
+
+impl Default for Keys {
+    fn default() -> Keys {
+        Keys(DEFAULT_KEYS)
+    }
+}
+
+impl Keys {
+    #[must_use]
+    pub fn get(&self, action: Action) -> Option<Shortcut> {
+        self.0[action as usize]
+    }
+
+    pub fn set(&mut self, action: Action, shortcut: Option<Shortcut>) {
+        self.0[action as usize] = shortcut;
+    }
+
+    pub(crate) fn holder(&self, action: Action) -> Option<Action> {
+        let shortcut = self.get(action)?;
+        Action::ALL
+            .into_iter()
+            .find(|other| *other != action && self.get(*other) == Some(shortcut))
+    }
+}
+
+pub(crate) enum Fault<'t> {
+    Shape,
+    Modifier(&'t str),
+    Key(&'t str),
+}
+
+const fn primary(key: Key) -> Shortcut {
+    Shortcut {
+        modifiers: PRIMARY,
+        key,
+    }
+}
+
+pub(crate) fn chord(text: &str) -> Result<Shortcut, Fault<'_>> {
+    let (head, name) = match text.rsplit_once('+') {
+        None => (None, text),
+        Some(("", "")) => (None, "+"),
+        Some((head, "")) => (Some(head.strip_suffix('+').ok_or(Fault::Shape)?), "+"),
+        Some((head, name)) => (Some(head), name),
+    };
+    let modifiers = head.map_or(Ok(Modifiers::NONE), |head| {
+        head.split('+')
+            .try_fold(Modifiers::NONE, |modifiers, part| {
+                MODIFIER_NAMES
+                    .iter()
+                    .find(|(modifier, _)| part.eq_ignore_ascii_case(modifier))
+                    .map(|(_, modifier)| modifiers | *modifier)
+                    .ok_or(Fault::Modifier(part))
+            })
+    })?;
+    let mut characters = name.chars();
+    let key = match (characters.next(), characters.next()) {
+        (Some(character), None) if character.is_ascii_graphic() => {
+            Key::Character(character.to_ascii_lowercase())
+        }
+        _ => KEY_NAMES
+            .iter()
+            .find(|(known, _)| name.eq_ignore_ascii_case(known))
+            .map(|(_, named)| Key::Named(*named))
+            .ok_or(Fault::Key(name))?,
+    };
+    Ok(Shortcut { modifiers, key })
+}
+
+pub(crate) fn code(shortcut: Option<Shortcut>) -> [u8; 2] {
+    shortcut.map_or([0, 0], |shortcut| {
+        [
+            shortcut.modifiers.0,
+            match shortcut.key {
+                Key::Character(character) => character as u8,
+                Key::Named(named) => NAMED_BASE + named as u8,
+            },
+        ]
+    })
+}
+
+pub(crate) fn decoded([modifiers, key]: [u8; 2]) -> Option<Shortcut> {
+    let key = match key {
+        0x21..=0x7E if !key.is_ascii_uppercase() => Key::Character(char::from(key)),
+        NAMED_BASE.. => Key::Named(KEY_NAMES.get(usize::from(key - NAMED_BASE))?.1),
+        _ => return None,
+    };
+    (modifiers < 16).then_some(Shortcut {
+        modifiers: Modifiers(modifiers),
+        key,
+    })
+}
