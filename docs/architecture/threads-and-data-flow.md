@@ -32,7 +32,10 @@ sequenceDiagram
   starve a frame.
 - `wake_pending` collapses wake-ups. The reader thread sends `Signal::Wake`
   only when the flag was clear, and the UI thread clears it when it starts a
-  frame.
+  frame. A wake-up of the active tab only asks for a redraw, so when another
+  tab becomes active before that frame, `View::select` reads the tab that
+  left the way `View::wake` reads a background tab. Without that read the
+  flag would stay set and the tab would send no wake-up again.
 - `ended` is set by the reader thread when the PTY closes, before it sends
   `Signal::Exit`, so the threads of the control socket can tell a tab whose
   shell is gone from a live one before the UI thread has removed it.

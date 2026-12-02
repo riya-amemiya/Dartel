@@ -22,6 +22,10 @@
 - `View::labels` and `View::states` hold one entry per tab, and
   `View::arrange` rebuilds both after a tab opens or closes, because
   `View::wake` indexes them by the position of the tab.
+- `View::select` calls `View::wake` for the tab that leaves the foreground.
+  A wake-up that arrived while that tab was active waits for a frame, the
+  frame now draws another tab, and the reader thread sends no
+  `Signal::Wake` while `wake_pending` is set, so only this read clears it.
 - `App` holds one `View` per window, and each `View` owns its window, `Gpu`,
   `Scene`, and tabs. Session ids come from one counter in the `Common` that
   `App` shares with every `View`, so an id names one session in the whole
