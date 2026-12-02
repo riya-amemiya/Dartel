@@ -443,6 +443,7 @@ dependencies = [
  "dartel-keys",
  "dartel-palette",
  "dartel-pty",
+ "dartel-record",
  "dartel-render",
  "dartel-search",
  "dartel-showkey",
@@ -549,6 +550,15 @@ dependencies = [
 name = "dartel-pty"
 version = "0.5.0"
 dependencies = [
+ "rustix 1.1.6",
+]
+
+[[package]]
+name = "dartel-record"
+version = "0.5.0"
+dependencies = [
+ "dartel-pty",
+ "dartel-tty",
  "rustix 1.1.6",
 ]
 

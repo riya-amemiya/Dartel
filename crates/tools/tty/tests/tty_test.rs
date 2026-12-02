@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use dartel_tty::Tty;
 use rustix::io::Errno;
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
-use rustix::termios::{LocalModes, Termios, tcgetattr};
+use rustix::termios::{LocalModes, Termios, tcgetattr, tcgetwinsize, tcsetwinsize};
 
 fn pair() -> (File, File) {
     let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
@@ -169,4 +169,14 @@ fn bytes_written_through_the_terminal_reach_the_terminal() {
     let mut buffer = [0; 16];
     let count = master.read(&mut buffer).unwrap();
     assert_eq!(&buffer[..count], b"hi");
+}
+
+#[test]
+fn terminal_lends_the_descriptor_of_its_file() {
+    let (master, slave) = pair();
+    let mut size = tcgetwinsize(&master).unwrap();
+    size.ws_col = 77;
+    tcsetwinsize(&master, size).unwrap();
+    let tty = Tty::new(slave).unwrap();
+    assert_eq!(tcgetwinsize(&tty).unwrap().ws_col, 77);
 }

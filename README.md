@@ -23,6 +23,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - Images through Sixel, the kitty graphics protocol, and the iTerm2 inline image protocol
 - `dartel icat` shows PNG, GIF, JPEG, and WebP files in the terminal and plays animated GIF and WebP files
 - `dartel show-key` prints the bytes that each key press sends, in the legacy form or in the form of the kitty keyboard protocol
+- `dartel record` saves what a shell prints to an asciicast v2 file, and `dartel replay` plays it back with its pauses, faster or with long pauses cut
 - The kitty keyboard protocol
 - Shell integration through OSC 133 and OSC 7
 - `dartel` subcommands that list, read, type into, open, and wait on tabs through a Unix socket, for agents and scripts, off by default
@@ -56,6 +57,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 - [Links](docs/readme/links.md) explains what a click on a link, a URL, or a path opens.
 - [Keyboard](docs/readme/keyboard.md) covers the kitty keyboard protocol and the Option key on macOS.
 - [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, the iTerm2 inline image protocol, and `dartel icat`.
+- [Recording](docs/readme/recording.md) explains `dartel record` and `dartel replay`, their options and exit status, and what the asciicast v2 file holds.
 - [Settings](docs/readme/settings.md) explains saving and loading the settings, the settings window, every key with its range and default, fonts, ligatures, emoji sequences, fallback, and the defaults outside the settings file.
 - [Crash log](docs/readme/crash-log.md) says where panic reports are written.
 - [Architecture](docs/architecture.md) lists the crates and links to the design notes, one file per topic, which explain the threads, the data structures, and the rendering path with diagrams.
