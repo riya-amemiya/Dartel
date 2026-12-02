@@ -23,6 +23,10 @@ pub fn path_candidate(word: &str) -> &str {
     )
 }
 
+fn worded(cell: Cell) -> bool {
+    cell.is_spacer() || cell.ch().is_some_and(|c| !SEPARATORS.contains(c))
+}
+
 impl Term {
     fn logical(&self, line: usize) -> (usize, usize) {
         let line = line.min(self.grid.total() - 1);
@@ -38,9 +42,43 @@ impl Term {
 
     #[must_use]
     pub fn word_at(&self, point: Point) -> Option<Span> {
-        self.run_at(point, |cell| {
-            cell.is_spacer() || cell.ch().is_some_and(|c| !SEPARATORS.contains(c))
-        })
+        self.run_at(point, worded)
+    }
+
+    #[must_use]
+    pub fn next_word(&self, point: Point) -> Option<Point> {
+        (self.index_of(point) + 1..self.grid.total() * self.cols())
+            .find(|&index| self.starts_word(index))
+            .map(|index| self.point_of(index))
+    }
+
+    #[must_use]
+    pub fn previous_word(&self, point: Point) -> Option<Point> {
+        (0..self.index_of(point))
+            .rev()
+            .find(|&index| self.starts_word(index))
+            .map(|index| self.point_of(index))
+    }
+
+    fn index_of(&self, point: Point) -> usize {
+        point.line.min(self.grid.total() - 1) * self.cols() + point.column.min(self.cols() - 1)
+    }
+
+    fn point_of(&self, index: usize) -> Point {
+        Point {
+            line: index / self.cols(),
+            column: index % self.cols(),
+        }
+    }
+
+    fn starts_word(&self, index: usize) -> bool {
+        let cols = self.cols();
+        let inside = |index: usize| worded(self.grid.absolute(index / cols).cells()[index % cols]);
+        inside(index)
+            && (index == 0
+                || !inside(index - 1)
+                || (index.is_multiple_of(cols)
+                    && !self.grid.absolute(index / cols - 1).is_wrapped()))
     }
 
     fn run_at(&self, point: Point, within: impl Fn(Cell) -> bool) -> Option<Span> {

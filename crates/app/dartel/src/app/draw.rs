@@ -5,7 +5,7 @@ use dartel_term::{Modes, Point, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 
 use super::tabs::{caption, label, take_progress};
-use super::{BLINK, PROGRESS_TIMEOUT, View};
+use super::{BLINK, Mode, PROGRESS_TIMEOUT, View};
 use crate::words::words;
 
 const SYNC_TIMEOUT: Duration = Duration::from_millis(150);
@@ -28,14 +28,14 @@ impl View {
             .then(|| self.hovered())
             .flatten();
         let tab = &mut self.tabs[self.active];
-        let banner = match (&self.ask, &tab.search, &self.notice) {
+        let banner = match (&self.ask, &tab.mode, &self.notice) {
             (Some(ask), _, _) => Some(format!(
                 "{}{}{}",
                 ask.transfer.prompt(&self.config),
                 ask.path,
                 self.preedit
             )),
-            (None, Some(search), _) => Some(format!(
+            (None, Some(Mode::Search(search)), _) => Some(format!(
                 "{}{}{}  {}/{}",
                 words(self.config.language).find,
                 search.query,
@@ -43,8 +43,8 @@ impl View {
                 (search.current + 1).min(search.matches.len()),
                 search.matches.len()
             )),
-            (None, None, Some((message, _))) => Some(message.clone()),
-            (None, None, None) => None,
+            (None, _, Some((message, _))) => Some(message.clone()),
+            (None, _, None) => None,
         };
         let query = self
             .palette
@@ -59,6 +59,11 @@ impl View {
                     return;
                 }
                 tab.held = None;
+                let current = match &mut tab.mode {
+                    Some(Mode::Search(search)) => search.matches.get(search.current).copied(),
+                    Some(Mode::Copy(copy)) => Some(copy.frame(&mut tab.selection, &mut term)),
+                    None => None,
+                };
                 if term.take_title_change() {
                     term.title().clone_into(&mut tab.title);
                     self.labels[self.active] = label(self.active, tab.heading());
@@ -86,21 +91,18 @@ impl View {
                     &Overlay {
                         focused: self.focused,
                         caret: self.ask.is_none()
-                            && tab.search.is_none()
+                            && tab.mode.is_none()
                             && query.is_none()
                             && (!self.blinking
                                 || (self.blink.elapsed().as_millis() / BLINK.as_millis())
                                     .is_multiple_of(2)),
                         preedit: if query.is_some() { "" } else { &self.preedit },
                         selection: tab.selection,
-                        matches: tab
-                            .search
-                            .as_ref()
-                            .map_or(&[], |search| search.matches.as_slice()),
-                        current: tab
-                            .search
-                            .as_ref()
-                            .and_then(|search| search.matches.get(search.current).copied()),
+                        matches: match &tab.mode {
+                            Some(Mode::Search(search)) => search.matches.as_slice(),
+                            _ => &[],
+                        },
+                        current,
                         link,
                         banner: banner.as_deref(),
                         tabs: &self.labels,

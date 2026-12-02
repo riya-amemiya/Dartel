@@ -44,6 +44,21 @@
   `Signal::Wake` and `Signal::Exit` reach the `View` that holds the session,
   and a `WindowEvent` reaches the `View` whose window has its `WindowId`. A
   `View` asks `App` for work on other windows through `View::request`.
+- `Tab::mode` holds the search prompt or copy mode, and at most one of them.
+  Key events, the frame, and the overlay check that one field, and the work
+  of copy mode runs only inside the arm for `Mode::Copy`, so a tab without
+  copy mode pays no more checks per frame or per key than a tab without the
+  search prompt did. `CopyMode` keeps a `Stamp` from `Grid::stamp` and asks
+  `Grid::scrolled_since` on every frame and before every key how many rows
+  entered the scrollback and how many left it since then. The answer is
+  `None` when the screen size or the history limit differs from the stamp or
+  the history is shorter than it was, which covers a resize, an erase of the
+  saved lines, and the switch to the other screen, and copy mode then only
+  keeps its points inside the grid. More rows than the grid holds between
+  two stamps are counted modulo its number of rows. A path that moves the
+  view, the wheel, a page or prompt jump, a selecting drag, and Run Command
+  Again, calls `View::settle` first, so rows that arrived before the move are
+  never counted against the view after it.
 - `crash::install` runs before `run` starts any thread, so a panic on any
   thread of the window appends its message, location, thread name, and
   backtrace to `crash.log` next to the state file, and then the previous hook

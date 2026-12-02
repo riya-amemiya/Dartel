@@ -161,6 +161,93 @@ fn word_at_clamps_a_point_outside_the_grid() {
 }
 
 #[test]
+fn next_word_skips_the_rest_of_the_word_and_the_separators() {
+    let term = fed(1, 20, "ls  (src) now");
+    assert_eq!(term.next_word(at(0, 0)), Some(at(0, 5)));
+    assert_eq!(term.next_word(at(0, 5)), Some(at(0, 10)));
+}
+
+#[test]
+fn next_word_starts_from_a_blank() {
+    let term = fed(1, 10, "a   b");
+    assert_eq!(term.next_word(at(0, 2)), Some(at(0, 4)));
+}
+
+#[test]
+fn next_word_crosses_a_line_break_to_the_word_that_starts_the_next_line() {
+    let term = fed(2, 5, "abcde\r\nfgh");
+    assert_eq!(term.next_word(at(0, 1)), Some(at(1, 0)));
+}
+
+#[test]
+fn next_word_continues_a_word_over_a_wrapped_row() {
+    let term = fed(3, 5, "abcdefgh ij");
+    assert_eq!(term.next_word(at(0, 1)), Some(at(1, 4)));
+}
+
+#[test]
+fn next_word_starts_from_a_line_in_the_history() {
+    let term = fed(2, 5, "ab\r\ncd\r\nef");
+    assert_eq!(term.next_word(at(0, 0)), Some(at(1, 0)));
+}
+
+#[test]
+fn next_word_skips_the_second_half_of_a_wide_character() {
+    let term = fed(1, 10, "\u{3042}\u{3044} b");
+    assert_eq!(term.next_word(at(0, 0)), Some(at(0, 5)));
+}
+
+#[test]
+fn next_word_is_absent_after_the_last_word() {
+    let term = fed(2, 10, "a b");
+    assert_eq!(term.next_word(at(0, 2)), None);
+}
+
+#[test]
+fn next_word_clamps_a_point_outside_the_grid() {
+    let term = fed(1, 5, "a b");
+    assert_eq!(term.next_word(at(9, 9)), None);
+}
+
+#[test]
+fn previous_word_goes_to_the_start_of_the_word_that_holds_the_point() {
+    let term = fed(1, 20, "ls src/main.rs now");
+    assert_eq!(term.previous_word(at(0, 7)), Some(at(0, 3)));
+}
+
+#[test]
+fn previous_word_from_the_start_of_a_word_goes_to_the_word_before() {
+    let term = fed(1, 20, "ls  (src) now");
+    assert_eq!(term.previous_word(at(0, 10)), Some(at(0, 5)));
+    assert_eq!(term.previous_word(at(0, 5)), Some(at(0, 0)));
+}
+
+#[test]
+fn previous_word_crosses_a_line_break() {
+    let term = fed(2, 5, "abcde\r\nfgh");
+    assert_eq!(term.previous_word(at(1, 0)), Some(at(0, 0)));
+}
+
+#[test]
+fn previous_word_follows_a_wrapped_row_back_to_the_start_of_the_word() {
+    let term = fed(3, 5, "ab cdefghij k");
+    assert_eq!(term.previous_word(at(2, 0)), Some(at(0, 3)));
+}
+
+#[test]
+fn previous_word_goes_to_the_first_half_of_a_wide_character() {
+    let term = fed(1, 10, "a \u{3042}\u{3044} b");
+    assert_eq!(term.previous_word(at(0, 7)), Some(at(0, 2)));
+}
+
+#[test]
+fn previous_word_is_absent_before_the_first_word() {
+    let term = fed(1, 10, "  a");
+    assert_eq!(term.previous_word(at(0, 2)), None);
+    assert_eq!(term.previous_word(at(0, 0)), None);
+}
+
+#[test]
 fn line_at_covers_the_whole_wrapped_line() {
     let term = fed(4, 5, "x\r\nabcdefgh\r\ny");
     assert_eq!(term.line_at(at(2, 1)), span((1, 0), (2, 4)));

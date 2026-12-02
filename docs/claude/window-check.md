@@ -28,10 +28,10 @@ selects the first tab, `ctrl+shift+Left` and `ctrl+shift+Right` select the
 previous and the next tab, `ctrl+shift+equal`, `ctrl+shift+minus`, and
 `ctrl+shift+0` change the font size, `ctrl+shift+o` copies the last
 output, `ctrl+shift+r` stops or resumes mouse reporting for the tab,
-`ctrl+shift+p` opens the command palette, and `ctrl+shift+comma` opens the
-settings window. The settings window opens at
-the same place as the terminal window, so move it with `xdotool windowmove`
-before clicking its controls. `xdotool search --name` does not match the
+`ctrl+shift+p` opens the command palette, `ctrl+shift+x` enters or leaves
+copy mode, and `ctrl+shift+comma` opens the settings window. The settings
+window opens at the same place as the terminal window, so move it with
+`xdotool windowmove` before clicking its controls. `xdotool search --name` does not match the
 Japanese title, so list the windows with `xdotool search --name .` and take
 the last id.
 `xdotool search --name Dartel` prints one id for each window, and

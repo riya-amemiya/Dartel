@@ -78,6 +78,14 @@ classDiagram
   oldest row and advances `head`, so that row becomes the last row without a
   move. Scrolling inside a region rotates that part of the `Vec`. A change to
   the number of rows first rotates the ring until `head` is zero.
+- `Grid::stamp` records the length of the scrollback, `head`, the screen
+  size, and the history limit. `Grid::scrolled_since` compares a stamp with
+  the grid and returns a `Scrolled` with the rows that entered the scrollback
+  and the rows that left it. While the scrollback grows, `added` is its
+  growth plus `head` and `dropped` is `head`. Once it is full, both are the
+  distance that `head` moved, so more rows than the grid holds are counted
+  modulo its number of rows. It returns `None` when the size or the history
+  limit differs from the stamp or the scrollback is shorter than it was.
 - `Term` owns two grids, one for the primary screen and one for the alternate
   screen. `grid` is whichever is active and `inactive` is the other, and
   switching screens swaps them. The alternate grid keeps no scrollback.

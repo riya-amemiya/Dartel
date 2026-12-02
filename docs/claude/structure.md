@@ -86,6 +86,7 @@ Dartel/
 │   │           │   ├── actions.rs # View::perform, one arm per action
 │   │           │   ├── calls.rs  # Calls from the control socket
 │   │           │   ├── command_palette.rs # Command palette and the filter of output lines
+│   │           │   ├── copy_mode.rs # Copy mode, its caret, keys, and selection
 │   │           │   ├── draw.rs   # Redraw of a window and the time of its next frame
 │   │           │   ├── handler.rs # ApplicationHandler of winit
 │   │           │   ├── keyboard.rs # Key events, IME, paste, dropped files
@@ -236,7 +237,7 @@ Dartel/
 │   │   │   │   │   ├── place.rs  # Placements, virtual placements, Sixel placement, tiles on rows
 │   │   │   │   │   ├── store.rs  # Stored images, their ids, and the quota
 │   │   │   │   │   └── transmit.rs # Image data of a transmission
-│   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow
+│   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow, scrolled rows since a stamp
 │   │   │   │   ├── modes.rs      # Terminal mode flags
 │   │   │   │   ├── osc.rs        # OSC title, palette, clipboard write and query, directory, link, notification, progress, shell mark, and iTerm2 image sequences
 │   │   │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
