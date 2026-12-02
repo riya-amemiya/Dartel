@@ -56,10 +56,18 @@ printf '[control]\nenabled = true\n' > on.toml
 ./target/debug/dartel read 1
 ./target/debug/dartel send 1 --enter 'sleep 2; (exit 3)'
 ./target/debug/dartel wait 1
+./target/debug/dartel focus 0
+./target/debug/dartel title 1 build logs
+./target/debug/dartel title 1
+./target/debug/dartel close 1
 ```
 
 `wait` after `send` waits for a command that ends after the input, so it
-needs shell integration in the tab and prints `3` here.
+needs shell integration in the tab and prints `3` here. `focus`, `title`,
+and `close` print nothing, and `list` and a screenshot show the active tab,
+the label, and the tabs left. Without a window manager the window does not
+take the input focus after `focus`, so only the change of the active tab can
+be checked this way.
 
 Images were checked in that window with these programs:
 

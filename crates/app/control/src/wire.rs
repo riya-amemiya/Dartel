@@ -54,6 +54,13 @@ impl Request {
                     timeout.map(|timeout| u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX)),
                 ),
             ],
+            Request::Focus { id } => vec![b"focus".to_vec(), digits(Some(id))],
+            Request::Close { id } => vec![b"close".to_vec(), digits(Some(id))],
+            Request::Title { id, text } => vec![
+                b"title".to_vec(),
+                digits(Some(id)),
+                text.as_bytes().to_vec(),
+            ],
         };
         fields.join(&0)
     }
@@ -80,6 +87,12 @@ impl Request {
             [b"wait", id, timeout] => Request::Wait {
                 id: number(id)?,
                 timeout: optional(timeout).ok()?.map(Duration::from_millis),
+            },
+            [b"focus", id] => Request::Focus { id: number(id)? },
+            [b"close", id] => Request::Close { id: number(id)? },
+            [b"title", id, text] => Request::Title {
+                id: number(id)?,
+                text: str::from_utf8(text).ok()?.to_owned(),
             },
             _ => return None,
         })

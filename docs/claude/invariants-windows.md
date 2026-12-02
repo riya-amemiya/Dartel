@@ -7,9 +7,13 @@
 - The UI thread never waits on the control socket. A request thread reaches
   `App` only by sending a `Call` on the channel and `Signal::Control`
   through the event loop proxy, and the `Call` carries the sender of its
-  reply. `App::answer` clones handles and opens tabs and does nothing that
-  waits. `Signal` stays `Copy`, so a new request that needs the windows adds
-  a `Call` variant, not data in `Signal`.
+  reply. `App::answer` clones handles, opens, selects, closes, and renames
+  tabs, and does nothing that waits. `Signal` stays `Copy`, so a new request
+  that needs the windows adds a `Call` variant, not data in `Signal`.
+- A tab label and the window title show `Tab::heading`, which is
+  `Tab::named` while `dartel title` has set it and `Tab::title`, the title of
+  the shell, otherwise. `Tab::title` follows the shell while `Tab::named` is
+  set, so clearing it shows the current title of the shell.
 - `App` holds a `Control` exactly while `Config::control` is on and the socket
   could be opened, and `App::steer` runs in `App::new` and after every
   `App::apply`. Dropping a `Control` connects to its own socket to wake the

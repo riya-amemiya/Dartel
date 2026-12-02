@@ -32,7 +32,7 @@ Dartel/
 │   │   ├── control/              # dartel-control, the protocol and the clients of the control socket, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Requests and replies
-│   │   │   │   ├── remote/       # list, read, send, open, and wait subcommands
+│   │   │   │   ├── remote/       # list, read, send, open, wait, focus, close, and title subcommands
 │   │   │   │   │   ├── mod.rs    # Run of a subcommand and its output
 │   │   │   │   │   ├── connection.rs # Socket discovery and the exchange with the socket
 │   │   │   │   │   └── parse.rs  # Argument parsing

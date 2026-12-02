@@ -37,7 +37,10 @@ const USAGE: &str = "usage: dartel
        dartel read ID [--lines N | --output] [--socket PATH]
        dartel send ID [--enter] [--socket PATH] TEXT...
        dartel open [--cwd DIR] [--socket PATH] [COMMAND...]
-       dartel wait ID [--timeout SECONDS] [--socket PATH]";
+       dartel wait ID [--timeout SECONDS] [--socket PATH]
+       dartel focus ID [--socket PATH]
+       dartel close ID [--socket PATH]
+       dartel title ID [--socket PATH] [TEXT...]";
 
 const ZSH: &str = include_str!("../shell/dartel.zsh");
 const BASH: &str = include_str!("../shell/dartel.bash");

@@ -17,6 +17,10 @@ pub(super) fn take_progress(slot: &mut Option<(Progress, Instant)>, term: &mut T
 }
 
 impl Tab {
+    pub(super) fn heading(&self) -> &str {
+        self.named.as_deref().unwrap_or(&self.title)
+    }
+
     pub(super) fn expire(&mut self) {
         if self
             .progress
@@ -89,6 +93,7 @@ impl View {
             self.tabs.push(Tab {
                 session,
                 title: String::new(),
+                named: None,
                 anchor: None,
                 selection: None,
                 search: None,
@@ -129,7 +134,7 @@ impl View {
         if let Some(state) = self.states.get_mut(index) {
             *state = tab.state();
         }
-        self.window.set_title(caption(&tab.title));
+        self.window.set_title(caption(tab.heading()));
         if self.focused && tab.session.term().modes().contains(Modes::FOCUS) {
             tab.session.send(b"\x1b[I".to_vec());
         }
@@ -152,7 +157,7 @@ impl View {
             .tabs
             .iter()
             .enumerate()
-            .map(|(index, tab)| label(index, &tab.title))
+            .map(|(index, tab)| label(index, tab.heading()))
             .collect();
         self.states = self.tabs.iter().map(Tab::state).collect();
         self.progress = self.tabs.iter().map(Tab::shown).collect();
@@ -169,7 +174,7 @@ impl View {
             let mut term = tab.session.frame();
             if term.take_title_change() {
                 term.title().clone_into(&mut tab.title);
-                self.labels[index] = label(index, &tab.title);
+                self.labels[index] = label(index, tab.heading());
                 self.window.request_redraw();
             }
             tab.running = term.running();
@@ -183,6 +188,16 @@ impl View {
             self.window.request_redraw();
         }
         self.deliver(clipboard, bell);
+    }
+
+    pub(super) fn rename(&mut self, index: usize, named: Option<String>) {
+        let tab = &mut self.tabs[index];
+        tab.named = named;
+        self.labels[index] = label(index, tab.heading());
+        if index == self.active {
+            self.window.set_title(caption(tab.heading()));
+        }
+        self.window.request_redraw();
     }
 
     pub(super) fn cycle(&mut self, forward: bool) {

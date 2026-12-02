@@ -4,7 +4,8 @@ While `Config::control` is set, `App` holds a `Control`, which owns the
 socket file `control-PID.sock` in the directory of the state file and a
 `dartel-control` thread that accepts connections on it. Each connection gets
 a short-lived `dartel-request` thread. The `list`, `read`, `send`, `open`,
-and `wait` subcommands of the same binary are the clients. `dartel-control`
+`wait`, `focus`, `close`, and `title` subcommands of the same binary are the
+clients. `dartel-control`
 holds `Request`, `Reply`, their wire format in `wire`, and the clients in
 `remote`, and the `dartel` crate holds the socket and its threads.
 
@@ -17,8 +18,8 @@ sequenceDiagram
     participant Write as dartel-write thread
 
     CLI->>Request: NUL-separated fields, then shutdown of the write side
-    Request->>UI: Call Tabs on the channel, then Signal Control
-    UI-->>Request: one Entry per tab with a Handle
+    Request->>UI: Call Tabs, Open, Focus, Close, or Title on the channel, then Signal Control
+    UI-->>Request: one Entry per tab with a Handle, a new id, or the next id for a missing tab
     Request->>Term: lock, take the text, the title, or the state, unlock
     Request->>Write: typed bytes through the Handle
     Request-->>CLI: ok, timeout, or error line, then the payload until EOF
@@ -28,10 +29,22 @@ sequenceDiagram
   an mpsc channel that `App` drains when `Signal::Control` arrives, and the
   `Call` carries the sender of its own reply. `Call::Tabs` returns an `Entry`
   for every tab, with its window number, tab number, whether it is active,
-  and a `Handle`, and the id the next session will take, so an id below it
-  names a closed tab. `Call::Open` opens a tab through `View::open` and
-  returns its id. The UI thread only clones handles and opens tabs, so a slow
-  or silent client never holds it.
+  the title that `dartel title` set in `Entry::title`, and a `Handle`, and
+  the id the next session will take, so an id below it names a closed tab.
+  `Call::Open` opens a tab through `View::open` and returns its id.
+  `Call::Focus`, `Call::Close`, and `Call::Title` carry the session id and
+  reply with `Ok(())`, or with `Err` holding the id the next session will
+  take when no open tab has the id, and the request thread turns that into
+  the same message as `Call::Tabs`. The UI thread only clones handles and
+  opens, selects, closes, and renames tabs, so a slow or silent client never
+  holds it.
+- `focus` selects the tab through `View::select` and calls `focus_window` on
+  its window. `close` sends its reply first and then closes the tab through
+  `View::close` and `App::finish`, as the Close Tab action does, so the last
+  tab of the last window ends the event loop. `title` replaces control
+  characters with spaces and keeps the text in `Tab::named`, and an empty
+  text clears it. `list` prints `Entry::title` when it is set and
+  `Term::title` otherwise.
 - A `Handle` is a clone of the `Arc` that the threads of a session share and
   of the sender of its writer thread. A request thread locks the `Term`
   through it, copies what it needs, and unlocks before it writes to the
@@ -66,7 +79,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    cli["dartel list, read, send, open, or wait"] --> parse["Parse the arguments into a Request"]
+    cli["dartel list, read, send, open, wait, focus, close, or title"] --> parse["Parse the arguments into a Request"]
     parse --> find{"--socket, DARTEL_SOCKET, or one control-*.sock in the state directory"}
     find -- none or several --> fail["One line on standard error, exit 1"]
     find -- found --> connect["Connect, write the Request, shut down the write side"]

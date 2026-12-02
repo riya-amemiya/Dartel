@@ -21,6 +21,9 @@ pub enum Request {
     Send { id: u64, text: Vec<u8> },
     Open(Opening),
     Wait { id: u64, timeout: Option<Duration> },
+    Focus { id: u64 },
+    Close { id: u64 },
+    Title { id: u64, text: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

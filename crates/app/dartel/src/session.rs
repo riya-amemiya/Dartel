@@ -149,6 +149,10 @@ impl Session {
         let _ = self.input.send(bytes);
     }
 
+    pub fn ended(&self) -> bool {
+        self.shared.ended.load(Ordering::Acquire)
+    }
+
     pub fn handle(&self) -> Handle {
         Handle {
             id: self.id,

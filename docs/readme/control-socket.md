@@ -1,6 +1,6 @@
 # Control socket
 
-Programs such as coding agents can list the tabs, read their text, type into them, open new ones, and wait for their commands, from a shell inside Dartel or from anywhere else on the machine. The `list`, `read`, `send`, `open`, and `wait` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
+Programs such as coding agents can list the tabs, read their text, type into them, open new ones, wait for their commands, bring them to the front, close them, and name them, from a shell inside Dartel or from anywhere else on the machine. The `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, and `title` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
 
 ```toml
 [control]
@@ -23,9 +23,12 @@ dartel read ID [--lines N | --output]
 dartel send ID [--enter] TEXT...
 dartel open [--cwd DIR] [COMMAND...]
 dartel wait ID [--timeout SECONDS]
+dartel focus ID
+dartel close ID
+dartel title ID [TEXT...]
 ```
 
-Each of them also takes `--socket PATH`. Options of `send` and `open` come before the text and the command, and `--` ends the options.
+Each of them also takes `--socket PATH`. Options of `send`, `open`, and `title` come before the text and the command, and `--` ends the options.
 
 Dartel puts no `dartel` command on `PATH`. On macOS the executable is `Dartel.app/Contents/MacOS/dartel`, and a shell that Dartel starts has its absolute path in `DARTEL_BIN`. With fish set up by Home Manager, this `programs.fish.interactiveShellInit` loads the shell integration and, only in a shell that Dartel started, defines a `dartel` function that runs the executable with its arguments:
 
@@ -40,7 +43,7 @@ interactiveShellInit = ''
 '';
 ```
 
-`dartel list` prints one line per tab of every window. The fields are separated by tabs: the id of the tab, the number of its window counted from 1 in the order the windows opened, the number of the tab counted from 1 in its window, `1` for the active tab of its window and `0` otherwise, `1` while a command runs in the tab and `0` otherwise, the working directory that the shell reported with OSC 7 or nothing, and the title. Control characters in the directory and the title become spaces.
+`dartel list` prints one line per tab of every window. The fields are separated by tabs: the id of the tab, the number of its window counted from 1 in the order the windows opened, the number of the tab counted from 1 in its window, `1` for the active tab of its window and `0` otherwise, `1` while a command runs in the tab and `0` otherwise, the working directory that the shell reported with OSC 7 or nothing, and the title, which is the one set with `dartel title` while there is one and the one the shell set otherwise. Control characters in the directory and the title become spaces.
 
 ```console
 $ dartel list
@@ -74,4 +77,23 @@ $ dartel open --cwd ~/src/app -- npm run dev
 ```console
 $ dartel wait 3 --timeout 600
 0
+```
+
+`dartel focus ID` makes the tab the active tab of its window and asks the system to bring that window to the front. It prints nothing.
+
+```sh
+dartel focus 3
+```
+
+`dartel close ID` closes the tab as the close shortcut closes the active tab, and the window closes with its last tab. It prints nothing.
+
+```sh
+dartel close 7
+```
+
+`dartel title ID TEXT...` sets the title that the tab bar shows for the tab, with the words joined by single spaces, and the window shows it while the tab is active. Control characters in the text become spaces. The title stays when the shell sets its own, until `dartel title ID` without text clears it and the tab shows the title of the shell again. It prints nothing.
+
+```sh
+dartel title 3 tests
+dartel title 3
 ```
