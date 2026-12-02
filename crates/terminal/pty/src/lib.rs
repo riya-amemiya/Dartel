@@ -4,6 +4,7 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, OpenOptions};
 use std::io;
+use std::os::fd::AsFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
@@ -15,7 +16,9 @@ use rustix::process::{Pid, Signal, ioctl_tiocsctty, kill_process_group, setsid};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::stdio::stdin;
 use rustix::system::uname;
-use rustix::termios::{InputModes, OptionalActions, Winsize, tcgetattr, tcsetattr, tcsetwinsize};
+use rustix::termios::{
+    InputModes, OptionalActions, Winsize, tcgetattr, tcgetwinsize, tcsetattr, tcsetwinsize,
+};
 
 #[cfg(target_os = "macos")]
 const DEFAULT_SHELL: &str = "/bin/zsh";
@@ -48,6 +51,23 @@ impl From<Size> for Winsize {
     }
 }
 
+impl From<Winsize> for Size {
+    fn from(size: Winsize) -> Size {
+        Size {
+            lines: size.ws_row,
+            cols: size.ws_col,
+            width: size.ws_xpixel,
+            height: size.ws_ypixel,
+        }
+    }
+}
+
+impl Size {
+    pub fn of(terminal: impl AsFd) -> io::Result<Size> {
+        Ok(tcgetwinsize(terminal)?.into())
+    }
+}
+
 #[derive(Debug)]
 pub struct Pty {
     master: File,
@@ -72,15 +92,20 @@ pub fn host_name() -> String {
 }
 
 #[must_use]
+pub fn user_shell(value: Option<OsString>) -> OsString {
+    value
+        .filter(|shell| !shell.is_empty())
+        .unwrap_or_else(|| DEFAULT_SHELL.into())
+}
+
+#[must_use]
 pub fn login_shell(
     directory: Option<PathBuf>,
     executable: Option<PathBuf>,
     session: u64,
     socket: Option<&Path>,
 ) -> Command {
-    let shell = env::var_os("SHELL")
-        .filter(|shell| !shell.is_empty())
-        .unwrap_or_else(|| DEFAULT_SHELL.into());
+    let shell = user_shell(env::var_os("SHELL"));
     let mut command = Command::new(&shell);
     command
         .arg0(format!(

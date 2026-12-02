@@ -1,0 +1,347 @@
+#![cfg(unix)]
+
+use std::collections::VecDeque;
+use std::io::{self, Cursor, Read, Write};
+use std::process::Command;
+use std::sync::Mutex;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use dartel_pty::{Pty, Size};
+use dartel_record::{Cast, Header, Inner, Outer, relay};
+use rustix::io::Errno;
+
+const SIZE: Size = Size {
+    lines: 24,
+    cols: 80,
+    width: 800,
+    height: 480,
+};
+
+const BIG: Size = Size {
+    lines: 40,
+    cols: 132,
+    width: 1320,
+    height: 800,
+};
+
+struct Gate(Receiver<()>);
+
+impl Read for Gate {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        self.0.recv().ok();
+        Ok(0)
+    }
+}
+
+struct Failing(Sender<()>);
+
+impl Write for Failing {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        self.0.send(()).ok();
+        Err(io::Error::other("closed"))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct Broken;
+
+impl Read for Broken {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::other("broken"))
+    }
+}
+
+impl Write for Broken {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::Error::other("broken"))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct Hangup;
+
+impl Read for Hangup {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        Err(Errno::IO.into())
+    }
+}
+
+struct Full(usize);
+
+impl Write for Full {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if self.0 < bytes.len() {
+            return Err(io::Error::other("full"));
+        }
+        self.0 -= bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn header() -> Header {
+    Header {
+        width: SIZE.cols,
+        height: SIZE.lines,
+        timestamp: 0,
+        env: Vec::new(),
+    }
+}
+
+fn shell(script: &str) -> Pty {
+    let mut command = Command::new("/bin/sh");
+    command.arg("-c").arg(script);
+    Pty::spawn(command, SIZE).unwrap()
+}
+
+fn keys(pressed: &[&[u8]]) -> impl FnMut(&mut [u8]) -> io::Result<usize> + Send + use<> {
+    let mut pressed: VecDeque<Vec<u8>> = pressed.iter().map(|key| key.to_vec()).collect();
+    move |buffer| {
+        let Some(key) = pressed.pop_front() else {
+            thread::sleep(Duration::from_millis(10));
+            return Ok(0);
+        };
+        buffer[..key.len()].copy_from_slice(&key);
+        Ok(key.len())
+    }
+}
+
+fn idle() -> impl FnMut(&mut [u8]) -> io::Result<usize> + Send {
+    keys(&[])
+}
+
+struct Run {
+    display: String,
+    cast: String,
+    resizes: Vec<Size>,
+}
+
+fn run(script: &str, pressed: &[&[u8]], now: Size) -> Run {
+    let pty = shell(script);
+    let resizes = Mutex::new(Vec::new());
+    let mut display = Vec::new();
+    let mut cast = Cast::new(Vec::new(), &header()).unwrap();
+    relay(
+        Outer {
+            keys: keys(pressed),
+            display: &mut display,
+            size: || Ok(now),
+            known: SIZE,
+        },
+        Inner {
+            output: pty.reader().unwrap(),
+            input: pty.writer().unwrap(),
+            resize: |size| {
+                resizes.lock().unwrap().push(size);
+                pty.resize(size)
+            },
+        },
+        &mut cast,
+        Instant::now(),
+    )
+    .unwrap();
+    Run {
+        display: String::from_utf8(display).unwrap(),
+        cast: String::from_utf8(cast.finish(Duration::ZERO).unwrap()).unwrap(),
+        resizes: resizes.into_inner().unwrap(),
+    }
+}
+
+fn fake<R: Read, W: Write + Send>(
+    keys: impl FnMut(&mut [u8]) -> io::Result<usize> + Send,
+    size: impl FnMut() -> io::Result<Size> + Send,
+    output: R,
+    input: W,
+    resize: impl FnMut(Size) -> io::Result<()> + Send,
+) -> io::Result<()> {
+    let mut cast = Cast::new(Vec::new(), &header()).unwrap();
+    relay(
+        Outer {
+            keys,
+            display: Vec::new(),
+            size,
+            known: SIZE,
+        },
+        Inner {
+            output,
+            input,
+            resize,
+        },
+        &mut cast,
+        Instant::now(),
+    )
+}
+
+#[test]
+fn output_of_the_inner_terminal_reaches_the_display() {
+    assert!(run("printf hello", &[], SIZE).display.contains("hello"));
+}
+
+#[test]
+fn output_of_the_inner_terminal_is_recorded() {
+    assert!(
+        run("printf hello", &[], SIZE)
+            .cast
+            .contains(", \"o\", \"hello\"]\n")
+    );
+}
+
+#[test]
+fn keys_reach_the_inner_terminal() {
+    let run = run("read line; printf 'got %s.' \"$line\"", &[b"ping\r"], SIZE);
+    assert!(run.display.contains("got ping."));
+}
+
+#[test]
+fn new_size_reaches_the_inner_terminal_before_the_next_key() {
+    let run = run("read line; stty size", &[b"\r"], BIG);
+    assert!(run.display.contains("40 132"));
+}
+
+#[test]
+fn new_size_is_recorded_as_a_resize_event() {
+    let run = run("read line", &[b"\r"], BIG);
+    assert!(run.cast.contains(", \"r\", \"132x40\"]\n"));
+}
+
+#[test]
+fn new_size_resizes_the_inner_terminal_once() {
+    assert_eq!(run("read line", &[b"\r"], BIG).resizes, [BIG]);
+}
+
+#[test]
+fn new_pixel_size_resizes_the_inner_terminal() {
+    let pixels = Size { width: 960, ..SIZE };
+    assert_eq!(run("read line", &[b"\r"], pixels).resizes, [pixels]);
+}
+
+#[test]
+fn new_pixel_size_with_the_same_cells_records_no_resize_event() {
+    let pixels = Size { width: 960, ..SIZE };
+    assert!(!run("read line", &[b"\r"], pixels).cast.contains("\"r\""));
+}
+
+#[test]
+fn same_size_does_not_resize_the_inner_terminal() {
+    assert_eq!(run("read line", &[b"\r"], SIZE).resizes, Vec::<Size>::new());
+}
+
+#[test]
+fn end_of_the_inner_output_ends_the_relay() {
+    assert!(
+        fake(
+            idle(),
+            || Ok(SIZE),
+            Cursor::new(b"done"),
+            io::sink(),
+            |_| Ok(())
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn hangup_of_the_inner_terminal_ends_the_relay() {
+    assert!(fake(idle(), || Ok(SIZE), Hangup, io::sink(), |_| Ok(())).is_ok());
+}
+
+#[test]
+fn failed_read_of_the_inner_output_is_reported() {
+    assert!(fake(idle(), || Ok(SIZE), Broken, io::sink(), |_| Ok(())).is_err());
+}
+
+#[test]
+fn failed_write_to_the_display_is_reported() {
+    let mut cast = Cast::new(Vec::new(), &header()).unwrap();
+    let outcome = relay(
+        Outer {
+            keys: idle(),
+            display: Broken,
+            size: || Ok(SIZE),
+            known: SIZE,
+        },
+        Inner {
+            output: Cursor::new(b"x"),
+            input: io::sink(),
+            resize: |_| Ok(()),
+        },
+        &mut cast,
+        Instant::now(),
+    );
+    assert!(outcome.is_err());
+}
+
+#[test]
+fn failed_write_to_the_recording_is_reported() {
+    let mut cast = Cast::new(Full(256), &header()).unwrap();
+    let outcome = relay(
+        Outer {
+            keys: idle(),
+            display: Vec::new(),
+            size: || Ok(SIZE),
+            known: SIZE,
+        },
+        Inner {
+            output: Cursor::new(vec![b'x'; 512]),
+            input: io::sink(),
+            resize: |_| Ok(()),
+        },
+        &mut cast,
+        Instant::now(),
+    );
+    assert!(outcome.is_err());
+}
+
+#[test]
+fn failed_read_of_the_keys_is_reported() {
+    let (opened, gate) = mpsc::channel();
+    let keys = move |_: &mut [u8]| {
+        opened.send(()).ok();
+        Err(io::Error::other("no keys"))
+    };
+    assert!(fake(keys, || Ok(SIZE), Gate(gate), io::sink(), |_| Ok(())).is_err());
+}
+
+#[test]
+fn failed_size_query_is_reported() {
+    let (opened, gate) = mpsc::channel();
+    let size = move || {
+        opened.send(()).ok();
+        Err(io::Error::other("no size"))
+    };
+    assert!(fake(idle(), size, Gate(gate), io::sink(), |_| Ok(())).is_err());
+}
+
+#[test]
+fn failed_resize_is_reported() {
+    let (opened, gate) = mpsc::channel();
+    let resize = move |_| {
+        opened.send(()).ok();
+        Err(io::Error::other("no resize"))
+    };
+    assert!(fake(idle(), || Ok(BIG), Gate(gate), io::sink(), resize).is_err());
+}
+
+#[test]
+fn failed_write_to_the_inner_terminal_ends_the_forwarding_quietly() {
+    let (opened, gate) = mpsc::channel();
+    let outcome = fake(
+        keys(&[b"a", b"b"]),
+        || Ok(SIZE),
+        Gate(gate),
+        Failing(opened),
+        |_| Ok(()),
+    );
+    assert!(outcome.is_ok());
+}

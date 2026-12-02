@@ -33,6 +33,8 @@ const USAGE: &str = "usage: dartel
        dartel shell zsh | bash | fish
        dartel icat FILE...
        dartel show-key [--kitty]
+       dartel record FILE [COMMAND...]
+       dartel replay FILE [--speed N] [--idle SECONDS]
        dartel list [--socket PATH]
        dartel read ID [--lines N | --output] [--socket PATH]
        dartel send ID [--enter] [--socket PATH] TEXT...
@@ -105,6 +107,20 @@ fn show_key(kitty: bool) -> Result<(), Box<dyn Error>> {
     )?)
 }
 
+fn record(arguments: &[OsString]) -> ExitCode {
+    match dartel_record::record(arguments, dartel_tty::Tty::open) {
+        Ok(code) => ExitCode::from(code),
+        Err(error) => {
+            eprintln!("dartel: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn replay(arguments: &[OsString]) -> Result<(), Box<dyn Error>> {
+    Ok(dartel_record::replay(arguments, io::stdout())?)
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
     let words: Vec<&str> = arguments
@@ -120,6 +136,8 @@ fn main() -> ExitCode {
         ["shell", "fish"] => shell(FISH),
         ["icat", _, ..] => icat(&arguments[1..]),
         ["show-key"] | ["show-key", "--kitty"] => show_key(words.len() == 2),
+        ["record", _, ..] => return record(&arguments[1..]),
+        ["replay", _, ..] => replay(&arguments[1..]),
         [command, ..] if remote::COMMANDS.contains(command) => return remote::run(&arguments),
         _ => {
             eprintln!("{USAGE}");

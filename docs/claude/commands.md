@@ -76,6 +76,16 @@ escape code while the command runs. Ctrl+C or Ctrl+D pressed alone ends it:
 cargo run -p dartel -- show-key [--kitty]
 ```
 
+Record what a shell, or the command given, prints in a pseudo terminal of its
+own to an asciicast v2 file, and play a recording back. `record` refuses a file
+that exists and exits with the exit status of the command. `replay` cuts every
+pause to `--idle` seconds and divides it by `--speed`:
+
+```sh
+cargo run -p dartel -- record FILE [COMMAND...]
+cargo run -p dartel -- replay FILE [--speed N] [--idle SECONDS]
+```
+
 Drive the tabs of a running Dartel through its control socket, which opens
 only while `control.enabled` is on. A shell that Dartel starts has
 `DARTEL_SESSION` set to its tab id and, while the socket is open,

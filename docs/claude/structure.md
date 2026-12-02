@@ -80,7 +80,7 @@ Dartel/
 │   │       │   ├── dartel.fish   # fish_prompt and fish_preexec handlers, command line in OSC 133 C
 │   │       │   └── dartel.zsh    # precmd and preexec hooks, command line in OSC 133 C
 │   │       └── src/
-│   │           ├── main.rs       # config, shell, icat, show-key, and control subcommands, font scan and event loop start
+│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, and control subcommands, font scan and event loop start
 │   │           ├── app/          # winit handler, windows, and tabs
 │   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action
@@ -267,7 +267,7 @@ Dartel/
 │   │   │       └── keys_test.rs
 │   │   └── pty/                  # dartel-pty, Unix only
 │   │       ├── src/
-│   │       │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and a UTF-8 LANG on macOS, resize, hangup, host name
+│   │       │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and a UTF-8 LANG on macOS, the shell named by SHELL, window size of a terminal, resize, hangup, host name
 │   │       └── tests/
 │   │           └── pty_test.rs
 │   └── tools/                # Crates of subcommands that talk to the terminal they run in
@@ -276,11 +276,25 @@ Dartel/
 │       │   │   └── lib.rs        # Controlling terminal, raw mode guard that restores the saved attributes, reads with an optional timeout
 │       │   └── tests/
 │       │       └── tty_test.rs
-│       └── showkey/              # dartel-showkey, the show-key subcommand, depends on dartel-tty, Unix only
+│       ├── showkey/              # dartel-showkey, the show-key subcommand, depends on dartel-tty, Unix only
+│       │   ├── src/
+│       │   │   └── lib.rs        # Readable form of the bytes of one read, exit keys, kitty keyboard flags, the loop and its start
+│       │   └── tests/
+│       │       └── showkey_test.rs
+│       └── record/               # dartel-record, the record and replay subcommands, depends on dartel-pty and dartel-tty, Unix only
 │           ├── src/
-│           │   └── lib.rs        # Readable form of the bytes of one read, exit keys, kitty keyboard flags, the loop and its start
+│           │   ├── lib.rs        # Errors, arguments, start and end of a recording, the exit status, replay of a file
+│           │   ├── cast.rs       # asciicast v2 header and event lines, JSON string encoding, characters split between reads
+│           │   ├── json.rs       # JSON reader for the lines of a recording
+│           │   ├── play.rs       # Pauses of a replay with the speed and the idle limit
+│           │   ├── reader.rs     # Recording from asciicast v2 lines, skipped events, refusals with the line number
+│           │   └── relay.rs      # Relay between the terminal, the pseudo terminal, and the recording, resize events
 │           └── tests/
-│               └── showkey_test.rs
+│               ├── cast_test.rs
+│               ├── play_test.rs
+│               ├── reader_test.rs
+│               ├── record_test.rs
+│               └── relay_test.rs
 ├── docs/
 │   ├── architecture.md       # Crates and modules, index of the design notes
 │   ├── architecture/         # Design notes with diagrams, one file per topic
