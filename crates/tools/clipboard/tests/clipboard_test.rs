@@ -164,7 +164,8 @@ fn failure_to_read_the_input_is_reported() {
 #[test]
 fn copy_writes_the_sequence_to_the_terminal() {
     let (mut master, slave) = pair();
-    copy(&b"flag{x}"[..], || Tty::new(slave)).unwrap();
+    let terminal = slave.try_clone().unwrap();
+    copy(&b"flag{x}"[..], || Tty::new(terminal)).unwrap();
     let mut written = Vec::new();
     read_until(&mut master, &mut written, b"\x1b\\");
     assert_eq!(written, b"\x1b]52;c;ZmxhZ3t4fQ==\x1b\\");
