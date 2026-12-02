@@ -27,11 +27,12 @@ const SHELL: [Option<Action>; 9] = [
     Some(Action::SaveSettings),
     Some(Action::LoadSettings),
 ];
-const EDIT: [Option<Action>; 6] = [
+const EDIT: [Option<Action>; 7] = [
     Some(Action::Copy),
     Some(Action::Paste),
     Some(Action::CopyOutput),
     Some(Action::FilterOutput),
+    Some(Action::CopyMode),
     None,
     Some(Action::Search),
 ];

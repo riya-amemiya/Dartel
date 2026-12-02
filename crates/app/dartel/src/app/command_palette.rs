@@ -38,7 +38,7 @@ impl View {
             Some(lines) => {
                 self.palette = Some(CommandPalette::new(Source::Lines(lines)));
                 self.ask = None;
-                self.tabs[self.active].search = None;
+                self.tabs[self.active].mode = None;
                 self.refilter();
             }
             None => self.notify(words(self.config.language).no_output.to_owned()),

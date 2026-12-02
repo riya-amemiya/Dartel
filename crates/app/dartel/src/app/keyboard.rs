@@ -4,7 +4,7 @@ use std::time::Instant;
 use dartel_term::Modes;
 use winit::event::{ElementState, Ime, KeyEvent};
 
-use super::{BLINK, View};
+use super::{BLINK, Mode, View};
 use crate::clipboard;
 use crate::input;
 
@@ -44,8 +44,12 @@ impl View {
             self.ask_key(event);
             return;
         }
-        if pressed && self.tabs[self.active].search.is_some() {
-            self.search_key(event);
+        if pressed && let Some(mode) = &self.tabs[self.active].mode {
+            if matches!(mode, Mode::Copy(_)) {
+                self.copy_key(event);
+            } else {
+                self.search_key(event);
+            }
             return;
         }
         if !pressed
@@ -54,7 +58,7 @@ impl View {
                 || self.modifiers.state().super_key()
                 || self.palette.is_some()
                 || self.ask.is_some()
-                || self.tabs[self.active].search.is_some()
+                || self.tabs[self.active].mode.is_some()
                 || !self.preedit.is_empty())
         {
             return;
@@ -85,12 +89,13 @@ impl View {
             self.refilter();
             return true;
         }
-        match (&mut self.ask, &mut self.tabs[self.active].search) {
+        match (&mut self.ask, &mut self.tabs[self.active].mode) {
             (Some(ask), _) => ask.path.push_str(text),
-            (None, Some(search)) => {
+            (None, Some(Mode::Search(search))) => {
                 search.query.push_str(text);
                 self.find();
             }
+            (None, Some(Mode::Copy(_))) => {}
             (None, None) => return false,
         }
         true

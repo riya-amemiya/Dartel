@@ -41,6 +41,7 @@ const ACTION_NAMES: [&str; ACTIONS] = [
     "command-palette",
     "filter-output",
     "rerun-command",
+    "copy-mode",
 ];
 const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
     ("cmd", Modifiers::CMD),
@@ -120,6 +121,10 @@ const DEFAULT_KEYS: [Option<Shortcut>; ACTIONS] = [
     }),
     None,
     None,
+    Some(Shortcut {
+        modifiers: Modifiers(PRIMARY.0 | Modifiers::SHIFT.0),
+        key: Key::Character('x'),
+    }),
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -242,6 +247,7 @@ pub enum Action {
     CommandPalette,
     FilterOutput,
     RerunCommand,
+    CopyMode,
 }
 
 impl Action {
@@ -278,6 +284,7 @@ impl Action {
         Action::CommandPalette,
         Action::FilterOutput,
         Action::RerunCommand,
+        Action::CopyMode,
     ];
 
     #[must_use]
