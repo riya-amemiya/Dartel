@@ -58,6 +58,10 @@ fn pty_size(scene: &Scene, size: PhysicalSize<u32>) -> Size {
     }
 }
 
+fn departed(active: usize, next: usize, count: usize) -> Option<usize> {
+    (active != next && active < count).then_some(active)
+}
+
 pub(super) fn caption(title: &str) -> &str {
     if title.is_empty() { "Dartel" } else { title }
 }
@@ -112,6 +116,7 @@ impl View {
     }
 
     pub(super) fn select(&mut self, index: usize) {
+        let left = departed(self.active, index, self.tabs.len());
         self.active = index;
         self.scene.invalidate();
         self.preedit.clear();
@@ -129,6 +134,9 @@ impl View {
             tab.session.send(b"\x1b[I".to_vec());
         }
         self.find();
+        if let Some(index) = left {
+            self.wake(index);
+        }
     }
 
     pub(super) fn arrange(&mut self) {
@@ -196,5 +204,25 @@ impl View {
             self.active -= 1;
         }
         self.arrange();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::departed;
+
+    #[test]
+    fn tab_that_stays_active_is_not_left() {
+        assert_eq!(departed(1, 1, 3), None);
+    }
+
+    #[test]
+    fn tab_that_gives_way_to_another_is_left() {
+        assert_eq!(departed(0, 2, 3), Some(0));
+    }
+
+    #[test]
+    fn closed_last_tab_is_not_left() {
+        assert_eq!(departed(2, 1, 2), None);
     }
 }
