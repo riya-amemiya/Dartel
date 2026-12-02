@@ -1,6 +1,6 @@
 # Architecture
 
-Dartel is a terminal emulator split into twenty-five crates, which sit in four
+Dartel is a terminal emulator split into twenty-six crates, which sit in four
 groups under `crates/`. `terminal` holds the parser, the terminal state, the
 search, and the PTY, which turn the bytes a shell writes into terminal state,
 the colors and the palette, and the encoder of the kitty keyboard protocol.
@@ -9,8 +9,10 @@ format under `codec`, and the sender of the `icat` subcommand. `tools` holds
 the crates of subcommands that talk to the terminal they run in, `dartel-tty`,
 which opens the controlling terminal, puts it into raw mode, and reads it,
 `dartel-showkey`, which shows the bytes of each key press for the `show-key`
-subcommand, and `dartel-record`, which records a shell in a pseudo terminal of
-its own for the `record` subcommand and plays the recording back for `replay`.
+subcommand, `dartel-record`, which records a shell in a pseudo terminal of its
+own for the `record` subcommand and plays the recording back for `replay`, and
+`dartel-clipboard`, which copies to and pastes from the clipboard of the
+terminal through OSC 52 for the `clipboard` subcommand.
 `app` holds the settings, the TOML parser, the protocol and the clients of the
 control socket, the matching of the command palette,
 `dartel-font`, which finds, shapes, and rasterizes fonts, `dartel-render`,
@@ -45,6 +47,7 @@ flowchart TD
     icat["dartel-icat"]
     showkey["dartel-showkey"]
     record["dartel-record"]
+    clipboard["dartel-clipboard"]
     tty["dartel-tty"]
     image["dartel-image"]
     base64["dartel-base64"]
@@ -67,6 +70,7 @@ flowchart TD
     dartel --> icat
     dartel --> showkey
     dartel --> record
+    dartel --> clipboard
     dartel --> tty
     dartel --> keys
     dartel --> vt
@@ -96,6 +100,9 @@ flowchart TD
     showkey --> tty
     record --> pty
     record --> tty
+    clipboard --> tty
+    clipboard --> base64
+    clipboard --> vt
     codec --> image
     png --> inflate
 ```
@@ -116,6 +123,7 @@ flowchart TD
 | `dartel-tty` | `lib` | The controlling terminal, its raw mode behind a guard that restores the saved attributes when dropped, and reads with an optional timeout |
 | `dartel-showkey` | `lib` | The `show-key` subcommand, the readable form of the bytes of one read, the end on a lone Ctrl+C or Ctrl+D, and the push and pop of the kitty keyboard flags |
 | `dartel-record` | `lib`, `cast`, `json`, `reader`, `play`, `relay` | The `record` and `replay` subcommands, the asciicast v2 header and event lines with their JSON strings, the reader of a recording and its refusals, the pauses of a replay, and the relay between the terminal, the pseudo terminal of the shell, and the recording with its resize events |
+| `dartel-clipboard` | `lib` | The `clipboard copy` and `clipboard paste` subcommands, the OSC 52 sequence of standard input with its limit and its check for UTF-8, the query, and the scan of the answer with its timeout, its limit, and the bytes around it |
 | `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `find`, `graphics`, `placeholder`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the stack of kitty keyboard flags, and the `Perform` implementation |
 | `dartel-color` | `lib` | `Rgb` and its color specifications, the packed `Color` of a style, and `Palette` with the xterm 256-color table |
 | `dartel-keys` | `lib` | The kitty keyboard protocol encoding of one key stroke |
@@ -126,7 +134,7 @@ flowchart TD
 | `dartel-palette` | `lib` | The record of use of the command palette, the filtering and ranking of its actions, and the filter of output lines |
 | `dartel-font` | `lib`, `fallback`, `families`, `raster`, `shape` | The scan of the system fonts, font discovery and fallback, ligature shaping, joined emoji sequences, rasterization, and the font list and fonts of the settings window |
 | `dartel-render` | `scene`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, the wgpu surface, the picture textures, the draw calls, and the egui painter of the settings window |
-| `dartel` | `main`, `app`, `session`, `control`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, `show-key`, `record`, and `replay` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket with its listener and request threads, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
+| `dartel` | `main`, `app`, `session`, `control`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, `show-key`, `record`, `replay`, and `clipboard` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket with its listener and request threads, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Topics
 

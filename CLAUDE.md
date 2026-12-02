@@ -105,6 +105,11 @@ it, so open the one whose work matches the change.
   and `record_test.rs` drives `dartel_record::record` from the master side of
   a pseudo terminal that it opens with `rustix`. `pty_test.rs` reads the
   window size of such a pseudo terminal through `Size::of`.
+- `lib.rs` of `dartel-clipboard` unit-tests `Scan`, the private scanner of
+  the OSC 52 answer, on what it keeps of bytes that start no answer.
+  `clipboard_test.rs` feeds answers to `receive` through a reader, and opens
+  a pseudo terminal with `rustix` to drive `copy` and `paste` from its master
+  side.
 - A test that depends on an environment variable calls a function that takes
   the value as an argument, such as `start_directory` and
   `Locations::resolve`, because `std::env::set_var` is unsafe.

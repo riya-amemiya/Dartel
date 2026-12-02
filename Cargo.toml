@@ -22,6 +22,7 @@ members = [
     "crates/terminal/search",
     "crates/terminal/term",
     "crates/terminal/vt",
+    "crates/tools/clipboard",
     "crates/tools/record",
     "crates/tools/showkey",
     "crates/tools/tty",
@@ -35,6 +36,7 @@ repository = "https://github.com/riya-amemiya/Dartel"
 
 [workspace.dependencies]
 dartel-base64 = { path = "crates/image/base64" }
+dartel-clipboard = { path = "crates/tools/clipboard" }
 dartel-color = { path = "crates/terminal/color" }
 dartel-config = { path = "crates/app/config" }
 dartel-control = { path = "crates/app/control" }
