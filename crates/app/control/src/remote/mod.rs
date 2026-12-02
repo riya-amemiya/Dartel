@@ -13,7 +13,9 @@ use crate::{Reply, Request};
 use connection::{exchange, socket};
 use parse::parse;
 
-pub const COMMANDS: [&str; 5] = ["list", "read", "send", "open", "wait"];
+pub const COMMANDS: [&str; 8] = [
+    "list", "read", "send", "open", "wait", "focus", "close", "title",
+];
 
 #[derive(Debug, PartialEq, Eq)]
 struct Command {

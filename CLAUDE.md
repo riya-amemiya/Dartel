@@ -107,10 +107,11 @@ it, so open the one whose work matches the change.
   thumb, and `mod.rs` the leftover height of the grid. `fallback.rs` of
   `dartel-font` unit-tests the check that picks the text form of a
   character. In the `dartel` crate, `control/link.rs` unit-tests the lines
-  of `list`, `input/mod.rs` the escaping of dropped paths,
-  `app/selection.rs` the rows that a selecting drag past the text scrolls,
-  and `app/tabs.rs` the tab that leaves the foreground when another is
-  selected.
+  of `list` and the message for an id that names no open tab, `app/calls.rs`
+  the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
+  paths, `app/selection.rs` the rows that a selecting drag past the text
+  scrolls, and `app/tabs.rs` the tab that leaves the foreground when another
+  is selected.
 - `dartel-color` has no test file. `term_test.rs` checks the palette and the
   color specifications of OSC sequences through `Term`, and `config_test.rs`
   the colors of the settings.

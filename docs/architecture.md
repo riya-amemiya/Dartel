@@ -102,7 +102,7 @@ flowchart TD
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, resize, hangup, and the host name |
 | `dartel-config` | `lib`, `edit`, `files`, `from_toml`, `keys`, `state`, `to_toml` | Settings, the language, the one-key edits that check a shortcut, the saved state, and the file locations |
 | `dartel-toml` | `lib`, `parser` | TOML parser |
-| `dartel-control` | `lib`, `wire`, `remote` | Requests and replies of the control socket, their wire format, and the `list`, `read`, `send`, `open`, and `wait` subcommands with their argument parsing and socket discovery |
+| `dartel-control` | `lib`, `wire`, `remote` | Requests and replies of the control socket, their wire format, and the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, and `title` subcommands with their argument parsing and socket discovery |
 | `dartel-palette` | `lib` | The record of use of the command palette, the filtering and ranking of its actions, and the filter of output lines |
 | `dartel-font` | `lib`, `fallback`, `families`, `raster`, `shape` | The scan of the system fonts, font discovery and fallback, ligature shaping, joined emoji sequences, rasterization, and the font list and fonts of the settings window |
 | `dartel-render` | `scene`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, the wgpu surface, the picture textures, the draw calls, and the egui painter of the settings window |

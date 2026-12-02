@@ -79,6 +79,9 @@ cargo run -p dartel -- read ID [--lines N | --output]
 cargo run -p dartel -- send ID [--enter] TEXT...
 cargo run -p dartel -- open [--cwd DIR] [COMMAND...]
 cargo run -p dartel -- wait ID [--timeout SECONDS]
+cargo run -p dartel -- focus ID
+cargo run -p dartel -- close ID
+cargo run -p dartel -- title ID [TEXT...]
 ```
 
 ## Toolchain

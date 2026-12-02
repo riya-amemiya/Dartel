@@ -97,11 +97,12 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
     let (name, rest) = arguments.split_first().ok_or("a command is missing")?;
     let name = name.to_str().unwrap_or_default();
     let (allowed, fixed): (&[&str], usize) = match name {
-        "list" => (&["socket"], usize::MAX),
+        "list" | "focus" | "close" => (&["socket"], usize::MAX),
         "read" => (&["socket", "lines", "output"], usize::MAX),
         "send" => (&["socket", "enter"], 1),
         "open" => (&["socket", "cwd"], 0),
         "wait" => (&["socket", "timeout"], usize::MAX),
+        "title" => (&["socket"], 1),
         _ => return Err(format!("`{name}` is not a command")),
     };
     let options = options(name, rest, allowed, fixed)?;
@@ -132,8 +133,19 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
             id: identifier(id)?,
             timeout: options.timeout.map(seconds).transpose()?,
         },
+        ("focus", [id]) => Request::Focus {
+            id: identifier(id)?,
+        },
+        ("close", [id]) => Request::Close {
+            id: identifier(id)?,
+        },
+        ("title", [id, text @ ..]) => Request::Title {
+            id: identifier(id)?,
+            text: String::from_utf8_lossy(&typed(text, false)).into_owned(),
+        },
         ("list", _) => return Err("list takes no arguments".to_owned()),
         ("send", _) => return Err("send takes a tab id and the text to type".to_owned()),
+        ("title", _) => return Err("title takes a tab id and the words of the title".to_owned()),
         _ => return Err(format!("{name} takes one tab id")),
     };
     Ok(Command {
@@ -398,6 +410,92 @@ mod tests {
     }
 
     #[test]
+    fn focus_takes_one_tab_id() {
+        assert_eq!(request(&["focus", "3"]), Request::Focus { id: 3 });
+    }
+
+    #[test]
+    fn focus_needs_one_id() {
+        assert_eq!(refusal(&["focus"]), "focus takes one tab id");
+        assert_eq!(refusal(&["focus", "1", "2"]), "focus takes one tab id");
+        assert_eq!(refusal(&["focus", "x"]), "`x` is not a tab id");
+    }
+
+    #[test]
+    fn close_takes_one_tab_id() {
+        assert_eq!(request(&["close", "5"]), Request::Close { id: 5 });
+    }
+
+    #[test]
+    fn close_needs_one_id() {
+        assert_eq!(refusal(&["close"]), "close takes one tab id");
+        assert_eq!(refusal(&["close", "1", "2"]), "close takes one tab id");
+        assert_eq!(refusal(&["close", "-1"]), "`-1` is not a tab id");
+    }
+
+    #[test]
+    fn title_joins_the_words_with_single_spaces() {
+        assert_eq!(
+            request(&["title", "2", "build", "a  b", "c"]),
+            Request::Title {
+                id: 2,
+                text: "build a  b c".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn title_without_words_asks_for_an_empty_title() {
+        assert_eq!(
+            request(&["title", "2"]),
+            Request::Title {
+                id: 2,
+                text: String::new()
+            }
+        );
+    }
+
+    #[test]
+    fn title_keeps_option_words_after_the_text_starts() {
+        assert_eq!(
+            request(&["title", "2", "logs", "--socket", "x"]),
+            Request::Title {
+                id: 2,
+                text: "logs --socket x".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn title_replaces_bytes_that_are_not_utf8() {
+        assert_eq!(
+            parse(
+                &[
+                    OsString::from("title"),
+                    OsString::from("2"),
+                    OsString::from(OsStr::from_bytes(b"a\xFFb")),
+                ],
+                None
+            )
+            .unwrap()
+            .request,
+            Request::Title {
+                id: 2,
+                text: "a\u{fffd}b".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn title_needs_a_tab_id() {
+        assert_eq!(
+            refusal(&["title"]),
+            "title takes a tab id and the words of the title"
+        );
+        assert_eq!(refusal(&["title", "x", "name"]), "`x` is not a tab id");
+    }
+
+    #[test]
     fn every_command_takes_a_socket() {
         for arguments in [
             ["list", "--socket", "/tmp/s.sock"].as_slice(),
@@ -405,11 +503,34 @@ mod tests {
             &["send", "1", "--socket", "/tmp/s.sock", "x"],
             &["open", "--socket", "/tmp/s.sock"],
             &["wait", "--socket", "/tmp/s.sock", "1"],
+            &["focus", "1", "--socket", "/tmp/s.sock"],
+            &["close", "--socket", "/tmp/s.sock", "1"],
+            &["title", "1", "--socket", "/tmp/s.sock", "x"],
         ] {
             assert_eq!(
                 parsed(arguments).unwrap().socket,
                 Some(PathBuf::from("/tmp/s.sock"))
             );
+        }
+    }
+
+    #[test]
+    fn option_of_another_command_is_refused_by_the_new_commands() {
+        for (arguments, message) in [
+            (
+                ["focus", "1", "--enter"],
+                "`--enter` is not an option of focus",
+            ),
+            (
+                ["close", "1", "--output"],
+                "`--output` is not an option of close",
+            ),
+            (
+                ["title", "1", "--lines"],
+                "`--lines` is not an option of title",
+            ),
+        ] {
+            assert_eq!(refusal(&arguments), message);
         }
     }
 

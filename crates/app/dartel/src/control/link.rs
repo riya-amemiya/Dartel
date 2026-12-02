@@ -43,6 +43,14 @@ fn lined(text: &str) -> Vec<u8> {
     }
 }
 
+fn absent(id: u64, next: u64) -> String {
+    if id < next {
+        format!("tab {id} is closed")
+    } else {
+        format!("no tab has the id {id}")
+    }
+}
+
 fn closing() -> String {
     "dartel is closing".to_owned()
 }
@@ -65,13 +73,16 @@ impl Link {
             .into_iter()
             .map(|entry| entry.handle)
             .find(|handle| handle.id() == id && !handle.ended())
-            .ok_or_else(|| {
-                if id < tabs.next {
-                    format!("tab {id} is closed")
-                } else {
-                    format!("no tab has the id {id}")
-                }
-            })
+            .ok_or_else(|| absent(id, tabs.next))
+    }
+
+    fn change(
+        &self,
+        id: u64,
+        call: impl FnOnce(Sender<Result<(), u64>>) -> Call,
+    ) -> Result<Reply, String> {
+        self.ask(call)?.map_err(|next| absent(id, next))?;
+        Ok(Reply::Success(Vec::new()))
     }
 
     fn list(&self) -> Result<Reply, String> {
@@ -88,7 +99,7 @@ impl Link {
                     entry.active,
                     term.running(),
                     term.directory().map_or("", |(_, path)| path),
-                    term.title(),
+                    entry.title.as_deref().unwrap_or(term.title()),
                 )
             })
             .collect();
@@ -154,6 +165,9 @@ impl Link {
                 Ok(Reply::Success(format!("{id}\n").into_bytes()))
             }
             Request::Wait { id, timeout } => self.wait(&self.tab(id)?, timeout),
+            Request::Focus { id } => self.change(id, |reply| Call::Focus(id, reply)),
+            Request::Close { id } => self.change(id, |reply| Call::Close(id, reply)),
+            Request::Title { id, text } => self.change(id, |reply| Call::Title(id, text, reply)),
         }
     }
 
@@ -217,6 +231,16 @@ mod tests {
             record(1, 1, 1, false, false, "/tmp/a\tb", "x\ny\u{1b}z"),
             "1\t1\t1\t0\t0\t/tmp/a b\tx y z\n"
         );
+    }
+
+    #[test]
+    fn absent_id_below_the_next_id_names_a_closed_tab() {
+        assert_eq!(absent(2, 5), "tab 2 is closed");
+    }
+
+    #[test]
+    fn absent_id_from_the_next_id_on_names_no_tab() {
+        assert_eq!(absent(5, 5), "no tab has the id 5");
     }
 
     #[test]

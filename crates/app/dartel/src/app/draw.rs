@@ -61,8 +61,8 @@ impl View {
                 tab.held = None;
                 if term.take_title_change() {
                     term.title().clone_into(&mut tab.title);
-                    self.labels[self.active] = label(self.active, &tab.title);
-                    self.window.set_title(caption(&tab.title));
+                    self.labels[self.active] = label(self.active, tab.heading());
+                    self.window.set_title(caption(tab.heading()));
                 }
                 self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
                 self.animation = term.animate(Instant::now());
