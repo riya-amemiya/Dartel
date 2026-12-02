@@ -128,9 +128,14 @@ it, so open the one whose work matches the change.
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
   paths, `app/selection.rs` the rows that a selecting drag past the text
   scrolls, `app/tabs.rs` the tab that leaves the foreground when another is
-  selected, and `app/copy_mode.rs` the keys of copy mode, the moves of its
-  caret, the offset that shows the caret, the selection it builds, and how it
-  follows rows that arrive while it is open.
+  selected, `app/copy_mode.rs` the keys of copy mode, the moves of its caret,
+  the offset that shows the caret, the selection it builds, and how it
+  follows rows that arrive while it is open, and `opener.rs` the local path
+  that `local_file` takes from a `file://` URL.
+- `grep_test.rs` runs `dartel_grep::run` and `dartel_grep::search` against
+  scratch directories under the temporary directory and a `Vec<u8>` writer.
+  Only the test without a path searches the crate directory, the current
+  directory of the test.
 - `dartel-color` has no test file. `term_test.rs` checks the palette and the
   color specifications of OSC sequences through `Term`, and `config_test.rs`
   the colors of the settings.

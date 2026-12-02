@@ -8,6 +8,7 @@ repository.workspace = true
 dartel-clipboard.workspace = true
 dartel-config.workspace = true
 dartel-control.workspace = true
+dartel-grep.workspace = true
 dartel-icat.workspace = true
 dartel-keys.workspace = true
 dartel-palette.workspace = true

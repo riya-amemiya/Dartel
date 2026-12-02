@@ -23,6 +23,7 @@ members = [
     "crates/terminal/term",
     "crates/terminal/vt",
     "crates/tools/clipboard",
+    "crates/tools/grep",
     "crates/tools/record",
     "crates/tools/showkey",
     "crates/tools/tty",
@@ -42,6 +43,7 @@ dartel-config = { path = "crates/app/config" }
 dartel-control = { path = "crates/app/control" }
 dartel-font = { path = "crates/app/font" }
 dartel-gif = { path = "crates/image/codec/gif" }
+dartel-grep = { path = "crates/tools/grep" }
 dartel-icat = { path = "crates/image/icat" }
 dartel-image = { path = "crates/image/core" }
 dartel-inflate = { path = "crates/image/inflate" }

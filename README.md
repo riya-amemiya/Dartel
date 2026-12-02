@@ -25,6 +25,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - `dartel show-key` prints the bytes that each key press sends, in the legacy form or in the form of the kitty keyboard protocol
 - `dartel record` saves what a shell prints to an asciicast v2 file, and `dartel replay` plays it back with its pauses, faster or with long pauses cut
 - `dartel clipboard copy` and `dartel clipboard paste` copy standard input to the clipboard and paste the clipboard to standard output through OSC 52, in any terminal that speaks it, also from a shell on another machine
+- `dartel grep` searches files recursively and links each match to its file, so a click opens it
 - The kitty keyboard protocol
 - Shell integration through OSC 133 and OSC 7
 - `dartel` subcommands that list, read, type into, open, and wait on tabs through a Unix socket, for agents and scripts, off by default
@@ -55,7 +56,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 - [Shell integration](docs/readme/shell-integration.md) lists the OSC 133 and OSC 7 sequences and the startup lines for zsh, bash, and fish.
 - [Commands](docs/readme/commands.md) explains Copy Output, Filter Output, and Run Command Again.
 - [Control socket](docs/readme/control-socket.md) explains the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, and `title` subcommands and the socket they use.
-- [Links](docs/readme/links.md) explains what a click on a link, a URL, or a path opens.
+- [Links](docs/readme/links.md) explains what a click on a link, a URL, or a path opens, and `dartel grep`, its options, output, and exit status.
 - [Keyboard](docs/readme/keyboard.md) covers the kitty keyboard protocol and the Option key on macOS.
 - [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, the iTerm2 inline image protocol, and `dartel icat`.
 - [Recording](docs/readme/recording.md) explains `dartel record` and `dartel replay`, their options and exit status, and what the asciicast v2 file holds.

@@ -1,0 +1,11 @@
+[package]
+name = "dartel-grep"
+edition.workspace = true
+version.workspace = true
+repository.workspace = true
+
+[dependencies]
+hc-internal.workspace = true
+
+[lints]
+workspace = true

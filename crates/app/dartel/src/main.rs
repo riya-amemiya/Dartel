@@ -36,6 +36,7 @@ const USAGE: &str = "usage: dartel
        dartel record FILE [COMMAND...]
        dartel replay FILE [--speed N] [--idle SECONDS]
        dartel clipboard copy | paste
+       dartel grep [-i] [-F] [--] PATTERN [PATH...]
        dartel list [--socket PATH]
        dartel read ID [--lines N | --output] [--socket PATH]
        dartel send ID [--enter] [--socket PATH] TEXT...
@@ -136,6 +137,18 @@ fn clipboard(copy: bool) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn grep(arguments: &[OsString]) -> ExitCode {
+    let output = if io::IsTerminal::is_terminal(&io::stdout()) {
+        dartel_grep::Output::Terminal {
+            host: dartel_pty::host_name(),
+        }
+    } else {
+        dartel_grep::Output::Plain
+    };
+    let status = dartel_grep::run(arguments, &output, &mut io::stdout(), &mut io::stderr());
+    ExitCode::from(status)
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
     let words: Vec<&str> = arguments
@@ -155,6 +168,7 @@ fn main() -> ExitCode {
         ["replay", _, ..] => replay(&arguments[1..]),
         ["clipboard", "copy"] => clipboard(true),
         ["clipboard", "paste"] => clipboard(false),
+        ["grep", ..] => return grep(&arguments[1..]),
         [command, ..] if remote::COMMANDS.contains(command) => return remote::run(&arguments),
         _ => {
             eprintln!("{USAGE}");

@@ -80,7 +80,7 @@ Dartel/
 │   │       │   ├── dartel.fish   # fish_prompt and fish_preexec handlers, command line in OSC 133 C
 │   │       │   └── dartel.zsh    # precmd and preexec hooks, command line in OSC 133 C
 │   │       └── src/
-│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, and control subcommands, font scan and event loop start
+│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, and control subcommands, font scan and event loop start
 │   │           ├── app/          # winit handler, windows, and tabs
 │   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action
@@ -108,7 +108,7 @@ Dartel/
 │   │           │   ├── kitty.rs  # Stroke of the kitty keyboard protocol from a key event
 │   │           │   └── legacy.rs # Encoding without the protocol
 │   │           ├── menu.rs       # macOS menu bar, one item per action
-│   │           ├── opener.rs     # Links and paths through the platform opener
+│   │           ├── opener.rs     # Links and paths through the platform opener, local paths of file URLs
 │   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket, OSC 52 jobs sent after each read
 │   │           ├── settings/     # Settings window built with egui
 │   │           │   ├── mod.rs    # Window, events, redraw
@@ -287,6 +287,11 @@ Dartel/
 │       │   │   └── lib.rs        # OSC 52 sequence of standard input, its limit and UTF-8 check, the query, the scan of the answer, the copy and paste runs
 │       │   └── tests/
 │       │       └── clipboard_test.rs
+│       ├── grep/                 # dartel-grep, the grep subcommand, recursive search with file links, depends on hc-internal
+│       │   ├── src/
+│       │   │   └── lib.rs        # Arguments, parallel walk, search, output with OSC 8 links on a terminal, exit status
+│       │   └── tests/
+│       │       └── grep_test.rs
 │       └── record/               # dartel-record, the record and replay subcommands, depends on dartel-pty and dartel-tty, Unix only
 │           ├── src/
 │           │   ├── lib.rs        # Errors, arguments, start and end of a recording, the exit status, replay of a file
