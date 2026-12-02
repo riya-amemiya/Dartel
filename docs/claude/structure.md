@@ -80,7 +80,7 @@ Dartel/
 │   │       │   ├── dartel.fish   # fish_prompt and fish_preexec handlers, command line in OSC 133 C
 │   │       │   └── dartel.zsh    # precmd and preexec hooks, command line in OSC 133 C
 │   │       └── src/
-│   │           ├── main.rs       # config, shell, icat, and control subcommands, font scan and event loop start
+│   │           ├── main.rs       # config, shell, icat, show-key, and control subcommands, font scan and event loop start
 │   │           ├── app/          # winit handler, windows, and tabs
 │   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action
@@ -193,82 +193,93 @@ Dartel/
 │   │       │   └── lib.rs        # Window size of a terminal, choice between the PNG as it is and RGBA pixels, animation commands, chunked escape codes
 │   │       └── tests/
 │   │           └── icat_test.rs
-│   └── terminal/             # Parser, terminal state, colors, search, and the PTY
-│       ├── vt/                   # dartel-vt, the VT parser, depends on memchr and hc-internal
+│   ├── terminal/             # Parser, terminal state, colors, search, and the PTY
+│   │   ├── vt/                   # dartel-vt, the VT parser, depends on memchr and hc-internal
+│   │   │   ├── src/
+│   │   │   │   ├── lib.rs        # Perform trait, Parser, and Parser::advance
+│   │   │   │   ├── ground.rs     # Fast paths for printable runs, CSI sequences, and UTF-8
+│   │   │   │   ├── machine.rs    # State machine that takes one byte at a time, ESC, CSI, and DCS dispatch
+│   │   │   │   ├── strings.rs    # OSC, DCS, and APC strings
+│   │   │   │   ├── params.rs     # CSI parameters and subparameters
+│   │   │   │   └── scan/         # Length of the leading printable ASCII run
+│   │   │   │       ├── mod.rs    # Picks the implementation by target feature
+│   │   │   │       ├── neon.rs   # aarch64
+│   │   │   │       ├── scalar.rs # Fallback and reference behavior
+│   │   │   │       └── sse2.rs   # x86_64
+│   │   │   └── tests/
+│   │   │       ├── scan_test.rs
+│   │   │       └── vt_test.rs
+│   │   ├── search/               # dartel-search, search over a byte buffer, depends on hc-internal
+│   │   │   ├── src/
+│   │   │   │   └── lib.rs        # Literal and regex queries, parallel scan, URL detection
+│   │   │   └── tests/
+│   │   │       └── search_test.rs
+│   │   ├── term/                 # dartel-term, the terminal state
+│   │   │   ├── benches/
+│   │   │   │   └── throughput.rs # Parser and grid throughput over generated input
+│   │   │   ├── src/
+│   │   │   │   ├── lib.rs        # Term, cursor view, damage, public accessors
+│   │   │   │   ├── cell.rs       # 8-byte cell
+│   │   │   │   ├── charset.rs    # DEC special graphics
+│   │   │   │   ├── find/         # Reading of the screen and the scrollback
+│   │   │   │   │   ├── mod.rs    # Point, Span, Selection, Target
+│   │   │   │   │   ├── link.rs   # Words, lines, link targets, path candidates
+│   │   │   │   │   ├── prompt.rs # Prompt rows, command output, command lines
+│   │   │   │   │   └── text.rs   # Scrollback search and text extraction
+│   │   │   │   ├── graphics/     # Images
+│   │   │   │   │   ├── mod.rs    # Picture, Tile, Command, Animation, Graphics, and their limits
+│   │   │   │   │   ├── animation.rs # Animation control and the frame that is due
+│   │   │   │   │   ├── command.rs # Kitty graphics command parsing, chunks, replies
+│   │   │   │   │   ├── delete.rs # Deletion of images and placements
+│   │   │   │   │   ├── frames.rs # Animation frames and their composition
+│   │   │   │   │   ├── place.rs  # Placements, virtual placements, Sixel placement, tiles on rows
+│   │   │   │   │   ├── store.rs  # Stored images, their ids, and the quota
+│   │   │   │   │   └── transmit.rs # Image data of a transmission
+│   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow
+│   │   │   │   ├── modes.rs      # Terminal mode flags
+│   │   │   │   ├── osc.rs        # OSC title, palette, clipboard, directory, link, notification, progress, and shell mark sequences
+│   │   │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
+│   │   │   │   ├── placeholder.rs # Unicode placeholder character, row and column diacritics, cell resolution
+│   │   │   │   ├── row/          # One row of cells
+│   │   │   │   │   ├── mod.rs    # Row, Extras, flags, cells, shell marks
+│   │   │   │   │   ├── edit.rs   # Row edits, wide characters, release of a range
+│   │   │   │   │   └── extras.rs # Combining marks, image tiles, the command line of an output row
+│   │   │   │   ├── screen/       # Term methods that change the screen
+│   │   │   │   │   ├── mod.rs    # Pen style, style interning, damage of a line
+│   │   │   │   │   ├── cursor.rs # Linefeed, tabs, cursor movement, saved cursor
+│   │   │   │   │   ├── edit.rs   # Scrolling, insert, delete, erase, scroll region
+│   │   │   │   │   ├── reset.rs  # Alternate screen, soft reset, reset
+│   │   │   │   │   └── write.rs  # Writing of ASCII runs and characters, wrap, repeat
+│   │   │   │   ├── sgr.rs        # SGR attributes and colors
+│   │   │   │   └── style.rs      # Style interning
+│   │   │   └── tests/
+│   │   │       ├── find_test.rs  # Term::search, words, link targets, prompt rows
+│   │   │       ├── graphics_test.rs
+│   │   │       └── term_test.rs
+│   │   ├── color/                # dartel-color, the colors of the terminal and the settings
+│   │   │   └── src/
+│   │   │       └── lib.rs        # Rgb, Color, Palette, xterm 256-color table
+│   │   ├── keys/                 # dartel-keys, no dependency
+│   │   │   ├── src/
+│   │   │   │   └── lib.rs        # Kitty keyboard protocol encoder
+│   │   │   └── tests/
+│   │   │       └── keys_test.rs
+│   │   └── pty/                  # dartel-pty, Unix only
+│   │       ├── src/
+│   │       │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and a UTF-8 LANG on macOS, resize, hangup, host name
+│   │       └── tests/
+│   │           └── pty_test.rs
+│   └── tools/                # Crates of subcommands that talk to the terminal they run in
+│       ├── tty/                  # dartel-tty, Unix only
 │       │   ├── src/
-│       │   │   ├── lib.rs        # Perform trait, Parser, and Parser::advance
-│       │   │   ├── ground.rs     # Fast paths for printable runs, CSI sequences, and UTF-8
-│       │   │   ├── machine.rs    # State machine that takes one byte at a time, ESC, CSI, and DCS dispatch
-│       │   │   ├── strings.rs    # OSC, DCS, and APC strings
-│       │   │   ├── params.rs     # CSI parameters and subparameters
-│       │   │   └── scan/         # Length of the leading printable ASCII run
-│       │   │       ├── mod.rs    # Picks the implementation by target feature
-│       │   │       ├── neon.rs   # aarch64
-│       │   │       ├── scalar.rs # Fallback and reference behavior
-│       │   │       └── sse2.rs   # x86_64
+│       │   │   └── lib.rs        # Controlling terminal, raw mode guard that restores the saved attributes, reads with an optional timeout
 │       │   └── tests/
-│       │       ├── scan_test.rs
-│       │       └── vt_test.rs
-│       ├── search/               # dartel-search, search over a byte buffer, depends on hc-internal
-│       │   ├── src/
-│       │   │   └── lib.rs        # Literal and regex queries, parallel scan, URL detection
-│       │   └── tests/
-│       │       └── search_test.rs
-│       ├── term/                 # dartel-term, the terminal state
-│       │   ├── benches/
-│       │   │   └── throughput.rs # Parser and grid throughput over generated input
-│       │   ├── src/
-│       │   │   ├── lib.rs        # Term, cursor view, damage, public accessors
-│       │   │   ├── cell.rs       # 8-byte cell
-│       │   │   ├── charset.rs    # DEC special graphics
-│       │   │   ├── find/         # Reading of the screen and the scrollback
-│       │   │   │   ├── mod.rs    # Point, Span, Selection, Target
-│       │   │   │   ├── link.rs   # Words, lines, link targets, path candidates
-│       │   │   │   ├── prompt.rs # Prompt rows, command output, command lines
-│       │   │   │   └── text.rs   # Scrollback search and text extraction
-│       │   │   ├── graphics/     # Images
-│       │   │   │   ├── mod.rs    # Picture, Tile, Command, Animation, Graphics, and their limits
-│       │   │   │   ├── animation.rs # Animation control and the frame that is due
-│       │   │   │   ├── command.rs # Kitty graphics command parsing, chunks, replies
-│       │   │   │   ├── delete.rs # Deletion of images and placements
-│       │   │   │   ├── frames.rs # Animation frames and their composition
-│       │   │   │   ├── place.rs  # Placements, virtual placements, Sixel placement, tiles on rows
-│       │   │   │   ├── store.rs  # Stored images, their ids, and the quota
-│       │   │   │   └── transmit.rs # Image data of a transmission
-│       │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow
-│       │   │   ├── modes.rs      # Terminal mode flags
-│       │   │   ├── osc.rs        # OSC title, palette, clipboard, directory, link, notification, progress, and shell mark sequences
-│       │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
-│       │   │   ├── placeholder.rs # Unicode placeholder character, row and column diacritics, cell resolution
-│       │   │   ├── row/          # One row of cells
-│       │   │   │   ├── mod.rs    # Row, Extras, flags, cells, shell marks
-│       │   │   │   ├── edit.rs   # Row edits, wide characters, release of a range
-│       │   │   │   └── extras.rs # Combining marks, image tiles, the command line of an output row
-│       │   │   ├── screen/       # Term methods that change the screen
-│       │   │   │   ├── mod.rs    # Pen style, style interning, damage of a line
-│       │   │   │   ├── cursor.rs # Linefeed, tabs, cursor movement, saved cursor
-│       │   │   │   ├── edit.rs   # Scrolling, insert, delete, erase, scroll region
-│       │   │   │   ├── reset.rs  # Alternate screen, soft reset, reset
-│       │   │   │   └── write.rs  # Writing of ASCII runs and characters, wrap, repeat
-│       │   │   ├── sgr.rs        # SGR attributes and colors
-│       │   │   └── style.rs      # Style interning
-│       │   └── tests/
-│       │       ├── find_test.rs  # Term::search, words, link targets, prompt rows
-│       │       ├── graphics_test.rs
-│       │       └── term_test.rs
-│       ├── color/                # dartel-color, the colors of the terminal and the settings
-│       │   └── src/
-│       │       └── lib.rs        # Rgb, Color, Palette, xterm 256-color table
-│       ├── keys/                 # dartel-keys, no dependency
-│       │   ├── src/
-│       │   │   └── lib.rs        # Kitty keyboard protocol encoder
-│       │   └── tests/
-│       │       └── keys_test.rs
-│       └── pty/                  # dartel-pty, Unix only
+│       │       └── tty_test.rs
+│       └── showkey/              # dartel-showkey, the show-key subcommand, depends on dartel-tty, Unix only
 │           ├── src/
-│           │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and a UTF-8 LANG on macOS, resize, hangup, host name
+│           │   └── lib.rs        # Readable form of the bytes of one read, exit keys, kitty keyboard flags, the loop and its start
 │           └── tests/
-│               └── pty_test.rs
+│               └── showkey_test.rs
 ├── docs/
 │   ├── architecture.md       # Crates and modules, index of the design notes
 │   ├── architecture/         # Design notes with diagrams, one file per topic
