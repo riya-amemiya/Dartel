@@ -59,11 +59,12 @@ it, so open the one whose work matches the change.
   reference it from the crates with `workspace = true`.
 - Pin every GitHub Action to a commit hash and write the release tag in a
   trailing comment, for example `actions/checkout@<hash> # v7.0.1`.
-- A crate sits in one of the groups `crates/app`, `crates/image`, and
-  `crates/terminal`, in a directory named after the crate without its
-  `dartel-` prefix. `dartel-image` is `crates/image/core`, the binary is
-  `crates/app/dartel`, and the decoder of an image format sits one level
-  deeper, as `dartel-png` in `crates/image/codec/png`.
+- A crate sits in one of the groups `crates/app`, `crates/image`,
+  `crates/terminal`, and `crates/tools`, in a directory named after the crate
+  without its `dartel-` prefix. `crates/tools` holds the crates of subcommands
+  that talk to the terminal they run in. `dartel-image` is `crates/image/core`,
+  the binary is `crates/app/dartel`, and the decoder of an image format sits
+  one level deeper, as `dartel-png` in `crates/image/codec/png`.
 - Express platform differences with `cfg`, and keep the macOS and Linux
   variants of a constant or function next to each other.
 - `unsafe` appears in five files: `scan/neon.rs` and `scan/sse2.rs` in
@@ -93,6 +94,11 @@ it, so open the one whose work matches the change.
 - `lib.rs` of `dartel-icat` unit-tests the frame limit of `animate` with a
   small quota, because `render` reaches that limit only with frames of
   256 MiB.
+- `lib.rs` of `dartel-tty` unit-tests `tenths`, which turns the time left
+  before a timeout into the tenths of a second that one read waits.
+  `tty_test.rs` and `showkey_test.rs` open a pseudo terminal with `rustix`
+  and drive the raw mode, the reads, and `dartel_showkey::run` from its
+  master side, so they need no real terminal.
 - A test that depends on an environment variable calls a function that takes
   the value as an argument, such as `start_directory` and
   `Locations::resolve`, because `std::env::set_var` is unsafe.

@@ -1,17 +1,20 @@
 # Architecture
 
-Dartel is a terminal emulator split into twenty-two crates, which sit in
-three groups under `crates/`. `terminal` holds the parser, the terminal
-state, the search, and the PTY, which turn the bytes a shell writes into
-terminal state, the colors and the palette, and the encoder of the kitty
-keyboard protocol. `image` holds the image type, base64, inflate, one
-decoder crate for each image format under `codec`, and the sender of the
-`icat` subcommand. `app` holds the settings, the TOML parser, the protocol
-and the clients of the control socket, the matching of the command palette,
+Dartel is a terminal emulator split into twenty-four crates, which sit in four
+groups under `crates/`. `terminal` holds the parser, the terminal state, the
+search, and the PTY, which turn the bytes a shell writes into terminal state,
+the colors and the palette, and the encoder of the kitty keyboard protocol.
+`image` holds the image type, base64, inflate, one decoder crate for each image
+format under `codec`, and the sender of the `icat` subcommand. `tools` holds
+the crates of subcommands that talk to the terminal they run in, `dartel-tty`,
+which opens the controlling terminal, puts it into raw mode, and reads it, and
+`dartel-showkey`, which shows the bytes of each key press for the `show-key`
+subcommand. `app` holds the settings, the TOML parser, the protocol and the
+clients of the control socket, the matching of the command palette,
 `dartel-font`, which finds, shapes, and rasterizes fonts, `dartel-render`,
 which draws the terminal state with the GPU, and the `dartel` binary, which
-owns the windows, the tabs, and the input. Only `dartel-render` and the
-binary depend on the window or the GPU.
+owns the windows, the tabs, and the input. Only `dartel-render` and the binary
+depend on the window or the GPU.
 The directory of a crate carries its name without the `dartel-` prefix, so
 `dartel-vt` is `crates/terminal/vt` and `dartel-png` is
 `crates/image/codec/png`, except `dartel-image`, which is
@@ -38,6 +41,8 @@ flowchart TD
     term["dartel-term"]
     search["dartel-search"]
     icat["dartel-icat"]
+    showkey["dartel-showkey"]
+    tty["dartel-tty"]
     image["dartel-image"]
     base64["dartel-base64"]
     inflate["dartel-inflate"]
@@ -57,6 +62,8 @@ flowchart TD
     dartel --> term
     dartel --> search
     dartel --> icat
+    dartel --> showkey
+    dartel --> tty
     dartel --> keys
     dartel --> vt
     render --> term
@@ -79,6 +86,7 @@ flowchart TD
     icat --> jpeg
     icat --> png
     icat --> webp
+    showkey --> tty
     codec --> image
     png --> inflate
 ```
@@ -96,6 +104,8 @@ flowchart TD
 | `dartel-sixel` | `lib` | Sixel decoding into RGBA pixels |
 | `dartel-webp` | `lib`, `alpha`, `filter`, `lossless`, `lossy`, `predict`, `tables`, `yuv` | WebP decoding into RGBA pixels, and the frames of an animated WebP |
 | `dartel-icat` | `lib` | The kitty graphics commands that show an image file, the width of the terminal window in columns and pixels, and the shrinking of an image the terminal would refuse |
+| `dartel-tty` | `lib` | The controlling terminal, its raw mode behind a guard that restores the saved attributes when dropped, and reads with an optional timeout |
+| `dartel-showkey` | `lib` | The `show-key` subcommand, the readable form of the bytes of one read, the end on a lone Ctrl+C or Ctrl+D, and the push and pop of the kitty keyboard flags |
 | `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `find`, `graphics`, `placeholder`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the stack of kitty keyboard flags, and the `Perform` implementation |
 | `dartel-color` | `lib` | `Rgb` and its color specifications, the packed `Color` of a style, and `Palette` with the xterm 256-color table |
 | `dartel-keys` | `lib` | The kitty keyboard protocol encoding of one key stroke |
@@ -106,7 +116,7 @@ flowchart TD
 | `dartel-palette` | `lib` | The record of use of the command palette, the filtering and ranking of its actions, and the filter of output lines |
 | `dartel-font` | `lib`, `fallback`, `families`, `raster`, `shape` | The scan of the system fonts, font discovery and fallback, ligature shaping, joined emoji sequences, rasterization, and the font list and fonts of the settings window |
 | `dartel-render` | `scene`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, the wgpu surface, the picture textures, the draw calls, and the egui painter of the settings window |
-| `dartel` | `main`, `app`, `session`, `control`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, and `icat` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket with its listener and request threads, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
+| `dartel` | `main`, `app`, `session`, `control`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, and `show-key` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket with its listener and request threads, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Topics
 

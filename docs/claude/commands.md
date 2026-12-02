@@ -68,6 +68,14 @@ command writes kitty graphics commands to standard output and reads no reply:
 cargo run -p dartel -- icat FILE...
 ```
 
+Print the bytes that the terminal sends for each key press, one line for each
+read. `--kitty` pushes the kitty keyboard flag that reports every key as an
+escape code while the command runs. Ctrl+C or Ctrl+D pressed alone ends it:
+
+```sh
+cargo run -p dartel -- show-key [--kitty]
+```
+
 Drive the tabs of a running Dartel through its control socket, which opens
 only while `control.enabled` is on. A shell that Dartel starts has
 `DARTEL_SESSION` set to its tab id and, while the socket is open,
