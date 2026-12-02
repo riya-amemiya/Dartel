@@ -68,6 +68,12 @@ impl Settings {
             ui.label("");
             note(ui, words.control_note);
             ui.end_row();
+            ui.label(words.clipboard_read);
+            ui.checkbox(&mut self.draft.clipboard_read, words.enabled);
+            ui.end_row();
+            ui.label("");
+            note(ui, words.clipboard_read_note);
+            ui.end_row();
         });
         ui.add_space(12.0);
     }

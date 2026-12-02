@@ -9,12 +9,12 @@ dartel config load [FILE]
 
 `FILE` defaults to `$XDG_CONFIG_HOME/dartel/dartel.toml`, or `~/.config/dartel/dartel.toml` when the variable is unset. The kept result lives in `$XDG_STATE_HOME/dartel/settings.bin`, or `~/.local/state/dartel/settings.bin`. Both platforms use these paths.
 
-In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the colors, and the shortcuts to every open window at once. The scrollback limit applies to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
+In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the colors, the shortcuts, and clipboard reading to every open window at once. The scrollback limit applies to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
 
 Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so does Settings… in the Dartel menu. It shows every key below as a control.
 
 - The language and the font family are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button.
-- The control socket is a checkbox.
+- The control socket and clipboard reading are checkboxes.
 - The sizes and the scrollback limit are number fields that change by dragging or by typing.
 - Each color is a swatch that opens a color picker, with its hex code beside it.
 - Each shortcut is a text field in the form described in [Shortcuts](shortcuts.md), applied with Enter. A shortcut that a load would reject is put back, and the bottom of the window shows the reason in English.
@@ -31,6 +31,9 @@ language = "en"
 
 [control]
 enabled = false
+
+[clipboard]
+read = false
 
 [font]
 family = "Menlo"
@@ -109,6 +112,7 @@ rerun-command = ""
 | --- | --- | --- |
 | `interface.language` | `"en"` for English or `"ja"` for Japanese | `"en"` |
 | `control.enabled` | `true` opens the [control socket](control-socket.md), `false` keeps it closed | `false` |
+| `clipboard.read` | `true` answers an OSC 52 query with the clipboard, `false` ignores it | `false` |
 | `font.family` | A font family name | `Menlo` on macOS, `DejaVu Sans Mono` on Linux |
 | `font.fallback` | An array of at most 16 font family names, each 1 to 255 bytes of UTF-8 | `[]` |
 | `font.size` | 4 to 96 | 13 |
@@ -118,6 +122,8 @@ rerun-command = ""
 | `scrollback.lines` | 0 to 1000000 | 10000 |
 | `colors.*` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored | The values above |
 | `keys.*` | A shortcut as described in [Shortcuts](shortcuts.md), or `""` for none | The values above on macOS, with `ctrl+shift` in place of `cmd` on Linux |
+
+A program in a tab copies text to the clipboard with `OSC 52 ; c ; base64 ST`, whatever the setting. A program asks for the clipboard with `OSC 52 ; c ; ? ST`. While `clipboard.read` is `true`, Dartel answers from the system clipboard with `OSC 52 ; c ; base64 ST`, whatever selection the query names, where the base64 holds the clipboard text in UTF-8 and the answer ends with BEL when the query ended with BEL. The base64 is empty when the clipboard is empty or cannot be read. While the setting is `false`, a query gets no answer. It is `false` by default because any program that runs in a tab, including one on a remote host reached over ssh, can read what the user copied while it is `true`.
 
 `window.padding` is the space between the grid and every edge of the window. When the height of the window is not a whole number of lines, half of the height left over goes above the grid and the rest below it.
 

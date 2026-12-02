@@ -2,7 +2,9 @@
 
 Each tab owns one session, and one session runs three threads. The reader
 thread parses output straight into the shared `Term`, so no byte is copied into
-a channel between the PTY and the parser.
+a channel between the PTY and the parser. While `clipboard.read` is on, an
+OSC 52 query also starts a `dartel-clipboard` thread that lives for that one
+query.
 
 ```mermaid
 sequenceDiagram
@@ -11,6 +13,7 @@ sequenceDiagram
     participant Term as Term behind a Mutex
     participant UI as UI thread
     participant Write as dartel-write thread
+    participant Clip as dartel-clipboard thread
 
     Shell->>Read: output bytes from the PTY
     Read->>Term: lock and run Parser advance
@@ -18,6 +21,8 @@ sequenceDiagram
     Read->>UI: Signal Wake
     UI->>Term: lock, compose the scene, reset damage
     UI->>UI: draw
+    Read->>Clip: start for the OSC 52 query taken from Term
+    Clip->>Write: the clipboard as an OSC 52 reply
     UI->>Write: key, mouse, and paste bytes
     Write->>Shell: input bytes to the PTY
 ```
@@ -39,6 +44,17 @@ sequenceDiagram
 - `ended` is set by the reader thread when the PTY closes, before it sends
   `Signal::Exit`, so the threads of the control socket can tell a tab whose
   shell is gone from a live one before the UI thread has removed it.
+
+The parser records an OSC 52 query in `Term`, and `Outbox` keeps the last
+query of one read. The reader thread takes it with
+`Term::take_clipboard_query` next to `Term::take_reply`, in the lock of that
+read, and after it unlocks starts the `dartel-clipboard` thread. That thread
+runs `clipboard::read`, which waits for the platform command, and sends the
+reply built by `ClipboardQuery::reply` to the writer thread. The reader
+thread does not wait for the clipboard, and the UI thread has no part, so the
+reply does not wait for a frame. The reply is written whenever the clipboard
+thread sends it, so a reply to a later query in the same output can reach the
+shell first.
 
 The UI thread sleeps in `ControlFlow::Wait`. It switches to
 `ControlFlow::WaitUntil` only while a cursor blink, a synchronized-update

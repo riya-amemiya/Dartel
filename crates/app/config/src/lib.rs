@@ -52,6 +52,7 @@ impl Language {
 pub struct Config {
     pub language: Language,
     pub control: bool,
+    pub clipboard_read: bool,
     pub font_family: String,
     pub font_fallback: Vec<String>,
     pub font_size: f64,
@@ -72,6 +73,7 @@ impl Default for Config {
         Config {
             language: Language::English,
             control: false,
+            clipboard_read: false,
             font_family: FONT_FAMILY.into(),
             font_fallback: Vec::new(),
             font_size: 13.0,

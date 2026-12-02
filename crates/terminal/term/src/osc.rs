@@ -4,7 +4,10 @@ use std::sync::Arc;
 use umt_rust::string::umt_from_base64;
 
 use super::row::{FAILED, OUTPUT, PROMPT};
-use super::{MAX_COMMAND_BYTES, MAX_LINK_BYTES, Modes, Progress, ProgressState, Rgb, Term};
+use super::{
+    ClipboardQuery, ClipboardReads, MAX_COMMAND_BYTES, MAX_LINK_BYTES, Modes, Progress,
+    ProgressState, Rgb, Term,
+};
 
 fn number(bytes: &[u8]) -> Option<u8> {
     std::str::from_utf8(bytes).ok()?.parse().ok()
@@ -93,6 +96,9 @@ impl Term {
                 {
                     self.outbox.clipboard = Some(text);
                 }
+            }
+            [b"52", _, b"?"] if self.outbox.clipboard_reads == ClipboardReads::Answered => {
+                self.outbox.clipboard_query = Some(ClipboardQuery { bell_terminated });
             }
             [b"1337", rest @ ..] => self.iterm_command(rest),
             [b"133", kind, rest @ ..] if !self.modes.contains(Modes::ALTERNATE) => {

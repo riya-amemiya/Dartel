@@ -6,7 +6,7 @@ use crate::{
     SCROLLBACK,
 };
 
-const MAGIC: &[u8; 8] = b"DARTEL\x00\x0b";
+const MAGIC: &[u8; 8] = b"DARTEL\x00\x0c";
 
 fn fallback(bytes: &[u8]) -> Option<(Vec<String>, &[u8])> {
     let (&count, mut rest) = bytes.split_first()?;
@@ -30,7 +30,7 @@ impl Config {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(
-            92 + 2 * ACTIONS
+            93 + 2 * ACTIONS
                 + self
                     .font_fallback
                     .iter()
@@ -55,6 +55,7 @@ impl Config {
         }
         bytes.push(self.language as u8);
         bytes.push(u8::from(self.control));
+        bytes.push(u8::from(self.clipboard_read));
         bytes.push(self.font_fallback.len() as u8);
         for name in &self.font_fallback {
             bytes.push(name.len() as u8);
@@ -76,6 +77,7 @@ impl Config {
         let (codes, rest) = rest.split_first_chunk::<{ 2 * ACTIONS }>()?;
         let (&language, rest) = rest.split_first()?;
         let (&control, rest) = rest.split_first()?;
+        let (&clipboard_read, rest) = rest.split_first()?;
         let (font_fallback, family) = fallback(rest)?;
         let mut keys = Keys([None; ACTIONS]);
         for (action, pair) in Action::ALL.into_iter().zip(codes.as_chunks::<2>().0) {
@@ -98,6 +100,7 @@ impl Config {
         let config = Config {
             language: *Language::ALL.get(usize::from(language))?,
             control: *[false, true].get(usize::from(control))?,
+            clipboard_read: *[false, true].get(usize::from(clipboard_read))?,
             font_family: str::from_utf8(family).ok()?.to_owned(),
             font_fallback,
             font_size: f64::from_le_bytes(*font_size),

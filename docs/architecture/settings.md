@@ -33,6 +33,10 @@ flowchart LR
 - `Config::control` is `[control] enabled`, a boolean, and one byte of the
   state file after the language, `0` or `1`. `Config::settings` shows it as
   `true` or `false`, and `Config::with` accepts only those two words for it.
+- `Config::clipboard_read` is `[clipboard] read`, a boolean, and one byte of
+  the state file after the control byte, `0` or `1`. `Session::spawn` and
+  `View::apply` pass it to `Term::set_clipboard_read`, so an OSC 52 query is
+  recorded only while it is on.
 
 - `parse` of `dartel-toml` is a single pass over the bytes of the input. Keys and
   unescaped strings borrow from the input. A table is a vector of entries in
@@ -80,7 +84,8 @@ flowchart LR
   same functions.
 - A load in a window is applied to every window. Each one rebuilds its
   `Scene` for the font, the fallback fonts, and the padding, sets the palette
-  of every `Term` through `Term::set_palette`, and resizes every session. It
+  and clipboard reading of every `Term` through `Term::set_palette` and
+  `Term::set_clipboard_read`, and resizes every session. It
   replaces `View::config`, and the next key event reads the new shortcuts from
   it. `App` keeps the loaded `Config` too, so windows opened later use it.
   The scrollback limit applies to tabs opened after the load, and the window
