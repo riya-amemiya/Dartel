@@ -29,6 +29,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - The kitty keyboard protocol
 - Shell integration through OSC 133 and OSC 7
 - `dartel` subcommands that list, read, type into, open, and wait on tabs through a Unix socket, for agents and scripts, off by default
+- A button in the settings window that writes a Claude Code skill on the `dartel` subcommands to `~/.claude/skills/dartel/SKILL.md`
 - Links from OSC 8, and URLs and file paths that open with a click
 - Mouse reporting, bracketed paste, focus events, synchronized updates, and the alternate screen
 - IME input
@@ -61,7 +62,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 - [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, the iTerm2 inline image protocol, and `dartel icat`.
 - [Recording](docs/readme/recording.md) explains `dartel record` and `dartel replay`, their options and exit status, and what the asciicast v2 file holds.
 - [Clipboard](docs/readme/clipboard.md) explains `dartel clipboard copy` and `dartel clipboard paste`, their limits, messages, and exit status, and the setting that `paste` needs in Dartel.
-- [Settings](docs/readme/settings.md) explains saving and loading the settings, the settings window, every key with its range and default, fonts, ligatures, emoji sequences, fallback, and the defaults outside the settings file.
+- [Settings](docs/readme/settings.md) explains saving and loading the settings, the settings window and its button that exports the Claude Code skill, every key with its range and default, fonts, ligatures, emoji sequences, fallback, and the defaults outside the settings file.
 - [Crash log](docs/readme/crash-log.md) says where panic reports are written.
 - [Architecture](docs/architecture.md) lists the crates and links to the design notes, one file per topic, which explain the threads, the data structures, and the rendering path with diagrams.
 - [Contributing](CONTRIBUTING.md)

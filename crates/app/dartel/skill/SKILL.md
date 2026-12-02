@@ -1,0 +1,163 @@
+---
+name: dartel
+description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, type into them, open new tabs, wait for their commands, and focus, close, or name them. Also covers showing images, copying to the clipboard, searching files, recording a shell, and the settings and shell integration commands.
+---
+
+# Dartel
+
+Dartel is a terminal emulator. Its executable is also a command line tool with subcommands that drive the tabs of a running Dartel and talk to the terminal they run in.
+
+## Reaching the executable
+
+Dartel puts no `dartel` command on `PATH`. A shell that Dartel starts has these variables:
+
+- `DARTEL_BIN` is the absolute path of the Dartel executable. Run every subcommand as `"$DARTEL_BIN" ...`.
+- `DARTEL_SESSION` is the id of the tab the shell runs in.
+- `DARTEL_SOCKET` is the path of the control socket. It is set only while the socket is open, and a shell that started before the socket opened has none.
+
+On macOS the executable is `Dartel.app/Contents/MacOS/dartel`.
+
+A subcommand that fails prints one line that starts with `dartel:` on standard error and exits with status 1, unless its section below says otherwise. A subcommand this executable does not know prints the usage and exits with status 2.
+
+## Tabs through the control socket
+
+```sh
+"$DARTEL_BIN" list [--socket PATH]
+"$DARTEL_BIN" read ID [--lines N | --output] [--socket PATH]
+"$DARTEL_BIN" send ID [--enter] [--socket PATH] TEXT...
+"$DARTEL_BIN" open [--cwd DIR] [--socket PATH] [COMMAND...]
+"$DARTEL_BIN" wait ID [--timeout SECONDS] [--socket PATH]
+"$DARTEL_BIN" focus ID [--socket PATH]
+"$DARTEL_BIN" close ID [--socket PATH]
+"$DARTEL_BIN" title ID [--socket PATH] [TEXT...]
+```
+
+These talk to the running Dartel through a Unix domain socket, which is closed by default. The user opens it with Control socket under General in the settings window, or with `enabled = true` under `[control]` in a settings file loaded with `config load`. While it is open, any program of the user can read every tab and type into it, so ask the user before turning it on.
+
+- The socket is found through `--socket PATH`, then `DARTEL_SOCKET`, and otherwise as the only `control-*.sock` in `$XDG_STATE_HOME/dartel` or `~/.local/state/dartel`. With none or several there, the command stops and asks for `DARTEL_SOCKET`.
+- An unknown id, a closed tab, a closed socket, and a malformed request print one line on standard error and exit with status 1.
+- Options of `send`, `open`, and `title` come before the text and the command, and `--` ends the options.
+
+`list` prints one line per tab of every window, with fields separated by tabs: the tab id, the window number counted from 1, the tab number in its window counted from 1, `1` for the active tab of its window or `0`, `1` while a command runs in the tab or `0`, the working directory the shell reported with OSC 7 or nothing, and the title.
+
+`read ID` prints the last lines of the tab, as many as the screen has, without blank lines at the bottom. `--lines N` prints the last `N` rows, reaching into the scrollback, and a wrapped line is printed without a break. `--output` prints the output of the last command instead and fails when the tab has none. It needs shell integration.
+
+`send ID TEXT...` types the words, joined by single spaces, into the tab byte for byte, as if typed on the keyboard. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are, so `"$DARTEL_BIN" send 3 $'\x03'` in zsh or bash sends Ctrl+C.
+
+`open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last. `--cwd DIR` starts it in `DIR`. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
+
+`wait ID` waits until no command runs in the tab and prints the exit code the shell reported for the last command, or nothing when it reported none. It exits with status 0 when the command ended and with 2 when `--timeout SECONDS` passed first. It needs shell integration. After a `send` or an `open` with a command, it also waits for a command to end after that input. Input that ends no command, such as text without `--enter`, leaves such a `wait` waiting until its timeout, so give it a `--timeout`.
+
+`focus ID` makes the tab the active tab of its window and brings the window to the front. `close ID` closes the tab, and the window closes with its last tab. `title ID TEXT...` sets the title that the tab bar shows for the tab, and `title ID` without text clears it. These three print nothing.
+
+## Other subcommands
+
+These run in the terminal that runs them and need no control socket.
+
+### icat
+
+```sh
+"$DARTEL_BIN" icat FILE...
+```
+
+Shows PNG, GIF, JPEG, and WebP files one below the other with the kitty graphics protocol. It reads no reply, so a terminal without the protocol shows nothing. An image wider than the window is scaled to its width, and an animated GIF or WebP plays. A file in another format, or one it cannot read, stops the command with a message and status 1, and the images before it stay on the screen.
+
+### clipboard copy and clipboard paste
+
+```sh
+"$DARTEL_BIN" clipboard copy
+"$DARTEL_BIN" clipboard paste
+```
+
+Both talk to the controlling terminal through OSC 52. `clipboard copy` puts its standard input on the clipboard. The input must be UTF-8 and at most 12582906 bytes. `clipboard paste` writes the clipboard to standard output without a newline after it. In Dartel, paste needs the setting `clipboard.read`, which is off by default, and without an answer for two seconds it fails. Both exit with status 0 on success and 1 otherwise.
+
+### grep
+
+```sh
+"$DARTEL_BIN" grep [-i] [-F] [--] PATTERN [PATH...]
+```
+
+Searches the files under each `PATH`, or under the current directory, for lines that match the regular expression `PATTERN`, and prints each match as `path:line:text`. Hidden files and the files that `.ignore` and, inside a Git repository, `.gitignore` name are skipped. `-i` ignores case, `-F` takes the pattern as a fixed string, and `--` ends the options. When standard output is a terminal, the path and line number of each match are an OSC 8 `file://` link that a click opens, and in a pipe the output is plain text. The order of files can change from one run to the next, and the lines of one file stay together. It exits with 0 for a match, 1 for none, and 2 for an error.
+
+### record and replay
+
+```sh
+"$DARTEL_BIN" record FILE [COMMAND...]
+"$DARTEL_BIN" replay FILE [--speed N] [--idle SECONDS]
+```
+
+`record` starts the shell named by `SHELL`, or `COMMAND` with its arguments, in a pseudo terminal and saves what it prints to `FILE` in the asciicast v2 format. The terminal is in raw mode while it runs, and every key goes to the shell. It exits with the exit status of the shell. An existing `FILE` is never replaced, and the command exits with status 1. It needs a controlling terminal.
+
+`replay` writes the output of a recording to standard output with its pauses. `--speed N` divides every pause by `N`, and `--idle SECONDS` cuts every pause longer than `SECONDS`, so `--idle 0` writes the whole output at once. A file that is not a recording is refused with the line number and status 1.
+
+### show-key
+
+```sh
+"$DARTEL_BIN" show-key [--kitty]
+```
+
+Prints the bytes that the terminal sends for each key press, one line per read, until Ctrl+C or Ctrl+D. `--kitty` reports every key in the `CSI u` form of the kitty keyboard protocol. When standard input is not a terminal, it exits with status 1.
+
+### config save and config load
+
+```sh
+"$DARTEL_BIN" config save [FILE]
+"$DARTEL_BIN" config load [FILE]
+```
+
+`config save` writes the settings in use to a TOML file, and `config load` reads a TOML file and keeps the result for every later start. `FILE` defaults to `$XDG_CONFIG_HOME/dartel/dartel.toml` or `~/.config/dartel/dartel.toml`. A load stops at an unknown key, a wrong type, or a value outside its range, with the line number, and keeps the settings as they were.
+
+### shell
+
+```sh
+"$DARTEL_BIN" shell zsh
+"$DARTEL_BIN" shell bash
+"$DARTEL_BIN" shell fish
+```
+
+Prints the shell integration script for zsh, bash, or fish. The script marks prompts, commands, and their exit codes with OSC 133 and reports the working directory with OSC 7, which `read --output` and `wait` need. The user adds one line to the startup file of the shell, such as `[[ -n $DARTEL_BIN ]] && eval "$("$DARTEL_BIN" shell zsh)"` in `~/.zshrc`.
+
+## Recipes
+
+Run a command in another tab and collect its output:
+
+```sh
+id=$("$DARTEL_BIN" open --cwd "$PWD" -- make test)
+"$DARTEL_BIN" wait "$id" --timeout 600
+"$DARTEL_BIN" read "$id" --output
+```
+
+`wait` prints the exit code of the command. Without shell integration in the new tab, `wait` and `read --output` cannot work, so read the screen with `read "$id" --lines 100` instead.
+
+Read what a tab shows:
+
+```sh
+"$DARTEL_BIN" list
+"$DARTEL_BIN" read 3 --lines 50
+```
+
+Type into a tab and run the line:
+
+```sh
+"$DARTEL_BIN" send 3 --enter 'git status --short'
+"$DARTEL_BIN" wait 3 --timeout 60
+```
+
+Label a tab and bring it to the front:
+
+```sh
+"$DARTEL_BIN" title 3 dev server
+"$DARTEL_BIN" focus 3
+```
+
+Show an image in the current terminal:
+
+```sh
+"$DARTEL_BIN" icat diagram.png
+```
+
+Copy text to the user's clipboard:
+
+```sh
+printf '%s' "$text" | "$DARTEL_BIN" clipboard copy
+```

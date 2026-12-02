@@ -15,6 +15,7 @@ Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so 
 
 - The language and the font family are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button.
 - The control socket and clipboard reading are checkboxes.
+- Claude Code skill under General has an Export button. It writes a Claude Code skill that describes the `dartel` subcommands to `.claude/skills/dartel/SKILL.md` in the directory named by `HOME`, creates the directories that are missing, and replaces the file when it exists, so pressing the button again puts back the text of the running Dartel. Under the button, the window shows the path it wrote, or the error in English. The button changes no setting.
 - The sizes and the scrollback limit are number fields that change by dragging or by typing.
 - Each color is a swatch that opens a color picker, with its hex code beside it.
 - Each shortcut is a text field in the form described in [Shortcuts](shortcuts.md), applied with Enter. A shortcut that a load would reject is put back, and the bottom of the window shows the reason in English.

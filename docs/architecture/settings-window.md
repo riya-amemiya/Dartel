@@ -21,6 +21,11 @@
   applies once, at the release.
 - A shortcut field is checked on focus loss through `Config::with`, so the
   window accepts the shortcuts a load accepts, with the same message.
+- The Export button of Claude Code skill calls `skill::export` with the
+  home directory of the window that opened the settings window, which writes
+  the embedded `SKILL.md` on the UI thread. `Settings::exported` keeps the
+  written path or the error, so the following frames draw it under the
+  button. The export touches no `Config`.
 - egui runs only on an event of the settings window or at the repaint
   deadline that egui returns, which `App::about_to_wait` adds to the deadlines
   of the terminal windows.

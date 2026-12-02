@@ -8,6 +8,7 @@ mod menu;
 mod opener;
 mod session;
 mod settings;
+mod skill;
 mod words;
 
 use std::env;

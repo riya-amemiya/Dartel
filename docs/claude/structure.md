@@ -79,6 +79,8 @@ Dartel/
 │   │       │   ├── dartel.bash   # PROMPT_COMMAND and PS0 hooks
 │   │       │   ├── dartel.fish   # fish_prompt and fish_preexec handlers, command line in OSC 133 C
 │   │       │   └── dartel.zsh    # precmd and preexec hooks, command line in OSC 133 C
+│   │       ├── skill/
+│   │       │   └── SKILL.md      # Claude Code skill on the dartel subcommands, embedded in the binary
 │   │       └── src/
 │   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, and control subcommands, font scan and event loop start
 │   │           ├── app/          # winit handler, windows, and tabs
@@ -113,6 +115,7 @@ Dartel/
 │   │           ├── settings/     # Settings window built with egui
 │   │           │   ├── mod.rs    # Window, events, redraw
 │   │           │   └── sections.rs # Controls of each section
+│   │           ├── skill.rs      # Export of the embedded Claude Code skill to the home directory
 │   │           └── words.rs      # English and Japanese strings
 │   ├── image/                # Image types, one crate per format, and the sender of the icat subcommand
 │   │   ├── core/                 # dartel-image, the image and animation types, no dependency

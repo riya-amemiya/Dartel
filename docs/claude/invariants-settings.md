@@ -14,6 +14,13 @@
   and the titles of the macOS menus, which live in `menu.rs`. `Form::draw`
   drains the texture deltas of egui on every path, because egui panics on a
   dropped delta that still holds entries.
+- `crates/app/dartel/skill/SKILL.md` is the Claude Code skill that the
+  Export button of the settings window writes, embedded with `include_str!`.
+  It has a line `"$DARTEL_BIN" NAME` for every subcommand that `USAGE` in
+  `main.rs` names, and `text_names_every_subcommand_of_usage` in `skill.rs`
+  fails without it, so a new subcommand adds its section to the skill in the
+  same change. The button writes no setting, so it changes neither `Config`
+  nor `MAGIC`.
 - `Config::font_fallback` holds at most 16 names of 1 to 255 bytes, because
   the state file stores the count and each length in one byte. `from_toml`
   and `decode` reject anything else.

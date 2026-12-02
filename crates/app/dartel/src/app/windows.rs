@@ -108,6 +108,7 @@ impl App {
             self.config.clone(),
             view.scene.families(),
             view.scene.interface_fonts(),
+            view.home.clone(),
         ) {
             Ok(settings) => self.settings = Some(settings),
             Err(error) => view.notify(format!("the settings window could not be opened: {error}")),
