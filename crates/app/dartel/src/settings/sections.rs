@@ -5,6 +5,7 @@ use dartel_term::Rgb;
 use egui::{ComboBox, DragValue, Grid, RichText, ScrollArea, TextEdit, Ui};
 
 use super::Settings;
+use crate::skill;
 use crate::words::{Words, language_name, words};
 
 const LIST_HEIGHT: f32 = 320.0;
@@ -73,6 +74,25 @@ impl Settings {
             ui.end_row();
             ui.label("");
             note(ui, words.clipboard_read_note);
+            ui.end_row();
+            ui.label(words.skill);
+            ui.vertical(|ui| {
+                if ui.button(words.export).clicked() {
+                    self.exported = Some(skill::export(self.home.as_deref()));
+                }
+                match &self.exported {
+                    Some(Ok(path)) => {
+                        ui.label(path.display().to_string());
+                    }
+                    Some(Err(error)) => {
+                        ui.colored_label(ui.visuals().error_fg_color, error);
+                    }
+                    None => {}
+                }
+            });
+            ui.end_row();
+            ui.label("");
+            note(ui, words.skill_note);
             ui.end_row();
         });
         ui.add_space(12.0);

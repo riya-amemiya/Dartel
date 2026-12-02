@@ -30,6 +30,8 @@ dartel title ID [TEXT...]
 
 Each of them also takes `--socket PATH`. Options of `send`, `open`, and `title` come before the text and the command, and `--` ends the options.
 
+For Claude Code, the Export button of Claude Code skill under General in the settings window writes a skill that describes these subcommands and the others of `dartel`. See [Settings](settings.md).
+
 Dartel puts no `dartel` command on `PATH`. On macOS the executable is `Dartel.app/Contents/MacOS/dartel`, and a shell that Dartel starts has its absolute path in `DARTEL_BIN`. With fish set up by Home Manager, this `programs.fish.interactiveShellInit` loads the shell integration and, only in a shell that Dartel started, defines a `dartel` function that runs the executable with its arguments:
 
 ```nix

@@ -1,6 +1,7 @@
 mod sections;
 
 use std::error::Error;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -27,6 +28,8 @@ pub struct Settings {
     families: Vec<String>,
     fonts: Vec<String>,
     message: Option<String>,
+    home: Option<PathBuf>,
+    exported: Option<Result<PathBuf, String>>,
     modifiers: ModifiersState,
     #[cfg(target_os = "macos")]
     focused: bool,
@@ -60,6 +63,7 @@ impl Settings {
         config: Config,
         families: Vec<(String, bool)>,
         fonts: FontDefinitions,
+        home: Option<PathBuf>,
     ) -> Result<Settings, Box<dyn Error>> {
         let window = Arc::new(
             event_loop.create_window(
@@ -95,6 +99,8 @@ impl Settings {
                 .collect(),
             fonts: families.into_iter().map(|(name, _)| name).collect(),
             message: None,
+            home,
+            exported: None,
             modifiers: ModifiersState::empty(),
             #[cfg(target_os = "macos")]
             focused: true,
