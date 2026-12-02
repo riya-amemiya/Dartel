@@ -35,6 +35,7 @@ const USAGE: &str = "usage: dartel
        dartel show-key [--kitty]
        dartel record FILE [COMMAND...]
        dartel replay FILE [--speed N] [--idle SECONDS]
+       dartel clipboard copy | paste
        dartel list [--socket PATH]
        dartel read ID [--lines N | --output] [--socket PATH]
        dartel send ID [--enter] [--socket PATH] TEXT...
@@ -121,6 +122,20 @@ fn replay(arguments: &[OsString]) -> Result<(), Box<dyn Error>> {
     Ok(dartel_record::replay(arguments, io::stdout())?)
 }
 
+fn clipboard(copy: bool) -> Result<(), Box<dyn Error>> {
+    if copy {
+        dartel_clipboard::copy(io::stdin(), dartel_tty::Tty::open)?;
+    } else {
+        dartel_clipboard::paste(
+            dartel_tty::Tty::open,
+            dartel_clipboard::TIMEOUT,
+            io::stdout(),
+            io::stderr(),
+        )?;
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
     let words: Vec<&str> = arguments
@@ -138,6 +153,8 @@ fn main() -> ExitCode {
         ["show-key"] | ["show-key", "--kitty"] => show_key(words.len() == 2),
         ["record", _, ..] => return record(&arguments[1..]),
         ["replay", _, ..] => replay(&arguments[1..]),
+        ["clipboard", "copy"] => clipboard(true),
+        ["clipboard", "paste"] => clipboard(false),
         [command, ..] if remote::COMMANDS.contains(command) => return remote::run(&arguments),
         _ => {
             eprintln!("{USAGE}");

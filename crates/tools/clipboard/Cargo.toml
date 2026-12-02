@@ -1,0 +1,16 @@
+[package]
+name = "dartel-clipboard"
+edition.workspace = true
+version.workspace = true
+repository.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+dartel-base64.workspace = true
+dartel-tty.workspace = true
+dartel-vt.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+rustix.workspace = true
+
+[lints]
+workspace = true
