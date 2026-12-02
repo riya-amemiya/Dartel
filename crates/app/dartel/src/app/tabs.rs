@@ -7,7 +7,7 @@ use dartel_render::{Scene, TabState};
 use dartel_term::{Modes, Progress, Term};
 use winit::dpi::PhysicalSize;
 
-use super::{PROGRESS_TIMEOUT, Tab, View};
+use super::{Mode, PROGRESS_TIMEOUT, Tab, View};
 use crate::session::Session;
 
 pub(super) fn take_progress(slot: &mut Option<(Progress, Instant)>, term: &mut Term) {
@@ -96,7 +96,7 @@ impl View {
                 named: None,
                 anchor: None,
                 selection: None,
-                search: None,
+                mode: None,
                 held: None,
                 mouse: true,
                 running: false,
@@ -152,6 +152,9 @@ impl View {
             tab.session.resize(size, cell_size(&self.scene));
             tab.anchor = None;
             tab.selection = None;
+            if let Some(Mode::Copy(copy)) = &mut tab.mode {
+                copy.unmark();
+            }
         }
         self.labels = self
             .tabs

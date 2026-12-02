@@ -6,7 +6,7 @@ On macOS, Dartel puts its actions in the menu bar, and an item acts on the windo
 | --- | --- |
 | Dartel | About Dartel, Settings…, Services, Hide Dartel, Hide Others, Show All, Quit Dartel |
 | Shell | New Window, New Tab, Close Tab, Run Command Again, Save Settings…, Load Settings… |
-| Edit | Copy, Paste, Copy Output, Filter Output…, Find… |
+| Edit | Copy, Paste, Copy Output, Filter Output…, Copy Mode, Find… |
 | View | Command Palette…, Bigger, Smaller, Default Size, Allow Mouse Reporting, Previous Prompt, Next Prompt, Page Up, Page Down |
 | Window | Minimize, Zoom, Previous Tab, Next Tab, Select Tab 1 to Select Tab 9, Bring All to Front |
 

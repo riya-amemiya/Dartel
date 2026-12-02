@@ -16,7 +16,7 @@ pub use cell::Cell;
 pub use dartel_color::{Color, Palette, Rgb};
 pub use find::{Point, Selection, Span, Target, path_candidate};
 pub use graphics::{Picture, Tile};
-pub use grid::Grid;
+pub use grid::{Grid, Scrolled, Stamp};
 pub use modes::Modes;
 pub use placeholder::PLACEHOLDER;
 pub use row::Row;

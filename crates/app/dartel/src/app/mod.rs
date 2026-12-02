@@ -1,6 +1,7 @@
 mod actions;
 mod calls;
 mod command_palette;
+mod copy_mode;
 mod draw;
 mod handler;
 mod keyboard;
@@ -31,6 +32,7 @@ use winit::event::Modifiers;
 use winit::event_loop::EventLoopProxy;
 use winit::window::Window;
 
+use self::copy_mode::CopyMode;
 use crate::control::{Call, Control};
 use crate::session::{Session, Signal};
 use crate::settings::Settings;
@@ -69,6 +71,11 @@ struct Search {
     query: String,
     matches: Vec<Span>,
     current: usize,
+}
+
+enum Mode {
+    Search(Search),
+    Copy(CopyMode),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,7 +126,7 @@ struct Tab {
     named: Option<String>,
     anchor: Option<(Point, bool)>,
     selection: Option<Selection>,
-    search: Option<Search>,
+    mode: Option<Mode>,
     held: Option<Instant>,
     mouse: bool,
     running: bool,

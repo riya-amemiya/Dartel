@@ -30,7 +30,7 @@ const SHADES: [&str; 8] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 ];
 const LANGUAGE_CODES: [&str; 2] = ["en", "ja"];
-const ACTIONS: usize = 32;
+const ACTIONS: usize = 33;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Language {

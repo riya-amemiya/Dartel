@@ -2,7 +2,7 @@ use dartel_config::Action;
 use dartel_palette::Usage;
 use dartel_term::Modes;
 
-use super::{CommandPalette, Request, Search, Source, Transfer, View};
+use super::{CommandPalette, Mode, Request, Search, Source, Transfer, View};
 use crate::clipboard;
 use crate::words::words;
 
@@ -19,7 +19,8 @@ const TABS: [Action; 9] = [
 ];
 
 impl View {
-    fn jump(&self, forward: bool) {
+    fn jump(&mut self, forward: bool) {
+        self.settle();
         let mut term = self.session().term();
         let first = term.grid().history() - term.display_offset();
         let prompt = if forward {
@@ -63,6 +64,7 @@ impl View {
         };
         match command {
             Ok(text) => {
+                self.settle();
                 self.session().term().reset_display();
                 self.type_text(&text);
                 self.session().send(b"\r".to_vec());
@@ -79,7 +81,7 @@ impl View {
             Action::CopyOutput => self.copy_output(),
             Action::Search => {
                 self.ask = None;
-                self.tabs[self.active].search = Some(Search::default());
+                self.tabs[self.active].mode = Some(Mode::Search(Search::default()));
                 self.window.request_redraw();
             }
             Action::PreviousPrompt => self.jump(false),
@@ -144,7 +146,10 @@ impl View {
                     ))),
                 };
                 self.ask = None;
-                self.tabs[self.active].search = None;
+                let tab = &mut self.tabs[self.active];
+                if matches!(tab.mode, Some(Mode::Search(_))) {
+                    tab.mode = None;
+                }
                 self.refilter();
             }
             Action::FilterOutput => {
@@ -154,6 +159,13 @@ impl View {
                 self.window.request_redraw();
             }
             Action::RerunCommand => self.rerun(),
+            Action::CopyMode => {
+                if matches!(self.tabs[self.active].mode, Some(Mode::Copy(_))) {
+                    self.leave_copy_mode();
+                } else {
+                    self.enter_copy_mode();
+                }
+            }
         }
     }
 }

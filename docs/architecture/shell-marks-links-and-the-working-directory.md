@@ -91,3 +91,9 @@
 - `Term::word_at` and `Term::line_at` give the spans of a double click and a
   triple click. A word ends at a space, a tab, or one of
   `` " ' ` ( ) [ ] { } < > | ; , ``.
+- `Term::next_word` and `Term::previous_word` give the first cell of the next
+  and the previous word for w and b of copy mode, with the same word cells as
+  `Term::word_at`. A word starts at a word cell after a cell that is not one,
+  and at the first column of a row that does not continue a wrapped row, so
+  both cross rows and the scrollback. They return `None` past the last or
+  before the first word.

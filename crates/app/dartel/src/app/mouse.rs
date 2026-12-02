@@ -182,6 +182,7 @@ impl View {
     }
 
     pub(super) fn scroll(&mut self, lines: isize) {
+        self.settle();
         let mut term = self.session().term();
         if !term.modes().contains(Modes::ALTERNATE) {
             term.scroll_display(lines);

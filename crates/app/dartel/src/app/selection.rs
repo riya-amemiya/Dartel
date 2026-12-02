@@ -70,6 +70,9 @@ impl View {
             self.scene.cell_origin(lines, 0).1,
             self.scene.metrics().height,
         );
+        if rows != 0 {
+            self.settle();
+        }
         let moved = rows != 0 && {
             let mut term = self.session().term();
             let offset = term.display_offset();

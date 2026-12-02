@@ -106,6 +106,7 @@ settings = "cmd+,"
 command-palette = "cmd+shift+p"
 filter-output = ""
 rerun-command = ""
+copy-mode = "cmd+shift+x"
 ```
 
 | Key | Range | Default |

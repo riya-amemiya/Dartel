@@ -1,6 +1,6 @@
 use dartel_term::{
     Attrs, Cell, Color, CursorShape, Modes, Palette, Point, Progress, ProgressState, Rgb, Row,
-    Span, Style, Term,
+    Scrolled, Span, Style, Term,
 };
 use dartel_vt::Parser;
 
@@ -112,6 +112,81 @@ fn history_is_capped_at_its_limit() {
     assert_eq!(term.grid().history(), 3);
     assert_eq!(absolute(&term, 0), "3");
     assert_eq!(screen(&term), ["6", "7"]);
+}
+
+fn scrolled(added: usize, dropped: usize) -> Scrolled {
+    Scrolled { added, dropped }
+}
+
+#[test]
+fn scrolled_since_counts_nothing_without_output() {
+    let term = fed(2, 5, "1\r\n2\r\n3");
+    assert_eq!(
+        term.grid().scrolled_since(term.grid().stamp()),
+        Some(scrolled(0, 0))
+    );
+}
+
+#[test]
+fn scrolled_since_counts_lines_added_to_the_history() {
+    let mut term = fed(2, 5, "1\r\n2");
+    let stamp = term.grid().stamp();
+    feed(&mut term, "\r\n3\r\n4");
+    assert_eq!(term.grid().scrolled_since(stamp), Some(scrolled(2, 0)));
+}
+
+#[test]
+fn scrolled_since_counts_lines_dropped_from_a_full_history() {
+    let mut term = Term::new(2, 5, 3);
+    feed(&mut term, "1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7");
+    let stamp = term.grid().stamp();
+    feed(&mut term, "\r\n8\r\n9");
+    assert_eq!(term.grid().scrolled_since(stamp), Some(scrolled(2, 2)));
+}
+
+#[test]
+fn scrolled_since_counts_lines_that_fill_the_history_and_then_drop() {
+    let mut term = Term::new(2, 5, 3);
+    feed(&mut term, "1\r\n2\r\n3");
+    let stamp = term.grid().stamp();
+    feed(&mut term, "\r\n4\r\n5\r\n6\r\n7");
+    assert_eq!(term.grid().scrolled_since(stamp), Some(scrolled(4, 2)));
+}
+
+#[test]
+fn scrolled_since_counts_lines_scrolled_off_without_a_history() {
+    let mut term = Term::new(2, 5, 0);
+    feed(&mut term, "1\r\n2");
+    let stamp = term.grid().stamp();
+    feed(&mut term, "\r\n3");
+    assert_eq!(term.grid().scrolled_since(stamp), Some(scrolled(1, 1)));
+}
+
+#[test]
+fn scrolled_since_is_absent_after_a_resize() {
+    let mut term = fed(3, 5, "1\r\n2\r\n3");
+    let stamp = term.grid().stamp();
+    term.resize(2, 5);
+    assert_eq!(term.grid().scrolled_since(stamp), None);
+    let stamp = term.grid().stamp();
+    term.resize(2, 6);
+    assert_eq!(term.grid().scrolled_since(stamp), None);
+}
+
+#[test]
+fn scrolled_since_is_absent_after_the_history_is_erased() {
+    let mut term = fed(2, 5, "1\r\n2\r\n3");
+    let stamp = term.grid().stamp();
+    feed(&mut term, "\x1b[3J");
+    assert_eq!(term.grid().scrolled_since(stamp), None);
+}
+
+#[test]
+fn scrolled_since_is_absent_on_the_other_screen() {
+    let mut term = fed(2, 5, "1");
+    let stamp = term.grid().stamp();
+    feed(&mut term, "\x1b[?1049h");
+    assert_eq!(term.grid().scrolled_since(stamp), None);
 }
 
 #[test]

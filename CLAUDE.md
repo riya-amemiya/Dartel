@@ -122,8 +122,10 @@ it, so open the one whose work matches the change.
   of `list` and the message for an id that names no open tab, `app/calls.rs`
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
   paths, `app/selection.rs` the rows that a selecting drag past the text
-  scrolls, and `app/tabs.rs` the tab that leaves the foreground when another
-  is selected.
+  scrolls, `app/tabs.rs` the tab that leaves the foreground when another is
+  selected, and `app/copy_mode.rs` the keys of copy mode, the moves of its
+  caret, the offset that shows the caret, the selection it builds, and how it
+  follows rows that arrive while it is open.
 - `dartel-color` has no test file. `term_test.rs` checks the palette and the
   color specifications of OSC sequences through `Term`, and `config_test.rs`
   the colors of the settings.
