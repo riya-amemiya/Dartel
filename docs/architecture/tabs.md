@@ -18,7 +18,7 @@ flowchart TD
     active --> stale["Scene drops its cached rows"]
     wake["Signal Wake with a session id"] --> which{"Session of the active tab"}
     which -- yes --> frame["Request a frame"]
-    which -- no --> drain["Take the title, the clipboard text, the bell, and the running state"]
+    which -- no --> drain["Take the title, the bell, and the running state"]
     exit["Signal Exit with a session id"] --> close["Remove the tab and reap the shell"]
     close --> left{"Tabs left"}
     left -- yes --> active
@@ -29,9 +29,10 @@ flowchart TD
   a signal finds its window and its tab after other tabs and windows have
   closed.
 - A wake-up from a background tab draws no terminal content. The UI thread
-  takes the title change, the clipboard request, the bell, the progress
-  change, and `Term::running` from that `Term` and redraws only when the tab
-  label, the tab state, or the progress changed.
+  takes the title change, the bell, the progress change, and `Term::running`
+  from that `Term` and redraws only when the tab label, the tab state, or the
+  progress changed. An OSC 52 write of that tab reaches the clipboard through
+  the reader thread, not through this wake-up.
 - `Tab::title` holds the title of the shell, and `Tab::named` the title that
   `dartel title` set. `Tab::heading` returns `Tab::named` while it is set and
   `Tab::title` otherwise, and the labels and the window title are built from

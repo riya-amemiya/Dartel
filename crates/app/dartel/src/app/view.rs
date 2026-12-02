@@ -15,7 +15,6 @@ use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::{UserAttentionType, Window, WindowAttributes};
 
 use super::{Common, View};
-use crate::clipboard;
 use crate::session::{Session, Signal};
 
 #[cfg(target_os = "macos")]
@@ -157,10 +156,7 @@ impl View {
         self.window.request_redraw();
     }
 
-    pub(super) fn deliver(&self, clipboard: Option<String>, bell: bool) {
-        if let Some(text) = clipboard {
-            clipboard::write(&text);
-        }
+    pub(super) fn deliver(&self, bell: bool) {
         if bell && !self.focused {
             self.window
                 .request_user_attention(Some(UserAttentionType::Informational));
