@@ -33,7 +33,7 @@ fn modes(attributes: &Termios) -> String {
         attributes.input_modes,
         attributes.output_modes,
         attributes.control_modes,
-        attributes.local_modes
+        attributes.local_modes.difference(LocalModes::PENDIN)
     )
 }
 

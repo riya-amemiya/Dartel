@@ -11,7 +11,7 @@ use std::thread;
 use dartel_showkey::{Error, INSTRUCTIONS, POP, PUSH, format, is_exit, run, session};
 use dartel_tty::Tty;
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
-use rustix::termios::{Termios, tcgetattr};
+use rustix::termios::{LocalModes, Termios, tcgetattr};
 
 struct Keys(VecDeque<io::Result<Vec<u8>>>);
 
@@ -88,7 +88,7 @@ fn modes(attributes: &Termios) -> String {
         attributes.input_modes,
         attributes.output_modes,
         attributes.control_modes,
-        attributes.local_modes
+        attributes.local_modes.difference(LocalModes::PENDIN)
     )
 }
 
