@@ -17,7 +17,7 @@ Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so 
 - The control socket and clipboard reading are checkboxes.
 - Claude Code skill under General has an Export button. It writes a Claude Code skill that describes the `dartel` subcommands to `.claude/skills/dartel/SKILL.md` in the directory named by `HOME`, creates the directories that are missing, and replaces the file when it exists, so pressing the button again puts back the text of the running Dartel. Under the button, the window shows the path it wrote, or the error in English. The button changes no setting.
 - The sizes and the scrollback limit are number fields that change by dragging or by typing.
-- Each color is a swatch that opens a color picker, with its hex code beside it.
+- Each color is a swatch that opens a color picker, with a field beside it that holds its hex code. A code typed into the field, such as `#212733`, applies when Enter is pressed or the field loses focus. A code that a load would refuse shows the same message at the bottom of the window, and the field goes back to the color in use.
 - Each shortcut is a text field in the form described in [Shortcuts](shortcuts.md), applied with Enter. A shortcut that a load would reject is put back, and the bottom of the window shows the reason in English.
 
 A change reaches every open window as a load does, and it is kept for the next start. A change other than the font size keeps the size that a font size shortcut set in each window. The settings window never writes the TOML file, and a save writes the changed settings to it.

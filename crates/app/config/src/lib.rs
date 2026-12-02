@@ -26,7 +26,7 @@ pub const LINES: RangeInclusive<i64> = 1..=1000;
 pub const SCROLLBACK: RangeInclusive<i64> = 0..=1_000_000;
 pub const FALLBACK_NAMES: usize = 16;
 const NAME_BYTES: RangeInclusive<usize> = 1..=255;
-const SHADES: [&str; 8] = [
+pub const SHADES: [&str; 8] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 ];
 const LANGUAGE_CODES: [&str; 2] = ["en", "ja"];

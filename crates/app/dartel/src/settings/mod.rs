@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use dartel_config::{Action, Config};
 use dartel_render::Form;
+use dartel_term::Rgb;
 use egui::{Context, FontDefinitions, OutputCommand, ViewportId};
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
@@ -25,6 +26,7 @@ pub struct Settings {
     config: Config,
     draft: Config,
     keys: Vec<String>,
+    colors: Vec<String>,
     families: Vec<String>,
     fonts: Vec<String>,
     message: Option<String>,
@@ -45,6 +47,18 @@ fn shortcut_texts(config: &Config) -> Vec<String> {
                 .get(*action)
                 .map_or_default(|shortcut| shortcut.to_string())
         })
+        .collect()
+}
+
+fn hex(rgb: Rgb) -> String {
+    format!("#{:02X}{:02X}{:02X}", rgb.r, rgb.g, rgb.b)
+}
+
+fn color_texts(config: &Config) -> Vec<String> {
+    [config.foreground, config.background, config.cursor]
+        .iter()
+        .chain(&config.ansi)
+        .map(|rgb| hex(*rgb))
         .collect()
 }
 
@@ -90,6 +104,7 @@ impl Settings {
             context,
             state,
             keys: shortcut_texts(&config),
+            colors: color_texts(&config),
             draft: config.clone(),
             config,
             families: families
@@ -135,6 +150,7 @@ impl Settings {
         self.config = config.clone();
         self.draft = config.clone();
         self.keys = shortcut_texts(config);
+        self.colors = color_texts(config);
         self.window.request_redraw();
     }
 

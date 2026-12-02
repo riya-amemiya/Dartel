@@ -1,25 +1,56 @@
 use dartel_config::{
-    Action, COLUMNS, FALLBACK_NAMES, FONT_SIZE, LINES, Language, PADDING, SCROLLBACK,
+    Action, COLUMNS, Config, FALLBACK_NAMES, FONT_SIZE, LINES, Language, PADDING, SCROLLBACK,
+    SHADES,
 };
 use dartel_term::Rgb;
-use egui::{ComboBox, DragValue, Grid, RichText, ScrollArea, TextEdit, Ui};
+use egui::{ComboBox, DragValue, Grid, RichText, ScrollArea, TextEdit, TextStyle, Ui};
 
-use super::Settings;
+use super::{Settings, hex};
 use crate::skill;
 use crate::words::{Words, language_name, words};
 
 const LIST_HEIGHT: f32 = 320.0;
 const FIELD_WIDTH: f32 = 280.0;
+const HEX_WIDTH: f32 = 80.0;
 
-fn color(ui: &mut Ui, label: &str, rgb: &mut Rgb) {
+fn swatch(config: &mut Config, index: usize) -> &mut Rgb {
+    match index {
+        0 => &mut config.foreground,
+        1 => &mut config.background,
+        2 => &mut config.cursor,
+        _ => &mut config.ansi[index - 3],
+    }
+}
+
+fn color(ui: &mut Ui, label: &str, rgb: &mut Rgb, text: &mut String) -> bool {
     ui.label(label);
-    let mut srgb = [rgb.r, rgb.g, rgb.b];
-    ui.horizontal(|ui| {
-        ui.color_edit_button_srgb(&mut srgb);
-        ui.monospace(format!("#{:02X}{:02X}{:02X}", srgb[0], srgb[1], srgb[2]));
-    });
-    *rgb = Rgb::new(srgb[0], srgb[1], srgb[2]);
+    let typed = ui
+        .horizontal(|ui| {
+            let mut srgb = [rgb.r, rgb.g, rgb.b];
+            if ui.color_edit_button_srgb(&mut srgb).changed() {
+                *rgb = Rgb::new(srgb[0], srgb[1], srgb[2]);
+                *text = hex(*rgb);
+            }
+            ui.add(
+                TextEdit::singleline(text)
+                    .font(TextStyle::Monospace)
+                    .desired_width(HEX_WIDTH),
+            )
+            .lost_focus()
+        })
+        .inner;
     ui.end_row();
+    typed
+}
+
+fn edit(draft: &mut Config, message: &mut Option<String>, key: &str, value: &str) {
+    match draft.with(key, value) {
+        Ok(config) => {
+            *draft = config;
+            *message = None;
+        }
+        Err(error) => *message = Some(error.message),
+    }
 }
 
 fn note(ui: &mut Ui, text: &str) {
@@ -217,16 +248,39 @@ impl Settings {
     fn colors(&mut self, ui: &mut Ui, words: &Words) {
         ui.heading(words.colors);
         Grid::new("colors").num_columns(2).show(ui, |ui| {
-            color(ui, words.foreground, &mut self.draft.foreground);
-            color(ui, words.background, &mut self.draft.background);
-            color(ui, words.cursor, &mut self.draft.cursor);
-            for (group, offset) in [(words.normal, 0), (words.bright, 8)] {
-                for (shade, name) in words.shades.iter().enumerate() {
-                    color(
-                        ui,
-                        &format!("{group} {name}"),
-                        &mut self.draft.ansi[offset + shade],
+            let entries = [
+                (words.foreground, "foreground"),
+                (words.background, "background"),
+                (words.cursor, "cursor"),
+            ]
+            .map(|(label, key)| (label.to_owned(), format!("colors.{key}")))
+            .into_iter()
+            .chain(
+                [(words.normal, "normal"), (words.bright, "bright")]
+                    .into_iter()
+                    .flat_map(|(group, section)| {
+                        words.shades.iter().zip(SHADES).map(move |(name, shade)| {
+                            (
+                                format!("{group} {name}"),
+                                format!("colors.{section}.{shade}"),
+                            )
+                        })
+                    }),
+            );
+            for (index, (label, key)) in entries.enumerate() {
+                if color(
+                    ui,
+                    &label,
+                    swatch(&mut self.draft, index),
+                    &mut self.colors[index],
+                ) {
+                    edit(
+                        &mut self.draft,
+                        &mut self.message,
+                        &key,
+                        &self.colors[index],
                     );
+                    self.colors[index] = hex(*swatch(&mut self.draft, index));
                 }
             }
         });
@@ -242,16 +296,12 @@ impl Settings {
                 let response =
                     ui.add(TextEdit::singleline(&mut self.keys[index]).desired_width(FIELD_WIDTH));
                 if response.lost_focus() {
-                    match self
-                        .draft
-                        .with(&format!("keys.{}", action.name()), &self.keys[index])
-                    {
-                        Ok(config) => {
-                            self.draft = config;
-                            self.message = None;
-                        }
-                        Err(error) => self.message = Some(error.message),
-                    }
+                    edit(
+                        &mut self.draft,
+                        &mut self.message,
+                        &format!("keys.{}", action.name()),
+                        &self.keys[index],
+                    );
                     self.keys[index] = self
                         .draft
                         .keys

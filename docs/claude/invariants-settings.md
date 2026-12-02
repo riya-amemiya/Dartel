@@ -2,10 +2,11 @@
 
 - The TOML file is parsed only by `dartel_config::load`. Start-up reads the
   state file through `Config::decode`. The settings window checks a shortcut
-  through `Config::with`, which runs a one-key TOML document through the
-  section functions of `from_toml`, so the window and a load reject the same
-  shortcuts with the same message. A change to the fields of `Config` changes
-  the layout of the state file, so change the last byte of `MAGIC` with it.
+  and a typed color code through `Config::with`, which runs a one-key TOML
+  document through the section functions of `from_toml`, so the window and a
+  load reject the same shortcuts and colors with the same message. A change
+  to the fields of `Config` changes the layout of the state file, so change
+  the last byte of `MAGIC` with it.
 - The settings window edits `Settings::draft` and hands it to `App` only when
   no control is being dragged. `App::adopt` keeps the state file and runs
   `App::apply`, the path of a load, so every window, the menu bar, and the
