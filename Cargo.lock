@@ -445,7 +445,9 @@ dependencies = [
  "dartel-pty",
  "dartel-render",
  "dartel-search",
+ "dartel-showkey",
  "dartel-term",
+ "dartel-tty",
  "dartel-vt",
  "egui",
  "egui-winit",
@@ -574,6 +576,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dartel-showkey"
+version = "0.5.0"
+dependencies = [
+ "dartel-tty",
+ "rustix 1.1.6",
+]
+
+[[package]]
 name = "dartel-sixel"
 version = "0.5.0"
 dependencies = [
@@ -599,6 +609,13 @@ dependencies = [
 [[package]]
 name = "dartel-toml"
 version = "0.5.0"
+
+[[package]]
+name = "dartel-tty"
+version = "0.5.0"
+dependencies = [
+ "rustix 1.1.6",
+]
 
 [[package]]
 name = "dartel-vt"
