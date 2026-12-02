@@ -20,7 +20,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - Emoji sequences such as families, skin tones, and flags drawn as one emoji when the font joins them, each covering the cells of its characters
 - Programming ligatures such as `->` and `!=` when the font has them, each covering the cells of its characters
 - Box drawing characters, block elements, and the Powerline arrows drawn by Dartel to fill the cell, so lines join without gaps between cells and rows
-- Images through Sixel and the kitty graphics protocol
+- Images through Sixel, the kitty graphics protocol, and the iTerm2 inline image protocol
 - `dartel icat` shows PNG, GIF, JPEG, and WebP files in the terminal and plays animated GIF and WebP files
 - `dartel show-key` prints the bytes that each key press sends, in the legacy form or in the form of the kitty keyboard protocol
 - The kitty keyboard protocol
@@ -54,7 +54,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 - [Control socket](docs/readme/control-socket.md) explains the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, and `title` subcommands and the socket they use.
 - [Links](docs/readme/links.md) explains what a click on a link, a URL, or a path opens.
 - [Keyboard](docs/readme/keyboard.md) covers the kitty keyboard protocol and the Option key on macOS.
-- [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, and `dartel icat`.
+- [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, the iTerm2 inline image protocol, and `dartel icat`.
 - [Settings](docs/readme/settings.md) explains saving and loading the settings, the settings window, every key with its range and default, fonts, ligatures, emoji sequences, fallback, and the defaults outside the settings file.
 - [Crash log](docs/readme/crash-log.md) says where panic reports are written.
 - [Architecture](docs/architecture.md) lists the crates and links to the design notes, one file per topic, which explain the threads, the data structures, and the rendering path with diagrams.

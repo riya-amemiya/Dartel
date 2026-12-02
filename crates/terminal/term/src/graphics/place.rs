@@ -5,7 +5,7 @@ use dartel_sixel as sixel;
 
 use super::command::append;
 use super::{
-    Anchor, Command, MAX_SIXEL, MISSING_IMAGE, Picture, QUOTA, Showing, Spot, Tile, Virtual,
+    Anchor, Command, Gather, MAX_SIXEL, MISSING_IMAGE, Picture, QUOTA, Showing, Spot, Tile, Virtual,
 };
 use crate::Term;
 use crate::placeholder::{self, Seat};
@@ -103,17 +103,21 @@ impl Term {
     }
 
     pub(crate) fn sixel_begin(&mut self, transparent: bool) {
-        self.graphics.sixel = Some((transparent, Vec::new()));
+        self.graphics.pending = Some((Gather::Sixel(transparent), Vec::new()));
     }
 
     pub(crate) fn sixel_feed(&mut self, bytes: &[u8]) {
-        if let Some((_, data)) = &mut self.graphics.sixel {
+        if let Some((Gather::Sixel(_), data)) = &mut self.graphics.pending {
             append(data, bytes, MAX_SIXEL);
         }
     }
 
     pub(crate) fn sixel_end(&mut self) {
-        let Some((transparent, data)) = self.graphics.sixel.take() else {
+        let Some((Gather::Sixel(transparent), data)) = self
+            .graphics
+            .pending
+            .take_if(|(gather, _)| matches!(gather, Gather::Sixel(_)))
+        else {
             return;
         };
         let background = self.palette.background;
@@ -237,23 +241,26 @@ impl Term {
             !command.stay,
         );
         if !command.stay {
-            let column = self.cursor.column
-                + if columns == 0 {
-                    (left + area[0]).div_ceil(cell_w)
-                } else {
-                    columns
-                } as usize;
-            if column < self.cols() {
-                self.move_to_column(column);
+            self.step_past(if columns == 0 {
+                (left + area[0]).div_ceil(cell_w)
             } else {
-                self.carriage_return();
-                self.linefeed();
-            }
+                columns
+            });
         }
         Ok(())
     }
 
-    fn picture(&mut self, width: u32, height: u32, pixels: Vec<u8>) -> Arc<Picture> {
+    pub(super) fn step_past(&mut self, columns: u32) {
+        let column = self.cursor.column + columns as usize;
+        if column < self.cols() {
+            self.move_to_column(column);
+        } else {
+            self.carriage_return();
+            self.linefeed();
+        }
+    }
+
+    pub(super) fn picture(&mut self, width: u32, height: u32, pixels: Vec<u8>) -> Arc<Picture> {
         self.graphics.serial += 1;
         let picture = Arc::new(Picture {
             serial: self.graphics.serial,
@@ -272,7 +279,7 @@ impl Term {
         picture
     }
 
-    fn lay(&mut self, spot: &Spot, advance: bool) {
+    pub(super) fn lay(&mut self, spot: &Spot, advance: bool) {
         let cell = self.graphics.cell;
         let [cell_w, cell_h] = cell.map(u32::from);
         let (start, column) = (self.cursor.line, self.cursor.column);

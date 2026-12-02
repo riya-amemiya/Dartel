@@ -76,8 +76,11 @@ flowchart TD
     term --> image
     term --> base64
     term --> inflate
+    term --> gif
+    term --> jpeg
     term --> png
     term --> sixel
+    term --> webp
     term --> vt
     term --> color
     icat --> image
@@ -132,7 +135,7 @@ Each topic has its own file in `docs/architecture/`.
 - [Terminal state](architecture/terminal-state.md) covers cells, rows, the grid ring, styles, damage, and resizing.
 - [Shell marks, links, and the working directory](architecture/shell-marks-links-and-the-working-directory.md) covers OSC 133, OSC 7, OSC 8, the shell integration scripts, link targets, and text extraction.
 - [Keyboard protocol](architecture/keyboard-protocol.md) covers the kitty keyboard flags and the key encoder.
-- [Images](architecture/images.md) covers Sixel and the kitty graphics protocol, pictures, and tiles.
+- [Images](architecture/images.md) covers Sixel, the kitty graphics protocol, and the iTerm2 inline image protocol, pictures, and tiles.
   - [Unicode placeholders](architecture/unicode-placeholders.md) covers virtual placements and the cells that show them.
   - [Animation](architecture/animation.md) covers the frames of a kitty image and their playback.
   - [The icat subcommand](architecture/the-icat-subcommand.md) covers `dartel icat`, the sending side of the kitty graphics protocol.

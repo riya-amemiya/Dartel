@@ -22,7 +22,7 @@ impl Graphics {
             showings: HashMap::new(),
             virtuals: Vec::new(),
             upload: None,
-            sixel: None,
+            pending: None,
             placed: Vec::new(),
             serial: 0,
             assigned: 0,

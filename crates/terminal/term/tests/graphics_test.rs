@@ -16,6 +16,53 @@ const PNG: &[u8] = &[
     0x06, 0xBC, 0x93, 0xB0, 0x33, 0x6B, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42,
     0x60, 0x82,
 ];
+const GIF: &[u8] = &[
+    0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x03, 0x00, 0x02, 0x00, 0xF0, 0x00, 0x00, 0x00, 0xFF, 0x00,
+    0x00, 0x00, 0x00, 0x21, 0xF9, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0xFF, 0x0B, 0x49, 0x6D,
+    0x61, 0x67, 0x65, 0x4D, 0x61, 0x67, 0x69, 0x63, 0x6B, 0x0E, 0x67, 0x61, 0x6D, 0x6D, 0x61, 0x3D,
+    0x30, 0x2E, 0x34, 0x35, 0x34, 0x35, 0x34, 0x35, 0x00, 0x2C, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00,
+    0x02, 0x00, 0x00, 0x02, 0x02, 0x84, 0x5F, 0x00, 0x3B,
+];
+const ANIMATED_GIF: &[u8] = &[
+    0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x02, 0x00, 0x02, 0x00, 0xF0, 0x00, 0x00, 0xFF, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x21, 0xFF, 0x0B, 0x4E, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2E,
+    0x30, 0x03, 0x01, 0x00, 0x00, 0x00, 0x21, 0xF9, 0x04, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x21, 0xFF,
+    0x0B, 0x49, 0x6D, 0x61, 0x67, 0x65, 0x4D, 0x61, 0x67, 0x69, 0x63, 0x6B, 0x0E, 0x67, 0x61, 0x6D,
+    0x6D, 0x61, 0x3D, 0x30, 0x2E, 0x34, 0x35, 0x34, 0x35, 0x34, 0x35, 0x00, 0x2C, 0x00, 0x00, 0x00,
+    0x00, 0x02, 0x00, 0x02, 0x00, 0x00, 0x02, 0x02, 0x84, 0x51, 0x00, 0x21, 0xF9, 0x04, 0x00, 0x0A,
+    0x00, 0x00, 0x00, 0x21, 0xFF, 0x0B, 0x49, 0x6D, 0x61, 0x67, 0x65, 0x4D, 0x61, 0x67, 0x69, 0x63,
+    0x6B, 0x0E, 0x67, 0x61, 0x6D, 0x6D, 0x61, 0x3D, 0x30, 0x2E, 0x34, 0x35, 0x34, 0x35, 0x34, 0x35,
+    0x00, 0x2C, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x02, 0x00, 0x80, 0x00, 0x00, 0xFF, 0x00, 0x00,
+    0x00, 0x02, 0x02, 0x84, 0x51, 0x00, 0x3B,
+];
+const JPEG: &[u8] = &[
+    0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43, 0x00, 0x02, 0x01, 0x01, 0x01, 0x01, 0x01, 0x02,
+    0x01, 0x01, 0x01, 0x02, 0x02, 0x02, 0x02, 0x02, 0x04, 0x03, 0x02, 0x02, 0x02, 0x02, 0x05, 0x04,
+    0x04, 0x03, 0x04, 0x06, 0x05, 0x06, 0x06, 0x06, 0x05, 0x06, 0x06, 0x06, 0x07, 0x09, 0x08, 0x06,
+    0x07, 0x09, 0x07, 0x06, 0x06, 0x08, 0x0B, 0x08, 0x09, 0x0A, 0x0A, 0x0A, 0x0A, 0x0A, 0x06, 0x08,
+    0x0B, 0x0C, 0x0B, 0x0A, 0x0C, 0x09, 0x0A, 0x0A, 0x0A, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x02,
+    0x00, 0x03, 0x01, 0x01, 0x11, 0x00, 0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xC4, 0x00, 0x14,
+    0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00, 0x3F, 0xFF, 0xD9,
+];
+const WEBP: &[u8] = &[
+    0x52, 0x49, 0x46, 0x46, 0x1C, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4C,
+    0x0F, 0x00, 0x00, 0x00, 0x2F, 0x02, 0x40, 0x00, 0x00, 0x07, 0x10, 0xD1, 0xFF, 0xFE, 0x07, 0x22,
+    0xA2, 0xFF, 0x01, 0x00,
+];
+const ANIMATED_WEBP: &[u8] = &[
+    0x52, 0x49, 0x46, 0x46, 0x84, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x58,
+    0x0A, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x41, 0x4E,
+    0x49, 0x4D, 0x06, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x41, 0x4E, 0x4D, 0x46,
+    0x28, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00,
+    0x64, 0x00, 0x00, 0x02, 0x56, 0x50, 0x38, 0x4C, 0x0F, 0x00, 0x00, 0x00, 0x2F, 0x01, 0x40, 0x00,
+    0x00, 0x07, 0x10, 0xFD, 0x8F, 0xFE, 0x07, 0x22, 0xA2, 0xFF, 0x01, 0x00, 0x41, 0x4E, 0x4D, 0x46,
+    0x28, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00,
+    0x64, 0x00, 0x00, 0x00, 0x56, 0x50, 0x38, 0x4C, 0x0F, 0x00, 0x00, 0x00, 0x2F, 0x01, 0x40, 0x00,
+    0x00, 0x07, 0x10, 0xD1, 0xFF, 0xFE, 0x07, 0x22, 0xA2, 0xFF, 0x01, 0x00,
+];
 const PNG_PIXELS: [u8; 16] = [255, 0, 0, 255, 0, 128, 0, 128, 0, 0, 0, 0, 64, 64, 64, 64];
 const MISSING: &str = "ENOENT:no image with this id";
 const DIGITS: [char; 3] = ['\u{305}', '\u{30D}', '\u{30E}'];
@@ -2068,4 +2115,468 @@ fn device_control_string_with_too_many_parameters_is_not_sixel() {
         &[format!("\x1bP{}q~\x1b\\", "1;".repeat(40)).as_bytes()],
     );
     assert_eq!(counts(&term), [0; 6]);
+}
+
+fn iterm(text: &str) -> Vec<u8> {
+    format!("\x1b]1337;{text}\x07").into_bytes()
+}
+
+fn file(arguments: &str, data: &[u8]) -> Vec<u8> {
+    iterm(&format!("File={arguments}:{}", encoded(data)))
+}
+
+fn inline(arguments: &str, data: &[u8]) -> Term {
+    fed(6, 8, &[&file(arguments, data)])
+}
+
+fn untouched(term: &Term) -> bool {
+    counts(term).iter().all(|&count| count == 0) && cursor(term) == (0, 0)
+}
+
+fn trailed(length: usize) -> Vec<u8> {
+    let mut data = PNG.to_vec();
+    data.resize(length, 0);
+    data
+}
+
+#[test]
+fn inline_png_is_shown_at_the_cursor() {
+    let term = inline("inline=1", PNG);
+    assert_eq!(layout(&term)[0], [(0, 0, 2, 2)]);
+}
+
+#[test]
+fn inline_jpeg_is_shown() {
+    assert_eq!(size(&inline("inline=1", JPEG)), (3, 2));
+}
+
+#[test]
+fn inline_gif_is_shown() {
+    assert_eq!(shown(&inline("inline=1", GIF)), [0, 255, 0, 255].repeat(6));
+}
+
+#[test]
+fn inline_animated_gif_shows_its_first_frame() {
+    assert_eq!(
+        shown(&inline("inline=1", ANIMATED_GIF)),
+        [255, 0, 0, 255].repeat(4)
+    );
+}
+
+#[test]
+fn inline_webp_is_shown() {
+    assert_eq!(shown(&inline("inline=1", WEBP)), [0, 0, 255, 255].repeat(6));
+}
+
+#[test]
+fn inline_animated_webp_shows_its_first_frame() {
+    assert_eq!(
+        shown(&inline("inline=1", ANIMATED_WEBP)),
+        [255, 0, 0, 255].repeat(4)
+    );
+}
+
+#[test]
+fn inline_image_ends_with_the_string_terminator_too() {
+    let term = fed(
+        6,
+        8,
+        &[format!("\x1b]1337;File=inline=1:{}\x1b\\", encoded(PNG)).as_bytes()],
+    );
+    assert_eq!(size(&term), (2, 2));
+}
+
+#[test]
+fn inline_image_keeps_its_own_size_when_both_sides_are_auto() {
+    assert_eq!(
+        size(&inline("inline=1;width=auto;height=auto", JPEG)),
+        (3, 2)
+    );
+}
+
+#[test]
+fn inline_image_wider_than_the_window_is_shrunk_to_its_width() {
+    let mut term = Term::new(6, 2, 100);
+    term.set_cell_size(1, 1);
+    feed(&mut term, &file("inline=1", JPEG));
+    assert_eq!(size(&term), (2, 1));
+}
+
+#[test]
+fn inline_width_in_cells_scales_the_height_with_it() {
+    assert_eq!(size(&inline("inline=1;width=2", PNG)), (20, 20));
+}
+
+#[test]
+fn inline_width_in_pixels_scales_the_height_with_it() {
+    assert_eq!(size(&inline("inline=1;width=6px", PNG)), (6, 6));
+}
+
+#[test]
+fn inline_width_in_percent_is_a_share_of_the_window_width() {
+    assert_eq!(size(&inline("inline=1;width=50%", PNG)), (40, 40));
+}
+
+#[test]
+fn inline_width_in_a_huge_percent_is_shrunk_to_the_picture_limit() {
+    assert_eq!(
+        size(&inline(
+            "inline=1;width=4000000000%;height=1px;preserveAspectRatio=0",
+            PNG
+        )),
+        (4096, 1)
+    );
+}
+
+#[test]
+fn inline_height_in_cells_scales_the_width_with_it() {
+    assert_eq!(size(&inline("inline=1;height=1", PNG)), (20, 20));
+}
+
+#[test]
+fn inline_height_in_pixels_scales_the_width_with_it() {
+    assert_eq!(size(&inline("inline=1;height=4px", PNG)), (4, 4));
+}
+
+#[test]
+fn inline_height_in_percent_is_a_share_of_the_window_height() {
+    assert_eq!(size(&inline("inline=1;height=50%", PNG)), (60, 60));
+}
+
+#[test]
+fn inline_width_that_is_not_a_number_counts_as_auto() {
+    assert_eq!(size(&inline("inline=1;width=wide", PNG)), (2, 2));
+}
+
+#[test]
+fn inline_width_of_zero_counts_as_auto() {
+    assert_eq!(size(&inline("inline=1;width=0", PNG)), (2, 2));
+}
+
+#[test]
+fn inline_image_in_a_wide_box_keeps_its_aspect_ratio() {
+    assert_eq!(
+        size(&inline("inline=1;width=30px;height=10px", JPEG)),
+        (15, 10)
+    );
+}
+
+#[test]
+fn inline_image_in_a_tall_box_keeps_its_aspect_ratio() {
+    assert_eq!(
+        size(&inline("inline=1;width=30px;height=30px", JPEG)),
+        (30, 20)
+    );
+}
+
+#[test]
+fn inline_image_without_its_aspect_ratio_fills_the_box() {
+    assert_eq!(
+        size(&inline(
+            "inline=1;width=30px;height=30px;preserveAspectRatio=0",
+            JPEG
+        )),
+        (30, 30)
+    );
+}
+
+#[test]
+fn inline_image_with_its_aspect_ratio_asked_for_keeps_it() {
+    assert_eq!(
+        size(&inline(
+            "inline=1;width=30px;height=30px;preserveAspectRatio=1",
+            JPEG
+        )),
+        (30, 20)
+    );
+}
+
+#[test]
+fn inline_image_larger_than_the_picture_limit_is_shrunk_to_it() {
+    assert_eq!(
+        size(&inline(
+            "inline=1;width=5000px;height=1px;preserveAspectRatio=0",
+            PNG
+        )),
+        (4096, 1)
+    );
+}
+
+#[test]
+fn inline_name_size_and_type_are_accepted() {
+    assert_eq!(
+        size(&inline(
+            "name=aW1hZ2UucG5n;size=82;type=image/png;inline=1",
+            PNG
+        )),
+        (2, 2)
+    );
+}
+
+#[test]
+fn inline_argument_without_a_value_is_skipped() {
+    assert_eq!(size(&inline("inline=1;stray", PNG)), (2, 2));
+}
+
+#[test]
+fn inline_arguments_past_the_parameter_limit_are_read() {
+    let arguments = format!("{}inline=1", "name=YQ==;".repeat(20));
+    assert_eq!(size(&inline(&arguments, PNG)), (2, 2));
+}
+
+#[test]
+fn file_without_inline_is_not_shown() {
+    assert!(untouched(&inline("size=82", PNG)));
+}
+
+#[test]
+fn file_with_inline_zero_is_not_shown() {
+    assert!(untouched(&inline("inline=0", PNG)));
+}
+
+#[test]
+fn inline_file_without_data_shows_nothing() {
+    assert!(untouched(&fed(6, 8, &[&iterm("File=inline=1")])));
+}
+
+#[test]
+fn inline_data_with_a_semicolon_shows_nothing() {
+    let term = fed(
+        6,
+        8,
+        &[&iterm(&format!("File=inline=1:{};AAAA", encoded(PNG)))],
+    );
+    assert!(untouched(&term));
+}
+
+#[test]
+fn inline_data_outside_base64_shows_nothing() {
+    assert!(untouched(&fed(6, 8, &[&iterm("File=inline=1:@@@@")])));
+}
+
+#[test]
+fn inline_data_in_an_unknown_format_shows_nothing() {
+    assert!(untouched(&inline("inline=1", b"plain text, not an image")));
+}
+
+#[test]
+fn inline_png_with_damaged_data_shows_nothing() {
+    assert!(untouched(&inline("inline=1", &PNG[..40])));
+}
+
+#[test]
+fn inline_image_past_the_decoder_side_limit_shows_nothing() {
+    let mut data = GIF.to_vec();
+    data[6..8].copy_from_slice(&4097_u16.to_le_bytes());
+    assert!(untouched(&inline("inline=1", &data)));
+}
+
+#[test]
+fn other_iterm_sequences_show_nothing() {
+    assert!(untouched(&fed(
+        6,
+        8,
+        &[&iterm("SetMark"), b"\x1b]1337\x07"]
+    )));
+}
+
+#[test]
+fn cursor_ends_on_the_last_inline_image_row_past_its_last_column() {
+    let term = inline("inline=1;width=3;height=2", PNG);
+    assert_eq!(cursor(&term), (1, 3));
+}
+
+#[test]
+fn inline_image_reaching_the_right_edge_moves_the_cursor_to_the_next_line() {
+    let term = fed(6, 2, &[&file("inline=1;width=2", PNG)]);
+    assert_eq!(cursor(&term), (1, 0));
+}
+
+#[test]
+fn inline_image_at_the_bottom_scrolls_the_screen() {
+    let term = fed(2, 8, &[b"x\x1b[2;1H", &file("inline=1;height=2", PNG)]);
+    assert_eq!(
+        (
+            term.grid().absolute(0).tiles().len(),
+            layout(&term),
+            cursor(&term)
+        ),
+        (0, vec![vec![(0, 0, 40, 20)], vec![(0, 20, 40, 20)]], (1, 4))
+    );
+}
+
+#[test]
+fn text_written_inside_an_inline_image_splits_it() {
+    let term = fed(6, 8, &[&file("inline=1;width=3", PNG), b"\x1b[1;2Hx"]);
+    assert_eq!(cuts(&term, 0), [(0, 0, 10), (2, 20, 10)]);
+}
+
+#[test]
+fn erasing_part_of_a_line_removes_the_inline_image_cells_in_it() {
+    let term = fed(6, 8, &[&file("inline=1;width=3", PNG), b"\x1b[1;2H\x1b[K"]);
+    assert_eq!(cuts(&term, 0), [(0, 0, 10)]);
+}
+
+#[test]
+fn erasing_below_the_cursor_removes_inline_images() {
+    let term = fed(6, 8, &[&file("inline=1;width=3", PNG), b"\x1b[1;1H\x1b[J"]);
+    assert_eq!(counts(&term), [0; 6]);
+}
+
+#[test]
+fn multipart_file_is_joined_before_decoding() {
+    let text = encoded(PNG);
+    let term = fed(
+        6,
+        8,
+        &[
+            &iterm("MultipartFile=inline=1;size=82"),
+            &iterm(&format!("FilePart={}", &text[..5])),
+            &iterm(&format!("FilePart={}", &text[5..])),
+            &iterm("FileEnd"),
+        ],
+    );
+    assert_eq!(size(&term), (2, 2));
+}
+
+#[test]
+fn multipart_file_keeps_its_arguments_until_the_end() {
+    let term = fed(
+        6,
+        8,
+        &[
+            &iterm("MultipartFile=inline=1;width=6px"),
+            &iterm(&format!("FilePart={}", encoded(PNG))),
+            &iterm("FileEnd"),
+        ],
+    );
+    assert_eq!(size(&term), (6, 6));
+}
+
+#[test]
+fn multipart_file_without_inline_is_not_shown() {
+    let term = fed(
+        6,
+        8,
+        &[
+            &iterm("MultipartFile=size=82"),
+            &iterm(&format!("FilePart={}", encoded(PNG))),
+            &iterm("FileEnd"),
+        ],
+    );
+    assert!(untouched(&term));
+}
+
+#[test]
+fn new_multipart_file_drops_the_parts_of_the_earlier_one() {
+    let term = fed(
+        6,
+        8,
+        &[
+            &iterm("MultipartFile=inline=1"),
+            &iterm("FilePart=@@@@"),
+            &iterm("MultipartFile=inline=1"),
+            &iterm(&format!("FilePart={}", encoded(PNG))),
+            &iterm("FileEnd"),
+        ],
+    );
+    assert_eq!(size(&term), (2, 2));
+}
+
+#[test]
+fn other_device_control_string_keeps_a_multipart_file() {
+    let text = encoded(PNG);
+    let term = fed(
+        6,
+        8,
+        &[
+            &iterm("MultipartFile=inline=1"),
+            &iterm(&format!("FilePart={}", &text[..8])),
+            b"\x1bPp~\x1b\\",
+            &iterm(&format!("FilePart={}", &text[8..])),
+            &iterm("FileEnd"),
+        ],
+    );
+    assert_eq!(size(&term), (2, 2));
+}
+
+#[test]
+fn sixel_image_ends_a_multipart_file() {
+    let text = encoded(PNG);
+    let term = fed(
+        6,
+        8,
+        &[
+            &iterm("MultipartFile=inline=1"),
+            &iterm(&format!("FilePart={}", &text[..8])),
+            &sixel("!10~"),
+            &iterm(&format!("FilePart={}", &text[8..])),
+            &iterm("FileEnd"),
+        ],
+    );
+    assert_eq!(
+        tiles(&term, 0)
+            .iter()
+            .map(|tile| tile.picture.serial)
+            .collect::<Vec<u64>>(),
+        [1]
+    );
+}
+
+#[test]
+fn file_part_without_a_multipart_file_is_ignored() {
+    let term = fed(
+        6,
+        8,
+        &[
+            &iterm(&format!("FilePart={}", encoded(PNG))),
+            &iterm("FileEnd"),
+        ],
+    );
+    assert!(untouched(&term));
+}
+
+#[test]
+fn file_part_with_a_semicolon_abandons_the_transfer() {
+    let term = fed(
+        6,
+        8,
+        &[
+            &iterm("MultipartFile=inline=1"),
+            &iterm(&format!("FilePart={}", encoded(&trailed(84)))),
+            &iterm("FilePart=AAAA;AAAA"),
+            &iterm("FileEnd"),
+        ],
+    );
+    assert!(untouched(&term));
+}
+
+#[test]
+fn file_parts_past_the_string_limit_abandon_the_transfer() {
+    let term = fed(
+        6,
+        8,
+        &[
+            &iterm("MultipartFile=inline=1"),
+            &iterm(&format!("FilePart={}", encoded(&trailed(9 << 20)))),
+            &iterm(&format!("FilePart={}", "AAAA".repeat((1 << 20) + 1))),
+            &iterm("FileEnd"),
+        ],
+    );
+    assert!(untouched(&term));
+}
+
+#[test]
+fn file_parts_within_the_string_limit_are_kept() {
+    let term = fed(
+        6,
+        8,
+        &[
+            &iterm("MultipartFile=inline=1"),
+            &iterm(&format!("FilePart={}", encoded(&trailed(9 << 20)))),
+            &iterm(&format!("FilePart={}", "AAAA".repeat(1 << 19))),
+            &iterm("FileEnd"),
+        ],
+    );
+    assert_eq!(size(&term), (2, 2));
 }

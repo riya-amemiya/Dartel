@@ -94,6 +94,7 @@ impl Term {
                     self.outbox.clipboard = Some(text);
                 }
             }
+            [b"1337", rest @ ..] => self.iterm_command(rest),
             [b"133", kind, rest @ ..] if !self.modes.contains(Modes::ALTERNATE) => {
                 self.shell_mark(kind, rest);
             }
