@@ -232,12 +232,13 @@ Dartel/
 │   │   │   │   │   ├── command.rs # Kitty graphics command parsing, chunks, replies
 │   │   │   │   │   ├── delete.rs # Deletion of images and placements
 │   │   │   │   │   ├── frames.rs # Animation frames and their composition
+│   │   │   │   │   ├── inline.rs # iTerm2 inline images, their arguments and size, multipart files
 │   │   │   │   │   ├── place.rs  # Placements, virtual placements, Sixel placement, tiles on rows
 │   │   │   │   │   ├── store.rs  # Stored images, their ids, and the quota
 │   │   │   │   │   └── transmit.rs # Image data of a transmission
 │   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow
 │   │   │   │   ├── modes.rs      # Terminal mode flags
-│   │   │   │   ├── osc.rs        # OSC title, palette, clipboard, directory, link, notification, progress, and shell mark sequences
+│   │   │   │   ├── osc.rs        # OSC title, palette, clipboard, directory, link, notification, progress, shell mark, and iTerm2 image sequences
 │   │   │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
 │   │   │   │   ├── placeholder.rs # Unicode placeholder character, row and column diacritics, cell resolution
 │   │   │   │   ├── row/          # One row of cells

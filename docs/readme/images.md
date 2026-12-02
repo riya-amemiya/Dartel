@@ -1,6 +1,6 @@
 # Images
 
-Dartel draws images sent with Sixel or with the kitty graphics protocol. An image belongs to the rows it covers, so it scrolls into the scrollback with them and moves with them when the window width changes. Clearing the screen with `CSI 2 J`, a full reset, and entering the alternate screen with mode 1049 remove the images on the screen. After a font size change, images are scaled to the new cell size.
+Dartel draws images sent with Sixel, with the kitty graphics protocol, or with the iTerm2 inline image protocol. An image belongs to the rows it covers, so it scrolls into the scrollback with them and moves with them when the window width changes. Clearing the screen with `CSI 2 J`, a full reset, and entering the alternate screen with mode 1049 remove the images on the screen. After a font size change, images are scaled to the new cell size.
 
 An application can read the cell size from the pixel fields of the window size, from `CSI 14 t`, and from `CSI 16 t`. The answer to the primary device attributes request lists Sixel.
 
@@ -43,6 +43,21 @@ An image is at most 4096 pixels on each side. Each tab keeps up to 256 MiB of im
 - A new animation is stopped. The root frame has no gap until `a=a` gives it one, so a running animation skips it.
 - A frame number past the last frame gets `ENOENT`, and frame data outside the image gets `EINVAL`. A frame that would make the frames of one image larger than 256 MiB gets `ENOSPC`.
 - An animation plays only while one of its placements is on the screen of the active tab, and it waits where it is while it is out of view.
+
+## iTerm2 inline images
+
+- `OSC 1337 ; File = arguments : data` shows one image, with BEL or ST as the terminator. The arguments are `key=value` pairs separated by semicolons, and the data is the file in base64.
+- `OSC 1337 ; MultipartFile = arguments` starts a file in parts, each `OSC 1337 ; FilePart = data` adds the next piece of the base64 text, and `OSC 1337 ; FileEnd` shows the image. The pieces are joined before decoding, so a part may end anywhere in the text. A transfer whose text passes 16 MiB, a part that holds a semicolon, a new `MultipartFile`, and a Sixel image end the transfer without showing anything.
+- Only `inline=1` shows the image. A file without it is a download in iTerm2, and Dartel ignores it.
+- `width` and `height` take a number of cells, a number of pixels with `px`, a percentage of the width or the height of the window with `%`, or `auto`, which is the default. A value that is not a positive number counts as `auto`. `preserveAspectRatio=0` stretches the image to the given width and height, and by default the image keeps its aspect ratio and takes the largest size that fits both. With one side given, the other follows the aspect ratio. With both sides `auto`, the image keeps its own size, and one wider than the window is scaled to the width of the window. A result larger than 4096 pixels on a side is scaled down to 4096, keeping its proportions.
+- `name`, `size`, `type`, and other keys are read and ignored.
+- PNG, JPEG, GIF, and WebP are recognized by their data, not by `name`. An animated GIF or WebP shows its first frame and does not play. Data that is not base64, a damaged file, a file in another format, and an image larger than 4096 pixels on a side show nothing and leave the cursor in place.
+- The image starts at the cursor. After it, the cursor is on its last row, in the column right of the image, or at the start of the next line when the image reaches the last column. An image taller than the rows below the cursor scrolls the screen.
+- Text written over an image removes the image from those cells, and so do the erase commands. An image replaces the Sixel and iTerm2 images under it.
+
+```console
+$ printf '\033]1337;File=inline=1;width=40:%s\a' "$(base64 < photo.jpg | tr -d '\n')"
+```
 
 ## Showing image files
 

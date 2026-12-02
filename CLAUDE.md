@@ -26,8 +26,8 @@ it, so open the one whose work matches the change.
   before changing the parser, cells, rows, the grid, damage, or styles in
   `dartel-vt` or `dartel-term`.
 - Read [`docs/claude/invariants-graphics.md`](docs/claude/invariants-graphics.md)
-  before changing images, kitty graphics, Sixel, Unicode placeholders,
-  animation, progress lines, or `dartel-icat`.
+  before changing images, kitty graphics, Sixel, iTerm2 inline images,
+  Unicode placeholders, animation, progress lines, or `dartel-icat`.
 - Read [`docs/claude/invariants-rendering.md`](docs/claude/invariants-rendering.md)
   before changing `Scene`, `Gpu`, quads, glyphs, drawn box and block
   characters, fonts, ligatures, or emoji sequences in `dartel-render` or

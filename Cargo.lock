@@ -596,12 +596,15 @@ version = "0.5.0"
 dependencies = [
  "dartel-base64",
  "dartel-color",
+ "dartel-gif",
  "dartel-image",
  "dartel-inflate",
+ "dartel-jpeg",
  "dartel-png",
  "dartel-search",
  "dartel-sixel",
  "dartel-vt",
+ "dartel-webp",
  "umt_rust",
  "unicode-width",
 ]

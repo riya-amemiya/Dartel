@@ -1,9 +1,9 @@
 # Images
 
-Sixel and the kitty graphics protocol end in the same structure. The crates
-under `crates/image` decode the data into RGBA pixels, `Term` turns one placement into one
-`Picture` and cuts it into tiles, one per row, and `Scene` turns each tile into
-a quad.
+Sixel, the kitty graphics protocol, and the iTerm2 inline image protocol end
+in the same structure. The crates under `crates/image` decode the data into
+RGBA pixels, `Term` turns one placement into one `Picture` and cuts it into
+tiles, one per row, and `Scene` turns each tile into a quad.
 
 ```mermaid
 flowchart TD
@@ -16,6 +16,8 @@ flowchart TD
     store --> place["Crop, scale, and premultiply into a Picture"]
     dcs["DCS with final byte q, through Perform hook, put, and unhook"] --> sixel["Decode the Sixel data"]
     sixel --> place
+    osc["OSC 1337 File, or FileEnd after MultipartFile and FilePart, through Perform osc_dispatch"] --> inline["Decode the base64, then read PNG, JPEG, GIF, or WebP"]
+    inline --> place
     place --> tiles["One Tile on each Row the picture covers"]
     tiles --> quads["Scene builds one quad per tile"]
     quads --> draw["Gpu draws each Picture from its own texture"]
@@ -78,16 +80,26 @@ flowchart TD
   reflow move and drop them with their row.
 - Tiles of the kitty protocol stay when cells are written or erased, and
   `Row::clear`, which the partial forms of erase display use, keeps them.
-  Sixel tiles are fragile. `Row::release` cuts the written columns out of
-  them, and `Row::clear` drops them. `Row::reset`, which runs when a row is
-  recycled or the whole screen is cleared, drops every tile.
+  Sixel tiles and the tiles of iTerm2 inline images are fragile.
+  `Row::release` cuts the written columns out of them, and `Row::clear` drops
+  them. `Row::reset`, which runs when a row is recycled or the whole screen is
+  cleared, drops every tile.
 - A kitty placement moves the cursor as kitty does, right by the columns of
   the placement and down to its last row. The protocol text says down by the
   number of rows. A Sixel image leaves the cursor on the row below the image,
-  in the column where the image started.
+  in the column where the image started. An iTerm2 inline image moves the
+  cursor as a kitty placement does, through `Term::step_past`. The iTerm2
+  documentation does not say where the cursor ends, and `imgcat` writes a
+  newline after the image.
 - Each chunk of a kitty transfer is decoded from base64 on its own, because
   chafa pads every chunk. A transfer keeps at most the bytes of one image of
   4096 by 4096 pixels.
+- The parts of an iTerm2 multipart file are joined as base64 text and decoded
+  at `FileEnd`, so a part may end anywhere in the text. The text is held to
+  `MAX_OSC_BYTES`, the limit of one OSC string, so a multipart file holds no
+  more than one `File` sequence can carry. An iTerm2 image is decoded with a
+  side limit of `MAX_SIDE` and scaled once into its `Picture`, and it keeps
+  no image by id.
 - `Term` keeps the transmitted images by id, the newest id for each image
   number, and a weak reference to every placed `Picture`. Both sets are held
   to 256 MiB by dropping the oldest entries. The frames of animations count

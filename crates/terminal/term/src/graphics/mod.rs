@@ -2,6 +2,7 @@ mod animation;
 mod command;
 mod delete;
 mod frames;
+mod inline;
 mod place;
 mod store;
 mod transmit;
@@ -151,6 +152,28 @@ struct Animation {
     stale: bool,
 }
 
+#[derive(Clone, Copy, Debug)]
+enum Length {
+    Auto,
+    Cells(u32),
+    Pixels(u32),
+    Percent(u32),
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Arguments {
+    inline: bool,
+    width: Length,
+    height: Length,
+    keep_ratio: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Gather {
+    Sixel(bool),
+    Multipart(Arguments),
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct Graphics {
     cell: [u16; 2],
@@ -161,7 +184,7 @@ pub(super) struct Graphics {
     showings: HashMap<u32, Vec<Showing>>,
     virtuals: Vec<Virtual>,
     upload: Option<(Command, Option<Vec<u8>>)>,
-    sixel: Option<(bool, Vec<u8>)>,
+    pending: Option<(Gather, Vec<u8>)>,
     placed: Vec<Weak<Picture>>,
     serial: u64,
     assigned: u32,

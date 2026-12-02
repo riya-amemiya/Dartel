@@ -2,8 +2,19 @@
 
 - An image is one `Picture` cut into `Tile`s that live in the rows it covers.
   `Row::reset` drops every tile, `Row::clear` keeps the tiles of the kitty
-  protocol, and `Row::release` cuts the written cells out of Sixel tiles. A new
-  way to blank a row picks one of the three.
+  protocol, and `Row::release` cuts the written cells out of Sixel tiles and
+  the tiles of iTerm2 inline images, which are both fragile. A new way to
+  blank a row picks one of the three.
+- `Graphics::pending` holds the bytes of one unfinished transfer, tagged by
+  `Gather`: the data of a Sixel image between `hook` and `unhook`, or the
+  base64 text of an iTerm2 multipart file with its arguments. `Gather` is
+  `Copy`, so the slot keeps the drop of the `Option<(bool, Vec<u8>)>` it
+  replaced, and the parser benchmark keeps its instruction counts. A new
+  `MultipartFile`, a `FilePart` that holds a semicolon or passes
+  `MAX_OSC_BYTES`, and the start of a Sixel image end a multipart file.
+  `sixel_end` takes the slot only while it holds a Sixel image, because the
+  parser calls `unhook` at the end of every DCS that reached passthrough,
+  Sixel or not.
 - A `Picture` holds premultiplied RGBA. Its serial number orders the pictures
   of one `Term` and repeats across tabs, so `Gpu` keys textures by the address
   of the `Arc<Picture>`. The pixels of a `Picture` never change. A frame change
@@ -18,7 +29,8 @@
   of the last column, because the terminal moves the cursor to the next line
   itself when a placement reaches that column. A new format adds its size
   reader and its decoder as a crate under `crates/image/codec` and takes the
-  RGBA path.
+  RGBA path, and it adds an arm for its signature to `decoded` in
+  `graphics/inline.rs` so that iTerm2 inline images read it too.
 - An animation goes through `animate` in `dartel-icat`, which takes any
   `Animation` and holds one frame at a time. `QUOTA` there equals `QUOTA` in
   `graphics/mod.rs`, because the terminal refuses the frame that passes it and
