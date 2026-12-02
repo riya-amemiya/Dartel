@@ -1,0 +1,12 @@
+[package]
+name = "dartel-showkey"
+edition.workspace = true
+version.workspace = true
+repository.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+dartel-tty.workspace = true
+rustix.workspace = true
+
+[lints]
+workspace = true
