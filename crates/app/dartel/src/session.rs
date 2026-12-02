@@ -11,11 +11,11 @@ use std::thread;
 use dartel_config::Action;
 use dartel_config::Config;
 use dartel_pty::{Pty, Size, login_shell};
-use dartel_term::{ClipboardQuery, Term};
+use dartel_term::Term;
 use dartel_vt::Parser;
 use winit::event_loop::EventLoopProxy;
 
-use crate::clipboard;
+use crate::clipboard::{self, Job};
 
 const READ_BUFFER: usize = 1 << 20;
 const UNSENT: u64 = u64::MAX;
@@ -55,15 +55,6 @@ fn lock(term: &Mutex<Term>) -> MutexGuard<'_, Term> {
     term.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn answer(input: &Sender<Vec<u8>>, query: ClipboardQuery) {
-    let input = input.clone();
-    let _ = thread::Builder::new()
-        .name("dartel-clipboard".into())
-        .spawn(move || {
-            let _ = input.send(query.reply(&clipboard::read().unwrap_or_default()));
-        });
-}
-
 fn pump(
     id: u64,
     mut reader: File,
@@ -83,16 +74,23 @@ fn pump(
         while shared.frame_waiting.load(Ordering::Acquire) {
             thread::yield_now();
         }
-        let (reply, query) = {
+        let (reply, copied, query) = {
             let mut term = lock(&shared.term);
             parser.advance(&mut *term, &buffer[..count]);
-            (term.take_reply(), term.take_clipboard_query())
+            (
+                term.take_reply(),
+                term.take_clipboard(),
+                term.take_clipboard_query(),
+            )
         };
         if !reply.is_empty() {
             let _ = input.send(reply);
         }
+        if let Some(text) = copied {
+            clipboard::submit(Job::Write(text));
+        }
         if let Some(query) = query {
-            answer(input, query);
+            clipboard::submit(Job::Query(query, input.clone()));
         }
         if !shared.wake_pending.swap(true, Ordering::AcqRel) {
             let _ = proxy.send_event(Signal::Wake(id));

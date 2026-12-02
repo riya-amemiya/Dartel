@@ -97,7 +97,7 @@ Dartel/
 │   │           │   ├── tabs.rs   # Tabs of a window, their labels and states
 │   │           │   ├── view.rs   # Creation of a window, resize, zoom, focus
 │   │           │   └── windows.rs # App, its windows, the menu bar, the settings window
-│   │           ├── clipboard.rs  # Clipboard through the platform commands
+│   │           ├── clipboard.rs  # Clipboard through the platform commands, the thread that runs OSC 52 writes and queries in order
 │   │           ├── control/      # Control socket
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   └── link.rs   # Listener and request threads, the lines of list
@@ -108,7 +108,7 @@ Dartel/
 │   │           │   └── legacy.rs # Encoding without the protocol
 │   │           ├── menu.rs       # macOS menu bar, one item per action
 │   │           ├── opener.rs     # Links and paths through the platform opener
-│   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket, the thread that answers an OSC 52 query
+│   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket, OSC 52 jobs sent after each read
 │   │           ├── settings/     # Settings window built with egui
 │   │           │   ├── mod.rs    # Window, events, redraw
 │   │           │   └── sections.rs # Controls of each section

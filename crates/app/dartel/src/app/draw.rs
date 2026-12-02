@@ -50,7 +50,7 @@ impl View {
             .palette
             .as_ref()
             .map(|palette| format!("{}{}", palette.query, self.preedit));
-        let (clear, clipboard, bell, caret) =
+        let (clear, bell, caret) =
             {
                 let mut term = tab.session.frame();
                 if term.modes().contains(Modes::SYNC_UPDATE)
@@ -121,7 +121,6 @@ impl View {
                 term.reset_damage();
                 (
                     term.palette().background,
-                    term.take_clipboard(),
                     bell,
                     query
                         .as_deref()
@@ -130,7 +129,7 @@ impl View {
                         }),
                 )
             };
-        self.deliver(clipboard, bell);
+        self.deliver(bell);
         if self.caret != Some(caret) {
             self.caret = Some(caret);
             let origin = self.scene.cell_origin(caret.0, caret.1);
