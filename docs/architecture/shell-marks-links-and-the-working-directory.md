@@ -65,7 +65,11 @@
   `mailto`, and nothing otherwise. Without a link, `dartel_search::url_at`
   looks for a URL around the point in the logical line, and the word under
   the point is the last candidate, as a path. `opener` runs `open` or
-  `xdg-open` and waits for it on a `dartel-open` thread.
+  `xdg-open` and waits for it on a `dartel-open` thread. On a click, a
+  `file://` URL whose host is empty, `localhost`, or `View::host` becomes the
+  percent-decoded path of `opener::local_file`, which opens only when it
+  exists, so the opener never sees the host. Other URLs go to the opener as
+  they are.
 - `Term::link_at` gives the same target with its span, and `Term::target_at`
   is that target alone. An OSC 8 link covers the run of cells around the
   point with the same link id, through `Term::run_at`, which also finds the

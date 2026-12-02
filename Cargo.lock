@@ -440,6 +440,7 @@ dependencies = [
  "dartel-clipboard",
  "dartel-config",
  "dartel-control",
+ "dartel-grep",
  "dartel-icat",
  "dartel-keys",
  "dartel-palette",
@@ -507,6 +508,13 @@ name = "dartel-gif"
 version = "0.5.0"
 dependencies = [
  "dartel-image",
+]
+
+[[package]]
+name = "dartel-grep"
+version = "0.5.0"
+dependencies = [
+ "hc-internal",
 ]
 
 [[package]]

@@ -12,7 +12,10 @@ impl View {
         let point = self.pointed();
         let target = self.session().term().target_at(point);
         match target {
-            Some(Target::Url(url)) => opener::url(&url),
+            Some(Target::Url(url)) => match opener::local_file(&url, &self.host) {
+                Some(path) => opener::file(&path),
+                None => opener::url(&url),
+            },
             Some(Target::Path(path)) => {
                 opener::path(&path, self.directory().as_deref(), self.home.as_deref());
             }

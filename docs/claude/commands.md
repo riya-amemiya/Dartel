@@ -96,6 +96,14 @@ cargo run -p dartel -- clipboard copy
 cargo run -p dartel -- clipboard paste
 ```
 
+Search files for a pattern, recursively and past the files that ignore files
+name. On a terminal the path and line number of each match are an OSC 8 link
+to the file, and in a pipe the output is plain text:
+
+```sh
+cargo run -p dartel -- grep [-i] [-F] [--] PATTERN [PATH...]
+```
+
 Drive the tabs of a running Dartel through its control socket, which opens
 only while `control.enabled` is on. A shell that Dartel starts has
 `DARTEL_SESSION` set to its tab id and, while the socket is open,
