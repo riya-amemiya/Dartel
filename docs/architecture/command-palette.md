@@ -17,7 +17,9 @@ flowchart LR
   carries the output lines of a command, read once when Filter Output opens
   it, and its rows show each matching line with its number in the output.
   Keys go to the palette before the settings prompts and the search prompt,
-  and the shortcut that opened it closes it again.
+  and the shortcut that opened it closes it again. Opening the action list
+  closes the search prompt and keeps copy mode, which takes keys again when
+  the palette closes. Filter Output closes both.
 - Enter runs a `Pick::Action` through `View::perform` and records it, and
   scrolls a `Pick::Line` to the middle of the screen and selects it.
   `dartel_palette::lines` keeps the lines that contain every word of the

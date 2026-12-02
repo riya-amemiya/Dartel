@@ -33,7 +33,24 @@
   view cannot scroll further, when the pointer comes back over the text, and
   when the button is released.
 - A settings prompt takes keys before the search prompt, and the search prompt
-  takes them before the shell.
+  takes them before the shell. Copy mode takes keys at the place of the
+  search prompt, after the shortcuts, so its own shortcut leaves it. While
+  it is open, no key, IME text, or dropped file reaches the shell.
+- Copy mode lives in `Tab::mode` as `Mode::Copy`. Its caret and its anchor
+  are absolute rows of the grid. `copy_key` turns a key into a command, and a
+  move, a word jump, or a mark rebuilds `Tab::selection` from the anchor and
+  the caret: `Stream` from one to the other, `Stream` over the whole logical
+  lines of `Term::line_at`, or `Block`. After the command the view scrolls
+  just enough to show the caret. y and Enter copy through the path of Copy,
+  and every way out clears the selection and returns the view to the bottom.
+- On each frame and before each key, copy mode asks `Grid::scrolled_since`
+  for the rows that entered and left the scrollback since its last `Stamp`.
+  A view at the bottom scrolls back by the rows that entered, so output does
+  not move the text under the caret, and rows that left the scrollback move
+  the caret and the anchor up by the same count. A view already scrolled
+  back keeps its place through `Term::scroll_up`. `View::settle` runs that
+  count before the wheel, a page or prompt jump, a selecting drag, or Run
+  Command Again moves the view, so the count never spans a move.
 - Mouse events are reported to the application when it enabled a mouse mode,
   in SGR or X10 encoding. Holding Shift keeps the event for local selection.
   `Tab::mouse` is true for a new tab, and `Action::MouseReporting` flips it.

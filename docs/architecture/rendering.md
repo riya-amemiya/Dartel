@@ -45,7 +45,9 @@ flowchart TD
   matches, the scroll position bar, the cursor, the banner on the last line,
   the IME preedit text, and the tab bar. The banner shows the search prompt, a
   settings prompt, or a notice, and keeps the end of a text that is wider than
-  the window.
+  the window. In copy mode, `Overlay::current` carries a span of the one cell
+  under the caret, so the caret is drawn as the current search match, and
+  the cursor is hidden.
 - The scroll position bar is one quad on the right edge of the window, drawn
   only while the view is scrolled back. Its length is the share of all rows
   that the screen shows, at least one cell, and its position follows the first

@@ -6,7 +6,7 @@ use crate::{
     SCROLLBACK,
 };
 
-const MAGIC: &[u8; 8] = b"DARTEL\x00\x0c";
+const MAGIC: &[u8; 8] = b"DARTEL\x00\x0d";
 
 fn fallback(bytes: &[u8]) -> Option<(Vec<String>, &[u8])> {
     let (&count, mut rest) = bytes.split_first()?;

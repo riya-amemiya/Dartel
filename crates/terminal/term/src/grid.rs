@@ -1,6 +1,21 @@
 use super::cell::Cell;
 use super::row::{Logical, PROMPT, Row};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stamp {
+    history: usize,
+    head: usize,
+    lines: usize,
+    cols: usize,
+    limit: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Scrolled {
+    pub added: usize,
+    pub dropped: usize,
+}
+
 #[derive(Clone, Debug)]
 pub struct Grid {
     rows: Vec<Row>,
@@ -39,6 +54,37 @@ impl Grid {
     #[must_use]
     pub fn history(&self) -> usize {
         self.rows.len() - self.lines
+    }
+
+    #[must_use]
+    pub fn stamp(&self) -> Stamp {
+        Stamp {
+            history: self.history(),
+            head: self.head,
+            lines: self.lines,
+            cols: self.cols,
+            limit: self.history_limit,
+        }
+    }
+
+    #[must_use]
+    pub fn scrolled_since(&self, stamp: Stamp) -> Option<Scrolled> {
+        if (stamp.lines, stamp.cols, stamp.limit) != (self.lines, self.cols, self.history_limit)
+            || self.history() < stamp.history
+        {
+            return None;
+        }
+        if self.history() > stamp.history {
+            return Some(Scrolled {
+                added: self.history() - stamp.history + self.head,
+                dropped: self.head,
+            });
+        }
+        let moved = (self.head + self.rows.len() - stamp.head) % self.rows.len();
+        Some(Scrolled {
+            added: moved,
+            dropped: moved,
+        })
     }
 
     #[inline]
