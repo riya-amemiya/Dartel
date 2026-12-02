@@ -20,6 +20,7 @@ pub struct Entry {
     pub window: usize,
     pub tab: usize,
     pub active: bool,
+    pub title: Option<String>,
     pub handle: Handle,
 }
 
@@ -31,6 +32,9 @@ pub struct Tabs {
 pub enum Call {
     Tabs(Sender<Tabs>),
     Open(Opening, Sender<Result<u64, String>>),
+    Focus(u64, Sender<Result<(), u64>>),
+    Close(u64, Sender<Result<(), u64>>),
+    Title(u64, String, Sender<Result<(), u64>>),
 }
 
 pub struct Control {

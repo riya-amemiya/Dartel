@@ -12,6 +12,9 @@ flowchart TD
     digit["Command or Ctrl+Shift with a digit"] --> active
     cycle["Command or Ctrl+Shift with Left or Right"] --> active
     shut["Command+W or Ctrl+Shift+W"] --> close
+    focus["dartel focus"] --> active
+    remove["dartel close"] --> close
+    name["dartel title"] --> label["Label and window title from the set title, or from the shell title when it is cleared"]
     active --> stale["Scene drops its cached rows"]
     wake["Signal Wake with a session id"] --> which{"Session of the active tab"}
     which -- yes --> frame["Request a frame"]
@@ -29,6 +32,13 @@ flowchart TD
   takes the title change, the clipboard request, the bell, the progress
   change, and `Term::running` from that `Term` and redraws only when the tab
   label, the tab state, or the progress changed.
+- `Tab::title` holds the title of the shell, and `Tab::named` the title that
+  `dartel title` set. `Tab::heading` returns `Tab::named` while it is set and
+  `Tab::title` otherwise, and the labels and the window title are built from
+  it, in `View::arrange`, in `View::rename`, and where a title change is
+  taken. A title change of the shell still updates `Tab::title`, so clearing
+  `Tab::named` shows the current title of the shell. No frame reads
+  `Tab::named` unless the shell title changed.
 - `Term::take_progress_change` reports every `OSC 9 ; 4`, a repeated value
   included, and the clearing at `OSC 133 ; A` and at a full reset.
   `Tab::progress` keeps the reported `Progress` with the time it arrived, and

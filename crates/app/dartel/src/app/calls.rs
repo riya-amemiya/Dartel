@@ -1,7 +1,13 @@
 use dartel_control::Opening;
+use dartel_control::wire::field;
+use winit::event_loop::ActiveEventLoop;
 
 use super::App;
 use crate::control::{Call, Control, Entry, Tabs};
+
+fn named(text: &str) -> Option<String> {
+    (!text.is_empty()).then(|| field(text))
+}
 
 impl App {
     pub(super) fn steer(&mut self) -> Result<(), String> {
@@ -25,7 +31,7 @@ impl App {
         Ok(())
     }
 
-    pub(super) fn answer(&mut self) {
+    pub(super) fn answer(&mut self, event_loop: &ActiveEventLoop) {
         while let Ok(call) = self.calls.try_recv() {
             match call {
                 Call::Tabs(reply) => {
@@ -33,6 +39,27 @@ impl App {
                 }
                 Call::Open(opening, reply) => {
                     let _ = reply.send(self.open_tab(opening));
+                }
+                Call::Focus(id, reply) => {
+                    let _ = reply.send(self.focus_tab(id));
+                }
+                Call::Close(id, reply) => {
+                    let found = self.find(id);
+                    let _ = reply.send(found.map(|_| ()));
+                    if let Ok((window, index)) = found {
+                        self.views[window].close(index);
+                        if !self.views[window].tabs.is_empty() {
+                            self.views[window].window.request_redraw();
+                        }
+                        self.finish(event_loop, window);
+                    }
+                }
+                Call::Title(id, text, reply) => {
+                    let found = self.find(id);
+                    if let Ok((window, index)) = found {
+                        self.views[window].rename(index, named(&text));
+                    }
+                    let _ = reply.send(found.map(|_| ()));
                 }
             }
         }
@@ -49,12 +76,31 @@ impl App {
                         window: window + 1,
                         tab: index + 1,
                         active: index == view.active,
+                        title: tab.named.clone(),
                         handle: tab.session.handle(),
                     })
                 })
                 .collect(),
             next: self.common.spawned.get(),
         }
+    }
+
+    fn find(&self, id: u64) -> Result<(usize, usize), u64> {
+        self.locate(id)
+            .filter(|&(window, index)| !self.views[window].tabs[index].session.ended())
+            .ok_or(self.common.spawned.get())
+    }
+
+    fn focus_tab(&mut self, id: u64) -> Result<(), u64> {
+        let (window, index) = self.find(id)?;
+        let view = &mut self.views[window];
+        if index != view.active {
+            view.leave();
+            view.select(index);
+        }
+        view.window.focus_window();
+        view.window.request_redraw();
+        Ok(())
     }
 
     fn open_tab(&mut self, opening: Opening) -> Result<u64, String> {
@@ -73,5 +119,28 @@ impl App {
             session.handle().send(opening.input);
         }
         Ok(session.id())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_text_clears_the_title() {
+        assert_eq!(named(""), None);
+    }
+
+    #[test]
+    fn text_becomes_the_title() {
+        assert_eq!(named("build logs"), Some("build logs".to_owned()));
+    }
+
+    #[test]
+    fn control_characters_of_the_title_become_spaces() {
+        assert_eq!(
+            named("a\tb\nc\u{1b}d\u{7f}e\u{85}f"),
+            Some("a b c d e f".to_owned())
+        );
     }
 }

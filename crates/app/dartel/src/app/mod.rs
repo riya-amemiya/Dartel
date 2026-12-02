@@ -116,6 +116,7 @@ impl CommandPalette {
 struct Tab {
     session: Session,
     title: String,
+    named: Option<String>,
     anchor: Option<(Point, bool)>,
     selection: Option<Selection>,
     search: Option<Search>,

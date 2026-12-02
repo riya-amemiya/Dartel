@@ -39,6 +39,16 @@ fn every_request_decodes_to_itself() {
             id: 4,
             timeout: Some(Duration::from_millis(1500)),
         },
+        Request::Focus { id: 6 },
+        Request::Close { id: 8 },
+        Request::Title {
+            id: 2,
+            text: "build \u{3042}".to_owned(),
+        },
+        Request::Title {
+            id: 2,
+            text: String::new(),
+        },
     ] {
         assert_eq!(Request::decode(&request.encode()), Some(request));
     }
@@ -116,6 +126,12 @@ fn request_with_a_wrong_field_count_is_malformed() {
         b"send\x001",
         b"open\x00\x00",
         b"wait\x001\x00\x00",
+        b"focus",
+        b"focus\x001\x00",
+        b"close",
+        b"close\x001\x00",
+        b"title\x001",
+        b"title\x001\x00a\x00b",
     ] {
         assert_eq!(Request::decode(bytes), None);
     }
@@ -130,9 +146,47 @@ fn request_with_a_field_that_is_not_a_number_is_malformed() {
         b"send\x00\xFF\x00a",
         b"open\x00\x00one\x00",
         b"wait\x001\x001.5",
+        b"focus\x00x",
+        b"close\x00",
+        b"title\x00-1\x00a",
     ] {
         assert_eq!(Request::decode(bytes), None);
     }
+}
+
+#[test]
+fn focus_and_close_carry_only_the_tab_id() {
+    assert_eq!(Request::Focus { id: 12 }.encode(), b"focus\x0012");
+    assert_eq!(Request::Close { id: 3 }.encode(), b"close\x003");
+}
+
+#[test]
+fn title_follows_the_tab_id_as_utf8() {
+    assert_eq!(
+        Request::Title {
+            id: 4,
+            text: "a \u{3042}".to_owned()
+        }
+        .encode(),
+        "title\u{0}4\u{0}a \u{3042}".as_bytes()
+    );
+}
+
+#[test]
+fn empty_title_is_an_empty_last_field() {
+    assert_eq!(
+        Request::Title {
+            id: 4,
+            text: String::new()
+        }
+        .encode(),
+        b"title\x004\x00"
+    );
+}
+
+#[test]
+fn title_that_is_not_utf8_is_malformed() {
+    assert_eq!(Request::decode(b"title\x001\x00a\xFFb"), None);
 }
 
 #[test]
