@@ -11,6 +11,7 @@ dartel-icat.workspace = true
 dartel-keys.workspace = true
 dartel-palette.workspace = true
 dartel-pty.workspace = true
+dartel-record.workspace = true
 dartel-render.workspace = true
 dartel-search.workspace = true
 dartel-showkey.workspace = true

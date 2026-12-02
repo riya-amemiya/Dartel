@@ -1,16 +1,18 @@
 # Architecture
 
-Dartel is a terminal emulator split into twenty-four crates, which sit in four
+Dartel is a terminal emulator split into twenty-five crates, which sit in four
 groups under `crates/`. `terminal` holds the parser, the terminal state, the
 search, and the PTY, which turn the bytes a shell writes into terminal state,
 the colors and the palette, and the encoder of the kitty keyboard protocol.
 `image` holds the image type, base64, inflate, one decoder crate for each image
 format under `codec`, and the sender of the `icat` subcommand. `tools` holds
 the crates of subcommands that talk to the terminal they run in, `dartel-tty`,
-which opens the controlling terminal, puts it into raw mode, and reads it, and
+which opens the controlling terminal, puts it into raw mode, and reads it,
 `dartel-showkey`, which shows the bytes of each key press for the `show-key`
-subcommand. `app` holds the settings, the TOML parser, the protocol and the
-clients of the control socket, the matching of the command palette,
+subcommand, and `dartel-record`, which records a shell in a pseudo terminal of
+its own for the `record` subcommand and plays the recording back for `replay`.
+`app` holds the settings, the TOML parser, the protocol and the clients of the
+control socket, the matching of the command palette,
 `dartel-font`, which finds, shapes, and rasterizes fonts, `dartel-render`,
 which draws the terminal state with the GPU, and the `dartel` binary, which
 owns the windows, the tabs, and the input. Only `dartel-render` and the binary
@@ -42,6 +44,7 @@ flowchart TD
     search["dartel-search"]
     icat["dartel-icat"]
     showkey["dartel-showkey"]
+    record["dartel-record"]
     tty["dartel-tty"]
     image["dartel-image"]
     base64["dartel-base64"]
@@ -63,6 +66,7 @@ flowchart TD
     dartel --> search
     dartel --> icat
     dartel --> showkey
+    dartel --> record
     dartel --> tty
     dartel --> keys
     dartel --> vt
@@ -90,6 +94,8 @@ flowchart TD
     icat --> png
     icat --> webp
     showkey --> tty
+    record --> pty
+    record --> tty
     codec --> image
     png --> inflate
 ```
@@ -109,17 +115,18 @@ flowchart TD
 | `dartel-icat` | `lib` | The kitty graphics commands that show an image file, the width of the terminal window in columns and pixels, and the shrinking of an image the terminal would refuse |
 | `dartel-tty` | `lib` | The controlling terminal, its raw mode behind a guard that restores the saved attributes when dropped, and reads with an optional timeout |
 | `dartel-showkey` | `lib` | The `show-key` subcommand, the readable form of the bytes of one read, the end on a lone Ctrl+C or Ctrl+D, and the push and pop of the kitty keyboard flags |
+| `dartel-record` | `lib`, `cast`, `json`, `reader`, `play`, `relay` | The `record` and `replay` subcommands, the asciicast v2 header and event lines with their JSON strings, the reader of a recording and its refusals, the pauses of a replay, and the relay between the terminal, the pseudo terminal of the shell, and the recording with its resize events |
 | `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `find`, `graphics`, `placeholder`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the stack of kitty keyboard flags, and the `Perform` implementation |
 | `dartel-color` | `lib` | `Rgb` and its color specifications, the packed `Color` of a style, and `Palette` with the xterm 256-color table |
 | `dartel-keys` | `lib` | The kitty keyboard protocol encoding of one key stroke |
-| `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, resize, hangup, and the host name |
+| `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, the shell named by `SHELL`, the window size of a terminal, resize, hangup, and the host name |
 | `dartel-config` | `lib`, `edit`, `files`, `from_toml`, `keys`, `state`, `to_toml` | Settings, the language, the one-key edits that check a shortcut, the saved state, and the file locations |
 | `dartel-toml` | `lib`, `parser` | TOML parser |
 | `dartel-control` | `lib`, `wire`, `remote` | Requests and replies of the control socket, their wire format, and the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, and `title` subcommands with their argument parsing and socket discovery |
 | `dartel-palette` | `lib` | The record of use of the command palette, the filtering and ranking of its actions, and the filter of output lines |
 | `dartel-font` | `lib`, `fallback`, `families`, `raster`, `shape` | The scan of the system fonts, font discovery and fallback, ligature shaping, joined emoji sequences, rasterization, and the font list and fonts of the settings window |
 | `dartel-render` | `scene`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, the wgpu surface, the picture textures, the draw calls, and the egui painter of the settings window |
-| `dartel` | `main`, `app`, `session`, `control`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, and `show-key` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket with its listener and request threads, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
+| `dartel` | `main`, `app`, `session`, `control`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, `show-key`, `record`, and `replay` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket with its listener and request threads, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Topics
 
