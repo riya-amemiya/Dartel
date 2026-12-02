@@ -204,7 +204,9 @@ impl View {
             );
         }
         for tab in &self.tabs {
-            tab.session.term().set_palette(config.palette());
+            let mut term = tab.session.term();
+            term.set_palette(config.palette());
+            term.set_clipboard_read(config.clipboard_read);
         }
         self.base_size = size;
         self.config = config;

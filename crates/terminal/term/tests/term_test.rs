@@ -809,6 +809,109 @@ fn clipboard_queries_and_invalid_payloads_are_ignored() {
     assert_eq!(reply(&mut term), "");
 }
 
+fn reading(input: &str) -> Term {
+    let mut term = term(1, 5);
+    term.set_clipboard_read(true);
+    feed(&mut term, input);
+    term
+}
+
+#[test]
+fn clipboard_query_is_not_recorded_while_reading_is_off() {
+    let mut term = fed(1, 5, "\x1b]52;c;?\x07");
+    assert_eq!(term.take_clipboard_query(), None);
+}
+
+#[test]
+fn clipboard_query_after_reading_is_turned_off_is_not_recorded() {
+    let mut term = term(1, 5);
+    term.set_clipboard_read(true);
+    term.set_clipboard_read(false);
+    feed(&mut term, "\x1b]52;c;?\x1b\\");
+    assert_eq!(term.take_clipboard_query(), None);
+}
+
+#[test]
+fn clipboard_query_stays_pending_when_reading_is_turned_on_again() {
+    let mut term = reading("\x1b]52;c;?\x07");
+    term.set_clipboard_read(true);
+    assert!(term.take_clipboard_query().is_some());
+}
+
+#[test]
+fn clipboard_query_is_dropped_when_reading_is_turned_off() {
+    let mut term = reading("\x1b]52;c;?\x07");
+    term.set_clipboard_read(false);
+    assert_eq!(term.take_clipboard_query(), None);
+}
+
+#[test]
+fn clipboard_query_terminated_by_bel_is_answered_with_bel() {
+    let mut term = reading("\x1b]52;c;?\x07");
+    assert_eq!(
+        term.take_clipboard_query().unwrap().reply("hello"),
+        b"\x1b]52;c;aGVsbG8=\x07"
+    );
+}
+
+#[test]
+fn clipboard_query_terminated_by_st_is_answered_with_st() {
+    let mut term = reading("\x1b]52;c;?\x1b\\");
+    assert_eq!(
+        term.take_clipboard_query().unwrap().reply("hello"),
+        b"\x1b]52;c;aGVsbG8=\x1b\\"
+    );
+}
+
+#[test]
+fn clipboard_query_is_left_for_the_window_and_writes_no_reply_itself() {
+    let mut term = reading("\x1b]52;c;?\x07");
+    assert_eq!(reply(&mut term), "");
+    assert!(term.take_clipboard_query().is_some());
+}
+
+#[test]
+fn clipboard_query_is_taken_once() {
+    let mut term = reading("\x1b]52;c;?\x07");
+    assert!(term.take_clipboard_query().is_some());
+    assert_eq!(term.take_clipboard_query(), None);
+}
+
+#[test]
+fn clipboard_query_with_an_empty_selection_parameter_is_answered_from_the_clipboard() {
+    let mut term = reading("\x1b]52;;?\x07");
+    assert_eq!(
+        term.take_clipboard_query().unwrap().reply("hi"),
+        b"\x1b]52;c;aGk=\x07"
+    );
+}
+
+#[test]
+fn clipboard_reply_for_an_empty_clipboard_carries_no_data() {
+    let mut term = reading("\x1b]52;c;?\x07");
+    assert_eq!(
+        term.take_clipboard_query().unwrap().reply(""),
+        b"\x1b]52;c;\x07"
+    );
+}
+
+#[test]
+fn clipboard_reply_encodes_non_ascii_text_as_utf8() {
+    let mut term = reading("\x1b]52;c;?\x07");
+    assert_eq!(
+        term.take_clipboard_query()
+            .unwrap()
+            .reply("\u{65e5}\u{672c}\u{1f600}"),
+        b"\x1b]52;c;5pel5pys8J+YgA==\x07"
+    );
+}
+
+#[test]
+fn clipboard_reading_stays_on_after_a_full_reset() {
+    let mut term = reading("\x1bc\x1b]52;c;?\x07");
+    assert!(term.take_clipboard_query().is_some());
+}
+
 #[test]
 fn dynamic_color_queries_reply_with_the_matching_terminator() {
     let mut term = fed(1, 5, "\x1b]11;?\x07\x1b]10;?\x1b\\\x1b]12;?\x07");

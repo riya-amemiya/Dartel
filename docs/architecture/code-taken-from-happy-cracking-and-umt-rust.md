@@ -23,4 +23,5 @@ had, so they were moved into happy-cracking, and `hrg` runs them too.
 `umt_rust` is a direct dependency of `dartel-color` and `dartel-term`. In
 `dartel-color`, `umt_hexa_to_rgba` parses OSC color specifications and the
 colors of the settings file, and in `dartel-term`, `umt_from_base64` decodes
-OSC 52 clipboard payloads.
+OSC 52 clipboard payloads. The reply to an OSC 52 query is encoded with
+`dartel_base64::encode`, not with `umt_rust`.

@@ -86,6 +86,9 @@ language = \"en\"
 [control]
 enabled = false
 
+[clipboard]
+read = false
+
 [font]
 family = \"Test Mono\"
 fallback = []
@@ -410,6 +413,87 @@ fn with_rejects_text_for_a_boolean() {
 }
 
 #[test]
+fn default_config_does_not_answer_clipboard_queries() {
+    assert!(!Config::default().clipboard_read);
+}
+
+#[test]
+fn clipboard_read_setting_is_read() {
+    assert!(
+        Config::from_toml("[clipboard]\nread = true")
+            .unwrap()
+            .clipboard_read
+    );
+}
+
+#[test]
+fn clipboard_read_setting_stays_off_when_the_key_is_absent() {
+    assert!(
+        !Config::from_toml("[clipboard]\n[control]\nenabled = true")
+            .unwrap()
+            .clipboard_read
+    );
+}
+
+#[test]
+fn clipboard_read_setting_that_is_not_a_boolean_is_rejected() {
+    for value in ["1", "\"true\"", "[true]"] {
+        assert_eq!(
+            rejected(&format!("[clipboard]\nread = {value}")),
+            refusal(2, "`clipboard.read` must be true or false")
+        );
+    }
+}
+
+#[test]
+fn unknown_clipboard_key_is_rejected() {
+    assert_eq!(
+        rejected("[clipboard]\nwrite = true"),
+        refusal(2, "unknown key `clipboard.write`")
+    );
+}
+
+#[test]
+fn to_toml_writes_the_clipboard_read_setting_after_the_control_setting() {
+    let config = Config {
+        clipboard_read: true,
+        ..sample()
+    };
+    assert!(
+        config
+            .to_toml()
+            .contains("\n[control]\nenabled = false\n\n[clipboard]\nread = true\n")
+    );
+}
+
+#[test]
+fn written_clipboard_read_setting_reads_back_as_the_same_config() {
+    let config = Config {
+        clipboard_read: true,
+        ..sample()
+    };
+    assert_eq!(Config::from_toml(&config.to_toml()), Ok(config));
+}
+
+#[test]
+fn settings_show_the_clipboard_read_setting() {
+    assert_eq!(value(&sample(), "clipboard.read"), "false");
+}
+
+#[test]
+fn with_turns_on_the_clipboard_read_setting() {
+    assert!(changed("clipboard.read", "true").clipboard_read);
+}
+
+#[test]
+fn with_rejects_text_for_the_clipboard_read_setting() {
+    assert_eq!(
+        refused("clipboard.read", "yes"),
+        "`clipboard.read` must be true or false"
+    );
+}
+
+#[test]
 fn default_config_has_no_fallback_fonts() {
     assert_eq!(Config::default().font_fallback, Vec::<String>::new());
 }
@@ -661,7 +745,15 @@ fn unknown_color_name_is_rejected() {
 
 #[test]
 fn section_that_is_not_a_table_is_rejected() {
-    for section in ["control", "font", "window", "scrollback", "colors", "keys"] {
+    for section in [
+        "control",
+        "clipboard",
+        "font",
+        "window",
+        "scrollback",
+        "colors",
+        "keys",
+    ] {
         assert_eq!(
             rejected(&format!("{section} = 1")),
             refusal(1, &format!("`{section}` must be a table"))
@@ -1148,6 +1240,7 @@ fn encoded_config_decodes_to_the_same_config() {
     let config = Config {
         language: Language::Japanese,
         control: true,
+        clipboard_read: true,
         font_family: "\u{30e1}\u{30a4}\u{30ea}\u{30aa}".to_owned(),
         font_fallback: vec!["IPAGothic".to_owned(), "\u{6587}\u{6cc9}".to_owned()],
         font_size: 15.5,
@@ -1189,7 +1282,7 @@ fn encoded_keys_decode_to_the_same_keys() {
 #[test]
 fn encode_writes_two_bytes_for_each_action_before_the_font_family() {
     let encoded = sample().encode();
-    assert_eq!(encoded.len(), 156 + "Test Mono".len());
+    assert_eq!(encoded.len(), 157 + "Test Mono".len());
     assert_eq!(&encoded[89..91], &[6, b'v']);
     assert_eq!(&encoded[139..147], &[4, 0x84, 4, 0x85, 6, b'r', 6, b',']);
 }
@@ -1255,6 +1348,31 @@ fn decode_rejects_a_control_byte_other_than_zero_or_one() {
 }
 
 #[test]
+fn encode_writes_the_clipboard_read_setting_after_the_control_setting() {
+    let encoded = Config {
+        clipboard_read: true,
+        ..sample()
+    }
+    .encode();
+    assert_eq!(encoded[155], 1);
+    assert_eq!(sample().encode()[155], 0);
+}
+
+#[test]
+fn encoded_clipboard_read_setting_decodes_to_the_same_config() {
+    let config = Config {
+        clipboard_read: true,
+        ..sample()
+    };
+    assert_eq!(Config::decode(&config.encode()), Some(config));
+}
+
+#[test]
+fn decode_rejects_a_clipboard_read_byte_other_than_zero_or_one() {
+    assert_eq!(Config::decode(&patched(155, &[2])), None);
+}
+
+#[test]
 fn encode_writes_the_new_window_shortcut_after_the_close_tab_shortcut() {
     assert_eq!(&sample().encode()[103..107], &[6, b'w', 6, b'n']);
 }
@@ -1271,8 +1389,8 @@ fn encode_writes_the_fallback_fonts_with_their_lengths_before_the_font_family() 
         ..sample()
     }
     .encode();
-    assert_eq!(&encoded[155..168], b"\x02\x03IPA\x07Unifont");
-    assert_eq!(&encoded[168..], b"Test Mono");
+    assert_eq!(&encoded[156..169], b"\x02\x03IPA\x07Unifont");
+    assert_eq!(&encoded[169..], b"Test Mono");
 }
 
 #[test]
@@ -1287,40 +1405,40 @@ fn encoded_fallback_fonts_at_the_limits_decode_to_the_same_config() {
 #[test]
 fn decode_rejects_a_truncated_state() {
     let encoded = sample().encode();
-    for length in [0, 7, 15, 23, 25, 27, 31, 88, 152, 153, 154, 155] {
+    for length in [0, 7, 15, 23, 25, 27, 31, 88, 152, 153, 154, 155, 156] {
         assert_eq!(Config::decode(&encoded[..length]), None);
     }
 }
 
 #[test]
 fn decode_rejects_the_state_of_the_previous_format() {
-    assert_eq!(Config::decode(&patched(7, &[10])), None);
+    assert_eq!(Config::decode(&patched(7, &[11])), None);
 }
 
 #[test]
 fn decode_rejects_more_than_sixteen_fallback_fonts() {
-    assert_eq!(Config::decode(&patched(155, &[17])), None);
+    assert_eq!(Config::decode(&patched(156, &[17])), None);
 }
 
 #[test]
 fn decode_rejects_an_empty_fallback_font_name() {
-    assert_eq!(Config::decode(&patched(155, &[1, 0])), None);
+    assert_eq!(Config::decode(&patched(156, &[1, 0])), None);
 }
 
 #[test]
 fn decode_rejects_a_fallback_font_name_cut_by_the_end_of_the_state() {
-    assert_eq!(Config::decode(&patched(155, &[1, 9])), None);
+    assert_eq!(Config::decode(&patched(156, &[1, 9])), None);
 }
 
 #[test]
 fn decode_rejects_a_fallback_font_name_that_is_not_utf8() {
-    assert_eq!(Config::decode(&patched(155, &[1, 2, 0xFF, 0xFE])), None);
+    assert_eq!(Config::decode(&patched(156, &[1, 2, 0xFF, 0xFE])), None);
 }
 
 #[test]
 fn decode_accepts_an_empty_font_family() {
     assert_eq!(
-        Config::decode(&Config::default().encode()[..156]),
+        Config::decode(&Config::default().encode()[..157]),
         Some(Config {
             font_family: String::new(),
             ..Config::default()
@@ -1401,7 +1519,7 @@ fn decode_rejects_a_scrollback_outside_the_range() {
 
 #[test]
 fn decode_rejects_a_font_family_that_is_not_utf8() {
-    assert_eq!(Config::decode(&patched(156, &[0xFF])), None);
+    assert_eq!(Config::decode(&patched(157, &[0xFF])), None);
 }
 
 #[test]
@@ -1641,6 +1759,7 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
     let expected: Vec<String> = [
         "interface.language",
         "control.enabled",
+        "clipboard.read",
         "font.family",
         "font.fallback",
         "font.size",

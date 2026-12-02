@@ -69,6 +69,31 @@ the label, and the tabs left. Without a window manager the window does not
 take the input focus after `focus`, so only the change of the active tab can
 be checked this way.
 
+An OSC 52 query was checked in that window with a script that puts the tab in
+raw mode, sends the query, and saves what comes back. `xclip` filled the
+clipboard first. The script takes the output file and, for a query that ends
+with BEL, `bel` as its second argument:
+
+```sh
+cat > q.sh <<'EOF'
+old=$(stty -g)
+stty raw -echo min 0 time 30
+if [ "$2" = bel ]; then printf '\033]52;c;?\007'; else printf '\033]52;c;?\033\\'; fi
+dd bs=4096 count=1 2>/dev/null > "$1"
+stty "$old"
+EOF
+printf 'hello' | xclip -selection clipboard
+printf '[clipboard]\nread = true\n' > read.toml
+./target/debug/dartel config load read.toml
+./target/debug/dartel &
+xdotool type --delay 20 'sh q.sh reply.txt'
+xdotool key Return
+od -c reply.txt
+```
+
+`reply.txt` then holds `ESC ] 52 ; c ; aGVsbG8= ESC \`, a run with `bel`
+ends it with BEL, and without the load it is empty.
+
 Images were checked in that window with these programs:
 
 ```sh

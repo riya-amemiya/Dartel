@@ -67,6 +67,35 @@ pub struct CursorView {
     pub blinking: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClipboardQuery {
+    bell_terminated: bool,
+}
+
+impl ClipboardQuery {
+    #[must_use]
+    pub fn reply(self, text: &str) -> Vec<u8> {
+        let terminator: &[u8] = if self.bell_terminated {
+            b"\x07"
+        } else {
+            b"\x1b\\"
+        };
+        [
+            b"\x1b]52;c;".as_slice(),
+            &dartel_base64::encode(text.as_bytes()),
+            terminator,
+        ]
+        .concat()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ClipboardReads {
+    #[default]
+    Ignored,
+    Answered,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Cursor {
     line: usize,
@@ -101,6 +130,8 @@ struct Outbox {
     title_changed: bool,
     bell: bool,
     progress_changed: bool,
+    clipboard_query: Option<ClipboardQuery>,
+    clipboard_reads: ClipboardReads,
 }
 
 #[derive(Clone, Debug)]
@@ -396,6 +427,19 @@ impl Term {
 
     pub fn take_clipboard(&mut self) -> Option<String> {
         self.outbox.clipboard.take()
+    }
+
+    pub fn set_clipboard_read(&mut self, allowed: bool) {
+        if allowed {
+            self.outbox.clipboard_reads = ClipboardReads::Answered;
+        } else {
+            self.outbox.clipboard_reads = ClipboardReads::Ignored;
+            self.outbox.clipboard_query = None;
+        }
+    }
+
+    pub fn take_clipboard_query(&mut self) -> Option<ClipboardQuery> {
+        self.outbox.clipboard_query.take()
     }
 
     pub fn take_reply(&mut self) -> Vec<u8> {

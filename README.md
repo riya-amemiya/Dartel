@@ -31,6 +31,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - IME input
 - Files dropped on the window typed as their paths, with spaces and shell metacharacters escaped
 - Selection by drag, rectangle, word, or line, and copy and paste through the system clipboard
+- OSC 52 copy, and OSC 52 clipboard reading, off by default
 
 ## Build and run
 

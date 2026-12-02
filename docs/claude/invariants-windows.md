@@ -21,6 +21,13 @@
   another one lives at the same path. `App::finish` drops it before the event
   loop exits. `Common::socket` holds its path, which every new shell gets as
   `DARTEL_SOCKET`.
+- The clipboard is read for an OSC 52 query on a `dartel-clipboard` thread,
+  never on the UI thread or the reader thread, because `clipboard::read`
+  waits for a platform command. The reader thread takes the query after each
+  read, next to the reply bytes, and starts that thread after it unlocks.
+  `Outbox` keeps the last query of one read. The UI thread has no part, so
+  the reply does not wait for a frame, and a window that is not drawn still
+  answers.
 - Every tab is resized with the window, and `Scene::invalidate` runs when the
   active tab changes, because `Scene` caches the rows of one `Term`.
 - `View::labels` and `View::states` hold one entry per tab, and

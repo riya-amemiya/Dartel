@@ -108,7 +108,7 @@ Dartel/
 │   │           │   └── legacy.rs # Encoding without the protocol
 │   │           ├── menu.rs       # macOS menu bar, one item per action
 │   │           ├── opener.rs     # Links and paths through the platform opener
-│   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket
+│   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket, the thread that answers an OSC 52 query
 │   │           ├── settings/     # Settings window built with egui
 │   │           │   ├── mod.rs    # Window, events, redraw
 │   │           │   └── sections.rs # Controls of each section
@@ -238,7 +238,7 @@ Dartel/
 │   │   │   │   │   └── transmit.rs # Image data of a transmission
 │   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow
 │   │   │   │   ├── modes.rs      # Terminal mode flags
-│   │   │   │   ├── osc.rs        # OSC title, palette, clipboard, directory, link, notification, progress, shell mark, and iTerm2 image sequences
+│   │   │   │   ├── osc.rs        # OSC title, palette, clipboard write and query, directory, link, notification, progress, shell mark, and iTerm2 image sequences
 │   │   │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
 │   │   │   │   ├── placeholder.rs # Unicode placeholder character, row and column diacritics, cell resolution
 │   │   │   │   ├── row/          # One row of cells

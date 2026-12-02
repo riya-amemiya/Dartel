@@ -149,6 +149,7 @@ impl Config {
             match &*entry.key {
                 "interface" => self.interface(table("", entry)?)?,
                 "control" => self.control(table("", entry)?)?,
+                "clipboard" => self.clipboard(table("", entry)?)?,
                 "font" => self.font(table("", entry)?)?,
                 "window" => self.window(table("", entry)?)?,
                 "scrollback" => self.history(table("", entry)?)?,
@@ -175,6 +176,16 @@ impl Config {
             match &*entry.key {
                 "enabled" => self.control = boolean("control.", entry)?,
                 _ => return Err(unknown("control.", entry)),
+            }
+        }
+        Ok(())
+    }
+
+    fn clipboard(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+        for entry in table.entries() {
+            match &*entry.key {
+                "read" => self.clipboard_read = boolean("clipboard.", entry)?,
+                _ => return Err(unknown("clipboard.", entry)),
             }
         }
         Ok(())
