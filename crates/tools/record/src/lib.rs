@@ -1,0 +1,235 @@
+#![cfg(unix)]
+
+mod cast;
+mod json;
+mod play;
+mod reader;
+mod relay;
+
+use std::env;
+use std::ffi::OsString;
+use std::fmt;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, ErrorKind, Write};
+use std::os::unix::process::ExitStatusExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use dartel_pty::{Pty, Size, user_shell};
+use dartel_tty::{Raw, Tty};
+
+pub use cast::{Cast, Header, decode, event_line, header_line, quote, seconds};
+pub use play::{Pace, pause, play};
+pub use reader::{Event, Kind, Recording, read};
+pub use relay::{Inner, Outer, relay};
+
+pub const TICK: Duration = Duration::from_millis(100);
+const CAPTURED: [&str; 2] = ["SHELL", "TERM"];
+
+#[derive(Debug)]
+pub enum Error {
+    Usage(String),
+    Terminal(io::Error),
+    Exists(PathBuf),
+    Start(OsString, io::Error),
+    Damaged { line: usize, reason: &'static str },
+    File(PathBuf, Box<Error>),
+    Io(io::Error),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Usage(message) => formatter.write_str(message),
+            Error::Terminal(error) => write!(formatter, "the terminal cannot be opened: {error}"),
+            Error::Exists(file) => write!(formatter, "{}: the file exists", file.display()),
+            Error::File(file, error) => write!(formatter, "{}: {error}", file.display()),
+            Error::Start(program, error) => {
+                write!(formatter, "{}: {error}", Path::new(program).display())
+            }
+            Error::Damaged { line, reason } => write!(formatter, "line {line}: {reason}"),
+            Error::Io(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<io::Error> for Error {
+    fn from(error: io::Error) -> Error {
+        Error::Io(error)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Replay {
+    pub file: PathBuf,
+    pub pace: Pace,
+}
+
+#[must_use]
+pub fn exit_code(status: ExitStatus) -> u8 {
+    status
+        .code()
+        .or_else(|| status.signal().map(|signal| 128 + signal))
+        .map_or(1, |code| code as u8)
+}
+
+#[must_use]
+pub fn captured(values: [Option<OsString>; 2]) -> Vec<(String, String)> {
+    CAPTURED
+        .into_iter()
+        .zip(values)
+        .filter_map(|(name, value)| Some((name.to_owned(), value?.to_string_lossy().into_owned())))
+        .collect()
+}
+
+#[must_use]
+pub fn command(words: &[OsString], shell: Option<OsString>) -> Command {
+    match words.split_first() {
+        Some((program, arguments)) => {
+            let mut command = Command::new(program);
+            command.args(arguments);
+            command
+        }
+        None => Command::new(user_shell(shell)),
+    }
+}
+
+fn number(option: &str, value: Option<&OsString>) -> Result<f64, Error> {
+    let value = value.ok_or_else(|| Error::Usage(format!("`--{option}` needs a value")))?;
+    value
+        .to_str()
+        .and_then(|text| text.parse::<f64>().ok())
+        .filter(|number| number.is_finite() && *number >= 0.0)
+        .ok_or_else(|| {
+            Error::Usage(format!(
+                "`{}` is not a value of --{option}",
+                value.to_string_lossy()
+            ))
+        })
+}
+
+pub fn replay_options(arguments: &[OsString]) -> Result<Replay, Error> {
+    let mut file = None;
+    let mut pace = Pace::default();
+    let mut rest = arguments.iter();
+    while let Some(argument) = rest.next() {
+        match argument.to_str() {
+            Some("--speed") => {
+                pace.speed = Some(number("speed", rest.next())?)
+                    .filter(|speed| *speed > 0.0)
+                    .ok_or_else(|| Error::Usage("the speed is not above zero".into()))?;
+            }
+            Some("--idle") => {
+                pace.idle = Some(Duration::from_secs_f64(number("idle", rest.next())?));
+            }
+            Some(option) if option.starts_with("--") => {
+                return Err(Error::Usage(format!(
+                    "`{option}` is not an option of replay"
+                )));
+            }
+            _ if file.is_some() => {
+                return Err(Error::Usage("replay takes one file".into()));
+            }
+            _ => file = Some(PathBuf::from(argument)),
+        }
+    }
+    Ok(Replay {
+        file: file.ok_or_else(|| Error::Usage("replay needs a file".into()))?,
+        pace,
+    })
+}
+
+pub fn replay(arguments: &[OsString], output: impl Write) -> Result<(), Error> {
+    let options = replay_options(arguments)?;
+    let recording = fs::read(&options.file)
+        .map_err(Error::Io)
+        .and_then(|bytes| read(&bytes))
+        .map_err(|error| Error::File(options.file.clone(), Box::new(error)))?;
+    Ok(play(&recording, options.pace, output, thread::sleep)?)
+}
+
+struct Started<'a> {
+    cast: Cast<File>,
+    pty: Pty,
+    output: File,
+    input: File,
+    raw: Raw<'a>,
+}
+
+fn begin<'a>(
+    tty: &'a Tty,
+    target: File,
+    header: &Header,
+    words: &[OsString],
+    size: Size,
+) -> Result<Started<'a>, Error> {
+    let cast = Cast::new(target, header)?;
+    let command = command(words, env::var_os("SHELL"));
+    let name = command.get_program().to_owned();
+    let pty = Pty::spawn(command, size).map_err(|error| Error::Start(name, error))?;
+    Ok(Started {
+        cast,
+        output: pty.reader()?,
+        input: pty.writer()?,
+        pty,
+        raw: tty.raw()?,
+    })
+}
+
+pub fn record(arguments: &[OsString], open: impl FnOnce() -> io::Result<Tty>) -> Result<u8, Error> {
+    let (file, words) = arguments
+        .split_first()
+        .ok_or_else(|| Error::Usage("record needs a file".into()))?;
+    let tty = open().map_err(Error::Terminal)?;
+    let size = Size::of(&tty)?;
+    let target = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(file)
+        .map_err(|error| match error.kind() {
+            ErrorKind::AlreadyExists => Error::Exists(file.into()),
+            _ => Error::File(file.into(), Box::new(Error::Io(error))),
+        })?;
+    let header = Header {
+        width: size.cols,
+        height: size.lines,
+        timestamp: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |time| time.as_secs()),
+        env: captured(CAPTURED.map(env::var_os)),
+    };
+    let Started {
+        mut cast,
+        mut pty,
+        output,
+        input,
+        raw,
+    } = begin(&tty, target, &header, words, size).inspect_err(|_| {
+        fs::remove_file(file).ok();
+    })?;
+    let start = Instant::now();
+    relay(
+        Outer {
+            keys: |buffer: &mut [u8]| raw.read_timeout(buffer, Some(TICK)),
+            display: &raw,
+            size: || Size::of(&tty),
+            known: size,
+        },
+        Inner {
+            output,
+            input,
+            resize: |size| pty.resize(size),
+        },
+        &mut cast,
+        start,
+    )?;
+    drop(raw);
+    cast.finish(start.elapsed())?;
+    let status = pty.wait()?;
+    writeln!(&tty, "recording saved to {}", Path::new(file).display())?;
+    Ok(exit_code(status))
+}

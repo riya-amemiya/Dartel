@@ -8,7 +8,13 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use dartel_pty::{Pty, Size, host_name, login_shell, missing_locale, start_directory};
+use std::fs::{File, OpenOptions};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::OpenOptionsExt;
+
+use dartel_pty::{Pty, Size, host_name, login_shell, missing_locale, start_directory, user_shell};
+use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+use rustix::termios::tcsetwinsize;
 
 const SIZE: Size = Size {
     lines: 24,
@@ -16,6 +22,26 @@ const SIZE: Size = Size {
     width: 800,
     height: 480,
 };
+
+#[cfg(target_os = "macos")]
+const DEFAULT_SHELL: &str = "/bin/zsh";
+#[cfg(not(target_os = "macos"))]
+const DEFAULT_SHELL: &str = "/bin/sh";
+
+fn pair() -> (File, File) {
+    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+    grantpt(&master).unwrap();
+    unlockpt(&master).unwrap();
+    let slave = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(OpenptFlags::NOCTTY.bits() as i32)
+        .open(OsStr::from_bytes(
+            ptsname(&master, Vec::new()).unwrap().as_bytes(),
+        ))
+        .unwrap();
+    (File::from(master), slave)
+}
 
 fn shell(script: &str) -> Command {
     let mut command = Command::new("/bin/sh");
@@ -311,4 +337,31 @@ fn login_shell_starts_with_a_dash_prefixed_name() {
         read_until(&mut pty.reader().unwrap(), &format!("name=-{name}."))
             .contains(&format!("name=-{name}."))
     );
+}
+
+#[test]
+fn user_shell_is_the_value_of_shell() {
+    assert_eq!(user_shell(Some("/usr/bin/fish".into())), "/usr/bin/fish");
+}
+
+#[test]
+fn user_shell_is_the_default_shell_without_a_value() {
+    assert_eq!(user_shell(None), DEFAULT_SHELL);
+}
+
+#[test]
+fn user_shell_is_the_default_shell_for_an_empty_value() {
+    assert_eq!(user_shell(Some(OsString::new())), DEFAULT_SHELL);
+}
+
+#[test]
+fn size_of_a_terminal_is_its_window_size() {
+    let (master, slave) = pair();
+    tcsetwinsize(&master, SIZE.into()).unwrap();
+    assert_eq!(Size::of(&slave).unwrap(), SIZE);
+}
+
+#[test]
+fn size_of_a_file_that_is_not_a_terminal_is_an_error() {
+    assert!(Size::of(File::open("/dev/null").unwrap()).is_err());
 }

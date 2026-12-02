@@ -99,6 +99,12 @@ it, so open the one whose work matches the change.
   `tty_test.rs` and `showkey_test.rs` open a pseudo terminal with `rustix`
   and drive the raw mode, the reads, and `dartel_showkey::run` from its
   master side, so they need no real terminal.
+- `json.rs` of `dartel-record` unit-tests the JSON reader through which
+  `reader.rs` reads the lines of a recording. `relay_test.rs` starts
+  `/bin/sh` in a pseudo terminal of `dartel-pty` and drives `relay` with it,
+  and `record_test.rs` drives `dartel_record::record` from the master side of
+  a pseudo terminal that it opens with `rustix`. `pty_test.rs` reads the
+  window size of such a pseudo terminal through `Size::of`.
 - A test that depends on an environment variable calls a function that takes
   the value as an argument, such as `start_directory` and
   `Locations::resolve`, because `std::env::set_var` is unsafe.

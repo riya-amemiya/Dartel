@@ -22,6 +22,7 @@ members = [
     "crates/terminal/search",
     "crates/terminal/term",
     "crates/terminal/vt",
+    "crates/tools/record",
     "crates/tools/showkey",
     "crates/tools/tty",
 ]
@@ -47,6 +48,7 @@ dartel-keys = { path = "crates/terminal/keys" }
 dartel-palette = { path = "crates/app/palette" }
 dartel-png = { path = "crates/image/codec/png" }
 dartel-pty = { path = "crates/terminal/pty" }
+dartel-record = { path = "crates/tools/record" }
 dartel-render = { path = "crates/app/render" }
 dartel-search = { path = "crates/terminal/search" }
 dartel-showkey = { path = "crates/tools/showkey" }
