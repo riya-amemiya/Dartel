@@ -80,7 +80,7 @@ Dartel/
 │   │       │   ├── dartel.fish   # fish_prompt and fish_preexec handlers, command line in OSC 133 C
 │   │       │   └── dartel.zsh    # precmd and preexec hooks, command line in OSC 133 C
 │   │       └── src/
-│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, and control subcommands, font scan and event loop start
+│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, and control subcommands, font scan and event loop start
 │   │           ├── app/          # winit handler, windows, and tabs
 │   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action
@@ -282,6 +282,11 @@ Dartel/
 │       │   │   └── lib.rs        # Readable form of the bytes of one read, exit keys, kitty keyboard flags, the loop and its start
 │       │   └── tests/
 │       │       └── showkey_test.rs
+│       ├── clipboard/            # dartel-clipboard, the clipboard subcommand, depends on dartel-tty, dartel-base64, and dartel-vt, Unix only
+│       │   ├── src/
+│       │   │   └── lib.rs        # OSC 52 sequence of standard input, its limit and UTF-8 check, the query, the scan of the answer, the copy and paste runs
+│       │   └── tests/
+│       │       └── clipboard_test.rs
 │       └── record/               # dartel-record, the record and replay subcommands, depends on dartel-pty and dartel-tty, Unix only
 │           ├── src/
 │           │   ├── lib.rs        # Errors, arguments, start and end of a recording, the exit status, replay of a file

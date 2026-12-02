@@ -86,6 +86,16 @@ cargo run -p dartel -- record FILE [COMMAND...]
 cargo run -p dartel -- replay FILE [--speed N] [--idle SECONDS]
 ```
 
+Copy standard input to the clipboard of the terminal, or paste the clipboard
+to standard output, through OSC 52 on the controlling terminal. `copy` refuses
+input that is not UTF-8 or longer than 12582906 bytes. `paste` fails after two
+seconds without an answer, and in Dartel it needs `clipboard.read` on:
+
+```sh
+cargo run -p dartel -- clipboard copy
+cargo run -p dartel -- clipboard paste
+```
+
 Drive the tabs of a running Dartel through its control socket, which opens
 only while `control.enabled` is on. A shell that Dartel starts has
 `DARTEL_SESSION` set to its tab id and, while the socket is open,

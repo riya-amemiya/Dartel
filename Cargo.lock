@@ -437,6 +437,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 name = "dartel"
 version = "0.5.0"
 dependencies = [
+ "dartel-clipboard",
  "dartel-config",
  "dartel-control",
  "dartel-icat",
@@ -459,6 +460,16 @@ dependencies = [
 [[package]]
 name = "dartel-base64"
 version = "0.5.0"
+
+[[package]]
+name = "dartel-clipboard"
+version = "0.5.0"
+dependencies = [
+ "dartel-base64",
+ "dartel-tty",
+ "dartel-vt",
+ "rustix 1.1.6",
+]
 
 [[package]]
 name = "dartel-color"
