@@ -173,7 +173,7 @@ impl View {
             return;
         }
         let tab = &mut self.tabs[index];
-        let (clipboard, bell) = {
+        let bell = {
             let mut term = tab.session.frame();
             if term.take_title_change() {
                 term.title().clone_into(&mut tab.title);
@@ -182,7 +182,7 @@ impl View {
             }
             tab.running = term.running();
             take_progress(&mut tab.progress, &mut term);
-            (term.take_clipboard(), term.take_bell())
+            term.take_bell()
         };
         tab.attention |= bell;
         if self.states[index] != tab.state() || self.progress[index] != tab.shown() {
@@ -190,7 +190,7 @@ impl View {
             self.progress[index] = tab.shown();
             self.window.request_redraw();
         }
-        self.deliver(clipboard, bell);
+        self.deliver(bell);
     }
 
     pub(super) fn rename(&mut self, index: usize, named: Option<String>) {

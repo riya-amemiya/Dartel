@@ -1,5 +1,10 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+
+use dartel_term::ClipboardQuery;
 
 #[cfg(target_os = "macos")]
 const READERS: &[&[&str]] = &[&["pbpaste"]];
@@ -18,6 +23,37 @@ const WRITERS: &[&[&str]] = &[&["wl-copy"], &["xclip", "-selection", "clipboard"
 const ENVIRONMENT: &[(&str, &str)] = &[("LC_ALL", "en_US.UTF-8")];
 #[cfg(not(target_os = "macos"))]
 const ENVIRONMENT: &[(&str, &str)] = &[];
+
+pub enum Job {
+    Write(String),
+    Query(ClipboardQuery, Sender<Vec<u8>>),
+}
+
+static JOBS: OnceLock<Sender<Job>> = OnceLock::new();
+
+pub fn submit(job: Job) {
+    let jobs = JOBS.get_or_init(|| {
+        let (sender, receiver) = mpsc::channel();
+        let _ = thread::Builder::new()
+            .name("dartel-clipboard".into())
+            .spawn(move || work(&receiver, read, write));
+        sender
+    });
+    let _ = jobs.send(job);
+}
+
+fn work(jobs: &Receiver<Job>, read: impl Fn() -> Option<String>, write: impl Fn(&str) -> bool) {
+    for job in jobs {
+        match job {
+            Job::Write(text) => {
+                write(&text);
+            }
+            Job::Query(query, input) => {
+                let _ = input.send(query.reply(&read().unwrap_or_default()));
+            }
+        }
+    }
+}
 
 pub fn read() -> Option<String> {
     READERS.iter().find_map(|command| {
@@ -50,4 +86,81 @@ pub fn write(text: &str) -> bool {
                     && child.wait().is_ok_and(|status| status.success())
             })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::sync::mpsc;
+
+    use dartel_term::{ClipboardQuery, Term};
+    use dartel_vt::Parser;
+
+    use super::{Job, work};
+
+    fn query(input: &str) -> ClipboardQuery {
+        let mut term = Term::new(1, 5, 100);
+        term.set_clipboard_read(true);
+        Parser::new().advance(&mut term, input.as_bytes());
+        term.take_clipboard_query().unwrap()
+    }
+
+    fn run(jobs: Vec<Job>, clipboard: Option<&str>) -> Vec<String> {
+        let (sender, receiver) = mpsc::channel();
+        for job in jobs {
+            sender.send(job).unwrap();
+        }
+        drop(sender);
+        let calls = RefCell::new(Vec::new());
+        work(
+            &receiver,
+            || {
+                calls.borrow_mut().push("read".to_owned());
+                clipboard.map(str::to_owned)
+            },
+            |text| {
+                calls.borrow_mut().push(format!("write {text}"));
+                true
+            },
+        );
+        calls.into_inner()
+    }
+
+    #[test]
+    fn write_job_writes_its_text() {
+        assert_eq!(run(vec![Job::Write("hi".to_owned())], None), ["write hi"]);
+    }
+
+    #[test]
+    fn query_job_sends_the_clipboard_as_a_reply() {
+        let (input, replies) = mpsc::channel();
+        run(
+            vec![Job::Query(query("\x1b]52;c;?\x07"), input)],
+            Some("hi"),
+        );
+        assert_eq!(replies.recv().unwrap(), b"\x1b]52;c;aGk=\x07");
+    }
+
+    #[test]
+    fn query_job_sends_an_empty_reply_when_the_clipboard_cannot_be_read() {
+        let (input, replies) = mpsc::channel();
+        run(vec![Job::Query(query("\x1b]52;c;?\x1b\\"), input)], None);
+        assert_eq!(replies.recv().unwrap(), b"\x1b]52;c;\x1b\\");
+    }
+
+    #[test]
+    fn jobs_run_in_the_order_they_were_sent() {
+        let (input, _replies) = mpsc::channel();
+        assert_eq!(
+            run(
+                vec![
+                    Job::Write("a".to_owned()),
+                    Job::Query(query("\x1b]52;c;?\x07"), input),
+                    Job::Write("b".to_owned()),
+                ],
+                Some("a"),
+            ),
+            ["write a", "read", "write b"]
+        );
+    }
 }
