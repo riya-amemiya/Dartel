@@ -32,6 +32,7 @@ const USAGE: &str = "usage: dartel
        dartel config load [FILE]
        dartel shell zsh | bash | fish
        dartel icat FILE...
+       dartel show-key [--kitty]
        dartel list [--socket PATH]
        dartel read ID [--lines N | --output] [--socket PATH]
        dartel send ID [--enter] [--socket PATH] TEXT...
@@ -93,6 +94,14 @@ fn icat(files: &[OsString]) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn show_key(kitty: bool) -> Result<(), Box<dyn Error>> {
+    Ok(dartel_showkey::run(
+        io::stdin(),
+        dartel_tty::Tty::open,
+        kitty,
+    )?)
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
     let words: Vec<&str> = arguments
@@ -107,6 +116,7 @@ fn main() -> ExitCode {
         ["shell", "bash"] => shell(BASH),
         ["shell", "fish"] => shell(FISH),
         ["icat", _, ..] => icat(&arguments[1..]),
+        ["show-key"] | ["show-key", "--kitty"] => show_key(words.len() == 2),
         [command, ..] if remote::COMMANDS.contains(command) => return remote::run(&arguments),
         _ => {
             eprintln!("{USAGE}");
