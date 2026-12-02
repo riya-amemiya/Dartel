@@ -19,8 +19,11 @@
   `Settings::redraw` returns the draft as soon as it differs from the applied
   `Config` and no control is being dragged, so dragging a number or a color
   applies once, at the release.
-- A shortcut field is checked on focus loss through `Config::with`, so the
-  window accepts the shortcuts a load accepts, with the same message.
+- A shortcut field and the code field of a color are checked on focus loss
+  through `Config::with`, so the window accepts the shortcuts and colors a
+  load accepts, with the same message, and a refused text goes back to the
+  value in the draft. `Settings::colors` holds the text of each code field,
+  and a change in the color picker writes the new code into it.
 - The Export button of Claude Code skill calls `skill::export` with the
   home directory of the window that opened the settings window, which writes
   the embedded `SKILL.md` on the UI thread. `Settings::exported` keeps the
