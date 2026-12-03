@@ -9,9 +9,19 @@ use crate::clipboard;
 use crate::input;
 
 impl View {
-    pub(super) fn paste(&self) {
+    pub(super) fn paste(&mut self) {
         if let Some(text) = clipboard::read() {
-            self.type_text(&text);
+            if self.palette.is_none()
+                && self.ask.is_none()
+                && let Some(Mode::Search(search)) = &mut self.tabs[self.active].mode
+            {
+                search
+                    .query
+                    .extend(text.chars().filter(|character| !character.is_control()));
+                self.find();
+            } else {
+                self.type_text(&text);
+            }
         }
     }
 

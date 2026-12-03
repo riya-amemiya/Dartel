@@ -61,6 +61,10 @@
 - When the application enabled bracketed paste, paste removes `ESC` from the
   text and wraps it in the markers. Otherwise it converts line breaks to
   carriage returns.
+- While the search prompt is open and neither the command palette nor a
+  settings prompt covers it, `View::paste` adds the clipboard text to the
+  query without its control characters and runs `View::find`, as a typed
+  character does, and sends nothing to the shell.
 - IME preedit text is drawn at the cursor and is never sent to the shell.
   Committed text is sent as is.
 - winit sends one `WindowEvent::DroppedFile` for each file dropped on a
