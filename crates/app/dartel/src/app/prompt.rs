@@ -16,7 +16,7 @@ impl Transfer {
 
 impl View {
     pub(super) fn prompt(&mut self, transfer: Transfer) {
-        self.ask = Some(Ask {
+        self.ask = Some(Ask::Path {
             transfer,
             path: self
                 .locations
@@ -26,35 +26,49 @@ impl View {
         self.window.request_redraw();
     }
 
+    pub(super) fn close_active(&mut self) {
+        if self.session().busy() {
+            self.ask = Some(Ask::Close(self.session().id()));
+            self.palette = None;
+            self.window.request_redraw();
+        } else {
+            self.close(self.active);
+        }
+    }
+
     pub(super) fn ask_key(&mut self, event: &KeyEvent) {
         match (&event.logical_key, &mut self.ask) {
             (Key::Named(NamedKey::Escape), ask) => *ask = None,
-            (Key::Named(NamedKey::Enter), ask) => {
-                if let Some(ask) = ask.take() {
-                    self.transfer(&ask);
+            (Key::Named(NamedKey::Enter), ask) => match ask.take() {
+                Some(Ask::Path { transfer, path }) => self.transfer(transfer, &path),
+                Some(Ask::Close(id)) => {
+                    if let Some(index) = self.tabs.iter().position(|tab| tab.session.id() == id) {
+                        self.close(index);
+                    }
                 }
+                None => {}
+            },
+            (Key::Named(NamedKey::Backspace), Some(Ask::Path { path, .. })) => {
+                path.pop();
             }
-            (Key::Named(NamedKey::Backspace), Some(ask)) => {
-                ask.path.pop();
-            }
-            (_, Some(ask)) => {
+            (_, Some(Ask::Path { path, .. })) => {
                 if let Some(text) = event
                     .text
                     .as_deref()
                     .filter(|text| !text.chars().any(char::is_control))
                 {
-                    ask.path.push_str(text);
+                    path.push_str(text);
                 }
             }
-            (_, None) => {}
+            (_, Some(Ask::Close(_)) | None) => {}
         }
         self.window.request_redraw();
     }
 
-    fn transfer(&mut self, ask: &Ask) {
-        let path = dartel_config::expand(&ask.path, self.home.as_deref());
+    fn transfer(&mut self, transfer: Transfer, path: &str) {
+        let path = dartel_config::expand(path, self.home.as_deref());
         let words = words(self.config.language);
-        let message = match (ask.transfer, &self.locations) {
+        let message = match (transfer, &self.locations) {
             (Transfer::Save, _) => match dartel_config::save(&self.config, &path) {
                 Ok(()) => format!("{}{}{}", words.saved[0], path.display(), words.saved[1]),
                 Err(error) => format!("settings were not saved: {error}"),

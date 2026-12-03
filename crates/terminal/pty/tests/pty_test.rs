@@ -315,6 +315,71 @@ fn hangup_ends_the_child_with_a_signal() {
     assert_eq!(pty.wait().unwrap().signal(), Some(1));
 }
 
+fn interactive_shell(job: &str) -> Pty {
+    let mut command = Command::new("/bin/sh");
+    command.arg("-i");
+    let pty = Pty::spawn(command, SIZE).unwrap();
+    pty.writer()
+        .unwrap()
+        .write_all(format!("{job}\n").as_bytes())
+        .unwrap();
+    pty
+}
+
+fn becomes(expected: bool, pty: &Pty) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while pty.busy() != expected {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    true
+}
+
+#[test]
+fn shell_without_a_foreground_job_is_not_busy() {
+    let pty = Pty::spawn(shell("read line"), SIZE).unwrap();
+    assert!(!pty.busy());
+}
+
+#[test]
+fn foreground_job_of_an_interactive_shell_makes_it_busy() {
+    let pty = interactive_shell("sleep 30");
+    assert!(becomes(true, &pty));
+}
+
+#[test]
+fn interactive_shell_is_not_busy_after_its_job_ends() {
+    let pty = interactive_shell("sleep 1");
+    assert!(becomes(true, &pty));
+    assert!(becomes(false, &pty));
+}
+
+#[test]
+fn kill_job_ends_a_job_that_ignores_hangup_and_terminate() {
+    let pty = interactive_shell("sh -c 'trap \"\" HUP TERM; sleep 30'");
+    assert!(becomes(true, &pty));
+    pty.kill_job().unwrap();
+    assert!(becomes(false, &pty));
+}
+
+#[test]
+fn kill_job_leaves_the_shell_running() {
+    let mut pty = interactive_shell("sleep 30");
+    assert!(becomes(true, &pty));
+    pty.kill_job().unwrap();
+    assert!(becomes(false, &pty));
+    assert!(pty.try_wait().unwrap().is_none());
+}
+
+#[test]
+fn kill_job_without_a_job_succeeds() {
+    let mut pty = Pty::spawn(shell("read line"), SIZE).unwrap();
+    pty.kill_job().unwrap();
+    assert!(pty.try_wait().unwrap().is_none());
+}
+
 #[test]
 fn spawned_child_runs_in_the_command_directory() {
     let mut command = shell("pwd; printf done");

@@ -4,7 +4,7 @@ use std::time::Instant;
 use dartel_term::Modes;
 use winit::event::{ElementState, Ime, KeyEvent};
 
-use super::{BLINK, Mode, View};
+use super::{Ask, BLINK, Mode, View};
 use crate::clipboard;
 use crate::input;
 
@@ -100,12 +100,12 @@ impl View {
             return true;
         }
         match (&mut self.ask, &mut self.tabs[self.active].mode) {
-            (Some(ask), _) => ask.path.push_str(text),
+            (Some(Ask::Path { path, .. }), _) => path.push_str(text),
             (None, Some(Mode::Search(search))) => {
                 search.query.push_str(text);
                 self.find();
             }
-            (None, Some(Mode::Copy(_))) => {}
+            (Some(Ask::Close(_)), _) | (None, Some(Mode::Copy(_))) => {}
             (None, None) => return false,
         }
         true

@@ -5,7 +5,7 @@ use dartel_term::{Modes, Point, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 
 use super::tabs::{caption, label, take_progress};
-use super::{BLINK, Mode, PROGRESS_TIMEOUT, View};
+use super::{Ask, BLINK, Mode, PROGRESS_TIMEOUT, View};
 use crate::words::words;
 
 const SYNC_TIMEOUT: Duration = Duration::from_millis(150);
@@ -29,12 +29,15 @@ impl View {
             .flatten();
         let tab = &mut self.tabs[self.active];
         let banner = match (&self.ask, &tab.mode, &self.notice) {
-            (Some(ask), _, _) => Some(format!(
+            (Some(Ask::Path { transfer, path }), _, _) => Some(format!(
                 "{}{}{}",
-                ask.transfer.prompt(&self.config),
-                ask.path,
+                transfer.prompt(&self.config),
+                path,
                 self.preedit
             )),
+            (Some(Ask::Close(_)), _, _) => {
+                Some(words(self.config.language).close_running.to_owned())
+            }
             (None, Some(Mode::Search(search)), _) => Some(format!(
                 "{}{}{}  {}/{}",
                 words(self.config.language).find,

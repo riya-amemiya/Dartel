@@ -11,7 +11,11 @@ flowchart TD
     click["Click on a tab"] --> active
     digit["Command or Ctrl+Shift with a digit"] --> active
     cycle["Command or Ctrl+Shift with Left or Right"] --> active
-    shut["Command+W or Ctrl+Shift+W"] --> close
+    shut["Command+W or Ctrl+Shift+W"] --> busy{"Foreground process group other than the shell"}
+    busy -- no --> close
+    busy -- yes --> ask["Ask::Close with the session id on the banner"]
+    ask -- Enter --> close
+    ask -- Escape --> keep["Keep the tab"]
     focus["dartel focus"] --> active
     remove["dartel close"] --> close
     name["dartel title"] --> label["Label and window title from the set title, or from the shell title when it is cleared"]
@@ -68,8 +72,19 @@ flowchart TD
 - Every session is resized with the window, so a background tab has the right
   size when it becomes active.
 - Closing a tab calls `Session::close`. The shell is reaped at once when it has
-  exited. Otherwise its process group gets `SIGHUP`, and a `dartel-reap`
-  thread waits for it.
+  exited. Otherwise `Pty::kill_job` sends `SIGKILL` to the foreground process
+  group of the terminal when that group is not the shell, the process group
+  of the shell gets `SIGHUP`, and a `dartel-reap` thread waits for the shell.
+- The Close Tab action runs `View::close_active`. `Pty::busy` reads the
+  foreground process group with `tcgetpgrp` on the master and compares it
+  with the pid of the shell, which leads its own group after `setsid`. A
+  shell with job control gives each job its own group, so a running program
+  counts without shell integration, and a builtin running in the shell does
+  not. The call runs only on Close Tab. A busy tab gets `Ask::Close` with its
+  session id instead of closing, the banner shows the question, and Enter
+  finds the tab by the id, so a tab switch in between does not close another
+  tab. `View::close` drops the question when that tab closes first. The
+  control socket and the close request of a window close without asking.
 - A new session starts in the directory that the shell of the active tab
   reported with OSC 7, when the host in the report is empty, `localhost`, or
   the name of this machine. `Term::directory` holds the report.

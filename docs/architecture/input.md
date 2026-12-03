@@ -32,8 +32,10 @@
   `App::new_events` runs it again when the deadline passes. It stops when the
   view cannot scroll further, when the pointer comes back over the text, and
   when the button is released.
-- A settings prompt takes keys before the search prompt, and the search prompt
-  takes them before the shell. Copy mode takes keys at the place of the
+- A settings prompt and the question before closing a busy tab, which share
+  `View::ask`, take keys before the search prompt, and the search prompt
+  takes them before the shell. The question takes Enter and Escape and drops
+  other keys and text. Copy mode takes keys at the place of the
   search prompt, after the shortcuts, so its own shortcut leaves it. While
   it is open, no key, IME text, or dropped file reaches the shell.
 - Copy mode lives in `Tab::mode` as `Mode::Copy`. Its caret and its anchor

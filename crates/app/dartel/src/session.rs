@@ -195,8 +195,13 @@ impl Session {
         let _ = self.pty.resize(size);
     }
 
+    pub fn busy(&self) -> bool {
+        self.pty.busy()
+    }
+
     pub fn close(mut self) {
         if !matches!(self.pty.try_wait(), Ok(Some(_))) {
+            let _ = self.pty.kill_job();
             let _ = self.pty.hangup();
             let _ = thread::Builder::new()
                 .name("dartel-reap".into())

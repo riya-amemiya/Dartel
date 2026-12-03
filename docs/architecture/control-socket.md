@@ -40,8 +40,9 @@ sequenceDiagram
   holds it.
 - `focus` selects the tab through `View::select` and calls `focus_window` on
   its window. `close` sends its reply first and then closes the tab through
-  `View::close` and `App::finish`, as the Close Tab action does, so the last
-  tab of the last window ends the event loop. `title` replaces control
+  `View::close` and `App::finish`, as the Close Tab action does once it
+  closes, without the question for a running command, so the last tab of the
+  last window ends the event loop. `title` replaces control
   characters with spaces and keeps the text in `Tab::named`, and an empty
   text clears it. `list` prints `Entry::title` when it is set and
   `Term::title` otherwise.
