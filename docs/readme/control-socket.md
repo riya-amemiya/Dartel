@@ -87,7 +87,7 @@ $ dartel wait 3 --timeout 600
 dartel focus 3
 ```
 
-`dartel close ID` closes the tab as the close shortcut closes the active tab, and the window closes with its last tab. It prints nothing.
+`dartel close ID` closes the tab as the close shortcut closes the active tab, without the question that the shortcut asks while a command runs, so a running command is killed. The window closes with its last tab. It prints nothing.
 
 ```sh
 dartel close 7

@@ -9,6 +9,7 @@ pub struct Words {
     pub mouse_off: &'static str,
     pub unknown_command: &'static str,
     pub busy: &'static str,
+    pub close_running: &'static str,
     pub no_output: &'static str,
     pub saved: [&'static str; 2],
     pub loaded: [&'static str; 2],
@@ -90,6 +91,7 @@ const ENGLISH: Words = Words {
     mouse_off: "mouse reporting off",
     unknown_command: "the command line of this command was not recorded",
     busy: "a command is running",
+    close_running: "a command is running, Enter closes the tab and kills it, Escape cancels",
     no_output: "this command printed nothing",
     saved: ["settings saved to ", ""],
     loaded: ["settings loaded from ", ""],
@@ -173,6 +175,7 @@ const JAPANESE: Words = Words {
     mouse_off: "\u{30de}\u{30a6}\u{30b9}\u{30ec}\u{30dd}\u{30fc}\u{30c8} \u{30aa}\u{30d5}",
     unknown_command: "\u{3053}\u{306e}\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{5185}\u{5bb9}\u{306f}\u{8a18}\u{9332}\u{3055}\u{308c}\u{3066}\u{3044}\u{307e}\u{305b}\u{3093}",
     busy: "\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{5b9f}\u{884c}\u{4e2d}\u{3067}\u{3059}",
+    close_running: "\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{5b9f}\u{884c}\u{4e2d}\u{3067}\u{3059}\u{3002}Enter \u{3067}\u{30bf}\u{30d6}\u{3092}\u{9589}\u{3058}\u{3066}\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{3092}\u{7d42}\u{4e86}\u{3001}Esc \u{3067}\u{53d6}\u{308a}\u{6d88}\u{3057}",
     no_output: "\u{3053}\u{306e}\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{51fa}\u{529b}\u{306f}\u{3042}\u{308a}\u{307e}\u{305b}\u{3093}",
     saved: [
         "\u{8a2d}\u{5b9a}\u{3092} ",

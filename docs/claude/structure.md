@@ -271,7 +271,7 @@ Dartel/
 │   │   │       └── keys_test.rs
 │   │   └── pty/                  # dartel-pty, Unix only
 │   │       ├── src/
-│   │       │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and a UTF-8 LANG on macOS, the shell named by SHELL, window size of a terminal, resize, hangup, host name
+│   │       │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and a UTF-8 LANG on macOS, the shell named by SHELL, window size of a terminal, resize, hangup, foreground job check and kill, host name
 │   │       └── tests/
 │   │           └── pty_test.rs
 │   └── tools/                # Crates of subcommands that talk to the terminal they run in

@@ -7,7 +7,7 @@ use dartel_render::{Scene, TabState};
 use dartel_term::{Modes, Progress, Term};
 use winit::dpi::PhysicalSize;
 
-use super::{Mode, PROGRESS_TIMEOUT, Tab, View};
+use super::{Ask, Mode, PROGRESS_TIMEOUT, Tab, View};
 use crate::session::Session;
 
 pub(super) fn take_progress(slot: &mut Option<(Progress, Instant)>, term: &mut Term) {
@@ -212,7 +212,11 @@ impl View {
     }
 
     pub(super) fn close(&mut self, index: usize) {
-        self.tabs.remove(index).session.close();
+        let session = self.tabs.remove(index).session;
+        if matches!(self.ask, Some(Ask::Close(id)) if id == session.id()) {
+            self.ask = None;
+        }
+        session.close();
         if self.tabs.is_empty() {
             return;
         }

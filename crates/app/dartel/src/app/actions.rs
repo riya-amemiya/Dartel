@@ -91,7 +91,7 @@ impl View {
                     self.notify(format!("a tab could not be opened: {error}"));
                 }
             }
-            Action::CloseTab => self.close(self.active),
+            Action::CloseTab => self.close_active(),
             Action::NewWindow => self.request = Some(Request::Window(self.directory())),
             Action::PreviousTab => self.cycle(false),
             Action::NextTab => self.cycle(true),

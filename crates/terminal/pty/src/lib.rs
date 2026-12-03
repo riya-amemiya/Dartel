@@ -17,7 +17,8 @@ use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::stdio::stdin;
 use rustix::system::uname;
 use rustix::termios::{
-    InputModes, OptionalActions, Winsize, tcgetattr, tcgetwinsize, tcsetattr, tcsetwinsize,
+    InputModes, OptionalActions, Winsize, tcgetattr, tcgetpgrp, tcgetwinsize, tcsetattr,
+    tcsetwinsize,
 };
 
 #[cfg(target_os = "macos")]
@@ -195,5 +196,23 @@ impl Pty {
             Pid::from_child(&self.child),
             Signal::HUP,
         )?)
+    }
+
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.job().is_some()
+    }
+
+    pub fn kill_job(&self) -> io::Result<()> {
+        match self.job() {
+            Some(job) => Ok(kill_process_group(job, Signal::KILL)?),
+            None => Ok(()),
+        }
+    }
+
+    fn job(&self) -> Option<Pid> {
+        tcgetpgrp(&self.master)
+            .ok()
+            .filter(|group| *group != Pid::from_child(&self.child))
     }
 }

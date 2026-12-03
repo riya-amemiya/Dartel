@@ -84,9 +84,9 @@ enum Transfer {
     Load,
 }
 
-struct Ask {
-    transfer: Transfer,
-    path: String,
+enum Ask {
+    Path { transfer: Transfer, path: String },
+    Close(u64),
 }
 
 enum Source {
