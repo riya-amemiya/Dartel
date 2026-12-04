@@ -29,7 +29,8 @@ fields separated by tabs:
   2. The number of its window, counted from 1 in the order the windows opened
   3. The number of the tab, counted from 1 in its window
   4. 1 for the active tab of its window, and 0 otherwise
-  5. 1 while a command runs in the tab, and 0 otherwise
+  5. 1 while a command runs in the tab, and 0 otherwise, which includes a tab
+     whose shell has exited
   6. The working directory that the shell reported with OSC 7, or nothing
   7. The title set with dartel title while there is one, and the title that the
      shell set otherwise
@@ -86,7 +87,8 @@ const SEND: &str = concat!(
 
 Type TEXT into the tab ID as if it were typed on the keyboard, byte for byte,
 with the words joined by single spaces. Control characters go in as they are,
-so $'\x03' in zsh or bash sends Ctrl+C.
+so $'\x03' in zsh or bash sends Ctrl+C. A tab whose shell has exited takes no
+text, and send fails for it.
 
 Options:
   --enter        Add a carriage return after the text, which runs the command
@@ -153,6 +155,10 @@ as shell integration reports it, and then until OSC 133 shows no command
 running. It returns when that command ends, even inside a shell started in the
 tab. Without shell integration, or after input that ends no command, such as
 an empty line or text without --enter, such a wait waits until its timeout.
+
+When the shell of the tab has exited and the tab stays open, as shell.hold in
+the settings decides, wait returns at once and prints the exit status of the
+shell, or 128 plus the number of the signal that ended it.
 
 Options:
   --timeout SECONDS  Stop waiting after SECONDS, which can have a fraction

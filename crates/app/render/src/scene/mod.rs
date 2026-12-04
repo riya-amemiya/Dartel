@@ -101,6 +101,8 @@ pub enum TabState {
     Idle,
     Running,
     Attention,
+    Exited,
+    Failed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

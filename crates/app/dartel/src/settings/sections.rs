@@ -1,6 +1,6 @@
 use dartel_config::{
-    Action, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, LINES, Language, PADDING,
-    Parsed, SCROLLBACK, SHADES, Warning,
+    Action, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES, Language,
+    PADDING, Parsed, SCROLLBACK, SHADES, Warning,
 };
 use dartel_term::Rgb;
 use egui::{ComboBox, DragValue, Grid, RichText, ScrollArea, TextEdit, TextStyle, Ui};
@@ -88,6 +88,7 @@ impl Settings {
                 self.font(ui, words);
                 self.window_section(ui, words);
                 self.cursor(ui, words);
+                self.shell(ui, words);
                 self.colors(ui, words);
                 self.shortcuts(ui, words);
             });
@@ -299,6 +300,25 @@ impl Settings {
             ui.end_row();
             ui.label("");
             note(ui, words.cursor_note);
+            ui.end_row();
+        });
+        ui.add_space(12.0);
+    }
+
+    fn shell(&mut self, ui: &mut Ui, words: &Words) {
+        ui.heading(words.shell);
+        Grid::new("shell").num_columns(2).show(ui, |ui| {
+            ui.label(words.hold);
+            ComboBox::from_id_salt("hold")
+                .selected_text(words.holds[self.draft.hold as usize])
+                .show_ui(ui, |ui| {
+                    for hold in Hold::ALL {
+                        ui.selectable_value(&mut self.draft.hold, hold, words.holds[hold as usize]);
+                    }
+                });
+            ui.end_row();
+            ui.label("");
+            note(ui, words.hold_note);
             ui.end_row();
         });
         ui.add_space(12.0);

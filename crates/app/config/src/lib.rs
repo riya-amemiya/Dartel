@@ -35,6 +35,7 @@ const LANGUAGE_CODES: [&str; 2] = ["en", "ja"];
 const LANGUAGE_LOCALES: [Option<&str>; 2] = [None, Some("ja_JP.UTF-8")];
 const META_CODES: [&str; 4] = ["left", "right", "both", "none"];
 const SHAPE_NAMES: [&str; 3] = ["block", "bar", "underline"];
+const HOLD_NAMES: [&str; 3] = ["never", "non-zero", "always"];
 const ACTIONS: usize = 34;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -94,6 +95,31 @@ impl CursorShape {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Hold {
+    Never,
+    NonZero,
+    Always,
+}
+
+impl Hold {
+    pub const ALL: [Hold; 3] = [Hold::Never, Hold::NonZero, Hold::Always];
+
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        HOLD_NAMES[self as usize]
+    }
+
+    #[must_use]
+    pub fn keeps(self, success: bool) -> bool {
+        match self {
+            Hold::Never => false,
+            Hold::NonZero => !success,
+            Hold::Always => true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub language: Language,
@@ -107,6 +133,7 @@ pub struct Config {
     pub lines: u16,
     pub padding: f64,
     pub scrollback: u32,
+    pub hold: Hold,
     pub foreground: Rgb,
     pub background: Rgb,
     pub cursor: Rgb,
@@ -131,6 +158,7 @@ impl Default for Config {
             lines: 24,
             padding: 8.0,
             scrollback: 10_000,
+            hold: Hold::NonZero,
             foreground: palette.foreground,
             background: palette.background,
             cursor: palette.cursor,

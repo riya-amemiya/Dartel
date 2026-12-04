@@ -1,14 +1,16 @@
+use std::borrow::Cow;
 use std::io;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use dartel_pty::Size;
+use dartel_pty::{Exit, Size};
 use dartel_render::{Part, Scene, TabState};
 use dartel_term::{Modes, Progress, Term};
 use winit::dpi::PhysicalSize;
 
 use super::{Ask, Mode, PROGRESS_TIMEOUT, Tab, View};
 use crate::session::Session;
+use crate::words::{Words, words};
 
 pub(super) fn take_progress(slot: &mut Option<(Progress, Instant)>, term: &mut Term) {
     if term.take_progress_change() {
@@ -17,8 +19,15 @@ pub(super) fn take_progress(slot: &mut Option<(Progress, Instant)>, term: &mut T
 }
 
 impl Tab {
-    pub(super) fn heading(&self) -> &str {
+    pub(super) fn name(&self) -> &str {
         self.named.as_deref().unwrap_or(&self.title)
+    }
+
+    pub(super) fn heading(&self, words: &Words) -> Cow<'_, str> {
+        match self.exit {
+            Some(_) => Cow::Owned(format!("{}{}", words.exited_tab, caption(self.name()))),
+            None => Cow::Borrowed(self.name()),
+        }
     }
 
     pub(super) fn expire(&mut self) {
@@ -35,7 +44,13 @@ impl Tab {
     }
 
     pub(super) fn state(&self) -> TabState {
-        if self.attention {
+        if let Some(exit) = self.exit {
+            if exit.success() {
+                TabState::Exited
+            } else {
+                TabState::Failed
+            }
+        } else if self.attention {
             TabState::Attention
         } else if self.running {
             TabState::Running
@@ -82,6 +97,13 @@ pub(super) fn label(index: usize, title: &str) -> String {
     format!("{} {title}", index + 1)
 }
 
+fn ending(words: &Words, exit: Exit) -> String {
+    match exit {
+        Exit::Code(code) => format!("{}{code}{}", words.exit_code[0], words.exit_code[1]),
+        Exit::Signal(signal) => format!("{}{signal}{}", words.exit_signal[0], words.exit_signal[1]),
+    }
+}
+
 impl View {
     pub(super) fn open(&mut self, directory: Option<PathBuf>) -> io::Result<()> {
         self.scene.show_tabs(!self.tabs.is_empty());
@@ -110,6 +132,7 @@ impl View {
                 running: false,
                 attention: false,
                 progress: None,
+                exit: None,
             });
             self.select(self.tabs.len() - 1);
         });
@@ -142,7 +165,8 @@ impl View {
         if let Some(state) = self.states.get_mut(index) {
             *state = tab.state();
         }
-        self.window.set_title(caption(tab.heading()));
+        self.window
+            .set_title(caption(&tab.heading(words(self.config.language))));
         if self.focused && tab.session.term().modes().contains(Modes::FOCUS) {
             tab.session.send(b"\x1b[I".to_vec());
         }
@@ -168,7 +192,7 @@ impl View {
             .tabs
             .iter()
             .enumerate()
-            .map(|(index, tab)| label(index, tab.heading()))
+            .map(|(index, tab)| label(index, &tab.heading(words(self.config.language))))
             .collect();
         self.states = self.tabs.iter().map(Tab::state).collect();
         self.progress = self.tabs.iter().map(Tab::shown).collect();
@@ -186,7 +210,7 @@ impl View {
             let mut term = tab.session.frame();
             if term.take_title_change() {
                 term.title().clone_into(&mut tab.title);
-                self.labels[index] = label(index, tab.heading());
+                self.labels[index] = label(index, &tab.heading(words(self.config.language)));
                 self.window.request_redraw();
             }
             tab.running = tab.session.running(&term);
@@ -205,9 +229,14 @@ impl View {
     pub(super) fn rename(&mut self, index: usize, named: Option<String>) {
         let tab = &mut self.tabs[index];
         tab.named = named;
-        self.labels[index] = label(index, tab.heading());
+        self.retitle(index);
+    }
+
+    pub(super) fn retitle(&mut self, index: usize) {
+        let heading = self.tabs[index].heading(words(self.config.language));
+        self.labels[index] = label(index, &heading);
         if index == self.active {
-            self.window.set_title(caption(tab.heading()));
+            self.window.set_title(caption(&heading));
         }
         self.window.request_redraw();
     }
@@ -226,7 +255,10 @@ impl View {
         carry(&mut self.states, from, to);
         carry(&mut self.progress, from, to);
         for index in from.min(to)..=from.max(to) {
-            self.labels[index] = label(index, self.tabs[index].heading());
+            self.labels[index] = label(
+                index,
+                &self.tabs[index].heading(words(self.config.language)),
+            );
         }
         self.active = to;
         self.window.request_redraw();
@@ -238,6 +270,19 @@ impl View {
             self.leave();
             self.select((self.active + if forward { 1 } else { count - 1 }) % count);
         }
+    }
+
+    pub(super) fn end(&mut self, index: usize) {
+        let tab = &mut self.tabs[index];
+        let Some(exit) = tab.session.held() else {
+            return self.close(index);
+        };
+        tab.session
+            .report(&ending(words(self.config.language), exit));
+        tab.exit = Some(exit);
+        tab.running = false;
+        self.states[index] = tab.state();
+        self.retitle(index);
     }
 
     pub(super) fn close(&mut self, index: usize) {

@@ -11,8 +11,10 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus};
 
-use rustix::io::{FdFlags, fcntl_setfd};
-use rustix::process::{Pid, Signal, ioctl_tiocsctty, kill_process_group, setsid};
+use rustix::io::{Errno, FdFlags, fcntl_setfd};
+use rustix::process::{
+    Pid, Signal, WaitId, WaitIdOptions, ioctl_tiocsctty, kill_process_group, setsid, waitid,
+};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::stdio::stdin;
 use rustix::system::uname;
@@ -79,6 +81,44 @@ pub struct Pty {
 pub struct Foreground {
     master: File,
     shell: Pid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Exit {
+    Code(i32),
+    Signal(i32),
+}
+
+impl Exit {
+    #[must_use]
+    pub fn success(self) -> bool {
+        self == Exit::Code(0)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Leader(Pid);
+
+impl Leader {
+    #[must_use]
+    pub fn wait(self) -> Option<Exit> {
+        loop {
+            match waitid(
+                WaitId::Pid(self.0),
+                WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+            ) {
+                Ok(status) => {
+                    let status = status?;
+                    return status
+                        .exit_status()
+                        .map(Exit::Code)
+                        .or_else(|| status.terminating_signal().map(Exit::Signal));
+                }
+                Err(Errno::INTR) => {}
+                Err(_) => return None,
+            }
+        }
+    }
 }
 
 #[must_use]
@@ -200,6 +240,11 @@ impl Pty {
             master: self.master.try_clone()?,
             shell: Pid::from_child(&self.child),
         })
+    }
+
+    #[must_use]
+    pub fn leader(&self) -> Leader {
+        Leader(Pid::from_child(&self.child))
     }
 
     pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {

@@ -60,6 +60,13 @@ flowchart LR
   `session::style_cursor`, which maps the `CursorShape` of `dartel-config` to
   the one of `dartel-term`, because `dartel-config` does not depend on
   `dartel-term`.
+- `Config::hold` is `[shell] hold`, one of `"never"`, `"non-zero"`, and
+  `"always"`, and a record of one byte in the state file, the index of the
+  `Hold`, with id 16 after the records of the actions. A file without the
+  record, or with a byte past the three, takes `Hold::Never`, the behavior
+  before the setting, while a fresh install takes `Hold::NonZero`.
+  `Session::spawn` and `View::apply` store it in the session, and the reader
+  thread reads it once when the shell exits.
 
 - `parse` of `dartel-toml` is a single pass over the bytes of the input. Keys and
   unescaped strings borrow from the input. A table is a vector of entries in

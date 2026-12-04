@@ -59,8 +59,9 @@ sequenceDiagram
 - The `Arc` holds `Shared`, which keeps a `Foreground` that
   `Pty::foreground` made at the start of the session: a copy of the master
   side of the PTY and the pid of the shell. `Handle::running` and
-  `Session::running` both call `Shared::running`, which is `Term::running`
-  or `Foreground::busy`, so the running field of `list`, the blue dot of a
+  `Session::running` both call `Shared::running`, which is false once
+  `ended` is set and otherwise `Term::running` or `Foreground::busy`, so the
+  running field of `list`, the blue dot of a
   tab, the question before closing, Run Command Again, and every `wait`
   except one for the command of a `send` or an `open` use one check.
   A request thread calls it with the `Term` it has locked, and
@@ -76,7 +77,12 @@ sequenceDiagram
 - `wait` locks the `Term` every 100 ms to read the running state,
   `Term::last_status`, and `Term::finished`, the count of `OSC 133 ; D`
   marks, and stops when the command ends, the timeout passes, the shell
-  exits, or the socket closes. `Handle::send` keeps the count at the time of
+  exits, or the socket closes. For a tab that `Session::held` keeps open, it
+  answers with the exit status of the shell, or 128 plus the signal, before
+  it locks the `Term`, and again when it finds `ended`, because the reader
+  thread fills `held` before it sets `ended`. `list` reports `0` as running
+  for a tab whose session has ended, and `send` to a held tab fails with
+  `the process in tab ID has exited`. `Handle::send` keeps the count at the time of
   the input, and `Handle::settled` holds a `wait` until the count has moved
   past it, so a `wait` right after `send` or `open` does not end before the
   shell starts the command. A `wait` that finds the count still at the input

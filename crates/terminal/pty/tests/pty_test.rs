@@ -12,7 +12,9 @@ use std::fs::{File, OpenOptions};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 
-use dartel_pty::{Pty, Size, host_name, login_shell, missing_locale, start_directory, user_shell};
+use dartel_pty::{
+    Exit, Pty, Size, host_name, login_shell, missing_locale, start_directory, user_shell,
+};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::tcsetwinsize;
 
@@ -133,6 +135,46 @@ fn try_wait_reports_the_exit_status() {
 fn wait_blocks_until_the_child_exits() {
     let mut pty = Pty::spawn(shell("exit 5"), SIZE).unwrap();
     assert_eq!(pty.wait().unwrap().code(), Some(5));
+}
+
+#[test]
+fn leader_wait_reports_the_exit_status() {
+    let pty = Pty::spawn(shell("exit 3"), SIZE).unwrap();
+    assert_eq!(pty.leader().wait(), Some(Exit::Code(3)));
+}
+
+#[test]
+fn leader_wait_reports_the_signal_that_ended_the_child() {
+    let pty = Pty::spawn(shell("kill -9 $$"), SIZE).unwrap();
+    assert_eq!(pty.leader().wait(), Some(Exit::Signal(9)));
+}
+
+#[test]
+fn leader_wait_leaves_the_child_to_try_wait() {
+    let mut pty = Pty::spawn(shell("exit 3"), SIZE).unwrap();
+    assert_eq!(pty.leader().wait(), Some(Exit::Code(3)));
+    assert_eq!(
+        pty.try_wait().unwrap().and_then(|status| status.code()),
+        Some(3)
+    );
+}
+
+#[test]
+fn leader_wait_of_a_reaped_child_is_absent() {
+    let mut pty = Pty::spawn(shell("exit 3"), SIZE).unwrap();
+    pty.wait().unwrap();
+    assert_eq!(pty.leader().wait(), None);
+}
+
+#[test]
+fn exit_with_status_zero_is_a_success() {
+    assert!(Exit::Code(0).success());
+}
+
+#[test]
+fn exit_with_another_status_or_a_signal_is_a_failure() {
+    assert!(!Exit::Code(3).success());
+    assert!(!Exit::Signal(0).success());
 }
 
 #[test]

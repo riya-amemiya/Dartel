@@ -35,7 +35,10 @@ flowchart TD
     wake["Signal Wake with a session id"] --> which{"Session of the active tab"}
     which -- yes --> frame["Request a frame"]
     which -- no --> drain["Take the title, the bell, and the running state"]
-    exit["Signal Exit with a session id"] --> close["Remove the tab and reap the shell"]
+    exit["Signal Exit with a session id"] --> held{"Session held an exit"}
+    held -- no --> close["Remove the tab and reap the shell"]
+    held -- yes --> stay["Write the exit line, set Tab exit, gray or red dot, exited title"]
+    stay -- "key that encodes, IME text, or a close" --> close
     close --> left{"Tabs left"}
     left -- yes --> active
     left -- no --> quit["Close the window"]
@@ -63,16 +66,35 @@ flowchart TD
   has no clock, so the 15 second timeout lives in `View`: `View::deadline`
   includes the earliest expiry, and `redraw` drops every expired progress
   before it composes.
-- `Tab::running` holds `Session::running`, which is `Term::running`, set by
-  OSC 133 between `C` and the end of the command, or else `Foreground::busy`,
-  the check of the foreground process group. The question before closing and
+- `Signal::Exit` runs `View::end`. When `Session::held` is `None` it closes
+  the tab as before. Otherwise the reader thread decided to keep the tab, and
+  `View::end` writes the exit line into the `Term` through `Session::report`,
+  sets `Tab::exit`, clears `Tab::running`, stores `Tab::state` in
+  `View::states`, and runs `View::retitle`, which rebuilds the label and, for
+  the active tab, the window title. `Tab::heading` puts `Words::exited_tab`
+  before the title while `Tab::exit` is set, and `Tab::state` returns
+  `TabState::Exited` for status 0 and `TabState::Failed` otherwise, ahead of
+  every other state. The exit line resets the character set and the
+  attributes, starts a new line unless the cursor is in the first column,
+  writes the text in reverse video, and hides the cursor with `DECTCEM`, so
+  the shell left no state that changes how it looks.
+- `View::key` checks `Tab::exit` after the shortcuts, the palette, the
+  question, and the modes, so those keep working on a held tab. Any other
+  press for which `input::encode` returns bytes closes the tab, and so does
+  `Ime::Commit` when no prompt takes the text, while a modifier key alone
+  encodes nothing and leaves it.
+- `Tab::running` holds `Session::running`, which is false once the reader
+  thread has set `ended`, and otherwise `Term::running`, set by OSC 133
+  between `C` and the end of the command, or else `Foreground::busy`, the
+  check of the foreground process group. The question before closing and
   Run Command Again ask the same function, and the control socket asks the
   same check through `Handle::running`, so the blue dot, the question, the
   refusal, `dartel list`, and `dartel wait` agree, apart from a `wait` for the
-  command of a `send` or an `open`, which the control socket explains.
-  `Tab::attention` is set by a bell that rings while the tab is in the
-  background or its window has no focus. Selecting the tab in a focused
-  window, or focusing the window of the active tab, clears it. `View::states` holds one `TabState` per tab
+  command of a `send` or an `open`, which the control socket explains, and a
+  held tab never asks. `Tab::attention` is set by a bell that rings while the
+  tab is in the background or its window has no focus. Selecting the tab in a
+  focused window, or focusing the window of the active tab, clears it.
+  `View::states` holds one `TabState` per tab
   for the `Overlay`, with `Attention` ahead of `Running`. `redraw` reads the
   active tab before it composes, and `wake` reads a background tab, each
   under the lock of the `Term` it already takes. `Foreground::busy` runs only

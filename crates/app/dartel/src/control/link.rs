@@ -7,6 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use dartel_control::wire::field;
+use dartel_pty::Exit;
 
 use super::{Call, Link, Reply, Request};
 use crate::session::{Handle, Signal};
@@ -55,6 +56,13 @@ fn closing() -> String {
     "dartel is closing".to_owned()
 }
 
+fn exit_code(exit: Exit) -> i32 {
+    match exit {
+        Exit::Code(code) => code,
+        Exit::Signal(signal) => 128 + signal,
+    }
+}
+
 impl Link {
     fn ask<T>(&self, call: impl FnOnce(Sender<T>) -> Call) -> Result<T, String> {
         let (reply, answer) = mpsc::channel();
@@ -72,7 +80,7 @@ impl Link {
         tabs.entries
             .into_iter()
             .map(|entry| entry.handle)
-            .find(|handle| handle.id() == id && !handle.ended())
+            .find(|handle| handle.id() == id && !handle.closing())
             .ok_or_else(|| absent(id, tabs.next))
     }
 
@@ -110,6 +118,9 @@ impl Link {
         let deadline = timeout.and_then(|timeout| Instant::now().checked_add(timeout));
         let sent = !handle.settled(handle.term().finished());
         loop {
+            if let Some(exit) = handle.held() {
+                return Ok(Reply::Success(lined(&exit_code(exit).to_string())));
+            }
             let (running, status, finished) = {
                 let term = handle.term();
                 (
@@ -128,7 +139,10 @@ impl Link {
                 )));
             }
             if handle.ended() {
-                return Err(format!("tab {} is closed", handle.id()));
+                return match handle.held() {
+                    Some(exit) => Ok(Reply::Success(lined(&exit_code(exit).to_string()))),
+                    None => Err(format!("tab {} is closed", handle.id())),
+                };
             }
             if self.stopped.load(Ordering::Acquire) {
                 return Err("the control socket was closed".to_owned());
@@ -163,8 +177,11 @@ impl Link {
                     .ok_or_else(|| format!("tab {id} has no command output"))
             }
             Request::Send { id, text } => {
-                if self.tab(id)?.send(text) {
+                let handle = self.tab(id)?;
+                if handle.send(text) {
                     Ok(Reply::Success(Vec::new()))
+                } else if handle.held().is_some() {
+                    Err(format!("the process in tab {id} has exited"))
                 } else {
                     Err(format!("tab {id} is closed"))
                 }
@@ -250,6 +267,16 @@ mod tests {
     #[test]
     fn absent_id_from_the_next_id_on_names_no_tab() {
         assert_eq!(absent(5, 5), "no tab has the id 5");
+    }
+
+    #[test]
+    fn exit_code_of_a_process_that_exited_is_its_status() {
+        assert_eq!(exit_code(Exit::Code(3)), 3);
+    }
+
+    #[test]
+    fn exit_code_of_a_process_ended_by_a_signal_is_128_plus_the_signal() {
+        assert_eq!(exit_code(Exit::Signal(9)), 137);
     }
 
     #[test]

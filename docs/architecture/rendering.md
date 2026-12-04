@@ -62,9 +62,10 @@ flowchart TD
   visible row.
 - The cached quads of the lines start below the tab bar. Showing or hiding the
   bar marks every line stale.
-- A tab whose `TabState` is `Running` or `Attention` gets one textured quad of
-  a disc, colored with palette color 4 or 3 and centered in the close area at
-  the right end of the tab. `Scene::dot` rasterizes the disc once into the
+- A tab whose `TabState` is `Running`, `Attention`, `Failed`, or `Exited` gets
+  one textured quad of a disc, colored with palette color 4, 3, or 1, or for
+  `Exited` with the color of the title of an inactive tab, and centered in
+  the close area at the right end of the tab. `Scene::dot` rasterizes the disc once into the
   atlas with a diameter of three eighths of the cell height, and
   `Scene::forget_glyphs` drops it with the glyphs. The title stops at the
   close area, so neither the dot nor the close button covers it.

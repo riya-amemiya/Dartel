@@ -101,8 +101,9 @@
   `App::views`, so `App::finish` looks the window up with `get`.
 - The blue dot of a tab, the question before closing a tab, a window, or
   Dartel, Run Command Again, the running field of `dartel list`, and
-  `dartel wait` use one predicate, `Shared::running`, which is
-  `Term::running` or `Foreground::busy`. `Session::running` and
+  `dartel wait` use one predicate, `Shared::running`, which is false once
+  `ended` is set and otherwise `Term::running` or `Foreground::busy`.
+  `Session::running` and
   `Handle::running` call it and add nothing. `Tab::running` takes it in
   `redraw` for the active tab and in `wake` for a background tab, the close
   paths and Run Command Again call it at the moment they act, and a request
@@ -117,6 +118,14 @@
   thread. A command that prints nothing therefore shows its dot at the next
   frame or wake-up of its tab, and no timer wakes an idle process to find it
   sooner.
+- The reader thread alone decides whether a tab stays open after its shell
+  exits. It fills `Shared::held` from `Leader::wait` and `Shared::hold`
+  before it sets `ended`, and the UI thread and the request threads only read
+  `held`, so a request never sees a tab as closed that the window keeps.
+  `Leader::wait` passes `WNOWAIT`, so the shell stays a zombie until
+  `Session::close` reaps it with `try_wait`. The control socket and
+  `App::find` use `Session::closing`, which is `ended` without `held`, and
+  `wait` answers a held tab with its exit code before it reads the `Term`.
 - `View::select` calls `View::wake` for the tab that leaves the foreground.
   A wake-up that arrived while that tab was active waits for a frame, the
   frame now draws another tab, and the reader thread sends no

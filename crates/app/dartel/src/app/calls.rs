@@ -87,7 +87,7 @@ impl App {
 
     fn find(&self, id: u64) -> Result<(usize, usize), u64> {
         self.locate(id)
-            .filter(|&(window, index)| !self.views[window].tabs[index].session.ended())
+            .filter(|&(window, index)| !self.views[window].tabs[index].session.closing())
             .ok_or(self.common.spawned.get())
     }
 

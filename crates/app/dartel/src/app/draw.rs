@@ -85,8 +85,9 @@ impl View {
                 };
                 if term.take_title_change() {
                     term.title().clone_into(&mut tab.title);
-                    self.labels[self.active] = label(self.active, tab.heading());
-                    self.window.set_title(caption(tab.heading()));
+                    let heading = tab.heading(words(self.config.language));
+                    self.labels[self.active] = label(self.active, &heading);
+                    self.window.set_title(caption(&heading));
                 }
                 self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
                 self.animation = term.animate(Instant::now());

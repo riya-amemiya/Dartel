@@ -12,6 +12,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - VT parser that scans runs of printable ASCII with NEON or SSE2
 - Several windows, each with its own tabs and a tab bar that Dartel draws, with a close button on each tab, a new tab button, and renaming by a double click
 - Full screen without a border for the window in front, on the screen it is on
+- A tab whose shell fails stays open with the exit status, so an error that closed the shell can still be read
 - Settings in a settings window with font menus and color pickers, and in a TOML file that is loaded and saved on request, with a load or a change applied to every running Dartel at once
 - A load reports every error of the file at once with its line and the closest known name, and warns about low contrast, fonts that are not installed, and ignored alpha
 - English and Japanese for the menu bar, the settings window, the prompts, and the notices
