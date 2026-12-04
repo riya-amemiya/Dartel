@@ -105,7 +105,9 @@ impl View {
                 search.query.push_str(text);
                 self.find();
             }
-            (Some(Ask::Close(_)), _) | (None, Some(Mode::Copy(_))) => {}
+            (Some(Ask::Close(_) | Ask::Window), _) | (None, Some(Mode::Copy(_))) => {}
+            #[cfg(target_os = "macos")]
+            (Some(Ask::Quit), _) => {}
             (None, None) => return false,
         }
         true

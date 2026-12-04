@@ -16,6 +16,11 @@ flowchart TD
     request -- "Window" --> create["App creates a View from App config"]
     request -- "Apply" --> apply["App applies the config to every View and keeps it"]
     request -- "Settings" --> open["App opens or focuses the settings window"]
+    request -- "Quit" --> exit["App::exit closes every tab and exits the event loop"]
+    leave["Signal Quit from Quit Dartel, macOS only"] --> any{"A busy tab in any View"}
+    any -- no --> exit
+    any -- yes --> ask["Ask::Quit on the focused View"]
+    ask -- Enter --> request
     form["WindowEvent for the settings window"] --> settings["Settings runs egui"]
     settings -- "a changed Config" --> keep["App keeps the state file and applies the config"]
     handle --> empty{"Tabs left in the View"}
@@ -46,9 +51,12 @@ flowchart TD
 - `View::apply` keeps the font size that a zoom shortcut set in the window
   while the font size of the settings stays the same, so a color or a shortcut
   change leaves every zoom alone.
-- The close request of a window calls `Session::close` for each of its tabs.
-  A window whose last tab closed is removed, and the event loop exits after
-  the last window.
+- The close request of a window runs `View::close_window`, which calls
+  `Session::busy` for every tab of the window, so a command in a tab that is
+  not active counts. When one is busy, `Ask::Window` puts the question on the
+  banner, Enter calls `Session::close` for each tab, and Escape keeps the
+  window. Otherwise every tab closes at once. A window whose last tab closed
+  is removed, and the event loop exits after the last window.
 - Each `Gpu` creates its own wgpu instance, adapter, and device. `Gpu::new`
   picks the adapter for the surface of its window and builds the pipeline for
   the format of that surface, and the atlas and the uniform buffer hold the
@@ -61,6 +69,15 @@ flowchart TD
   proxy, and `App::command` runs `View::perform` on the focused window and then
   serves its request, as after a key event. `View::shortcut` calls the same
   `View::perform`, so a menu item and a shortcut do the same thing.
+- Quit Dartel is a `MenuItem` with the id `quit` and Command+Q, not the
+  predefined item of `muda`, which sends `terminate:` to the application and
+  so never reaches `App`. Its handler sends `Signal::Quit`, and `App::quit`
+  calls `Session::busy` for every tab of every window. When one is busy, the
+  focused window, or the last one when none has focus, comes to the front
+  with `Ask::Quit` on its banner, and Enter sets `Request::Quit`. Otherwise
+  `App::exit` runs at once. It closes every tab, drops the windows, the
+  settings window, and the control socket, and exits the event loop, so
+  `App::finish` after the key event looks its window up with `get`.
 - `Bar::bind` turns each `Shortcut` of `Config::keys` into the key equivalent
   of its item, at start and after every settings load. AppKit matches key
   equivalents before the key reaches the input method and the window, so a

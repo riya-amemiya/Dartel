@@ -28,11 +28,33 @@ impl View {
 
     pub(super) fn close_active(&mut self) {
         if self.session().busy() {
-            self.ask = Some(Ask::Close(self.session().id()));
-            self.palette = None;
-            self.window.request_redraw();
+            self.confirm(Ask::Close(self.session().id()));
         } else {
             self.close(self.active);
+        }
+    }
+
+    pub(super) fn close_window(&mut self) {
+        if self.busy() {
+            self.confirm(Ask::Window);
+        } else {
+            self.close_tabs();
+        }
+    }
+
+    pub(super) fn busy(&self) -> bool {
+        self.tabs.iter().any(|tab| tab.session.busy())
+    }
+
+    pub(super) fn confirm(&mut self, ask: Ask) {
+        self.ask = Some(ask);
+        self.palette = None;
+        self.window.request_redraw();
+    }
+
+    pub(super) fn close_tabs(&mut self) {
+        for tab in self.tabs.drain(..) {
+            tab.session.close();
         }
     }
 
@@ -46,6 +68,9 @@ impl View {
                         self.close(index);
                     }
                 }
+                Some(Ask::Window) => self.close_tabs(),
+                #[cfg(target_os = "macos")]
+                Some(Ask::Quit) => self.request = Some(Request::Quit),
                 None => {}
             },
             (Key::Named(NamedKey::Backspace), Some(Ask::Path { path, .. })) => {
@@ -60,7 +85,9 @@ impl View {
                     path.push_str(text);
                 }
             }
-            (_, Some(Ask::Close(_)) | None) => {}
+            (_, Some(Ask::Close(_) | Ask::Window) | None) => {}
+            #[cfg(target_os = "macos")]
+            (_, Some(Ask::Quit)) => {}
         }
         self.window.request_redraw();
     }

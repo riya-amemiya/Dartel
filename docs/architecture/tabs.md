@@ -108,7 +108,8 @@ flowchart TD
   session id instead of closing, the banner shows the question, and Enter
   finds the tab by the id, so a tab switch in between does not close another
   tab. `View::close` drops the question when that tab closes first. The
-  control socket and the close request of a window close without asking.
+  control socket closes without asking. The close request of a window and
+  Quit Dartel on macOS ask in the same way for every tab they would close.
 - A new session starts in the directory that the shell of the active tab
   reported with OSC 7, when the host in the report is empty, `localhost`, or
   the name of this machine. `Term::directory` holds the report.

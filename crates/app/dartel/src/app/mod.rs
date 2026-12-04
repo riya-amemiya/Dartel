@@ -65,6 +65,8 @@ enum Request {
     Window(Option<PathBuf>),
     Apply(Box<Config>),
     Settings,
+    #[cfg(target_os = "macos")]
+    Quit,
 }
 
 #[derive(Default)]
@@ -86,8 +88,14 @@ enum Transfer {
 }
 
 enum Ask {
-    Path { transfer: Transfer, path: String },
+    Path {
+        transfer: Transfer,
+        path: String,
+    },
     Close(u64),
+    Window,
+    #[cfg(target_os = "macos")]
+    Quit,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

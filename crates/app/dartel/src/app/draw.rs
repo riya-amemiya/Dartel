@@ -38,6 +38,11 @@ impl View {
             (Some(Ask::Close(_)), _, _) => {
                 Some(words(self.config.language).close_running.to_owned())
             }
+            (Some(Ask::Window), _, _) => {
+                Some(words(self.config.language).close_window_running.to_owned())
+            }
+            #[cfg(target_os = "macos")]
+            (Some(Ask::Quit), _, _) => Some(words(self.config.language).quit_running.to_owned()),
             (None, Some(Mode::Search(search)), _) => Some(format!(
                 "{}{}{}  {}/{}",
                 words(self.config.language).find,

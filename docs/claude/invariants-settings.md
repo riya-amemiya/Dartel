@@ -29,7 +29,9 @@
   `Bar::bind` gives each item the shortcut of its action from `Config::keys`,
   again after every load. A menu item sends `Signal::Menu` through the event
   loop proxy, and `App::command` runs `View::perform` on the focused window,
-  the same function a key press reaches through `View::shortcut`. A key that
+  the same function a key press reaches through `View::shortcut`. Quit Dartel
+  is the one item without an action. Its id is `quit`, it sends
+  `Signal::Quit`, and its Command+Q stays outside `Config::keys`. A key that
   matches a menu item never reaches `View::key`. `App::about_to_wait` sets the
   check mark of Allow Mouse Reporting from the active tab of the focused
   window, and `Bar::check` touches the menu only when the mark changes.
