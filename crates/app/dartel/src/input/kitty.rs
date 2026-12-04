@@ -3,8 +3,6 @@ use winit::event::{ElementState, KeyEvent, Modifiers};
 use winit::keyboard::{Key, KeyCode, KeyLocation, NamedKey, PhysicalKey};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
-use super::meta;
-
 const LAYOUT: [(KeyCode, char); 47] = [
     (KeyCode::KeyA, 'a'),
     (KeyCode::KeyB, 'b'),
@@ -183,7 +181,7 @@ fn identified(event: &KeyEvent) -> Option<keys::Key> {
     })
 }
 
-pub(super) fn stroke(event: &KeyEvent, modifiers: Modifiers) -> Option<Stroke<'_>> {
+pub(super) fn stroke(event: &KeyEvent, modifiers: Modifiers, alt: bool) -> Option<Stroke<'_>> {
     let state = modifiers.state();
     let key = identified(event)?;
     let pressed = event.state == ElementState::Pressed;
@@ -203,7 +201,7 @@ pub(super) fn stroke(event: &KeyEvent, modifiers: Modifiers) -> Option<Stroke<'_
         text: event.text.as_deref().unwrap_or_default(),
         modifiers: [
             (SHIFT, matches!(key, keys::Key::Shift(_)), state.shift_key()),
-            (ALT, matches!(key, keys::Key::Alt(_)), meta(modifiers)),
+            (ALT, matches!(key, keys::Key::Alt(_)), alt),
             (
                 CTRL,
                 matches!(key, keys::Key::Control(_)),

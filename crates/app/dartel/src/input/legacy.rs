@@ -3,8 +3,6 @@ use winit::event::{KeyEvent, Modifiers};
 use winit::keyboard::{Key, NamedKey};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
-use super::meta;
-
 fn is_control(text: &str) -> bool {
     text.bytes()
         .next()
@@ -46,9 +44,13 @@ fn tilde(level: u8, code: u8) -> Vec<u8> {
     }
 }
 
-pub(super) fn named(key: NamedKey, modifiers: Modifiers, modes: Modes) -> Option<Vec<u8>> {
+pub(super) fn named(
+    key: NamedKey,
+    modifiers: Modifiers,
+    alt: bool,
+    modes: Modes,
+) -> Option<Vec<u8>> {
     let state = modifiers.state();
-    let alt = meta(modifiers);
     let level =
         1 + u8::from(state.shift_key()) + 2 * u8::from(alt) + 4 * u8::from(state.control_key());
     let application = modes.contains(Modes::APP_CURSOR);
@@ -87,7 +89,7 @@ pub(super) fn named(key: NamedKey, modifiers: Modifiers, modes: Modes) -> Option
     })
 }
 
-pub(super) fn character(event: &KeyEvent, modifiers: Modifiers) -> Option<Vec<u8>> {
+pub(super) fn character(event: &KeyEvent, modifiers: Modifiers, alt: bool) -> Option<Vec<u8>> {
     let text = event
         .text_with_all_modifiers()
         .or(event.text.as_deref())
@@ -96,7 +98,7 @@ pub(super) fn character(event: &KeyEvent, modifiers: Modifiers) -> Option<Vec<u8
         && !is_control(text)
         && let Some(code) = control_code(&event.key_without_modifiers())
     {
-        return Some(prefixed(meta(modifiers), &[code]));
+        return Some(prefixed(alt, &[code]));
     }
-    (!text.is_empty()).then(|| prefixed(meta(modifiers), text.as_bytes()))
+    (!text.is_empty()).then(|| prefixed(alt, text.as_bytes()))
 }

@@ -2,8 +2,8 @@ use dartel_color::Rgb;
 
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
-    ACTIONS, COLUMNS, Config, FALLBACK_NAMES, FONT_SIZE, LINES, Language, NAME_BYTES, PADDING,
-    SCROLLBACK,
+    ACTIONS, COLUMNS, Config, FALLBACK_NAMES, FONT_SIZE, LINES, Language, Meta, NAME_BYTES,
+    PADDING, SCROLLBACK,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -86,6 +86,7 @@ mod id {
     pub(super) const CURSOR: u16 = 13;
     pub(super) const ANSI: u16 = 14;
     pub(super) const SHORTCUT: u16 = 15;
+    pub(super) const OPTION_AS_META: u16 = 29;
 }
 
 fn fallback(bytes: &[u8]) -> Option<(Vec<String>, &[u8])> {
@@ -267,6 +268,10 @@ fn records(mut bytes: &[u8]) -> Config {
                 &mut config.ansi,
                 fixed::<48>(value).map(|bytes| rgbs(&bytes)),
             ),
+            id::OPTION_AS_META => update(
+                &mut config.option_as_meta,
+                fixed(value).and_then(|[byte]| pick(byte, &Meta::ALL)),
+            ),
             id::SHORTCUT => {
                 if let Some((pair, name)) = value.split_first_chunk::<2>()
                     && let Some(action) = named(name)
@@ -320,6 +325,7 @@ fn released(bytes: &[u8]) -> Option<Config> {
         clipboard_read: switches.get(2).map_or(Some(base.clipboard_read), |&byte| {
             pick(byte, &[false, true])
         })?,
+        option_as_meta: base.option_as_meta,
         font_family: str::from_utf8(family).ok()?.to_owned(),
         font_fallback,
         font_size: f64::from_le_bytes(*font_size),
@@ -401,6 +407,9 @@ impl Config {
             for rgb in &self.ansi {
                 value.extend_from_slice(&[rgb.r, rgb.g, rgb.b]);
             }
+        });
+        record(&mut bytes, id::OPTION_AS_META, |value| {
+            value.push(self.option_as_meta as u8);
         });
         for action in Action::ALL {
             record(&mut bytes, id::SHORTCUT, |value| {
