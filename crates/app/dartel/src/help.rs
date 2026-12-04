@@ -56,6 +56,11 @@ on colors.background, the thresholds of WCAG 2.2 success criteria 1.4.3 and
 1.4.11, and for a font that is not installed, with the closest installed
 family. load scans the installed fonts for that check.
 
+Dartel keeps a record of the keys that the settings window changed since the
+last load or save, and both commands clear it. load also prints a warning for
+each such key that the load gives another value, with the value in use and the
+value after the load, and loads the file all the same.
+
 FILE defaults to $XDG_CONFIG_HOME/dartel/dartel.toml, or
 ~/.config/dartel/dartel.toml when the variable is unset. The kept settings live
 in $XDG_STATE_HOME/dartel/settings.bin, or ~/.local/state/dartel/settings.bin.

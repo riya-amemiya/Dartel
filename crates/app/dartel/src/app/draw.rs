@@ -50,6 +50,10 @@ impl View {
             (Some(Ask::Close(_)), _, _) => {
                 Some((words(self.config.language).close_running.to_owned(), true))
             }
+            (Some(Ask::Load { keys, .. }), _, _) => {
+                let [start, separator, end] = words(self.config.language).load_drops;
+                Some((format!("{start}{}{end}", keys.join(separator)), true))
+            }
             (Some(Ask::Window), _, _) => Some((
                 words(self.config.language).close_window_running.to_owned(),
                 true,

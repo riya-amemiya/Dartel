@@ -24,7 +24,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use dartel_config::{Locations, Parsed};
+use dartel_config::{Config, Locations, Parsed};
 use dartel_control::remote;
 use dartel_icat::Window;
 use winit::event_loop::EventLoop;
@@ -77,7 +77,20 @@ fn run() -> Result<(), Box<dyn Error>> {
 fn save(file: Option<&OsString>) -> Result<(), Box<dyn Error>> {
     let locations = locations()?;
     let file = file.map_or(locations.file, PathBuf::from);
-    dartel_config::save(&dartel_config::active(&locations.state), &file)?;
+    let config = dartel_config::active(&locations.state);
+    dartel_config::save(&config, &file)?;
+    if !config.changes.is_empty() {
+        dartel_config::keep(
+            &Config {
+                changes: Vec::new(),
+                ..config
+            },
+            &locations.state,
+        )?;
+        if let Some(directory) = locations.state.parent() {
+            reload::notify(directory);
+        }
+    }
     println!("settings saved to {}", file.display());
     Ok(())
 }
@@ -86,6 +99,7 @@ fn load(file: Option<&OsString>) -> Result<(), Box<dyn Error>> {
     let locations = locations()?;
     let file = file.map_or(locations.file, PathBuf::from);
     let library = app::scan()?;
+    let current = dartel_config::active(&locations.state);
     let Parsed { config, warnings } =
         dartel_config::load(&file, &locations.state).map_err(|error| match error {
             dartel_config::Error::Toml(errors) => errors
@@ -105,6 +119,9 @@ fn load(file: Option<&OsString>) -> Result<(), Box<dyn Error>> {
         .names();
     for warning in warnings.iter().chain(&config.warnings(&installed)) {
         eprintln!("dartel: warning: {warning}");
+    }
+    for dropped in current.dropped(&config) {
+        eprintln!("dartel: warning: {dropped}");
     }
     println!("settings loaded from {}", file.display());
     Ok(())

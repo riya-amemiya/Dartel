@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use dartel_color::Rgb;
 use dartel_config::{
-    Action, Config, CursorShape, Hold, Key, Keys, Language, Ligatures, Meta, Modifiers, Mouse,
-    Named, Paste, Shortcut, active, keep,
+    Action, Change, Config, CursorShape, Hold, Key, Keys, Language, Ligatures, Meta, Modifiers,
+    Mouse, Named, Paste, Shortcut, active, keep,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -34,6 +34,7 @@ const CELL_WIDTH: u16 = 26;
 const LIGATURES: u16 = 27;
 const OPTION_AS_META: u16 = 29;
 const HIDE_WHILE_TYPING: u16 = 30;
+const CHANGE: u16 = 64;
 const MODIFIER_BITS: [(Modifiers, u8); 4] = [
     (Modifiers::CMD, 1),
     (Modifiers::CTRL, 2),
@@ -197,6 +198,7 @@ fn custom() -> Config {
             hide_while_typing: true,
         },
         keys: alternative(),
+        changes: Vec::new(),
     }
 }
 
@@ -264,6 +266,30 @@ fn confirming() -> Config {
         paste: Paste { confirm: true },
         ..custom()
     }
+}
+
+fn change(key: &str, before: &str) -> Change {
+    Change {
+        key: key.to_owned(),
+        before: before.to_owned(),
+    }
+}
+
+fn tracking() -> Config {
+    Config {
+        changes: vec![
+            change("font.size", "13"),
+            change("font.family", "\u{30e1}\u{30a4}\u{30ea}\u{30aa}"),
+        ],
+        ..custom()
+    }
+}
+
+fn change_record(key: &str, before: &str) -> (u16, Vec<u8>) {
+    let mut value = vec![key.len() as u8];
+    value.extend_from_slice(key.as_bytes());
+    value.extend_from_slice(before.as_bytes());
+    (CHANGE, value)
 }
 
 fn portable() -> Keys {
@@ -1540,5 +1566,129 @@ fn keep_creates_the_directory_of_the_state_file() {
     let state = directory.join("dartel/settings.bin");
     keep(&custom(), &state).unwrap();
     assert_eq!(active(&state), custom());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn encode_writes_no_change_record_without_changes() {
+    assert!(
+        records(&custom().encode())
+            .iter()
+            .all(|record| record.0 != CHANGE)
+    );
+}
+
+#[test]
+fn encode_writes_one_change_record_for_each_change_after_the_paste_confirmation() {
+    let records = records(&tracking().encode());
+    assert_eq!(
+        records[25 + Action::ALL.len()..],
+        [
+            (PASTE_CONFIRM, vec![0]),
+            change_record("font.size", "13"),
+            change_record("font.family", "\u{30e1}\u{30a4}\u{30ea}\u{30aa}"),
+        ]
+    );
+}
+
+#[test]
+fn encode_writes_a_change_as_the_length_of_its_key_its_key_and_its_value_before() {
+    let records = records(&tracking().encode());
+    assert_eq!(
+        records[26 + Action::ALL.len()],
+        (CHANGE, b"\x09font.size13".to_vec())
+    );
+}
+
+#[test]
+fn encoded_changes_decode_to_the_same_changes() {
+    assert_eq!(Config::decode(&tracking().encode()), Some(tracking()));
+}
+
+#[test]
+fn decode_reads_no_changes_from_records_without_change_records() {
+    assert_eq!(
+        edited_from(&tracking(), |records| records
+            .retain(|record| record.0 != CHANGE))
+        .changes,
+        []
+    );
+}
+
+#[test]
+fn decode_reads_no_changes_from_the_layouts_of_released_versions() {
+    for bytes in [
+        layout_of_0_7_2(&sample()),
+        layout_of_0_5_0(&sample()),
+        layout_of_0_2_1(&sample()),
+    ] {
+        assert_eq!(Config::decode(&bytes).unwrap().changes, []);
+    }
+}
+
+#[test]
+fn decode_reads_the_settings_beside_change_records_as_without_them() {
+    assert_eq!(
+        Config {
+            changes: Vec::new(),
+            ..Config::decode(&tracking().encode()).unwrap()
+        },
+        custom()
+    );
+}
+
+#[test]
+fn decode_reads_change_records_before_the_other_records() {
+    let (mut changes, others): (Records, Records) = records(&tracking().encode())
+        .into_iter()
+        .partition(|record| record.0 == CHANGE);
+    changes.extend(others);
+    assert_eq!(Config::decode(&assembled(&changes)), Some(tracking()));
+}
+
+#[test]
+fn decode_skips_a_change_record_it_cannot_read() {
+    for value in [
+        &[][..],
+        &[5, b'a'],
+        &[0, b'1', b'3'],
+        &[2, 0xff, 0xfe, b'1'],
+        &[1, b'a', 0xff],
+    ] {
+        assert_eq!(
+            edited_from(&custom(), |records| records.push((CHANGE, value.to_vec()))),
+            custom()
+        );
+    }
+}
+
+#[test]
+fn decode_keeps_an_empty_value_before_a_change() {
+    assert_eq!(
+        edited_from(&custom(), |records| records
+            .push(change_record("keys.paste", "")))
+        .changes,
+        [change("keys.paste", "")]
+    );
+}
+
+#[test]
+fn decode_keeps_the_first_of_two_change_records_of_one_key() {
+    assert_eq!(
+        edited_from(&custom(), |records| {
+            records.push(change_record("font.size", "13"));
+            records.push(change_record("font.size", "20"));
+        })
+        .changes,
+        [change("font.size", "13")]
+    );
+}
+
+#[test]
+fn kept_changes_come_back_from_the_state_file() {
+    let directory = scratch("keep-changes");
+    let state = directory.join("settings.bin");
+    keep(&tracking(), &state).unwrap();
+    assert_eq!(active(&state).changes, tracking().changes);
     fs::remove_dir_all(directory).unwrap();
 }

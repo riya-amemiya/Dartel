@@ -7,8 +7,8 @@ mod to_toml;
 mod warnings;
 
 pub use dartel_toml as toml;
-pub use edit::Setting;
-pub use files::{Error, Locations, active, expand, keep, load, save};
+pub use edit::{Change, Dropped, Setting};
+pub use files::{Error, Locations, active, expand, keep, load, read, save};
 pub use keys::{Action, Key, Keys, Modifiers, Named, Shortcut};
 pub use to_toml::quoted;
 pub use warnings::{Issue, Parsed, Warning};
@@ -174,6 +174,7 @@ pub struct Config {
     pub cursor_blink: bool,
     pub mouse: Mouse,
     pub keys: Keys,
+    pub changes: Vec<Change>,
 }
 
 impl Default for Config {
@@ -209,6 +210,7 @@ impl Default for Config {
                 hide_while_typing: true,
             },
             keys: Keys::default(),
+            changes: Vec::new(),
         }
     }
 }

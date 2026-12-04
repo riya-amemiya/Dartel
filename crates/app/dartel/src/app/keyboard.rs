@@ -165,7 +165,7 @@ impl View {
                 search.query.push_str(text);
                 self.find();
             }
-            (Some(Ask::Close(_) | Ask::Window | Ask::Paste { .. }), _)
+            (Some(Ask::Close(_) | Ask::Load { .. } | Ask::Window | Ask::Paste { .. }), _)
             | (None, Some(Mode::Copy(_))) => {}
             #[cfg(target_os = "macos")]
             (Some(Ask::Quit), _) => {}
