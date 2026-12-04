@@ -221,7 +221,10 @@ it, so open the one whose work matches the change.
   anger, such as why a change was not made, gets no reason and no motive,
   because the work it points at is the answer.
 - The list of work the maintainer handed over stays the instruction until
-  every item is merged. Do not ask what to do next while an item remains.
+  every item is merged. A pull request that the maintainer closed or refused
+  is not merged and takes no item off the list, so its work is opened again
+  at once as a new pull request. Do not ask what to do next while an item
+  remains.
 - macOS is the first priority. A change keeps both CI targets passing.
 - Measure throughput before and after touching the hot paths, which are
   `Parser::ground`, `Parser::csi`, `Term::write_ascii`, `Term::write_chars`,
