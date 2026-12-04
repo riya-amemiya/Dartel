@@ -229,6 +229,11 @@ impl Scene {
         self.fonts.families()
     }
 
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
+        self.fonts.names()
+    }
+
     pub fn interface_fonts(&mut self) -> egui::FontDefinitions {
         crate::form::definitions(self.fonts.interface())
     }

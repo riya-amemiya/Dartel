@@ -19,14 +19,24 @@ Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so 
 - The control socket, clipboard reading, and the blinking of the cursor are checkboxes.
 - Claude Code skill under General has an Export button. It writes a Claude Code skill that describes the `dartel` subcommands to `.claude/skills/dartel/SKILL.md` in the directory named by `HOME`, creates the directories that are missing, and replaces the file when it exists, so pressing the button again puts back the text of the running Dartel. Under the button, the window shows the path it wrote, or the error in English. The button changes no setting.
 - The sizes and the scrollback limit are number fields that change by dragging or by typing.
-- Each color is a swatch that opens a color picker, with a field beside it that holds its hex code. A code typed into the field, such as `#212733`, applies when Enter is pressed or the field loses focus. A code that a load would refuse shows the same message at the bottom of the window, and the field goes back to the color in use.
+- Each color is a swatch that opens a color picker, with a field beside it that holds its hex code. A code typed into the field, such as `#212733`, applies when Enter is pressed or the field loses focus. A code that a load would refuse shows the same message at the bottom of the window, and the field goes back to the color in use. A code with an alpha channel applies without it, and the bottom of the window says that the alpha is ignored.
 - Each shortcut is a text field in the form described in [Shortcuts](shortcuts.md), applied with Enter. A shortcut that a load would reject is put back, and the bottom of the window shows the reason in English.
+
+The bottom of the window also lists the warnings described below about the contrast and the fonts of the settings in use, and the list follows every change.
 
 A change reaches every open window of every running Dartel as a load does, and it is kept for the next start. A change other than the font size keeps the size that the font size shortcuts set, and a change of the font size sets every window to the new size. The settings window never writes the TOML file, and a save writes the changed settings to it.
 
 `interface.language` chooses English or Japanese for the menu bar, the settings window, the prompts, and the notices. Error messages stay in English. With `"ja"`, every shell that Dartel starts afterwards gets `LANG=ja_JP.UTF-8`, so programs in it that choose their language from `LANG` show Japanese too.
 
-A file may leave out any key, and a missing key keeps its default. An unknown key, a wrong type, or a value outside its range stops the load with the line number, and the kept result stays as it was.
+A file may leave out any key, and a missing key keeps its default. An unknown key, a wrong type, a value outside its range, an empty `font.family`, a font named twice in `font.fallback`, and a shortcut that would take a key from typing stop the load, and the kept result stays as it was. The load reports every such error of the file at once, each with its line number, in the order of the lines. A TOML syntax error ends the reading at its line, so it is reported alone. An unknown key, action, shade, modifier, key name, or language code that is close to a known one comes with the closest name, such as ``line 2: unknown key `font.szie`, did you mean `font.size`?``.
+
+A load also reports warnings, which never stop it:
+
+- A color written as `#RRGGBBAA`, with its line number, because the alpha is ignored.
+- `colors.foreground` on `colors.background` with a contrast ratio below 4.5:1, and `colors.cursor` on `colors.background` below 3:1. These are the thresholds of success criteria 1.4.3 Contrast (Minimum) and 1.4.11 Non-text Contrast of [WCAG 2.2](https://www.w3.org/TR/WCAG22/). The ANSI colors are not checked.
+- A `font.family` or `font.fallback` name that is not installed, with the closest installed family when one is close. The name must match the installed name exactly, including its case.
+
+`dartel config load` prints each error, or each warning after `warning:`, on its own line of standard error. A load in a window shows each error or warning as its own notice after the previous one, and the settings window lists the warnings at its bottom. To check the font names, `dartel config load` scans the installed fonts, as the window does when it starts.
 
 ```toml
 [interface]
@@ -125,8 +135,8 @@ fullscreen = "cmd+ctrl+f"
 | `interface.language` | `"en"` for English or `"ja"` for Japanese | `"en"` |
 | `control.enabled` | `true` opens the [control socket](control-socket.md), `false` keeps it closed | `false` |
 | `clipboard.read` | `true` answers an OSC 52 query with the clipboard, `false` ignores it | `false` |
-| `font.family` | A font family name | `Menlo` on macOS, `DejaVu Sans Mono` on Linux |
-| `font.fallback` | An array of at most 16 font family names, each 1 to 255 bytes of UTF-8 | `[]` |
+| `font.family` | A font family name that is not empty | `Menlo` on macOS, `DejaVu Sans Mono` on Linux |
+| `font.fallback` | An array of at most 16 different font family names, each 1 to 255 bytes of UTF-8 | `[]` |
 | `font.size` | 4 to 96 | 13 |
 | `window.columns` | 2 to 1000 | 80 |
 | `window.lines` | 1 to 1000 | 24 |
@@ -135,7 +145,7 @@ fullscreen = "cmd+ctrl+f"
 | `keyboard.option-as-meta` | `"left"`, `"right"`, `"both"`, or `"none"`, the Option keys that are Meta on macOS, as described in [Keyboard](keyboard.md). Linux keeps it and ignores it | `"left"` |
 | `cursor.shape` | `"block"`, `"bar"`, or `"underline"` | `"block"` |
 | `cursor.blink` | `true` blinks the cursor, `false` keeps it steady | `false` |
-| `colors.*` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored | The values above |
+| `colors.*` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored and a warning | The values above |
 | `keys.*` | A shortcut as described in [Shortcuts](shortcuts.md), or `""` for none | The values above on macOS, with `ctrl+shift` in place of `cmd` on Linux, except `fullscreen`, which is `ctrl+shift+f11` there |
 
 A program in a tab copies text to the clipboard with `OSC 52 ; c ; base64 ST`, whatever the setting. A program asks for the clipboard with `OSC 52 ; c ; ? ST`. While `clipboard.read` is `true`, Dartel answers from the system clipboard with `OSC 52 ; c ; base64 ST`, whatever selection the query names, where the base64 holds the clipboard text in UTF-8 and the answer ends with BEL when the query ended with BEL. The base64 is empty when the clipboard is empty or cannot be read. While the setting is `false`, a query gets no answer. It is `false` by default because any program that runs in a tab, including one on a remote host reached over ssh, can read what the user copied while it is `true`.

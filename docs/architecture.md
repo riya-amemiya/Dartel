@@ -133,7 +133,7 @@ flowchart TD
 | `dartel-color` | `lib` | `Rgb` and its color specifications, the packed `Color` of a style, and `Palette` with the xterm 256-color table |
 | `dartel-keys` | `lib` | The kitty keyboard protocol encoding of one key stroke |
 | `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, the shell named by `SHELL`, the window size of a terminal, resize, hangup, the check of the foreground job on the PTY and on a copy of its master, and the host name |
-| `dartel-config` | `lib`, `edit`, `files`, `from_toml`, `keys`, `state`, `to_toml` | Settings, the language, the one-key edits that check a shortcut, the saved state, and the file locations |
+| `dartel-config` | `lib`, `edit`, `files`, `from_toml`, `keys`, `state`, `to_toml`, `warnings` | Settings, the language, the one-key edits that check a shortcut, every error of a file with suggestions, the warnings about alpha, contrast, and fonts, the saved state, and the file locations |
 | `dartel-toml` | `lib`, `parser` | TOML parser |
 | `dartel-control` | `lib`, `wire`, `remote` | Requests and replies of the control socket, their wire format, and the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, and `title` subcommands with their argument parsing and socket discovery |
 | `dartel-palette` | `lib` | The record of use of the command palette, the filtering and ranking of its actions, and the filter of output lines |

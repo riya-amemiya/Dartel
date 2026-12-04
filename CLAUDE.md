@@ -184,8 +184,9 @@ it, so open the one whose work matches the change.
   take it from the next `hc-internal` release, so both projects run it.
   `docs/architecture/code-taken-from-happy-cracking-and-umt-rust.md` lists
   what comes from `hc-internal` and the one design that was ported instead.
-- `umt_rust` already provides hex color parsing and base64 decoding. Prefer it
-  over a new dependency when it has the function. `umt_from_base64` returns a
+- `umt_rust` already provides hex color parsing, base64 decoding, edit
+  distances, fuzzy search, and contrast ratios. Prefer it over a new
+  dependency when it has the function. `umt_from_base64` returns a
   UTF-8 string, so binary payloads go through `dartel-base64`.
 - The settings file has no parser dependency outside the workspace.
   `dartel-toml` parses TOML for `dartel-config`, and a new setting needs a

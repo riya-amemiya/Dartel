@@ -26,8 +26,19 @@
 - A shortcut field and the code field of a color are checked on focus loss
   through `Config::with`, so the window accepts the shortcuts and colors a
   load accepts, with the same message, and a refused text goes back to the
-  value in the draft. `Settings::colors` holds the text of each code field,
-  and a change in the color picker writes the new code into it.
+  value in the draft. A field whose text already is the value in the draft
+  is not checked again, because egui can report the focus loss of the same
+  field in two frames, and a second check of the restored text would clear
+  the message of the first. `Settings::colors` holds the text of each code
+  field, and a change in the color picker writes the new code into it.
+- The bottom panel shows `Settings::message`, the error of the last check,
+  in the error color of egui, and under it the warnings of the last check in
+  `Settings::typed` and the warnings of the applied `Config` in
+  `Settings::warnings`, in the warning color. `Settings::new` takes the
+  installed family names from `Scene::names` of the window that asked, and
+  `Settings::warnings` is computed from them again whenever the applied
+  `Config` changes, in `Settings::adopt` and when `Settings::redraw` hands
+  the draft over. The warnings stay in English, as the error messages do.
 - The Export button of Claude Code skill calls `skill::export` with the
   home directory of the window that opened the settings window, which writes
   the embedded `SKILL.md` on the UI thread. `Settings::exported` keeps the

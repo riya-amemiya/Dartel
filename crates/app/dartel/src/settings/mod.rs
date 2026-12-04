@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use dartel_config::{Action, Config};
+use dartel_config::{Action, Config, Warning};
 use dartel_render::Form;
 use dartel_term::Rgb;
 use egui::{Context, FontDefinitions, OutputCommand, ViewportId};
@@ -29,7 +29,10 @@ pub struct Settings {
     colors: Vec<String>,
     families: Vec<String>,
     fonts: Vec<String>,
+    installed: Vec<String>,
     message: Option<String>,
+    typed: Vec<Warning>,
+    warnings: Vec<Warning>,
     home: Option<PathBuf>,
     exported: Option<Result<PathBuf, String>>,
     modifiers: ModifiersState,
@@ -76,6 +79,7 @@ impl Settings {
         event_loop: &ActiveEventLoop,
         config: Config,
         families: Vec<(String, bool)>,
+        installed: Vec<String>,
         fonts: FontDefinitions,
         home: Option<PathBuf>,
     ) -> Result<Settings, Box<dyn Error>> {
@@ -105,6 +109,7 @@ impl Settings {
             state,
             keys: shortcut_texts(&config),
             colors: color_texts(&config),
+            warnings: config.warnings(&installed),
             draft: config.clone(),
             config,
             families: families
@@ -113,7 +118,9 @@ impl Settings {
                 .map(|(name, _)| name.clone())
                 .collect(),
             fonts: families.into_iter().map(|(name, _)| name).collect(),
+            installed,
             message: None,
+            typed: Vec::new(),
             home,
             exported: None,
             modifiers: ModifiersState::empty(),
@@ -151,6 +158,7 @@ impl Settings {
         self.draft = config.clone();
         self.keys = shortcut_texts(config);
         self.colors = color_texts(config);
+        self.warnings = config.warnings(&self.installed);
         self.window.request_redraw();
     }
 
@@ -230,6 +238,7 @@ impl Settings {
         }
         (self.draft != self.config && context.dragged_id().is_none()).then(|| {
             self.config = self.draft.clone();
+            self.warnings = self.config.warnings(&self.installed);
             self.draft.clone()
         })
     }

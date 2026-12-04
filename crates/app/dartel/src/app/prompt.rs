@@ -1,4 +1,6 @@
-use dartel_config::Config;
+use std::iter;
+
+use dartel_config::{Config, Parsed};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
@@ -120,27 +122,48 @@ impl View {
     fn transfer(&mut self, transfer: Transfer, path: &str) {
         let path = dartel_config::expand(path, self.home.as_deref());
         let words = words(self.config.language);
-        let message = match (transfer, &self.locations) {
-            (Transfer::Save, _) => match dartel_config::save(&self.config, &path) {
+        let messages = match (transfer, &self.locations) {
+            (Transfer::Save, _) => vec![match dartel_config::save(&self.config, &path) {
                 Ok(()) => format!("{}{}{}", words.saved[0], path.display(), words.saved[1]),
                 Err(error) => format!("settings were not saved: {error}"),
-            },
+            }],
             (Transfer::Load, Some(locations)) => {
                 match dartel_config::load(&path, &locations.state) {
-                    Ok(config) => {
+                    Ok(Parsed { config, warnings }) => {
                         if let Some(directory) = locations.state.parent() {
                             reload::announce(directory);
                         }
+                        let messages = iter::once(format!(
+                            "{}{}{}",
+                            words.loaded[0],
+                            path.display(),
+                            words.loaded[1]
+                        ))
+                        .chain(
+                            warnings
+                                .iter()
+                                .chain(&config.warnings(&self.scene.names()))
+                                .map(ToString::to_string),
+                        )
+                        .collect();
                         self.request = Some(Request::Apply(Box::new(config)));
-                        format!("{}{}{}", words.loaded[0], path.display(), words.loaded[1])
+                        messages
                     }
-                    Err(error) => format!("settings were not loaded: {error}"),
+                    Err(dartel_config::Error::Toml(errors)) => errors
+                        .iter()
+                        .enumerate()
+                        .map(|(index, error)| match index {
+                            0 => format!("settings were not loaded: {error}"),
+                            _ => error.to_string(),
+                        })
+                        .collect(),
+                    Err(error) => vec![format!("settings were not loaded: {error}")],
                 }
             }
             (Transfer::Load, None) => {
-                "settings were not loaded: the home directory is unknown".to_owned()
+                vec!["settings were not loaded: the home directory is unknown".to_owned()]
             }
         };
-        self.notify(message);
+        self.notify_each(messages);
     }
 }

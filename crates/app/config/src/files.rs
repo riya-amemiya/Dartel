@@ -5,20 +5,28 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::Config;
 use crate::toml;
+use crate::{Config, Parsed};
 
 #[derive(Debug)]
 pub enum Error {
     Io(io::Error),
-    Toml(toml::Error),
+    Toml(Vec<toml::Error>),
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::Io(error) => error.fmt(formatter),
-            Error::Toml(error) => error.fmt(formatter),
+            Error::Toml(errors) => {
+                for (index, error) in errors.iter().enumerate() {
+                    if index > 0 {
+                        formatter.write_str("; ")?;
+                    }
+                    error.fmt(formatter)?;
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -31,9 +39,9 @@ impl From<io::Error> for Error {
     }
 }
 
-impl From<toml::Error> for Error {
-    fn from(error: toml::Error) -> Error {
-        Error::Toml(error)
+impl From<Vec<toml::Error>> for Error {
+    fn from(errors: Vec<toml::Error>) -> Error {
+        Error::Toml(errors)
     }
 }
 
@@ -129,8 +137,8 @@ pub fn keep(config: &Config, state: &Path) -> io::Result<()> {
     replace(state, &config.encode())
 }
 
-pub fn load(file: &Path, state: &Path) -> Result<Config, Error> {
-    let config = Config::from_toml(&fs::read_to_string(file)?)?;
-    keep(&config, state)?;
-    Ok(config)
+pub fn load(file: &Path, state: &Path) -> Result<Parsed, Error> {
+    let parsed = Config::from_toml(&fs::read_to_string(file)?)?;
+    keep(&parsed.config, state)?;
+    Ok(parsed)
 }
