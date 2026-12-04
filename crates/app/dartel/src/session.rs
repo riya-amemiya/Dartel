@@ -9,7 +9,7 @@ use std::thread;
 
 #[cfg(target_os = "macos")]
 use dartel_config::Action;
-use dartel_config::Config;
+use dartel_config::{Config, CursorShape};
 use dartel_pty::{Foreground, Pty, Size, login_shell};
 use dartel_term::Term;
 use dartel_vt::Parser;
@@ -57,6 +57,17 @@ pub struct Handle {
 
 fn lock(term: &Mutex<Term>) -> MutexGuard<'_, Term> {
     term.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn style_cursor(term: &mut Term, config: &Config) {
+    term.set_default_cursor(
+        match config.cursor_shape {
+            CursorShape::Block => dartel_term::CursorShape::Block,
+            CursorShape::Bar => dartel_term::CursorShape::Bar,
+            CursorShape::Underline => dartel_term::CursorShape::Underline,
+        },
+        config.cursor_blink,
+    );
 }
 
 impl Shared {
@@ -149,6 +160,7 @@ impl Session {
         );
         term.set_cell_size(cell[0], cell[1]);
         term.set_clipboard_read(config.clipboard_read);
+        style_cursor(&mut term, config);
         let shared = Arc::new(Shared::new(term, pty.foreground()?));
         let (input, pending) = mpsc::channel::<Vec<u8>>();
         let mut writer = pty.writer()?;

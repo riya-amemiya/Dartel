@@ -297,13 +297,14 @@ impl Term {
     }
 
     fn set_cursor_style(&mut self, style: u16) {
-        self.cursor_shape = match style {
-            0..=2 => CursorShape::Block,
-            3 | 4 => CursorShape::Underline,
-            5 | 6 => CursorShape::Bar,
+        let (shape, blinking) = match style {
+            0 => (self.base_shape, self.base_blink),
+            1 | 2 => (CursorShape::Block, style == 1),
+            3 | 4 => (CursorShape::Underline, style == 3),
+            5 | 6 => (CursorShape::Bar, style == 5),
             _ => return,
         };
-        self.modes
-            .set(Modes::CURSOR_BLINK, style == 0 || style % 2 == 1);
+        self.cursor_shape = shape;
+        self.modes.set(Modes::CURSOR_BLINK, blinking);
     }
 }

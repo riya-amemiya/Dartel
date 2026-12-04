@@ -200,6 +200,8 @@ pub struct Term {
     fast_print: bool,
     last_char: Option<char>,
     cursor_shape: CursorShape,
+    base_shape: CursorShape,
+    base_blink: bool,
     title: String,
     directory: Option<(String, String)>,
     running: bool,
@@ -249,6 +251,8 @@ impl Term {
             fast_print: true,
             last_char: None,
             cursor_shape: CursorShape::default(),
+            base_shape: CursorShape::default(),
+            base_blink: false,
             title: String::new(),
             directory: None,
             running: false,
@@ -353,6 +357,17 @@ impl Term {
     #[must_use]
     pub fn modes(&self) -> Modes {
         self.modes
+    }
+
+    pub fn set_default_cursor(&mut self, shape: CursorShape, blinking: bool) {
+        if self.cursor_shape == self.base_shape
+            && self.modes.contains(Modes::CURSOR_BLINK) == self.base_blink
+        {
+            self.cursor_shape = shape;
+            self.modes.set(Modes::CURSOR_BLINK, blinking);
+        }
+        self.base_shape = shape;
+        self.base_blink = blinking;
     }
 
     #[must_use]

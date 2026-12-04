@@ -32,6 +32,7 @@ pub const SHADES: [&str; 8] = [
 const LANGUAGE_CODES: [&str; 2] = ["en", "ja"];
 const LANGUAGE_LOCALES: [Option<&str>; 2] = [None, Some("ja_JP.UTF-8")];
 const META_CODES: [&str; 4] = ["left", "right", "both", "none"];
+const SHAPE_NAMES: [&str; 3] = ["block", "bar", "underline"];
 const ACTIONS: usize = 34;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -73,6 +74,24 @@ impl Meta {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum CursorShape {
+    #[default]
+    Block,
+    Bar,
+    Underline,
+}
+
+impl CursorShape {
+    pub const ALL: [CursorShape; 3] =
+        [CursorShape::Block, CursorShape::Bar, CursorShape::Underline];
+
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        SHAPE_NAMES[self as usize]
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub language: Language,
@@ -90,6 +109,8 @@ pub struct Config {
     pub background: Rgb,
     pub cursor: Rgb,
     pub ansi: [Rgb; 16],
+    pub cursor_shape: CursorShape,
+    pub cursor_blink: bool,
     pub keys: Keys,
 }
 
@@ -112,6 +133,8 @@ impl Default for Config {
             background: palette.background,
             cursor: palette.cursor,
             ansi: std::array::from_fn(|index| palette.indexed(index as u8)),
+            cursor_shape: CursorShape::Block,
+            cursor_blink: false,
             keys: Keys::default(),
         }
     }

@@ -4,7 +4,8 @@ use std::path::PathBuf;
 
 use dartel_color::Rgb;
 use dartel_config::{
-    Action, Config, Key, Keys, Language, Meta, Modifiers, Named, Shortcut, active, keep,
+    Action, Config, CursorShape, Key, Keys, Language, Meta, Modifiers, Named, Shortcut, active,
+    keep,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -21,6 +22,8 @@ const SCROLLBACK: u16 = 10;
 const FOREGROUND: u16 = 11;
 const ANSI: u16 = 14;
 const SHORTCUT: u16 = 15;
+const CURSOR_SHAPE: u16 = 21;
+const CURSOR_BLINK: u16 = 22;
 const OPTION_AS_META: u16 = 29;
 const MODIFIER_BITS: [(Modifiers, u8); 4] = [
     (Modifiers::CMD, 1),
@@ -171,7 +174,31 @@ fn custom() -> Config {
         background: Rgb::new(4, 5, 6),
         cursor: Rgb::new(7, 8, 9),
         ansi: std::array::from_fn(|index| Rgb::new(index as u8, 100, 200)),
+        cursor_shape: CursorShape::Bar,
+        cursor_blink: true,
         keys: alternative(),
+    }
+}
+
+fn steady(config: Config) -> Config {
+    let base = Config::upgraded();
+    Config {
+        cursor_shape: base.cursor_shape,
+        cursor_blink: base.cursor_blink,
+        ..config
+    }
+}
+
+fn released(config: Config) -> Config {
+    let mut keys = config.keys;
+    keys.set(
+        Action::Fullscreen,
+        Config::upgraded().keys.get(Action::Fullscreen),
+    );
+    Config {
+        option_as_meta: Config::upgraded().option_as_meta,
+        keys,
+        ..steady(config)
     }
 }
 
@@ -203,19 +230,6 @@ fn sample() -> Config {
         font_family: "Test Mono".to_owned(),
         keys: portable(),
         ..Config::default()
-    }
-}
-
-fn released(config: Config) -> Config {
-    let mut keys = config.keys;
-    keys.set(
-        Action::Fullscreen,
-        Config::upgraded().keys.get(Action::Fullscreen),
-    );
-    Config {
-        option_as_meta: Config::upgraded().option_as_meta,
-        keys,
-        ..config
     }
 }
 
@@ -364,7 +378,7 @@ fn encode_writes_the_settings_under_their_ids_and_then_one_record_for_each_actio
         .map(|record| record.0)
         .collect();
     assert_eq!(
-        ids[..15],
+        ids[..17],
         [
             1,
             2,
@@ -380,22 +394,31 @@ fn encode_writes_the_settings_under_their_ids_and_then_one_record_for_each_actio
             12,
             13,
             14,
-            OPTION_AS_META
+            OPTION_AS_META,
+            CURSOR_SHAPE,
+            CURSOR_BLINK
         ]
     );
-    assert_eq!(ids[15..], [SHORTCUT; Action::ALL.len()]);
+    assert_eq!(ids[17..], [SHORTCUT; Action::ALL.len()]);
+}
+
+#[test]
+fn encode_writes_the_cursor_shape_and_blinking_as_one_byte_each() {
+    let records = records(&custom().encode());
+    assert_eq!(records[15], (CURSOR_SHAPE, vec![1]));
+    assert_eq!(records[16], (CURSOR_BLINK, vec![1]));
 }
 
 #[test]
 fn encode_writes_the_two_bytes_of_a_shortcut_before_the_name_of_its_action() {
     let records = records(&custom().encode());
-    assert_eq!(records[15], (SHORTCUT, b"\x08apaste".to_vec()));
-    assert_eq!(records[16], (SHORTCUT, b"\x0a\x93copy".to_vec()));
+    assert_eq!(records[17], (SHORTCUT, b"\x08apaste".to_vec()));
+    assert_eq!(records[18], (SHORTCUT, b"\x0a\x93copy".to_vec()));
 }
 
 #[test]
 fn encode_writes_two_zero_bytes_for_an_action_without_a_shortcut() {
-    assert_eq!(records(&custom().encode())[18].1, b"\x00\x00search");
+    assert_eq!(records(&custom().encode())[20].1, b"\x00\x00search");
 }
 
 #[test]
@@ -435,7 +458,7 @@ fn decode_skips_the_shortcut_of_an_unknown_action() {
 
 #[test]
 fn decode_reads_the_shortcuts_in_any_order() {
-    assert_eq!(edited(|records| records[15..].reverse()), custom());
+    assert_eq!(edited(|records| records[17..].reverse()), custom());
 }
 
 #[test]
@@ -519,6 +542,52 @@ fn decode_takes_the_upgrade_value_of_a_switch_other_than_zero_or_one() {
         replaced(CLIPBOARD_READ, &[2]).clipboard_read,
         Config::upgraded().clipboard_read
     );
+}
+
+#[test]
+fn decode_takes_the_upgrade_cursor_of_a_file_without_its_records() {
+    assert_eq!(
+        edited(|records| records.retain(|record| ![CURSOR_SHAPE, CURSOR_BLINK].contains(&record.0))),
+        steady(custom())
+    );
+}
+
+#[test]
+fn upgrade_cursor_is_a_steady_block() {
+    let base = Config::upgraded();
+    assert_eq!(
+        (base.cursor_shape, base.cursor_blink),
+        (CursorShape::Block, false)
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_value_of_a_cursor_shape_past_the_three() {
+    assert_eq!(
+        replaced(CURSOR_SHAPE, &[3]).cursor_shape,
+        Config::upgraded().cursor_shape
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_value_of_a_cursor_blink_byte_other_than_zero_or_one() {
+    assert_eq!(
+        replaced(CURSOR_BLINK, &[2]).cursor_blink,
+        Config::upgraded().cursor_blink
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_cursor_of_records_of_another_length() {
+    let decoded = edited(|records| {
+        for record in records
+            .iter_mut()
+            .filter(|record| [CURSOR_SHAPE, CURSOR_BLINK].contains(&record.0))
+        {
+            record.1.push(0);
+        }
+    });
+    assert_eq!(decoded, steady(custom()));
 }
 
 #[test]
@@ -651,7 +720,7 @@ fn decode_drops_the_shortcut_of_the_later_of_two_actions_with_one_shortcut() {
 fn decode_leaves_an_action_without_a_record_unbound_when_another_holds_its_upgrade_shortcut() {
     let mut records = unbound("copy-mode");
     let taken = pair(Config::upgraded().keys.get(Action::CopyMode));
-    records[15].1[..2].copy_from_slice(&taken);
+    records[17].1[..2].copy_from_slice(&taken);
     let keys = Config::decode(&assembled(&records)).unwrap().keys;
     assert_eq!(
         keys.get(Action::Paste),

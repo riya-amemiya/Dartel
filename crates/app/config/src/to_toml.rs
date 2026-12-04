@@ -40,7 +40,7 @@ impl Config {
     #[must_use]
     pub fn to_toml(&self) -> String {
         let mut text = format!(
-            "[interface]\nlanguage = {}\n\n[control]\nenabled = {}\n\n[clipboard]\nread = {}\n\n[font]\nfamily = {}\nfallback = {}\nsize = {:?}\n\n[window]\ncolumns = {}\nlines = {}\npadding = {:?}\n\n[scrollback]\nlines = {}\n\n[keyboard]\noption-as-meta = {}\n\n[colors]\nforeground = {}\nbackground = {}\ncursor = {}\n",
+            "[interface]\nlanguage = {}\n\n[control]\nenabled = {}\n\n[clipboard]\nread = {}\n\n[font]\nfamily = {}\nfallback = {}\nsize = {:?}\n\n[window]\ncolumns = {}\nlines = {}\npadding = {:?}\n\n[scrollback]\nlines = {}\n\n[keyboard]\noption-as-meta = {}\n\n[cursor]\nshape = {}\nblink = {}\n\n[colors]\nforeground = {}\nbackground = {}\ncursor = {}\n",
             quoted(self.language.code()),
             self.control,
             self.clipboard_read,
@@ -52,6 +52,8 @@ impl Config {
             self.padding,
             self.scrollback,
             quoted(self.option_as_meta.code()),
+            quoted(self.cursor_shape.name()),
+            self.cursor_blink,
             hex(self.foreground),
             hex(self.background),
             hex(self.cursor),

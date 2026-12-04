@@ -101,6 +101,13 @@ classDiagram
   pen as stale, and the style is interned when the next character is written.
 - `Damage` marks the lines a frame has to rebuild. Scrolling the view or
   resizing sets `full`.
+- `Term::cursor_shape` and the `CURSOR_BLINK` mode are the cursor that
+  `Term::cursor` reports. DECSCUSR 1 to 6 set both, and DECSCUSR 0 and a full
+  reset return to `Term::base_shape` and `Term::base_blink`, the cursor of the
+  settings. `Term::set_default_cursor` sets those two and moves the cursor to
+  them only while it still has the earlier ones, so a cursor that a program
+  set stays until the program changes it. The cursor is drawn over the cached
+  lines, so none of these changes marks damage.
 - A linefeed that scrolls the whole screen keeps `full` clear. The marks move
   up with their rows, the rows that came in at the bottom are marked, and
   `shift` counts the rows the screen moved since the last frame. `full` is set

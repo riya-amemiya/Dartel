@@ -2,8 +2,8 @@ use dartel_color::Rgb;
 
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
-    ACTIONS, COLUMNS, Config, FALLBACK_NAMES, FONT_SIZE, LINES, Language, Meta, NAME_BYTES,
-    PADDING, SCROLLBACK,
+    ACTIONS, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, LINES, Language, Meta,
+    NAME_BYTES, PADDING, SCROLLBACK,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -86,6 +86,8 @@ mod id {
     pub(super) const CURSOR: u16 = 13;
     pub(super) const ANSI: u16 = 14;
     pub(super) const SHORTCUT: u16 = 15;
+    pub(super) const CURSOR_SHAPE: u16 = 21;
+    pub(super) const CURSOR_BLINK: u16 = 22;
     pub(super) const OPTION_AS_META: u16 = 29;
 }
 
@@ -272,6 +274,14 @@ fn records(mut bytes: &[u8]) -> Config {
                 &mut config.option_as_meta,
                 fixed(value).and_then(|[byte]| pick(byte, &Meta::ALL)),
             ),
+            id::CURSOR_SHAPE => update(
+                &mut config.cursor_shape,
+                fixed(value).and_then(|[byte]| pick(byte, &CursorShape::ALL)),
+            ),
+            id::CURSOR_BLINK => update(
+                &mut config.cursor_blink,
+                fixed(value).and_then(|[byte]| pick(byte, &[false, true])),
+            ),
             id::SHORTCUT => {
                 if let Some((pair, name)) = value.split_first_chunk::<2>()
                     && let Some(action) = named(name)
@@ -337,6 +347,8 @@ fn released(bytes: &[u8]) -> Option<Config> {
         background,
         cursor,
         ansi,
+        cursor_shape: base.cursor_shape,
+        cursor_blink: base.cursor_blink,
         keys: stored.settle(),
     };
     (FONT_SIZE.contains(&config.font_size)
@@ -354,7 +366,11 @@ pub(crate) fn outdated(bytes: &[u8]) -> bool {
 impl Config {
     #[must_use]
     pub fn upgraded() -> Config {
-        Config::default()
+        Config {
+            cursor_shape: CursorShape::Block,
+            cursor_blink: false,
+            ..Config::default()
+        }
     }
 
     #[must_use]
@@ -410,6 +426,12 @@ impl Config {
         });
         record(&mut bytes, id::OPTION_AS_META, |value| {
             value.push(self.option_as_meta as u8);
+        });
+        record(&mut bytes, id::CURSOR_SHAPE, |value| {
+            value.push(self.cursor_shape as u8);
+        });
+        record(&mut bytes, id::CURSOR_BLINK, |value| {
+            value.push(u8::from(self.cursor_blink));
         });
         for action in Action::ALL {
             record(&mut bytes, id::SHORTCUT, |value| {

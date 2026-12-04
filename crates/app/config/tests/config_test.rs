@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
-    Action, Config, Error, Key, Keys, Language, Locations, Meta, Modifiers, Named, Shortcut,
-    active, expand, keep, load, save, toml,
+    Action, Config, CursorShape, Error, Key, Keys, Language, Locations, Meta, Modifiers, Named,
+    Shortcut, active, expand, keep, load, save, toml,
 };
 
 #[cfg(target_os = "macos")]
@@ -108,6 +108,10 @@ lines = 10000
 
 [keyboard]
 option-as-meta = \"left\"
+
+[cursor]
+shape = \"block\"
+blink = false
 
 [colors]
 foreground = \"#E0E0E0\"
@@ -555,6 +559,15 @@ fn unknown_keyboard_key_is_rejected() {
 }
 
 #[test]
+fn default_cursor_is_a_steady_block() {
+    let config = Config::default();
+    assert_eq!(
+        (config.cursor_shape, config.cursor_blink),
+        (CursorShape::Block, false)
+    );
+}
+
+#[test]
 fn to_toml_writes_option_as_meta_after_the_scrollback() {
     let config = Config {
         option_as_meta: Meta::Neither,
@@ -579,6 +592,87 @@ fn written_option_as_meta_reads_back_as_the_same_config() {
 }
 
 #[test]
+fn cursor_shape_names_are_block_bar_and_underline() {
+    assert_eq!(
+        CursorShape::ALL.map(CursorShape::name),
+        ["block", "bar", "underline"]
+    );
+}
+
+#[test]
+fn cursor_settings_are_read() {
+    let config = Config::from_toml("[cursor]\nshape = \"underline\"\nblink = true").unwrap();
+    assert_eq!(
+        (config.cursor_shape, config.cursor_blink),
+        (CursorShape::Underline, true)
+    );
+}
+
+#[test]
+fn unknown_cursor_shape_is_rejected() {
+    assert_eq!(
+        rejected("[cursor]\nshape = \"beam\""),
+        refusal(
+            2,
+            "`cursor.shape` must be \"block\", \"bar\", or \"underline\""
+        )
+    );
+}
+
+#[test]
+fn cursor_shape_that_is_not_a_string_is_rejected() {
+    assert_eq!(
+        rejected("[cursor]\nshape = 2"),
+        refusal(
+            2,
+            "`cursor.shape` must be \"block\", \"bar\", or \"underline\""
+        )
+    );
+}
+
+#[test]
+fn cursor_blink_that_is_not_a_boolean_is_rejected() {
+    for value in ["1", "\"true\"", "[true]"] {
+        assert_eq!(
+            rejected(&format!("[cursor]\nblink = {value}")),
+            refusal(2, "`cursor.blink` must be true or false")
+        );
+    }
+}
+
+#[test]
+fn unknown_cursor_key_is_rejected() {
+    assert_eq!(
+        rejected("[cursor]\ncolor = \"#FFFFFF\""),
+        refusal(2, "unknown key `cursor.color`")
+    );
+}
+
+#[test]
+fn to_toml_writes_the_cursor_settings_after_the_keyboard_settings() {
+    let config = Config {
+        cursor_shape: CursorShape::Bar,
+        cursor_blink: true,
+        ..sample()
+    };
+    assert!(config.to_toml().contains(
+        "\n[keyboard]\noption-as-meta = \"left\"\n\n[cursor]\nshape = \"bar\"\nblink = true\n\n[colors]\n"
+    ));
+}
+
+#[test]
+fn written_cursor_settings_read_back_as_the_same_config() {
+    for shape in CursorShape::ALL {
+        let config = Config {
+            cursor_shape: shape,
+            cursor_blink: true,
+            ..sample()
+        };
+        assert_eq!(Config::from_toml(&config.to_toml()), Ok(config));
+    }
+}
+
+#[test]
 fn settings_show_option_as_meta_as_its_code() {
     assert_eq!(value(&sample(), "keyboard.option-as-meta"), "left");
 }
@@ -592,11 +686,44 @@ fn with_reads_option_as_meta() {
 }
 
 #[test]
+fn settings_show_the_cursor_shape_by_its_name() {
+    assert_eq!(value(&sample(), "cursor.shape"), "block");
+}
+
+#[test]
+fn with_reads_a_cursor_shape() {
+    assert_eq!(
+        changed("cursor.shape", "bar").cursor_shape,
+        CursorShape::Bar
+    );
+}
+
+#[test]
 fn with_rejects_an_unknown_option_as_meta() {
     assert_eq!(
         refused("keyboard.option-as-meta", "middle"),
         "`keyboard.option-as-meta` must be \"left\", \"right\", \"both\", or \"none\""
     );
+}
+
+#[test]
+fn with_rejects_an_unknown_cursor_shape() {
+    assert_eq!(
+        refused("cursor.shape", "beam"),
+        "`cursor.shape` must be \"block\", \"bar\", or \"underline\""
+    );
+}
+
+#[test]
+fn encoded_cursor_settings_decode_to_the_same_config() {
+    for shape in CursorShape::ALL {
+        let config = Config {
+            cursor_shape: shape,
+            cursor_blink: true,
+            ..sample()
+        };
+        assert_eq!(Config::decode(&config.encode()), Some(config));
+    }
 }
 
 #[test]
@@ -1398,6 +1525,8 @@ fn encoded_config_decodes_to_the_same_config() {
         background: Rgb::new(4, 5, 6),
         cursor: Rgb::new(7, 8, 9),
         ansi: std::array::from_fn(|index| Rgb::new(index as u8, 100, 200)),
+        cursor_shape: CursorShape::Underline,
+        cursor_blink: true,
         keys: sample().keys,
     };
     assert_eq!(Config::decode(&config.encode()), Some(config));
@@ -1718,6 +1847,8 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
         "window.padding",
         "scrollback.lines",
         "keyboard.option-as-meta",
+        "cursor.shape",
+        "cursor.blink",
         "colors.foreground",
         "colors.background",
         "colors.cursor",

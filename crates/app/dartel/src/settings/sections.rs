@@ -1,6 +1,6 @@
 use dartel_config::{
-    Action, COLUMNS, Config, FALLBACK_NAMES, FONT_SIZE, LINES, Language, PADDING, SCROLLBACK,
-    SHADES,
+    Action, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, LINES, Language, PADDING,
+    SCROLLBACK, SHADES,
 };
 use dartel_term::Rgb;
 use egui::{ComboBox, DragValue, Grid, RichText, ScrollArea, TextEdit, TextStyle, Ui};
@@ -72,6 +72,7 @@ impl Settings {
                 self.general(ui, words);
                 self.font(ui, words);
                 self.window_section(ui, words);
+                self.cursor(ui, words);
                 self.colors(ui, words);
                 self.shortcuts(ui, words);
             });
@@ -257,6 +258,32 @@ impl Settings {
             ui.end_row();
             ui.label("");
             note(ui, words.new_tabs);
+            ui.end_row();
+        });
+        ui.add_space(12.0);
+    }
+
+    fn cursor(&mut self, ui: &mut Ui, words: &Words) {
+        ui.heading(words.cursor);
+        Grid::new("cursor").num_columns(2).show(ui, |ui| {
+            ui.label(words.shape);
+            ComboBox::from_id_salt("shape")
+                .selected_text(words.shapes[self.draft.cursor_shape as usize])
+                .show_ui(ui, |ui| {
+                    for shape in CursorShape::ALL {
+                        ui.selectable_value(
+                            &mut self.draft.cursor_shape,
+                            shape,
+                            words.shapes[shape as usize],
+                        );
+                    }
+                });
+            ui.end_row();
+            ui.label(words.blink);
+            ui.checkbox(&mut self.draft.cursor_blink, words.enabled);
+            ui.end_row();
+            ui.label("");
+            note(ui, words.cursor_note);
             ui.end_row();
         });
         ui.add_space(12.0);
