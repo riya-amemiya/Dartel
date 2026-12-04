@@ -198,10 +198,11 @@ it, so open the one whose work matches the change.
   twice.
 - Write every reply, and the reasoning that the app shows, in plain Japanese
   that reads without the context of the conversation. A reply answers what
-  was asked and nothing else. Progress reports, causes, excuses, and
-  apologies that nobody asked for are left out, a reply to an order of
-  silence is the work alone, and a question written in anger is not answered
-  as a question, because the work it points at is the answer.
+  was asked and nothing else. Progress reports, causes, motives, excuses, and
+  apologies that nobody asked for are left out, and a reply to an order of
+  silence is the work alone. A question written in anger, such as why a
+  change was not made, gets no reason and no motive, because the work it
+  points at is the answer.
 - The list of work the maintainer handed over stays the instruction until
   every item is merged. Do not ask what to do next while an item remains, and
   say in one sentence when the last item is merged.
