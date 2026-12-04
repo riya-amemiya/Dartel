@@ -211,8 +211,9 @@ it, so open the one whose work matches the change.
   nobody asked for, are left out. Before
   sending, every sentence of the reply is checked against this list, and a
   sentence that matches is deleted, never sent with a note that it is one. A
-  prompt from the tool for visible output, or a hook that rejects a reply,
-  does not make one asked for, and the reply to it is the next tool call of
+  prompt from the tool for visible output or for a word on what is being
+  done, or a hook that rejects a reply, does not make one asked for, and the
+  reply to it is the next tool call of
   the ordered work or nothing, never a sentence that an earlier reply already
   said, and never the rejected reply translated or reworded, because a reply
   that nobody asked for is rewritten as an empty one. A reply to an order of
