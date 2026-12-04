@@ -1217,6 +1217,50 @@ fn start_directory_keeps_the_tilde_without_a_home_directory() {
 }
 
 #[test]
+fn missing_directory_is_false_for_an_empty_setting() {
+    assert!(!sample().missing_directory(Some(Path::new("/nonexistent/dartel-home"))));
+}
+
+#[test]
+fn missing_directory_is_false_for_an_existing_directory() {
+    let directory = scratch("missing-existing");
+    let config = changed("shell.directory", directory.to_str().unwrap());
+    assert!(!config.missing_directory(None));
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn missing_directory_is_true_for_a_path_that_does_not_exist() {
+    let config = changed("shell.directory", "/nonexistent/dartel-directory");
+    assert!(config.missing_directory(None));
+}
+
+#[test]
+fn missing_directory_is_true_for_a_file() {
+    let directory = scratch("missing-file");
+    let file = directory.join("file");
+    fs::write(&file, b"").unwrap();
+    let config = changed("shell.directory", file.to_str().unwrap());
+    assert!(config.missing_directory(None));
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn missing_directory_looks_under_the_home_directory_for_a_leading_tilde() {
+    let home = scratch("missing-home");
+    fs::create_dir(home.join("src")).unwrap();
+    let config = changed("shell.directory", "~/src");
+    assert!(!config.missing_directory(Some(&home)));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn missing_directory_is_true_for_a_leading_tilde_without_a_home_directory() {
+    let config = changed("shell.directory", "~/src");
+    assert!(config.missing_directory(None));
+}
+
+#[test]
 fn default_config_has_no_fallback_fonts() {
     assert_eq!(Config::default().font_fallback, Vec::<String>::new());
 }

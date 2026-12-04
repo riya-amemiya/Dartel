@@ -236,4 +236,10 @@ impl Config {
     pub fn start_directory(&self, home: Option<&Path>) -> Option<PathBuf> {
         (!self.directory.is_empty()).then(|| expand(&self.directory, home))
     }
+
+    #[must_use]
+    pub fn missing_directory(&self, home: Option<&Path>) -> bool {
+        self.start_directory(home)
+            .is_some_and(|directory| !directory.is_dir())
+    }
 }

@@ -3,6 +3,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Instant;
 
+use dartel_config::quoted;
 use dartel_pty::{Exit, Size};
 use dartel_render::{Part, Scene, TabState};
 use dartel_term::{Modes, Progress, Term};
@@ -117,7 +118,7 @@ impl View {
             &self.config,
             self.proxy.clone(),
         )
-        .map(|session| {
+        .map(|(session, missing)| {
             self.leave();
             self.common.spawned.set(self.common.spawned.get() + 1);
             self.tabs.push(Tab {
@@ -135,6 +136,15 @@ impl View {
                 exit: None,
             });
             self.select(self.tabs.len() - 1);
+            if missing {
+                let words = words(self.config.language);
+                self.notify(format!(
+                    "{}{}{}",
+                    words.missing_directory[0],
+                    quoted(&self.config.directory),
+                    words.missing_directory[1]
+                ));
+            }
         });
         if !self.tabs.is_empty() {
             self.arrange();
