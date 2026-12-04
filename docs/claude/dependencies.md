@@ -12,7 +12,7 @@
 | `regex` | URL detection in scrollback |
 | `rustix` | PTY, termios, and process calls |
 | `swash` | Glyph rasterization and ligature shaping |
-| `umt_rust` | Hex color parsing for OSC sequences and settings, base64 decoding for OSC 52, whose query replies `dartel-base64` encodes |
+| `umt_rust` | Hex color parsing for OSC sequences and settings, base64 decoding for OSC 52, whose query replies `dartel-base64` encodes, and in `dartel-config` the suggestions of close names, the closest installed font, and contrast ratios |
 | `unicode-width` | Character cell width |
 | `wgpu` | GPU rendering |
 | `winit` | Window and input events |

@@ -103,7 +103,10 @@ fn fallback(bytes: &[u8]) -> Option<(Vec<String>, &[u8])> {
         if !NAME_BYTES.contains(&name.len()) {
             return None;
         }
-        names.push(str::from_utf8(name).ok()?.to_owned());
+        let name = str::from_utf8(name).ok()?.to_owned();
+        if !names.contains(&name) {
+            names.push(name);
+        }
         rest = tail;
     }
     Some((names, rest))
@@ -218,7 +221,10 @@ fn records(mut bytes: &[u8]) -> Config {
             ),
             id::FONT_FAMILY => update(
                 &mut config.font_family,
-                str::from_utf8(value).ok().map(str::to_owned),
+                str::from_utf8(value)
+                    .ok()
+                    .filter(|family| !family.is_empty())
+                    .map(str::to_owned),
             ),
             id::FONT_FALLBACK => update(
                 &mut config.font_fallback,
@@ -336,7 +342,10 @@ fn released(bytes: &[u8]) -> Option<Config> {
             pick(byte, &[false, true])
         })?,
         option_as_meta: base.option_as_meta,
-        font_family: str::from_utf8(family).ok()?.to_owned(),
+        font_family: match str::from_utf8(family).ok()? {
+            "" => base.font_family,
+            family => family.to_owned(),
+        },
         font_fallback,
         font_size: f64::from_le_bytes(*font_size),
         columns: u16::from_le_bytes(*columns),

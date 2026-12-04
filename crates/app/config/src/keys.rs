@@ -51,13 +51,13 @@ const ACTION_NAMES: [&str; ACTIONS] = [
     "copy-mode",
     "fullscreen",
 ];
-const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
+pub(crate) const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
     ("cmd", Modifiers::CMD),
     ("ctrl", Modifiers::CTRL),
     ("shift", Modifiers::SHIFT),
     ("alt", Modifiers::ALT),
 ];
-const KEY_NAMES: [(&str, Named); 27] = [
+pub(crate) const KEY_NAMES: [(&str, Named); 27] = [
     ("up", Named::Up),
     ("down", Named::Down),
     ("left", Named::Left),
@@ -86,6 +86,15 @@ const KEY_NAMES: [(&str, Named); 27] = [
     ("f11", Named::F11),
     ("f12", Named::F12),
 ];
+const TYPING: [Named; 6] = [
+    Named::Enter,
+    Named::Tab,
+    Named::Space,
+    Named::Backspace,
+    Named::Delete,
+    Named::Escape,
+];
+const HELD: Modifiers = Modifiers(Modifiers::CMD.0 | Modifiers::CTRL.0 | Modifiers::ALT.0);
 const NAMED_BASE: u8 = 0x80;
 const DEFAULT_KEYS: [Option<Shortcut>; ACTIONS] = [
     Some(primary(Key::Character('v'))),
@@ -335,6 +344,7 @@ pub(crate) enum Fault<'t> {
     Shape,
     Modifier(&'t str),
     Key(&'t str),
+    Typing(Shortcut),
 }
 
 const fn primary(key: Key) -> Shortcut {
@@ -372,7 +382,15 @@ pub(crate) fn chord(text: &str) -> Result<Shortcut, Fault<'_>> {
             .map(|(_, named)| Key::Named(*named))
             .ok_or(Fault::Key(name))?,
     };
-    Ok(Shortcut { modifiers, key })
+    let shortcut = Shortcut { modifiers, key };
+    let typing = match key {
+        Key::Character(_) => true,
+        Key::Named(named) => TYPING.contains(&named),
+    };
+    if typing && modifiers.0 & HELD.0 == 0 {
+        return Err(Fault::Typing(shortcut));
+    }
+    Ok(shortcut)
 }
 
 pub(crate) fn code(shortcut: Option<Shortcut>) -> [u8; 2] {

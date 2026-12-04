@@ -1,6 +1,6 @@
 use dartel_config::{
     Action, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, LINES, Language, PADDING,
-    SCROLLBACK, SHADES,
+    Parsed, SCROLLBACK, SHADES, Warning,
 };
 use dartel_term::Rgb;
 use egui::{ComboBox, DragValue, Grid, RichText, ScrollArea, TextEdit, TextStyle, Ui};
@@ -43,13 +43,23 @@ fn color(ui: &mut Ui, label: &str, rgb: &mut Rgb, text: &mut String) -> bool {
     typed
 }
 
-fn edit(draft: &mut Config, message: &mut Option<String>, key: &str, value: &str) {
+fn edit(
+    draft: &mut Config,
+    message: &mut Option<String>,
+    typed: &mut Vec<Warning>,
+    key: &str,
+    value: &str,
+) {
     match draft.with(key, value) {
-        Ok(config) => {
+        Ok(Parsed { config, warnings }) => {
             *draft = config;
             *message = None;
+            *typed = warnings;
         }
-        Err(error) => *message = Some(error.message),
+        Err(error) => {
+            *message = Some(error.message);
+            typed.clear();
+        }
     }
 }
 
@@ -60,10 +70,15 @@ fn note(ui: &mut Ui, text: &str) {
 impl Settings {
     pub(super) fn ui(&mut self, ui: &mut Ui) {
         let words = words(self.config.language);
-        if let Some(message) = &self.message {
+        if self.message.is_some() || !self.typed.is_empty() || !self.warnings.is_empty() {
             egui::Panel::bottom("message").show(ui, |ui| {
                 ui.add_space(4.0);
-                ui.colored_label(ui.visuals().error_fg_color, message);
+                if let Some(message) = &self.message {
+                    ui.colored_label(ui.visuals().error_fg_color, message);
+                }
+                for warning in self.typed.iter().chain(&self.warnings) {
+                    ui.colored_label(ui.visuals().warn_fg_color, &warning.message);
+                }
                 ui.add_space(4.0);
             });
         }
@@ -317,10 +332,12 @@ impl Settings {
                     &label,
                     swatch(&mut self.draft, index),
                     &mut self.colors[index],
-                ) {
+                ) && self.colors[index] != hex(*swatch(&mut self.draft, index))
+                {
                     edit(
                         &mut self.draft,
                         &mut self.message,
+                        &mut self.typed,
                         &key,
                         &self.colors[index],
                     );
@@ -339,18 +356,21 @@ impl Settings {
                 ui.label(words.actions[index]);
                 let response =
                     ui.add(TextEdit::singleline(&mut self.keys[index]).desired_width(FIELD_WIDTH));
-                if response.lost_focus() {
+                let current = |draft: &Config| {
+                    draft
+                        .keys
+                        .get(action)
+                        .map_or_default(|shortcut| shortcut.to_string())
+                };
+                if response.lost_focus() && self.keys[index] != current(&self.draft) {
                     edit(
                         &mut self.draft,
                         &mut self.message,
+                        &mut self.typed,
                         &format!("keys.{}", action.name()),
                         &self.keys[index],
                     );
-                    self.keys[index] = self
-                        .draft
-                        .keys
-                        .get(action)
-                        .map_or_default(|shortcut| shortcut.to_string());
+                    self.keys[index] = current(&self.draft);
                 }
                 ui.end_row();
             }

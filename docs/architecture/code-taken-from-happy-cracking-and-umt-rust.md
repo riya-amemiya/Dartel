@@ -25,8 +25,13 @@ had, so they were moved into happy-cracking, and `hrg` runs them too.
 | --- | --- |
 | Bitmask scans in `grep/searcher/bitcount.rs` | `dartel_vt::scan::printable_run` |
 
-`umt_rust` is a direct dependency of `dartel-color` and `dartel-term`. In
-`dartel-color`, `umt_hexa_to_rgba` parses OSC color specifications and the
-colors of the settings file, and in `dartel-term`, `umt_from_base64` decodes
-OSC 52 clipboard payloads. The reply to an OSC 52 query is encoded with
+`umt_rust` is a direct dependency of `dartel-color`, `dartel-term`, and
+`dartel-config`. In `dartel-color`, `umt_hexa_to_rgba` parses OSC color
+specifications and the colors of the settings file, and in `dartel-term`,
+`umt_from_base64` decodes OSC 52 clipboard payloads. In `dartel-config`,
+`umt_damerau_levenshtein_distance` picks the close name that an unknown key,
+action, shade, modifier, key name, or language code suggests,
+`umt_fuzzy_search` picks the installed family that a missing font suggests,
+and `umt_get_contrast_ratio` measures the contrast of the foreground and the
+cursor on the background. The reply to an OSC 52 query is encoded with
 `dartel_base64::encode`, not with `umt_rust`.

@@ -15,6 +15,7 @@ mod view;
 mod windows;
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::io;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -178,6 +179,7 @@ struct View {
     ask: Option<Ask>,
     palette: Option<CommandPalette>,
     notice: Option<(String, Instant)>,
+    notices: VecDeque<String>,
     modifiers: Modifiers,
     preedit: String,
     focused: bool,

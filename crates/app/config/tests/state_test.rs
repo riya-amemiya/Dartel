@@ -644,6 +644,33 @@ fn decode_takes_the_upgrade_font_family_for_bytes_that_are_not_utf8() {
 }
 
 #[test]
+fn decode_takes_the_upgrade_font_family_for_an_empty_name() {
+    assert_eq!(
+        replaced(FONT_FAMILY, &[]).font_family,
+        Config::upgraded().font_family
+    );
+}
+
+#[test]
+fn decode_keeps_the_first_of_repeated_fallback_fonts() {
+    assert_eq!(
+        replaced(FONT_FALLBACK, &[3, 1, b'a', 1, b'b', 1, b'a']).font_fallback,
+        ["a", "b"]
+    );
+}
+
+#[test]
+fn decode_keeps_a_shortcut_without_a_modifier() {
+    assert_eq!(
+        rebound("paste", [0, b'v']).keys.get(Action::Paste),
+        Some(Shortcut {
+            modifiers: Modifiers::NONE,
+            key: Key::Character('v'),
+        })
+    );
+}
+
+#[test]
 fn decode_takes_the_upgrade_fallback_fonts_for_a_list_it_cannot_read() {
     for value in [
         &[17][..],
@@ -844,12 +871,45 @@ fn decode_rejects_a_truncated_released_layout() {
 }
 
 #[test]
-fn decode_accepts_an_empty_font_family_in_a_released_layout() {
+fn decode_reads_an_empty_font_family_in_a_released_layout_as_the_upgrade_family() {
+    let base = Config::upgraded();
     assert_eq!(
-        Config::decode(&layout_of_0_7_2(&Config::upgraded())[..159]),
-        Some(Config {
+        Config::decode(&layout_of_0_7_2(&Config {
             font_family: String::new(),
-            ..Config::upgraded()
+            ..base.clone()
+        })),
+        Some(base)
+    );
+}
+
+#[test]
+fn decode_keeps_the_first_of_repeated_fallback_fonts_in_a_released_layout() {
+    let config = Config {
+        font_fallback: vec![
+            "IPAGothic".to_owned(),
+            "Unifont".to_owned(),
+            "IPAGothic".to_owned(),
+        ],
+        ..sample()
+    };
+    assert_eq!(
+        Config::decode(&layout_of_0_7_2(&config))
+            .unwrap()
+            .font_fallback,
+        ["IPAGothic", "Unifont"]
+    );
+}
+
+#[test]
+fn decode_keeps_a_shortcut_without_a_modifier_in_a_released_layout() {
+    assert_eq!(
+        Config::decode(&patched(89, &[0, b'v']))
+            .unwrap()
+            .keys
+            .get(Action::Paste),
+        Some(Shortcut {
+            modifiers: Modifiers::NONE,
+            key: Key::Character('v'),
         })
     );
 }

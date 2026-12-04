@@ -142,6 +142,7 @@ impl App {
             event_loop,
             self.config.clone(),
             view.scene.families(),
+            view.scene.names(),
             view.scene.interface_fonts(),
             view.home.clone(),
         ) {

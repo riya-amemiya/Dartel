@@ -34,7 +34,7 @@ Options:
 
 const VERSION: &str = concat!("dartel ", env!("CARGO_PKG_VERSION"), "\n");
 
-const CONFIG: &str = r"Usage: dartel config save [FILE]
+const CONFIG: &str = r#"Usage: dartel config save [FILE]
        dartel config load [FILE]
 
 save writes the settings in use to the TOML file FILE, with every key, and
@@ -43,8 +43,18 @@ running Dartel applies them to all of its windows at once, and every later
 start of Dartel uses the kept settings without reading FILE again.
 
 A file may leave out any key, and a missing key keeps its default. An unknown
-key, a wrong type, or a value outside its range stops the load with the line
-number, and the kept settings stay as they were.
+key, a wrong type, a value outside its range, an empty font family, a font
+named twice in font.fallback, or a shortcut that would take a key from typing
+stops the load, and the kept settings stay as they were. Every such error of
+the file is printed with its line number, and a name close to a known one
+comes with the closest name. A TOML syntax error is printed alone.
+
+Warnings never stop the load. load prints one line after "warning:" for a
+color with an alpha channel, which is ignored, for colors.foreground below a
+contrast ratio of 4.5:1 or colors.cursor below 3:1 on colors.background, the
+thresholds of WCAG 2.2 success criteria 1.4.3 and 1.4.11, and for a font that
+is not installed, with the closest installed family. load scans the installed
+fonts for that check.
 
 FILE defaults to $XDG_CONFIG_HOME/dartel/dartel.toml, or
 ~/.config/dartel/dartel.toml when the variable is unset. The kept settings live
@@ -54,10 +64,10 @@ Options:
   --help  Print this help
 
 Exit status:
-  0  The settings were saved or loaded
+  0  The settings were saved or loaded, with or without warnings
   1  The file cannot be read or written, the load was refused, or the home
-     directory is unknown, with one line on standard error
-";
+     directory is unknown, with one line on standard error for each error
+"#;
 
 const SHELL: &str = r#"Usage: dartel shell zsh | bash | fish
 

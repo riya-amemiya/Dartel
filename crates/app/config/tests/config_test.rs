@@ -6,11 +6,10 @@ use std::path::{Path, PathBuf};
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
     Action, Config, CursorShape, Error, Key, Keys, Language, Locations, Meta, Modifiers, Named,
-    Shortcut, active, expand, keep, load, save, toml,
+    Parsed, Shortcut, Warning, active, expand, keep, load, save, toml,
 };
 
-#[cfg(target_os = "macos")]
-const DEFAULT_SHORTCUTS: [&str; 34] = [
+const MACOS_SHORTCUTS: [&str; 34] = [
     "cmd+v",
     "cmd+c",
     "cmd+o",
@@ -46,8 +45,7 @@ const DEFAULT_SHORTCUTS: [&str; 34] = [
     "cmd+shift+x",
     "cmd+ctrl+f",
 ];
-#[cfg(not(target_os = "macos"))]
-const DEFAULT_SHORTCUTS: [&str; 34] = [
+const LINUX_SHORTCUTS: [&str; 34] = [
     "ctrl+shift+v",
     "ctrl+shift+c",
     "ctrl+shift+o",
@@ -83,6 +81,10 @@ const DEFAULT_SHORTCUTS: [&str; 34] = [
     "ctrl+shift+x",
     "ctrl+shift+f11",
 ];
+#[cfg(target_os = "macos")]
+const DEFAULT_SHORTCUTS: [&str; 34] = MACOS_SHORTCUTS;
+#[cfg(not(target_os = "macos"))]
+const DEFAULT_SHORTCUTS: [&str; 34] = LINUX_SHORTCUTS;
 
 const DOCUMENT: &str = "[interface]
 language = \"en\"
@@ -210,21 +212,74 @@ fn chord(modifiers: Modifiers, key: Key) -> Shortcut {
     Shortcut { modifiers, key }
 }
 
+fn parse(text: &str) -> Result<Config, Vec<toml::Error>> {
+    Config::from_toml(text).map(|parsed| parsed.config)
+}
+
 fn bound(text: &str, action: Action) -> Option<Shortcut> {
-    Config::from_toml(text).unwrap().keys.get(action)
+    parse(text).unwrap().keys.get(action)
 }
 
 fn read(text: &str, action: Action) -> Shortcut {
     bound(text, action).unwrap()
 }
 
-fn rejected(text: &str) -> (usize, String) {
-    let error = Config::from_toml(text).unwrap_err();
-    (error.line, error.message)
+fn rejected(text: &str) -> Vec<(usize, String)> {
+    parse(text)
+        .unwrap_err()
+        .into_iter()
+        .map(|error| (error.line, error.message))
+        .collect()
 }
 
-fn refusal(line: usize, message: &str) -> (usize, String) {
-    (line, message.to_owned())
+fn refusal(line: usize, message: &str) -> Vec<(usize, String)> {
+    vec![(line, message.to_owned())]
+}
+
+fn warned(text: &str) -> Vec<Warning> {
+    Config::from_toml(text).unwrap().warnings
+}
+
+fn warning(line: Option<usize>, message: &str) -> Warning {
+    Warning {
+        line,
+        message: message.to_owned(),
+    }
+}
+
+fn messages(warnings: &[Warning]) -> Vec<&str> {
+    warnings
+        .iter()
+        .map(|warning| warning.message.as_str())
+        .collect()
+}
+
+fn installed(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+fn colored(foreground: Rgb, background: Rgb, cursor: Rgb) -> Config {
+    Config {
+        foreground,
+        background,
+        cursor,
+        ..sample()
+    }
+}
+
+fn longest_names() -> Vec<String> {
+    (0..16)
+        .map(|index| format!("{index:x}").repeat(255))
+        .collect()
+}
+
+fn keys_document(shortcuts: &[&str; 34]) -> String {
+    Action::ALL
+        .into_iter()
+        .zip(shortcuts)
+        .fold(String::from("[keys]\n"), |document, (action, shortcut)| {
+            format!("{document}{} = \"{shortcut}\"\n", action.name())
+        })
 }
 
 fn scratch(name: &str) -> PathBuf {
@@ -243,7 +298,7 @@ fn value(config: &Config, key: &str) -> String {
 }
 
 fn changed(key: &str, value: &str) -> Config {
-    sample().with(key, value).unwrap()
+    sample().with(key, value).unwrap().config
 }
 
 fn refused(key: &str, value: &str) -> String {
@@ -277,7 +332,7 @@ fn to_toml_writes_every_setting() {
 
 #[test]
 fn written_toml_reads_back_as_the_same_config() {
-    assert_eq!(Config::from_toml(DOCUMENT), Ok(sample()));
+    assert_eq!(parse(DOCUMENT), Ok(sample()));
 }
 
 #[test]
@@ -291,17 +346,17 @@ fn font_family_with_special_characters_survives_a_round_trip() {
             .to_toml()
             .contains("family = \"A \\\"B\\\" \\\\ C\\u0007\u{e9}\"")
     );
-    assert_eq!(Config::from_toml(&config.to_toml()), Ok(config));
+    assert_eq!(parse(&config.to_toml()), Ok(config));
 }
 
 #[test]
 fn empty_document_yields_the_defaults() {
-    assert_eq!(Config::from_toml(""), Ok(Config::default()));
+    assert_eq!(parse(""), Ok(Config::default()));
 }
 
 #[test]
 fn font_settings_are_read() {
-    let config = Config::from_toml("[font]\nfamily = \"Monaco\"\nsize = 15.5").unwrap();
+    let config = parse("[font]\nfamily = \"Monaco\"\nsize = 15.5").unwrap();
     assert_eq!(config.font_family, "Monaco");
     assert_eq!(config.font_size, 15.5);
 }
@@ -314,9 +369,7 @@ fn default_language_is_english() {
 #[test]
 fn language_is_read() {
     assert_eq!(
-        Config::from_toml("[interface]\nlanguage = \"ja\"")
-            .unwrap()
-            .language,
+        parse("[interface]\nlanguage = \"ja\"").unwrap().language,
         Language::Japanese
     );
 }
@@ -339,6 +392,28 @@ fn unknown_language_is_rejected() {
     assert_eq!(
         rejected("[interface]\nlanguage = \"fr\""),
         refusal(2, "`interface.language` must be \"en\" or \"ja\"")
+    );
+}
+
+#[test]
+fn language_close_to_a_code_suggests_the_code() {
+    assert_eq!(
+        rejected("[interface]\nlanguage = \"jp\""),
+        refusal(
+            2,
+            "`interface.language` must be \"en\" or \"ja\", did you mean \"ja\"?"
+        )
+    );
+}
+
+#[test]
+fn language_in_capitals_suggests_the_code_in_lowercase() {
+    assert_eq!(
+        rejected("[interface]\nlanguage = \"EN\""),
+        refusal(
+            2,
+            "`interface.language` must be \"en\" or \"ja\", did you mean \"en\"?"
+        )
     );
 }
 
@@ -373,11 +448,7 @@ fn default_config_keeps_the_control_socket_closed() {
 
 #[test]
 fn control_setting_is_read() {
-    assert!(
-        Config::from_toml("[control]\nenabled = true")
-            .unwrap()
-            .control
-    );
+    assert!(parse("[control]\nenabled = true").unwrap().control);
 }
 
 #[test]
@@ -413,7 +484,7 @@ fn written_control_setting_reads_back_as_the_same_config() {
         control: true,
         ..sample()
     };
-    assert_eq!(Config::from_toml(&config.to_toml()), Ok(config));
+    assert_eq!(parse(&config.to_toml()), Ok(config));
 }
 
 #[test]
@@ -441,17 +512,13 @@ fn default_config_does_not_answer_clipboard_queries() {
 
 #[test]
 fn clipboard_read_setting_is_read() {
-    assert!(
-        Config::from_toml("[clipboard]\nread = true")
-            .unwrap()
-            .clipboard_read
-    );
+    assert!(parse("[clipboard]\nread = true").unwrap().clipboard_read);
 }
 
 #[test]
 fn clipboard_read_setting_stays_off_when_the_key_is_absent() {
     assert!(
-        !Config::from_toml("[clipboard]\n[control]\nenabled = true")
+        !parse("[clipboard]\n[control]\nenabled = true")
             .unwrap()
             .clipboard_read
     );
@@ -494,7 +561,7 @@ fn written_clipboard_read_setting_reads_back_as_the_same_config() {
         clipboard_read: true,
         ..sample()
     };
-    assert_eq!(Config::from_toml(&config.to_toml()), Ok(config));
+    assert_eq!(parse(&config.to_toml()), Ok(config));
 }
 
 #[test]
@@ -529,7 +596,7 @@ fn option_as_meta_codes_are_left_right_both_and_none() {
 fn option_as_meta_is_read_for_every_code() {
     for meta in Meta::ALL {
         assert_eq!(
-            Config::from_toml(&format!("[keyboard]\noption-as-meta = \"{}\"", meta.code()))
+            parse(&format!("[keyboard]\noption-as-meta = \"{}\"", meta.code()))
                 .unwrap()
                 .option_as_meta,
             meta
@@ -554,7 +621,10 @@ fn unknown_option_as_meta_is_rejected() {
 fn unknown_keyboard_key_is_rejected() {
     assert_eq!(
         rejected("[keyboard]\noption_as_meta = \"left\""),
-        refusal(2, "unknown key `keyboard.option_as_meta`")
+        refusal(
+            2,
+            "unknown key `keyboard.option_as_meta`, did you mean `keyboard.option-as-meta`?"
+        )
     );
 }
 
@@ -587,7 +657,7 @@ fn written_option_as_meta_reads_back_as_the_same_config() {
             option_as_meta: meta,
             ..sample()
         };
-        assert_eq!(Config::from_toml(&config.to_toml()), Ok(config));
+        assert_eq!(parse(&config.to_toml()), Ok(config));
     }
 }
 
@@ -601,7 +671,7 @@ fn cursor_shape_names_are_block_bar_and_underline() {
 
 #[test]
 fn cursor_settings_are_read() {
-    let config = Config::from_toml("[cursor]\nshape = \"underline\"\nblink = true").unwrap();
+    let config = parse("[cursor]\nshape = \"underline\"\nblink = true").unwrap();
     assert_eq!(
         (config.cursor_shape, config.cursor_blink),
         (CursorShape::Underline, true)
@@ -668,7 +738,7 @@ fn written_cursor_settings_read_back_as_the_same_config() {
             cursor_blink: true,
             ..sample()
         };
-        assert_eq!(Config::from_toml(&config.to_toml()), Ok(config));
+        assert_eq!(parse(&config.to_toml()), Ok(config));
     }
 }
 
@@ -734,7 +804,7 @@ fn default_config_has_no_fallback_fonts() {
 #[test]
 fn font_fallback_is_read_in_its_order() {
     assert_eq!(
-        Config::from_toml("[font]\nfallback = [\"IPAGothic\", \"Noto Sans CJK JP\"]")
+        parse("[font]\nfallback = [\"IPAGothic\", \"Noto Sans CJK JP\"]")
             .unwrap()
             .font_fallback,
         ["IPAGothic", "Noto Sans CJK JP"]
@@ -744,7 +814,7 @@ fn font_fallback_is_read_in_its_order() {
 #[test]
 fn font_fallback_accepts_an_array_over_several_lines() {
     assert_eq!(
-        Config::from_toml("[font]\nfallback = [\n  'IPAGothic',\n  \"Unifont\",\n]")
+        parse("[font]\nfallback = [\n  'IPAGothic',\n  \"Unifont\",\n]")
             .unwrap()
             .font_fallback,
         ["IPAGothic", "Unifont"]
@@ -753,13 +823,17 @@ fn font_fallback_accepts_an_array_over_several_lines() {
 
 #[test]
 fn font_fallback_accepts_the_most_names_of_the_longest_length() {
-    let name = "x".repeat(255);
-    let config = Config::from_toml(&format!(
+    let names = longest_names();
+    let config = parse(&format!(
         "font.fallback = [{}]",
-        vec![format!("\"{name}\""); 16].join(", ")
+        names
+            .iter()
+            .map(|name| format!("\"{name}\""))
+            .collect::<Vec<_>>()
+            .join(", ")
     ))
     .unwrap();
-    assert_eq!(config.font_fallback, vec![name; 16]);
+    assert_eq!(config.font_fallback, names);
 }
 
 #[test]
@@ -834,6 +908,54 @@ fn font_fallback_with_a_name_longer_than_255_bytes_is_rejected() {
 }
 
 #[test]
+fn font_fallback_that_names_a_font_twice_is_rejected() {
+    assert_eq!(
+        rejected("[font]\nfallback = [\"IPAGothic\", \"Unifont\", \"IPAGothic\"]"),
+        refusal(
+            2,
+            "`font.fallback` must be an array that names each font once, not \"IPAGothic\" more than once"
+        )
+    );
+}
+
+#[test]
+fn font_fallback_names_that_differ_in_case_are_different_fonts() {
+    assert_eq!(
+        parse("font.fallback = [\"Unifont\", \"unifont\"]")
+            .unwrap()
+            .font_fallback,
+        ["Unifont", "unifont"]
+    );
+}
+
+#[test]
+fn with_rejects_fallback_fonts_that_name_a_font_twice() {
+    assert_eq!(
+        refused("font.fallback", "Unifont, IPAGothic, Unifont"),
+        "`font.fallback` must be an array that names each font once, not \"Unifont\" more than once"
+    );
+}
+
+#[test]
+fn empty_font_family_is_rejected() {
+    assert_eq!(
+        rejected("[font]\nfamily = \"\""),
+        refusal(
+            2,
+            "`font.family` must be a font family name, not an empty string"
+        )
+    );
+}
+
+#[test]
+fn with_rejects_an_empty_font_family() {
+    assert_eq!(
+        refused("font.family", ""),
+        "`font.family` must be a font family name, not an empty string"
+    );
+}
+
+#[test]
 fn to_toml_writes_the_fallback_fonts_as_an_array() {
     let config = Config {
         font_fallback: vec!["IPAGothic".to_owned(), "Noto Sans CJK JP".to_owned()],
@@ -856,17 +978,17 @@ fn fallback_fonts_with_special_characters_survive_a_round_trip() {
         ],
         ..sample()
     };
-    assert_eq!(Config::from_toml(&config.to_toml()), Ok(config));
+    assert_eq!(parse(&config.to_toml()), Ok(config));
 }
 
 #[test]
 fn font_size_accepts_an_integer() {
-    assert_eq!(Config::from_toml("font.size = 16").unwrap().font_size, 16.0);
+    assert_eq!(parse("font.size = 16").unwrap().font_size, 16.0);
 }
 
 #[test]
 fn window_settings_are_read() {
-    let config = Config::from_toml("[window]\ncolumns = 120\nlines = 40\npadding = 0").unwrap();
+    let config = parse("[window]\ncolumns = 120\nlines = 40\npadding = 0").unwrap();
     assert_eq!(
         (config.columns, config.lines, config.padding),
         (120, 40, 0.0)
@@ -875,20 +997,14 @@ fn window_settings_are_read() {
 
 #[test]
 fn scrollback_lines_are_read() {
-    assert_eq!(
-        Config::from_toml("scrollback.lines = 0")
-            .unwrap()
-            .scrollback,
-        0
-    );
+    assert_eq!(parse("scrollback.lines = 0").unwrap().scrollback, 0);
 }
 
 #[test]
 fn base_colors_are_read() {
-    let config = Config::from_toml(
-        "[colors]\nforeground = \"#010203\"\nbackground = \"#abc\"\ncursor = \"#0A0B0C\"",
-    )
-    .unwrap();
+    let config =
+        parse("[colors]\nforeground = \"#010203\"\nbackground = \"#abc\"\ncursor = \"#0A0B0C\"")
+            .unwrap();
     assert_eq!(config.foreground, Rgb::new(1, 2, 3));
     assert_eq!(config.background, Rgb::new(0xAA, 0xBB, 0xCC));
     assert_eq!(config.cursor, Rgb::new(10, 11, 12));
@@ -897,16 +1013,253 @@ fn base_colors_are_read() {
 #[test]
 fn color_with_an_alpha_channel_drops_the_alpha() {
     assert_eq!(
-        Config::from_toml("colors.cursor = \"#01020380\"")
-            .unwrap()
-            .cursor,
+        parse("colors.cursor = \"#01020380\"").unwrap().cursor,
         Rgb::new(1, 2, 3)
     );
 }
 
 #[test]
+fn color_with_an_alpha_channel_warns_that_the_alpha_is_ignored() {
+    assert_eq!(
+        warned("[colors]\n\ncursor = \"#01020380\""),
+        [warning(
+            Some(3),
+            "`colors.cursor` has an alpha channel, which is ignored"
+        )]
+    );
+}
+
+#[test]
+fn shade_with_an_opaque_alpha_channel_still_warns() {
+    assert_eq!(
+        warned("[colors.bright]\nred = \"#FF0000FF\""),
+        [warning(
+            Some(2),
+            "`colors.bright.red` has an alpha channel, which is ignored"
+        )]
+    );
+}
+
+#[test]
+fn colors_without_an_alpha_channel_give_no_warning() {
+    assert_eq!(
+        warned("[colors]\nforeground = \"#E0E0E0\"\nbackground = \"#000\""),
+        []
+    );
+}
+
+#[test]
+fn alpha_warnings_come_in_the_order_of_their_lines() {
+    assert_eq!(
+        warned("colors.bright.red = \"#FF000080\"\n[colors.normal]\nred = \"#FF000080\""),
+        [
+            warning(
+                Some(1),
+                "`colors.bright.red` has an alpha channel, which is ignored"
+            ),
+            warning(
+                Some(3),
+                "`colors.normal.red` has an alpha channel, which is ignored"
+            ),
+        ]
+    );
+}
+
+#[test]
+fn warnings_do_not_stop_a_file_with_errors_from_failing() {
+    assert_eq!(
+        rejected("[colors]\ncursor = \"#01020380\"\nbackground = \"black\""),
+        refusal(3, "`colors.background` must be a color such as \"#212733\"")
+    );
+}
+
+#[test]
+fn with_warns_about_an_alpha_channel() {
+    let parsed = sample().with("colors.cursor", "#01020380").unwrap();
+    assert_eq!(parsed.config.cursor, Rgb::new(1, 2, 3));
+    assert_eq!(
+        messages(&parsed.warnings),
+        ["`colors.cursor` has an alpha channel, which is ignored"]
+    );
+}
+
+#[test]
+fn foreground_below_four_and_a_half_to_one_warns() {
+    let white = Rgb::new(0xFF, 0xFF, 0xFF);
+    assert_eq!(
+        colored(Rgb::new(0x77, 0x77, 0x77), white, Rgb::new(0, 0, 0))
+            .warnings(&installed(&["Test Mono"])),
+        [warning(
+            None,
+            "`colors.foreground` on `colors.background` has a contrast ratio of 4.47:1, below 4.5:1"
+        )]
+    );
+}
+
+#[test]
+fn foreground_at_four_and_a_half_to_one_gives_no_warning() {
+    let white = Rgb::new(0xFF, 0xFF, 0xFF);
+    assert_eq!(
+        colored(Rgb::new(0x76, 0x76, 0x76), white, Rgb::new(0, 0, 0))
+            .warnings(&installed(&["Test Mono"])),
+        []
+    );
+}
+
+#[test]
+fn cursor_below_three_to_one_warns() {
+    let white = Rgb::new(0xFF, 0xFF, 0xFF);
+    assert_eq!(
+        colored(Rgb::new(0, 0, 0), white, Rgb::new(0x99, 0x99, 0x99))
+            .warnings(&installed(&["Test Mono"])),
+        [warning(
+            None,
+            "`colors.cursor` on `colors.background` has a contrast ratio of 2.84:1, below 3:1"
+        )]
+    );
+}
+
+#[test]
+fn cursor_at_three_to_one_gives_no_warning() {
+    let white = Rgb::new(0xFF, 0xFF, 0xFF);
+    assert_eq!(
+        colored(Rgb::new(0, 0, 0), white, Rgb::new(0x94, 0x94, 0x94))
+            .warnings(&installed(&["Test Mono"])),
+        []
+    );
+}
+
+#[test]
+fn ansi_colors_are_not_checked_for_contrast() {
+    let config = Config {
+        ansi: [sample().background; 16],
+        ..sample()
+    };
+    assert_eq!(config.warnings(&installed(&["Test Mono"])), []);
+}
+
+#[test]
+fn default_config_gives_no_warning_when_its_font_is_installed() {
+    let config = Config::default();
+    assert_eq!(
+        config.warnings(std::slice::from_ref(&config.font_family)),
+        []
+    );
+}
+
+#[test]
+fn font_family_that_is_not_installed_warns_with_the_closest_installed_family() {
+    let config = Config {
+        font_family: "DejaVu Sans Mnoo".to_owned(),
+        ..sample()
+    };
+    assert_eq!(
+        config.warnings(&installed(&[
+            "DejaVu Sans",
+            "DejaVu Sans Mono",
+            "Noto Sans"
+        ])),
+        [warning(
+            None,
+            "`font.family` \"DejaVu Sans Mnoo\" is not installed, the closest installed family is \"DejaVu Sans Mono\""
+        )]
+    );
+}
+
+#[test]
+fn font_family_in_another_case_warns_with_the_installed_spelling() {
+    let config = Config {
+        font_family: "dejavu sans mono".to_owned(),
+        ..sample()
+    };
+    assert_eq!(
+        messages(&config.warnings(&installed(&["DejaVu Sans Mono"]))),
+        [
+            "`font.family` \"dejavu sans mono\" is not installed, the closest installed family is \"DejaVu Sans Mono\""
+        ]
+    );
+}
+
+#[test]
+fn font_family_far_from_every_installed_family_warns_without_a_suggestion() {
+    assert_eq!(
+        messages(&sample().warnings(&installed(&["Noto Sans CJK JP"]))),
+        ["`font.family` \"Test Mono\" is not installed"]
+    );
+}
+
+#[test]
+fn each_fallback_font_that_is_not_installed_warns() {
+    let config = Config {
+        font_fallback: vec![
+            "IPAGothic".to_owned(),
+            "Unifnot".to_owned(),
+            "Wingdings".to_owned(),
+        ],
+        ..sample()
+    };
+    assert_eq!(
+        messages(&config.warnings(&installed(&["IPAGothic", "Test Mono", "Unifont"]))),
+        [
+            "`font.fallback` \"Unifnot\" is not installed, the closest installed family is \"Unifont\"",
+            "`font.fallback` \"Wingdings\" is not installed",
+        ]
+    );
+}
+
+#[test]
+fn installed_fonts_give_no_warning() {
+    let config = Config {
+        font_fallback: vec!["IPAGothic".to_owned()],
+        ..sample()
+    };
+    assert_eq!(config.warnings(&installed(&["IPAGothic", "Test Mono"])), []);
+}
+
+#[test]
+fn warnings_list_contrast_before_fonts() {
+    let config = Config {
+        font_fallback: vec!["Wingdings".to_owned()],
+        ..colored(
+            Rgb::new(0x80, 0x80, 0x80),
+            Rgb::new(0x80, 0x80, 0x80),
+            Rgb::new(0x80, 0x80, 0x80),
+        )
+    };
+    assert_eq!(
+        messages(&config.warnings(&[])),
+        [
+            "`colors.foreground` on `colors.background` has a contrast ratio of 1.00:1, below 4.5:1",
+            "`colors.cursor` on `colors.background` has a contrast ratio of 1.00:1, below 3:1",
+            "`font.family` \"Test Mono\" is not installed",
+            "`font.fallback` \"Wingdings\" is not installed",
+        ]
+    );
+}
+
+#[test]
+fn warning_display_starts_with_its_line() {
+    assert_eq!(
+        warning(
+            Some(4),
+            "`colors.cursor` has an alpha channel, which is ignored"
+        )
+        .to_string(),
+        "line 4: `colors.cursor` has an alpha channel, which is ignored"
+    );
+}
+
+#[test]
+fn warning_display_without_a_line_is_the_message() {
+    assert_eq!(
+        warning(None, "`font.family` \"Test Mono\" is not installed").to_string(),
+        "`font.family` \"Test Mono\" is not installed"
+    );
+}
+
+#[test]
 fn normal_colors_fill_the_first_eight_entries() {
-    let config = Config::from_toml(
+    let config = parse(
         "[colors.normal]\nblack = \"#000001\"\nred = \"#000002\"\ngreen = \"#000003\"\nyellow = \"#000004\"\nblue = \"#000005\"\nmagenta = \"#000006\"\ncyan = \"#000007\"\nwhite = \"#000008\"",
     )
     .unwrap();
@@ -917,7 +1270,7 @@ fn normal_colors_fill_the_first_eight_entries() {
 
 #[test]
 fn bright_colors_fill_the_last_eight_entries() {
-    let config = Config::from_toml(
+    let config = parse(
         "[colors.bright]\nblack = \"#000001\"\nred = \"#000002\"\ngreen = \"#000003\"\nyellow = \"#000004\"\nblue = \"#000005\"\nmagenta = \"#000006\"\ncyan = \"#000007\"\nwhite = \"#000008\"",
     )
     .unwrap();
@@ -973,6 +1326,103 @@ fn unknown_color_name_is_rejected() {
     assert_eq!(
         rejected("[colors.normal]\norange = \"#000000\""),
         refusal(2, "unknown key `colors.normal.orange`")
+    );
+}
+
+#[test]
+fn unknown_section_close_to_a_section_suggests_it() {
+    assert_eq!(
+        rejected("[colours]\nforeground = \"#E0E0E0\""),
+        refusal(1, "unknown key `colours`, did you mean `colors`?")
+    );
+}
+
+#[test]
+fn unknown_key_close_to_a_key_of_its_section_suggests_it() {
+    assert_eq!(
+        rejected("[font]\nszie = 13"),
+        refusal(2, "unknown key `font.szie`, did you mean `font.size`?")
+    );
+}
+
+#[test]
+fn key_suggestion_ignores_case() {
+    assert_eq!(
+        rejected("[Window]\ncolumns = 80"),
+        refusal(1, "unknown key `Window`, did you mean `window`?")
+    );
+}
+
+#[test]
+fn unknown_normal_shade_close_to_a_shade_suggests_it() {
+    assert_eq!(
+        rejected("[colors.normal]\nmagneta = \"#000000\""),
+        refusal(
+            2,
+            "unknown key `colors.normal.magneta`, did you mean `colors.normal.magenta`?"
+        )
+    );
+}
+
+#[test]
+fn unknown_bright_shade_close_to_a_shade_suggests_it() {
+    assert_eq!(
+        rejected("[colors.bright]\ncyna = \"#000000\""),
+        refusal(
+            2,
+            "unknown key `colors.bright.cyna`, did you mean `colors.bright.cyan`?"
+        )
+    );
+}
+
+#[test]
+fn every_error_of_the_file_is_reported_with_its_line() {
+    assert_eq!(
+        rejected(
+            "theme = 1\n[font]\nfamily = \"\"\nsize = 1\n[window]\nlines = 0\n[colors]\ncursor = \"red\""
+        ),
+        vec![
+            (1, "unknown key `theme`".to_owned()),
+            (
+                3,
+                "`font.family` must be a font family name, not an empty string".to_owned()
+            ),
+            (4, "`font.size` must be a number from 4 to 96".to_owned()),
+            (
+                6,
+                "`window.lines` must be an integer from 1 to 1000".to_owned()
+            ),
+            (
+                8,
+                "`colors.cursor` must be a color such as \"#212733\"".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn errors_are_reported_in_the_order_of_their_lines() {
+    assert_eq!(
+        rejected("colors.cursor = \"red\"\n[font]\nsize = 1\n[colors.normal]\nred = \"red\""),
+        vec![
+            (
+                1,
+                "`colors.cursor` must be a color such as \"#212733\"".to_owned()
+            ),
+            (3, "`font.size` must be a number from 4 to 96".to_owned()),
+            (
+                5,
+                "`colors.normal.red` must be a color such as \"#212733\"".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn syntax_error_is_the_only_error_reported() {
+    assert_eq!(
+        rejected("font.size = 1\n[window\nlines = 0"),
+        refusal(2, "expected `]` after the table name")
     );
 }
 
@@ -1297,11 +1747,122 @@ fn plus_key_follows_the_last_plus() {
 }
 
 #[test]
-fn lone_plus_is_the_plus_key() {
+fn lone_plus_is_the_plus_key_and_needs_a_modifier() {
     assert_eq!(
-        read("keys.zoom-in = \"+\"", Action::ZoomIn),
-        chord(Modifiers::NONE, Key::Character('+'))
+        rejected("keys.zoom-in = \"+\""),
+        refusal(
+            1,
+            "`keys.zoom-in` must be a shortcut with cmd, ctrl, or alt, because `+` would take a key from typing"
+        )
     );
+}
+
+#[test]
+fn character_key_without_a_modifier_is_rejected() {
+    assert_eq!(
+        rejected("keys.search = \"f\""),
+        refusal(
+            1,
+            "`keys.search` must be a shortcut with cmd, ctrl, or alt, because `f` would take a key from typing"
+        )
+    );
+}
+
+#[test]
+fn character_key_with_only_shift_is_rejected() {
+    assert_eq!(
+        rejected("keys.search = \"shift+f\""),
+        refusal(
+            1,
+            "`keys.search` must be a shortcut with cmd, ctrl, or alt, because `shift+f` would take a key from typing"
+        )
+    );
+}
+
+#[test]
+fn typing_keys_without_cmd_ctrl_or_alt_are_rejected() {
+    for name in ["enter", "tab", "space", "backspace", "delete", "escape"] {
+        for shortcut in [name.to_owned(), format!("shift+{name}")] {
+            assert_eq!(
+                rejected(&format!("keys.search = \"{shortcut}\"")),
+                refusal(
+                    1,
+                    &format!(
+                        "`keys.search` must be a shortcut with cmd, ctrl, or alt, because `{shortcut}` would take a key from typing"
+                    )
+                )
+            );
+        }
+    }
+}
+
+#[test]
+fn typing_keys_with_cmd_ctrl_or_alt_are_read() {
+    for (prefix, modifiers) in [
+        ("cmd", Modifiers::CMD),
+        ("ctrl", Modifiers::CTRL),
+        ("alt", Modifiers::ALT),
+    ] {
+        for (name, key) in [
+            ("enter", Key::Named(Named::Enter)),
+            ("tab", Key::Named(Named::Tab)),
+            ("space", Key::Named(Named::Space)),
+            ("backspace", Key::Named(Named::Backspace)),
+            ("delete", Key::Named(Named::Delete)),
+            ("escape", Key::Named(Named::Escape)),
+            ("k", Key::Character('k')),
+        ] {
+            assert_eq!(
+                read(
+                    &format!("keys.search = \"{prefix}+{name}\""),
+                    Action::Search
+                ),
+                chord(modifiers, key)
+            );
+        }
+    }
+}
+
+#[test]
+fn keys_that_do_not_type_need_no_modifier() {
+    for (name, named) in [
+        ("up", Named::Up),
+        ("down", Named::Down),
+        ("left", Named::Left),
+        ("right", Named::Right),
+        ("pageup", Named::PageUp),
+        ("pagedown", Named::PageDown),
+        ("home", Named::Home),
+        ("end", Named::End),
+        ("insert", Named::Insert),
+        ("f1", Named::F1),
+        ("f12", Named::F12),
+    ] {
+        for (prefix, modifiers) in [("", Modifiers::NONE), ("shift+", Modifiers::SHIFT)] {
+            assert_eq!(
+                read(
+                    &format!(
+                        "[keys]\npage-up = \"\"\npage-down = \"\"\nsearch = \"{prefix}{name}\""
+                    ),
+                    Action::Search
+                ),
+                chord(modifiers, Key::Named(named))
+            );
+        }
+    }
+}
+
+#[test]
+fn default_shortcuts_of_both_platforms_are_accepted() {
+    for shortcuts in [MACOS_SHORTCUTS, LINUX_SHORTCUTS] {
+        let keys = parse(&keys_document(&shortcuts)).unwrap().keys;
+        assert_eq!(
+            Action::ALL.map(|action| keys
+                .get(action)
+                .map_or_default(|shortcut| shortcut.to_string())),
+            shortcuts
+        );
+    }
 }
 
 #[test]
@@ -1353,8 +1914,7 @@ fn empty_string_leaves_the_action_without_a_shortcut() {
 
 #[test]
 fn swapped_shortcuts_are_accepted() {
-    let config =
-        Config::from_toml("[keys]\npaste = \"ctrl+shift+c\"\ncopy = \"ctrl+shift+v\"").unwrap();
+    let config = parse("[keys]\npaste = \"ctrl+shift+c\"\ncopy = \"ctrl+shift+v\"").unwrap();
     assert_eq!(
         (
             config.keys.get(Action::Paste),
@@ -1393,7 +1953,7 @@ fn keys_with_quote_characters_survive_a_round_trip() {
     );
     assert!(config.to_toml().contains("\ncopy = \"alt+\\\"\"\n"));
     assert!(config.to_toml().contains("\npaste = \"alt+\\\\\"\n"));
-    assert_eq!(Config::from_toml(&config.to_toml()), Ok(config));
+    assert_eq!(parse(&config.to_toml()), Ok(config));
 }
 
 #[test]
@@ -1401,6 +1961,40 @@ fn unknown_action_is_rejected() {
     assert_eq!(
         rejected("[keys]\nquit = \"ctrl+q\""),
         refusal(2, "unknown key `keys.quit`")
+    );
+}
+
+#[test]
+fn unknown_action_close_to_an_action_suggests_it() {
+    assert_eq!(
+        rejected("[keys]\nnew-tba = \"alt+t\""),
+        refusal(
+            2,
+            "unknown key `keys.new-tba`, did you mean `keys.new-tab`?"
+        )
+    );
+}
+
+#[test]
+fn every_bad_shortcut_of_the_keys_table_is_reported() {
+    assert_eq!(
+        rejected(
+            "[keys]\npaste = \"alt+p\"\ncopy = \"alt+p\"\nsearch = \"s\"\nnew-tab = \"meta+t\""
+        ),
+        vec![
+            (
+                3,
+                "`keys.copy` must be a shortcut that `keys.paste` does not use".to_owned()
+            ),
+            (
+                4,
+                "`keys.search` must be a shortcut with cmd, ctrl, or alt, because `s` would take a key from typing".to_owned()
+            ),
+            (
+                5,
+                "`keys.new-tab` must be a shortcut whose modifiers are cmd, ctrl, shift, or alt, not `meta`".to_owned()
+            ),
+        ]
     );
 }
 
@@ -1432,12 +2026,34 @@ fn unknown_modifier_is_rejected() {
 }
 
 #[test]
-fn unknown_key_name_is_rejected() {
+fn unknown_modifier_close_to_a_modifier_suggests_it() {
     assert_eq!(
-        rejected("keys.copy = \"ctrl+f13\""),
+        rejected("keys.copy = \"crtl+c\""),
         refusal(
             1,
-            "`keys.copy` must be a shortcut that ends in a known key, not `f13`"
+            "`keys.copy` must be a shortcut whose modifiers are cmd, ctrl, shift, or alt, not `crtl`, did you mean `ctrl`?"
+        )
+    );
+}
+
+#[test]
+fn unknown_key_name_is_rejected() {
+    assert_eq!(
+        rejected("keys.copy = \"ctrl+volumeup\""),
+        refusal(
+            1,
+            "`keys.copy` must be a shortcut that ends in a known key, not `volumeup`"
+        )
+    );
+}
+
+#[test]
+fn unknown_key_name_close_to_a_key_name_suggests_it() {
+    assert_eq!(
+        rejected("keys.copy = \"alt+PageDwon\""),
+        refusal(
+            1,
+            "`keys.copy` must be a shortcut that ends in a known key, not `PageDwon`, did you mean `pagedown`?"
         )
     );
 }
@@ -1483,7 +2099,7 @@ fn load_keeps_the_keys_for_the_next_start() {
         directory.join("settings.bin"),
     );
     fs::write(&file, "[keys]\ncopy = \"alt+c\"\npaste = \"\"").unwrap();
-    let keys = load(&file, &state).unwrap().keys;
+    let keys = load(&file, &state).unwrap().config.keys;
     assert_eq!(active(&state).keys, keys);
     assert_eq!(keys.get(Action::Paste), None);
     fs::remove_dir_all(directory).unwrap();
@@ -1501,7 +2117,7 @@ fn load_keeps_the_fallback_fonts_for_the_next_start() {
         "[font]\nfallback = [\"WenQuanYi Zen Hei\", \"IPAGothic\"]",
     )
     .unwrap();
-    let fallback = load(&file, &state).unwrap().font_fallback;
+    let fallback = load(&file, &state).unwrap().config.font_fallback;
     assert_eq!(active(&state).font_fallback, fallback);
     assert_eq!(fallback, ["WenQuanYi Zen Hei", "IPAGothic"]);
     fs::remove_dir_all(directory).unwrap();
@@ -1595,7 +2211,7 @@ fn encoded_option_as_meta_decodes_to_the_same_config() {
 #[test]
 fn encoded_fallback_fonts_at_the_limits_decode_to_the_same_config() {
     let config = Config {
-        font_fallback: vec!["x".repeat(255); 16],
+        font_fallback: longest_names(),
         ..sample()
     };
     assert_eq!(Config::decode(&config.encode()), Some(config));
@@ -1769,8 +2385,35 @@ fn load_returns_the_config_and_keeps_it_as_the_active_one() {
         font_size: 20.0,
         ..Config::default()
     };
-    assert_eq!(load(&file, &state).unwrap(), expected);
+    assert_eq!(
+        load(&file, &state).unwrap(),
+        Parsed {
+            config: expected.clone(),
+            warnings: Vec::new()
+        }
+    );
     assert_eq!(active(&state), expected);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn load_returns_the_warnings_and_keeps_the_config() {
+    let directory = scratch("load-warned");
+    let (file, state) = (
+        directory.join("dartel.toml"),
+        directory.join("settings.bin"),
+    );
+    fs::write(&file, "[colors]\ncursor = \"#01020380\"").unwrap();
+    let parsed = load(&file, &state).unwrap();
+    assert_eq!(
+        parsed.warnings,
+        [warning(
+            Some(2),
+            "`colors.cursor` has an alpha channel, which is ignored"
+        )]
+    );
+    assert_eq!(active(&state), parsed.config);
+    assert_eq!(parsed.config.cursor, Rgb::new(1, 2, 3));
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -1795,7 +2438,24 @@ fn load_fails_for_an_invalid_file_and_keeps_the_state() {
     fs::write(&file, "font.size = 1").unwrap();
     assert!(matches!(
         load(&file, &state),
-        Err(Error::Toml(toml::Error { line: 1, .. }))
+        Err(Error::Toml(errors)) if matches!(errors[..], [toml::Error { line: 1, .. }])
+    ));
+    assert!(!state.exists());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn load_fails_with_every_error_of_the_file() {
+    let directory = scratch("load-errors");
+    let (file, state) = (
+        directory.join("dartel.toml"),
+        directory.join("settings.bin"),
+    );
+    fs::write(&file, "font.size = 1\nwindow.lines = 0").unwrap();
+    assert!(matches!(
+        load(&file, &state),
+        Err(Error::Toml(errors))
+            if matches!(errors[..], [toml::Error { line: 1, .. }, toml::Error { line: 2, .. }])
     ));
     assert!(!state.exists());
     fs::remove_dir_all(directory).unwrap();
@@ -1978,7 +2638,11 @@ fn with_reads_an_empty_value_as_no_fallback_fonts() {
         ..sample()
     };
     assert_eq!(
-        config.with("font.fallback", "").unwrap().font_fallback,
+        config
+            .with("font.fallback", "")
+            .unwrap()
+            .config
+            .font_fallback,
         Vec::<String>::new()
     );
 }
@@ -2063,14 +2727,52 @@ fn with_rejects_a_section_as_a_key() {
 }
 
 #[test]
+fn with_suggests_the_closest_key() {
+    assert_eq!(
+        refused("font.szie", "13"),
+        "unknown key `font.szie`, did you mean `font.size`?"
+    );
+}
+
+#[test]
+fn with_rejects_a_shortcut_without_a_modifier() {
+    assert_eq!(
+        refused("keys.search", "f"),
+        "`keys.search` must be a shortcut with cmd, ctrl, or alt, because `f` would take a key from typing"
+    );
+}
+
+#[test]
+fn with_gives_no_warning_for_an_opaque_color() {
+    assert_eq!(
+        sample().with("colors.cursor", "#010203").unwrap().warnings,
+        []
+    );
+}
+
+#[test]
 fn error_display_shows_the_cause() {
     assert_eq!(
-        Error::from(toml::Error {
+        Error::from(vec![toml::Error {
             line: 2,
             message: "expected a value".to_owned()
-        })
+        }])
         .to_string(),
         "line 2: expected a value"
+    );
+    assert_eq!(
+        Error::from(vec![
+            toml::Error {
+                line: 1,
+                message: "unknown key `theme`".to_owned()
+            },
+            toml::Error {
+                line: 3,
+                message: "`font.size` must be a number from 4 to 96".to_owned()
+            },
+        ])
+        .to_string(),
+        "line 1: unknown key `theme`; line 3: `font.size` must be a number from 4 to 96"
     );
     assert_eq!(
         Error::from(io::Error::other("disk is full")).to_string(),

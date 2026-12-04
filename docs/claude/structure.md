@@ -12,10 +12,11 @@ Dartel/
 │   │   │   │   ├── lib.rs        # Config and its defaults, the language, the Option keys that are Meta, the limits of the settings
 │   │   │   │   ├── edit.rs       # One-key edits and the list of settings for the settings window
 │   │   │   │   ├── files.rs      # File locations, save, load, the atomic write and start-up rewrite of the state file, and the error type
-│   │   │   │   ├── from_toml.rs  # Config from a TOML document, the checks of each entry
-│   │   │   │   ├── keys.rs       # Shortcuts, actions, their names and defaults, the two bytes of a shortcut in the state file
+│   │   │   │   ├── from_toml.rs  # Config from a TOML document, the checks of each entry, every error at once, suggestions of close names
+│   │   │   │   ├── keys.rs       # Shortcuts, actions, their names and defaults, the rule for typing keys, the two bytes of a shortcut in the state file
 │   │   │   │   ├── state.rs      # State file records and their ids, the upgrade values, the layouts of released versions
-│   │   │   │   └── to_toml.rs    # Config as a TOML document
+│   │   │   │   ├── to_toml.rs    # Config as a TOML document
+│   │   │   │   └── warnings.rs   # Warning, Parsed, contrast and installed font checks
 │   │   │   └── tests/
 │   │   │       ├── config_test.rs
 │   │   │       └── state_test.rs
@@ -50,7 +51,7 @@ Dartel/
 │   │   │   └── src/
 │   │   │       ├── lib.rs        # Library and its system font scan, Fonts, metrics
 │   │   │       ├── fallback.rs   # Face that holds a character, text faces and color faces
-│   │   │       ├── families.rs   # Font list and the fonts of the settings window
+│   │   │       ├── families.rs   # Font list, installed family names, and the fonts of the settings window
 │   │   │       ├── raster.rs     # Rasterization of a glyph
 │   │   │       └── shape.rs      # Ligature shaping and joined emoji sequences
 │   │   ├── render/               # dartel-render, the GPU renderer
@@ -95,7 +96,7 @@ Dartel/
 │   │           │   ├── handler.rs # ApplicationHandler of winit
 │   │           │   ├── keyboard.rs # Key events, IME, paste, dropped files
 │   │           │   ├── mouse.rs  # Pointer and its shape, link hover, mouse reports, wheel, clicks on the tab bar, long press on a tab
-│   │           │   ├── prompt.rs # Prompts that save and load the settings, rename a tab, and ask before closing
+│   │           │   ├── prompt.rs # Prompts that save and load the settings with a notice for each error or warning of a load, rename a tab, and ask before closing
 │   │           │   ├── search.rs # Search prompt
 │   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy
 │   │           │   ├── shortcuts.rs # Match of a key event with the shortcut of an action
@@ -118,7 +119,7 @@ Dartel/
 │   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read
 │   │           ├── settings/     # Settings window built with egui
 │   │           │   ├── mod.rs    # Window, events, redraw
-│   │           │   └── sections.rs # Controls of each section
+│   │           │   └── sections.rs # Controls of each section, the error and warnings at the bottom
 │   │           ├── skill.rs      # Export of the embedded Claude Code skill to the home directory
 │   │           └── words.rs      # English and Japanese strings
 │   ├── image/                # Image types, one crate per format, and the sender of the icat subcommand

@@ -485,6 +485,7 @@ version = "0.7.2"
 dependencies = [
  "dartel-color",
  "dartel-toml",
+ "umt_rust",
 ]
 
 [[package]]

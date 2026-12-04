@@ -40,6 +40,33 @@
   writes the state file to a temporary file in the same directory, syncs it,
   and renames it over the old one, so a crash leaves the old file or the new
   one and never part of one.
+- `Config::from_toml` reports every error of a file. A section function
+  records each problem in the `Report` through `Report::set` or
+  `Report::fail` and goes on with the next entry, and never returns early,
+  so a new check adds its error there with the line of its entry.
+  `Config::with` keeps one error, the one of its one key.
+- Warnings never stop a load, and they travel one way. Warnings found in the
+  text, which carry a line, come in `Parsed::warnings` from
+  `Config::from_toml`, `Config::with`, and `dartel_config::load`. Warnings
+  about values, the contrast and the fonts, come from
+  `Config::warnings(installed)` without a line. `dartel config load`, the
+  load prompt of a window, and the settings window each show
+  `Parsed::warnings` and then `Config::warnings`, so a new warning goes in
+  one of the two and reaches all three. Warnings stay in English, like error
+  messages. The contrast thresholds 4.5:1 and 3:1 come from success criteria
+  1.4.3 and 1.4.11 of WCAG 2.2, https://www.w3.org/TR/WCAG22/, and the ANSI
+  colors are not checked.
+- A letter, a digit, a symbol, `enter`, `tab`, `space`, `backspace`,
+  `delete`, or `escape` in a shortcut needs `cmd`, `ctrl`, or `alt`, which
+  `chord` checks, because `View::shortcut` matches a shortcut while the held
+  modifiers contain its modifiers and would otherwise take the key from
+  typing. `default_shortcuts_of_both_platforms_are_accepted` loads the
+  defaults of macOS and Linux, so a new default passes the rule on both.
+- A rule that `from_toml` adds never makes `Config::decode` refuse a file
+  that an earlier version kept. `Config::decode` reads an empty font family
+  as the upgrade family and drops a repeated fallback name, in the records
+  and in the released layouts alike, and keeps a shortcut without a modifier
+  as it was.
 - The settings window edits `Settings::draft` and hands it to `App` only when
   no control is being dragged. `App::adopt` keeps the state file and runs
   `App::apply`, the path of a load, so every window, the menu bar, and the
@@ -85,10 +112,10 @@
   without ESC. On Linux, Alt is Meta whatever the setting holds, the settings
   window builds no control for it, and its `Words` fields exist only on
   macOS.
-- `Config::font_fallback` holds at most 16 names of 1 to 255 bytes, because
-  the state file stores the count and each length in one byte. `from_toml`
-  rejects anything else, and `Config::decode` keeps the upgrade value for a
-  record that holds anything else.
+- `Config::font_fallback` holds at most 16 different names of 1 to 255 bytes,
+  because the state file stores the count and each length in one byte.
+  `from_toml` rejects anything else, and `Config::decode` drops a repeated
+  name and keeps the upgrade value for a record that holds anything else.
 - On macOS, `App::resumed` installs the menu bar of `menu::Bar`, and
   `Bar::bind` gives each item the shortcut of its action from `Config::keys`,
   again after every load. A menu item sends `Signal::Menu` through the event

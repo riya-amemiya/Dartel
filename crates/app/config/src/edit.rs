@@ -1,6 +1,7 @@
-use crate::Config;
+use crate::from_toml::unknown_key;
 use crate::to_toml::{listed, quoted};
 use crate::toml::{self, Table, Value};
+use crate::{Config, Parsed};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Form {
@@ -81,23 +82,24 @@ impl Config {
         settings
     }
 
-    pub fn with(&self, key: &str, value: &str) -> Result<Config, toml::Error> {
+    pub fn with(&self, key: &str, value: &str) -> Result<Parsed, toml::Error> {
+        let settings = self.settings();
         let (Some(setting), Some((section, name))) = (
-            self.settings()
-                .into_iter()
-                .find(|setting| setting.key == key),
+            settings.iter().find(|setting| setting.key == key),
             key.rsplit_once('.'),
         ) else {
             return Err(toml::Error {
                 line: 1,
-                message: format!("unknown key `{key}`"),
+                message: unknown_key("", key, settings.iter().map(|setting| &*setting.key)),
             });
         };
         let mut config = self.clone();
-        config.merge(&format!(
-            "[{section}]\n{name} = {}\n",
-            literal(setting.form, value)
-        ))?;
-        Ok(config)
+        let warnings = config
+            .merge(&format!(
+                "[{section}]\n{name} = {}\n",
+                literal(setting.form, value)
+            ))
+            .map_err(|mut errors| errors.remove(0))?;
+        Ok(Parsed { config, warnings })
     }
 }

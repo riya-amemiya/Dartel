@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::env;
 use std::error::Error;
 use std::path::PathBuf;
@@ -105,6 +106,7 @@ impl View {
             ask: None,
             palette: None,
             notice: None,
+            notices: VecDeque::new(),
             modifiers: Modifiers::default(),
             preedit: String::new(),
             focused: true,
@@ -167,7 +169,15 @@ impl View {
     }
 
     pub(super) fn notify(&mut self, message: String) {
-        self.notice = Some((message, Instant::now()));
+        self.notify_each(vec![message]);
+    }
+
+    pub(super) fn notify_each(&mut self, messages: Vec<String>) {
+        self.notices = messages.into();
+        self.notice = self
+            .notices
+            .pop_front()
+            .map(|message| (message, Instant::now()));
         self.window.request_redraw();
     }
 

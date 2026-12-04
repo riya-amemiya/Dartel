@@ -1,16 +1,37 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use fontdb::{Family, ID, Query};
+use fontdb::{Database, Family, ID, Query};
 
-use super::{FALLBACKS, Fonts, REGULAR, Typeface};
+use super::{FALLBACKS, Fonts, Library, REGULAR, Typeface};
 
 #[cfg(target_os = "macos")]
 const INTERFACE: &[&str] = &["Hiragino Sans", "Helvetica Neue"];
 #[cfg(not(target_os = "macos"))]
 const INTERFACE: &[&str] = &["Noto Sans CJK JP", "DejaVu Sans", "Liberation Sans"];
 
+fn names(database: &Database) -> Vec<String> {
+    database
+        .faces()
+        .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+impl Library {
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
+        names(&self.0)
+    }
+}
+
 impl Fonts {
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
+        names(&self.database)
+    }
+
     #[must_use]
     pub fn families(&self) -> Vec<(String, bool)> {
         let mut families = BTreeMap::new();

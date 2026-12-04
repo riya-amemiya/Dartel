@@ -4,11 +4,13 @@ mod from_toml;
 mod keys;
 mod state;
 mod to_toml;
+mod warnings;
 
 pub use dartel_toml as toml;
 pub use edit::Setting;
 pub use files::{Error, Locations, active, expand, keep, load, save};
 pub use keys::{Action, Key, Keys, Modifiers, Named, Shortcut};
+pub use warnings::{Parsed, Warning};
 
 use std::ops::RangeInclusive;
 

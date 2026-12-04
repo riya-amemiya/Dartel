@@ -22,7 +22,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use dartel_config::Locations;
+use dartel_config::{Locations, Parsed};
 use dartel_control::remote;
 use dartel_icat::Window;
 use winit::event_loop::EventLoop;
@@ -83,9 +83,26 @@ fn save(file: Option<&OsString>) -> Result<(), Box<dyn Error>> {
 fn load(file: Option<&OsString>) -> Result<(), Box<dyn Error>> {
     let locations = locations()?;
     let file = file.map_or(locations.file, PathBuf::from);
-    dartel_config::load(&file, &locations.state)?;
+    let library = app::scan()?;
+    let Parsed { config, warnings } =
+        dartel_config::load(&file, &locations.state).map_err(|error| match error {
+            dartel_config::Error::Toml(errors) => errors
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("\ndartel: ")
+                .into(),
+            dartel_config::Error::Io(error) => Box::<dyn Error>::from(error),
+        })?;
     if let Some(directory) = locations.state.parent() {
         reload::notify(directory);
+    }
+    let installed = library
+        .join()
+        .map_err(|_| "the system fonts could not be read")?
+        .names();
+    for warning in warnings.iter().chain(&config.warnings(&installed)) {
+        eprintln!("dartel: warning: {warning}");
     }
     println!("settings loaded from {}", file.display());
     Ok(())

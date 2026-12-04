@@ -31,9 +31,11 @@ The `[keys]` table of the [settings](settings.md) changes the keyboard shortcuts
 
 - The modifiers are `cmd`, `ctrl`, `shift`, and `alt`. `cmd` is Command on macOS and the Super key on Linux, and `alt` is Option on macOS.
 - The key is one letter, one digit, one ASCII symbol, or one of `up`, `down`, `left`, `right`, `pageup`, `pagedown`, `home`, `end`, `enter`, `tab`, `escape`, `space`, `backspace`, `delete`, `insert`, and `f1` to `f12`. The `+` key is written `"cmd++"`. Case does not matter.
+- A letter, a digit, a symbol, `enter`, `tab`, `space`, `backspace`, `delete`, and `escape` need `cmd`, `ctrl`, or `alt`, because without one the shortcut would take the key from typing, and `shift` alone types too. The other named keys need no modifier, such as `shift+pageup` or `f5`.
+- An unknown modifier or key name that is close to a known one is reported with the closest name, such as ``not `crtl`, did you mean `ctrl`?``.
 - A shortcut applies while all of its modifiers are held, and other modifiers may be held too. When two shortcuts apply, the one with more modifiers wins.
 - A letter is compared with the character the key types, ignoring case. A digit or a symbol matches the key that carries it on a US layout. A symbol that needs Shift on a US layout, such as `+`, also matches any key that types it. A named key is compared with the key the layout reports.
-- Two actions with the same shortcut stop the load with the line number and both names.
+- Two actions with the same shortcut stop the load with the line number and both names. Every rejected shortcut of the file is reported in one load.
 
 The default of `zoom-in` is written `cmd++` on macOS and `ctrl+shift++` on Linux. It matches the key that carries `=` and `+` on a US layout, and any key that types `+`. A key pressed with Command on macOS, or with Super on Linux, never reaches the shell, even when no shortcut uses it.
 

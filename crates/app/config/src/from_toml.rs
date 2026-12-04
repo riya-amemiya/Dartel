@@ -1,13 +1,87 @@
 use std::ops::RangeInclusive;
 
 use dartel_color::Rgb;
+use umt_rust::string::umt_damerau_levenshtein_distance;
 
-use crate::keys::{Action, Fault, Shortcut, chord};
+use crate::keys::{Action, Fault, KEY_NAMES, MODIFIER_NAMES, Shortcut, chord};
+use crate::to_toml::quoted;
 use crate::toml::{self, Entry, Table, Value};
 use crate::{
-    COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, LINES, Language, Meta, NAME_BYTES,
-    PADDING, SCROLLBACK, SHADES,
+    COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, LANGUAGE_CODES, LINES, Language, Meta,
+    NAME_BYTES, PADDING, Parsed, SCROLLBACK, SHADES, Warning,
 };
+
+#[derive(Default)]
+struct Report {
+    errors: Vec<toml::Error>,
+    warnings: Vec<Warning>,
+}
+
+impl Report {
+    fn fail(&mut self, error: toml::Error) {
+        self.errors.push(error);
+    }
+
+    fn set<T>(&mut self, field: &mut T, outcome: Result<T, toml::Error>) {
+        match outcome {
+            Ok(value) => *field = value,
+            Err(error) => self.fail(error),
+        }
+    }
+
+    fn table<'t, 'a>(&mut self, section: &str, entry: &'t Entry<'a>) -> Option<&'t Table<'a>> {
+        if let Value::Table(table) = &entry.value {
+            Some(table)
+        } else {
+            self.fail(invalid(section, entry, "a table"));
+            None
+        }
+    }
+
+    fn color(&mut self, field: &mut Rgb, section: &str, entry: &Entry<'_>) {
+        let outcome = color(section, entry);
+        if outcome.is_ok() && matches!(&entry.value, Value::String(text) if text.len() == 9) {
+            self.warnings.push(Warning {
+                line: Some(entry.line),
+                message: format!(
+                    "`{section}{}` has an alpha channel, which is ignored",
+                    entry.key
+                ),
+            });
+        }
+        self.set(field, outcome);
+    }
+}
+
+pub(crate) fn closest<'n>(name: &str, known: impl IntoIterator<Item = &'n str>) -> Option<&'n str> {
+    let name = name.to_lowercase();
+    known
+        .into_iter()
+        .map(|candidate| {
+            (
+                umt_damerau_levenshtein_distance(&name, candidate),
+                candidate,
+            )
+        })
+        .filter(|(distance, candidate)| *distance <= candidate.chars().count().div_ceil(3))
+        .min_by_key(|(distance, _)| *distance)
+        .map(|(_, candidate)| candidate)
+}
+
+pub(crate) fn unknown_key<'n>(
+    section: &str,
+    key: &str,
+    known: impl IntoIterator<Item = &'n str>,
+) -> String {
+    closest(key, known).map_or_else(
+        || format!("unknown key `{section}{key}`"),
+        |name| format!("unknown key `{section}{key}`, did you mean `{section}{name}`?"),
+    )
+}
+
+fn hint(name: Option<&str>) -> String {
+    name.map_or_default(|name| format!(", did you mean `{name}`?"))
+}
 
 fn shortcut(section: &str, entry: &Entry<'_>) -> Result<Option<Shortcut>, toml::Error> {
     let text = text(section, entry)?;
@@ -19,12 +93,25 @@ fn shortcut(section: &str, entry: &Entry<'_>) -> Result<Option<Shortcut>, toml::
         Fault::Modifier(name) => invalid(
             section,
             entry,
-            &format!("a shortcut whose modifiers are cmd, ctrl, shift, or alt, not `{name}`"),
+            &format!(
+                "a shortcut whose modifiers are cmd, ctrl, shift, or alt, not `{name}`{}",
+                hint(closest(name, MODIFIER_NAMES.map(|(known, _)| known)))
+            ),
         ),
         Fault::Key(name) => invalid(
             section,
             entry,
-            &format!("a shortcut that ends in a known key, not `{name}`"),
+            &format!(
+                "a shortcut that ends in a known key, not `{name}`{}",
+                hint(closest(name, KEY_NAMES.map(|(known, _)| known)))
+            ),
+        ),
+        Fault::Typing(shortcut) => invalid(
+            section,
+            entry,
+            &format!(
+                "a shortcut with cmd, ctrl, or alt, because `{shortcut}` would take a key from typing"
+            ),
         ),
     })
 }
@@ -37,16 +124,16 @@ fn invalid(section: &str, entry: &Entry<'_>, expected: &str) -> toml::Error {
 }
 
 fn unknown(section: &str, entry: &Entry<'_>) -> toml::Error {
+    let settings = Config::default().settings();
     toml::Error {
         line: entry.line,
-        message: format!("unknown key `{section}{}`", entry.key),
-    }
-}
-
-fn table<'t, 'a>(section: &str, entry: &'t Entry<'a>) -> Result<&'t Table<'a>, toml::Error> {
-    match &entry.value {
-        Value::Table(table) => Ok(table),
-        _ => Err(invalid(section, entry, "a table")),
+        message: unknown_key(
+            section,
+            &entry.key,
+            settings
+                .iter()
+                .filter_map(|setting| setting.key.strip_prefix(section)?.split('.').next()),
+        ),
     }
 }
 
@@ -54,6 +141,17 @@ fn text<'t>(section: &str, entry: &'t Entry<'_>) -> Result<&'t str, toml::Error>
     match &entry.value {
         Value::String(text) => Ok(text),
         _ => Err(invalid(section, entry, "a string")),
+    }
+}
+
+fn family(section: &str, entry: &Entry<'_>) -> Result<String, toml::Error> {
+    match text(section, entry)? {
+        "" => Err(invalid(
+            section,
+            entry,
+            "a font family name, not an empty string",
+        )),
+        family => Ok(family.to_owned()),
     }
 }
 
@@ -81,13 +179,22 @@ fn boolean(section: &str, entry: &Entry<'_>) -> Result<bool, toml::Error> {
 }
 
 fn language(section: &str, entry: &Entry<'_>) -> Result<Language, toml::Error> {
-    match &entry.value {
-        Value::String(text) => Language::ALL
-            .into_iter()
-            .find(|language| language.code() == text),
-        _ => None,
-    }
-    .ok_or_else(|| invalid(section, entry, "\"en\" or \"ja\""))
+    let Value::String(text) = &entry.value else {
+        return Err(invalid(section, entry, "\"en\" or \"ja\""));
+    };
+    Language::ALL
+        .into_iter()
+        .find(|language| language.code() == text)
+        .ok_or_else(|| {
+            invalid(
+                section,
+                entry,
+                &closest(text, LANGUAGE_CODES).map_or_else(
+                    || "\"en\" or \"ja\"".to_owned(),
+                    |code| format!("\"en\" or \"ja\", did you mean \"{code}\"?"),
+                ),
+            )
+        })
 }
 
 fn meta(section: &str, entry: &Entry<'_>) -> Result<Meta, toml::Error> {
@@ -132,7 +239,7 @@ fn color(section: &str, entry: &Entry<'_>) -> Result<Rgb, toml::Error> {
 }
 
 fn names(section: &str, entry: &Entry<'_>) -> Result<Vec<String>, toml::Error> {
-    match &entry.value {
+    let names: Vec<String> = match &entry.value {
         Value::Array(items) if items.len() <= FALLBACK_NAMES => items
             .iter()
             .map(|item| match item {
@@ -152,169 +259,217 @@ fn names(section: &str, entry: &Entry<'_>) -> Result<Vec<String>, toml::Error> {
                 NAME_BYTES.end()
             ),
         )
-    })
+    })?;
+    match names
+        .iter()
+        .enumerate()
+        .find(|(index, name)| names[..*index].contains(name))
+    {
+        Some((_, name)) => Err(invalid(
+            section,
+            entry,
+            &format!(
+                "an array that names each font once, not {} more than once",
+                quoted(name)
+            ),
+        )),
+        None => Ok(names),
+    }
 }
 
 impl Config {
-    pub fn from_toml(text: &str) -> Result<Config, toml::Error> {
+    pub fn from_toml(text: &str) -> Result<Parsed, Vec<toml::Error>> {
         let mut config = Config::default();
-        config.merge(text)?;
-        Ok(config)
+        let warnings = config.merge(text)?;
+        Ok(Parsed { config, warnings })
     }
 
-    pub(crate) fn merge(&mut self, text: &str) -> Result<(), toml::Error> {
-        for entry in toml::parse(text)?.entries() {
-            match &*entry.key {
-                "interface" => self.interface(table("", entry)?)?,
-                "control" => self.control(table("", entry)?)?,
-                "clipboard" => self.clipboard(table("", entry)?)?,
-                "font" => self.font(table("", entry)?)?,
-                "window" => self.window(table("", entry)?)?,
-                "scrollback" => self.history(table("", entry)?)?,
-                "keyboard" => self.keyboard(table("", entry)?)?,
-                "cursor" => self.cursor(table("", entry)?)?,
-                "colors" => self.colors(table("", entry)?)?,
-                "keys" => self.keys(table("", entry)?)?,
-                _ => return Err(unknown("", entry)),
+    pub(crate) fn merge(&mut self, text: &str) -> Result<Vec<Warning>, Vec<toml::Error>> {
+        let document = toml::parse(text).map_err(|error| vec![error])?;
+        let mut report = Report::default();
+        for entry in document.entries() {
+            let read: fn(&mut Config, &Table<'_>, &mut Report) = match &*entry.key {
+                "interface" => Config::interface,
+                "control" => Config::control,
+                "clipboard" => Config::clipboard,
+                "font" => Config::font,
+                "window" => Config::window,
+                "scrollback" => Config::history,
+                "keyboard" => Config::keyboard,
+                "cursor" => Config::cursor,
+                "colors" => Config::colors,
+                "keys" => Config::keys,
+                _ => {
+                    report.fail(unknown("", entry));
+                    continue;
+                }
+            };
+            if let Some(table) = report.table("", entry) {
+                read(self, table, &mut report);
             }
         }
-        Ok(())
+        report.errors.sort_by_key(|error| error.line);
+        report.warnings.sort_by_key(|warning| warning.line);
+        if report.errors.is_empty() {
+            Ok(report.warnings)
+        } else {
+            Err(report.errors)
+        }
     }
 
-    fn interface(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+    fn interface(&mut self, table: &Table<'_>, report: &mut Report) {
         for entry in table.entries() {
             match &*entry.key {
-                "language" => self.language = language("interface.", entry)?,
-                _ => return Err(unknown("interface.", entry)),
+                "language" => report.set(&mut self.language, language("interface.", entry)),
+                _ => report.fail(unknown("interface.", entry)),
             }
         }
-        Ok(())
     }
 
-    fn control(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+    fn control(&mut self, table: &Table<'_>, report: &mut Report) {
         for entry in table.entries() {
             match &*entry.key {
-                "enabled" => self.control = boolean("control.", entry)?,
-                _ => return Err(unknown("control.", entry)),
+                "enabled" => report.set(&mut self.control, boolean("control.", entry)),
+                _ => report.fail(unknown("control.", entry)),
             }
         }
-        Ok(())
     }
 
-    fn clipboard(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+    fn clipboard(&mut self, table: &Table<'_>, report: &mut Report) {
         for entry in table.entries() {
             match &*entry.key {
-                "read" => self.clipboard_read = boolean("clipboard.", entry)?,
-                _ => return Err(unknown("clipboard.", entry)),
+                "read" => report.set(&mut self.clipboard_read, boolean("clipboard.", entry)),
+                _ => report.fail(unknown("clipboard.", entry)),
             }
         }
-        Ok(())
     }
 
-    fn font(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+    fn font(&mut self, table: &Table<'_>, report: &mut Report) {
         for entry in table.entries() {
             match &*entry.key {
-                "family" => text("font.", entry)?.clone_into(&mut self.font_family),
-                "fallback" => self.font_fallback = names("font.", entry)?,
-                "size" => self.font_size = number("font.", entry, &FONT_SIZE)?,
-                _ => return Err(unknown("font.", entry)),
+                "family" => report.set(&mut self.font_family, family("font.", entry)),
+                "fallback" => report.set(&mut self.font_fallback, names("font.", entry)),
+                "size" => report.set(&mut self.font_size, number("font.", entry, &FONT_SIZE)),
+                _ => report.fail(unknown("font.", entry)),
             }
         }
-        Ok(())
     }
 
-    fn window(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+    fn window(&mut self, table: &Table<'_>, report: &mut Report) {
         for entry in table.entries() {
             match &*entry.key {
-                "columns" => self.columns = integer("window.", entry, &COLUMNS)? as u16,
-                "lines" => self.lines = integer("window.", entry, &LINES)? as u16,
-                "padding" => self.padding = number("window.", entry, &PADDING)?,
-                _ => return Err(unknown("window.", entry)),
+                "columns" => report.set(
+                    &mut self.columns,
+                    integer("window.", entry, &COLUMNS).map(|columns| columns as u16),
+                ),
+                "lines" => report.set(
+                    &mut self.lines,
+                    integer("window.", entry, &LINES).map(|lines| lines as u16),
+                ),
+                "padding" => report.set(&mut self.padding, number("window.", entry, &PADDING)),
+                _ => report.fail(unknown("window.", entry)),
             }
         }
-        Ok(())
     }
 
-    fn history(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+    fn history(&mut self, table: &Table<'_>, report: &mut Report) {
         for entry in table.entries() {
             match &*entry.key {
-                "lines" => self.scrollback = integer("scrollback.", entry, &SCROLLBACK)? as u32,
-                _ => return Err(unknown("scrollback.", entry)),
+                "lines" => report.set(
+                    &mut self.scrollback,
+                    integer("scrollback.", entry, &SCROLLBACK).map(|lines| lines as u32),
+                ),
+                _ => report.fail(unknown("scrollback.", entry)),
             }
         }
-        Ok(())
     }
 
-    fn keyboard(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+    fn keyboard(&mut self, table: &Table<'_>, report: &mut Report) {
         for entry in table.entries() {
             match &*entry.key {
-                "option-as-meta" => self.option_as_meta = meta("keyboard.", entry)?,
-                _ => return Err(unknown("keyboard.", entry)),
+                "option-as-meta" => report.set(&mut self.option_as_meta, meta("keyboard.", entry)),
+                _ => report.fail(unknown("keyboard.", entry)),
             }
         }
-        Ok(())
     }
 
-    fn cursor(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+    fn cursor(&mut self, table: &Table<'_>, report: &mut Report) {
         for entry in table.entries() {
             match &*entry.key {
-                "shape" => self.cursor_shape = shape("cursor.", entry)?,
-                "blink" => self.cursor_blink = boolean("cursor.", entry)?,
-                _ => return Err(unknown("cursor.", entry)),
+                "shape" => report.set(&mut self.cursor_shape, shape("cursor.", entry)),
+                "blink" => report.set(&mut self.cursor_blink, boolean("cursor.", entry)),
+                _ => report.fail(unknown("cursor.", entry)),
             }
         }
-        Ok(())
     }
 
-    fn colors(&mut self, colors: &Table<'_>) -> Result<(), toml::Error> {
+    fn colors(&mut self, colors: &Table<'_>, report: &mut Report) {
         for entry in colors.entries() {
             match &*entry.key {
-                "foreground" => self.foreground = color("colors.", entry)?,
-                "background" => self.background = color("colors.", entry)?,
-                "cursor" => self.cursor = color("colors.", entry)?,
-                "normal" => self.shades("colors.normal.", table("colors.", entry)?, 0)?,
-                "bright" => self.shades("colors.bright.", table("colors.", entry)?, 8)?,
-                _ => return Err(unknown("colors.", entry)),
+                "foreground" => report.color(&mut self.foreground, "colors.", entry),
+                "background" => report.color(&mut self.background, "colors.", entry),
+                "cursor" => report.color(&mut self.cursor, "colors.", entry),
+                "normal" => {
+                    if let Some(shades) = report.table("colors.", entry) {
+                        self.shades("colors.normal.", shades, 0, report);
+                    }
+                }
+                "bright" => {
+                    if let Some(shades) = report.table("colors.", entry) {
+                        self.shades("colors.bright.", shades, 8, report);
+                    }
+                }
+                _ => report.fail(unknown("colors.", entry)),
             }
         }
-        Ok(())
     }
 
-    fn shades(
-        &mut self,
-        section: &str,
-        shades: &Table<'_>,
-        offset: usize,
-    ) -> Result<(), toml::Error> {
+    fn shades(&mut self, section: &str, shades: &Table<'_>, offset: usize, report: &mut Report) {
         for entry in shades.entries() {
-            let index = SHADES
-                .iter()
-                .position(|name| *name == entry.key)
-                .ok_or_else(|| unknown(section, entry))?;
-            self.ansi[offset + index] = color(section, entry)?;
+            match SHADES.iter().position(|name| *name == entry.key) {
+                Some(index) => report.color(&mut self.ansi[offset + index], section, entry),
+                None => report.fail(unknown(section, entry)),
+            }
         }
-        Ok(())
     }
 
-    fn keys(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+    fn keys(&mut self, table: &Table<'_>, report: &mut Report) {
         let mut assigned = Vec::new();
         for entry in table.entries() {
-            let action = Action::ALL
+            let Some(action) = Action::ALL
                 .into_iter()
                 .find(|action| action.name() == entry.key)
-                .ok_or_else(|| unknown("keys.", entry))?;
-            self.keys.set(action, shortcut("keys.", entry)?);
-            assigned.push((action, entry));
+            else {
+                report.fail(unknown("keys.", entry));
+                continue;
+            };
+            match shortcut("keys.", entry) {
+                Ok(shortcut) => {
+                    self.keys.set(action, shortcut);
+                    assigned.push((action, entry));
+                }
+                Err(error) => {
+                    self.keys.set(action, None);
+                    report.fail(error);
+                }
+            }
         }
-        for (action, entry) in assigned.into_iter().rev() {
-            if let Some(holder) = self.keys.holder(action) {
-                return Err(invalid(
+        for (index, (action, entry)) in assigned.iter().enumerate() {
+            let later = &assigned[index + 1..];
+            let holder = self.keys.get(*action).and_then(|shortcut| {
+                Action::ALL.into_iter().find(|other| {
+                    other != action
+                        && self.keys.get(*other) == Some(shortcut)
+                        && later.iter().all(|(next, _)| next != other)
+                })
+            });
+            if let Some(holder) = holder {
+                report.fail(invalid(
                     "keys.",
                     entry,
                     &format!("a shortcut that `keys.{}` does not use", holder.name()),
                 ));
             }
         }
-        Ok(())
     }
 }

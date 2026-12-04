@@ -15,6 +15,8 @@ flowchart LR
     config --> window["Settings window"]
     window -- "keep" --> state
     window --> live
+    parse -- "Parsed warnings" --> report["config load, window notices, settings window"]
+    config -- "Config warnings" --> report
 ```
 
 - `Config::settings` parses the output of `Config::to_toml` and flattens it
@@ -23,7 +25,10 @@ flowchart LR
   by commas. `Config::with` writes a TOML document of one table and one key
   from a typed value, in the form the key had in that output, and applies it
   to a copy of the `Config` through the same section functions that
-  `Config::from_toml` uses. The settings window checks shortcuts with it.
+  `Config::from_toml` uses. The settings window checks shortcuts and color
+  codes with it. It returns a `Parsed` like `Config::from_toml`, and on
+  failure the error of its one key, because one entry gives at most one
+  error. An unknown key gets the closest whole key, such as `font.size`.
 - `dartel_config::keep` writes the state file to a temporary file in the same
   directory, syncs it, and renames it over the old one, so a crash never
   leaves part of a file. Both `load` and the settings window go through it.
@@ -68,8 +73,49 @@ flowchart LR
   values and rejects the 501 invalid cases. The cases with invalid UTF-8 are
   rejected when the file is read as a string, before the parser runs. The
   corpus is not a dependency of this repository.
-- `Config::from_toml` starts from the defaults and rejects an unknown key, a
-  wrong type, and a value outside its range, each with the line number.
+- `Config::from_toml` starts from the defaults and reads every entry of the
+  file. An unknown key, a wrong type, a value outside its range, an empty
+  font family, a font named twice in the fallback fonts, and a shortcut that
+  would take a key from typing each add a `toml::Error` with the line number
+  to a `Report`, and the reading goes on with the next entry. The section
+  functions take the `Report` and record through `Report::set` and
+  `Report::fail` instead of returning early. The errors come back sorted by
+  line, so a key read through a dotted key or a later table is reported in
+  file order. A syntax error of `dartel_toml::parse` comes alone, because the
+  parser stops there. Without errors, `Config::from_toml` returns `Parsed`,
+  the `Config` and the warnings found in the text, which are the colors
+  written with an alpha channel, each with its line.
+- `closest` suggests a known name for an unknown key, action, shade, modifier,
+  key name, or language code. It compares the lowercased name with each
+  candidate through `umt_damerau_levenshtein_distance` from `umt_rust`, and
+  takes the nearest one whose distance is at most a third of its length,
+  rounded up, so a swapped pair of letters or one wrong letter finds it and a
+  different word does not. The candidates of a key are the next part of the
+  keys that `Config::settings` lists under the same section.
+- `Config::warnings` checks what the text does not show and gives warnings
+  without a line. `umt_get_contrast_ratio` measures `colors.foreground` and
+  `colors.cursor` on `colors.background` against 4.5:1 and 3:1, the
+  thresholds of success criteria 1.4.3 and 1.4.11 of WCAG 2.2 at
+  https://www.w3.org/TR/WCAG22/, and the ratio in the message is rounded
+  down to two decimals, so a ratio below the threshold never reads as equal
+  to it. The ANSI colors are not checked. Every font name is compared with
+  the installed family names the caller passes, and a missing one gets the
+  first result of `umt_fuzzy_search` with a score of at least 0.6.
+  `Library::names` and `Scene::names` list every family name of every face in
+  every language, because `fontdb` finds a family by any of its names, with
+  the same case.
+- Warnings travel one way. A consumer shows `Parsed::warnings` and then
+  `Config::warnings` of the loaded `Config`. `dartel config load` starts the
+  font scan before it parses, joins it after a successful parse, and prints
+  each warning to standard error. A load in a window gives each error or
+  warning its own notice through `View::notify_each`, shown one after another
+  for four seconds each. The settings window keeps `Config::warnings` of the
+  applied `Config` in `Settings::warnings`, recomputed when it changes, and
+  the warnings of the last `Config::with` in `Settings::typed`, and draws
+  both under the error message at its bottom. A running Dartel that applies
+  a load through its reload socket shows no notice, because the command that
+  loaded printed the warnings, and its settings window recomputes
+  `Settings::warnings` in `Settings::adopt`. Warnings never stop a load.
 - `Config::keys` holds parsed shortcuts, one `Option<Shortcut>` for each
   `Action`. A `Shortcut` is a `Modifiers` bit set and a `Key`, which is a
   lowercase ASCII character or a `Named` key. `dartel-config` has no window
@@ -110,7 +156,11 @@ flowchart LR
   fallback name, or a name that is not UTF-8. A file cut inside a record keeps
   the records before the cut. Every shortcut record is read before an action
   without one gets its upgrade shortcut, and an action whose shortcut another
-  action already holds gets none.
+  action already holds gets none. An empty font family, which `from_toml`
+  rejects, also keeps the upgrade value, a fallback font named twice keeps
+  its first place, and a shortcut without a modifier, which `from_toml`
+  rejects for a typing key, decodes as it was kept, so no file that an
+  earlier version kept is refused for these rules.
 - 0.2.0 and 0.2.1, 0.3.0 to 0.5.0, and 0.6.0 to 0.7.2 wrote a fixed layout
   that starts with `DARTEL`, the byte 0, and the byte `0x04`, `0x0b`, or
   `0x0d`. It holds the fixed width fields, two bytes for each action of that
@@ -119,8 +169,10 @@ flowchart LR
   layouts, finds the actions of the shortcuts by the names those versions
   gave them, and returns `None` for such a file with a value outside its
   range, as those versions did. `active` rewrites a file of those layouts as
-  records at once. For any other start, `Config::decode` returns `None`, and
-  start-up uses `Config::default` and leaves the file as it is.
+  records at once. An empty font family in such a layout decodes as the
+  upgrade family, and the fallback fonts and shortcuts follow the records. For
+  any other start, `Config::decode` returns `None`, and start-up uses
+  `Config::default` and leaves the file as it is.
 - `Locations::resolve` places the TOML file under `XDG_CONFIG_HOME` and the
   state file under `XDG_STATE_HOME`, with `~/.config` and `~/.local/state` as
   fallbacks on both platforms.

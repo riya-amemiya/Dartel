@@ -18,7 +18,10 @@ impl View {
             .as_ref()
             .is_some_and(|(_, since)| since.elapsed() >= NOTICE)
         {
-            self.notice = None;
+            self.notice = self
+                .notices
+                .pop_front()
+                .map(|message| (message, Instant::now()));
         }
         for (shown, tab) in self.progress.iter_mut().zip(&mut self.tabs) {
             tab.expire();
