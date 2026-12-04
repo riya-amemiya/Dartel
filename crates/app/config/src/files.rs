@@ -89,12 +89,36 @@ fn write(path: &Path, contents: &[u8]) -> io::Result<()> {
     fs::write(path, contents)
 }
 
+fn synced(path: &Path, contents: &[u8]) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut file = fs::File::create(path)?;
+    io::Write::write_all(&mut file, contents)?;
+    file.sync_all()
+}
+
+fn replace(path: &Path, contents: &[u8]) -> io::Result<()> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.tmp", std::process::id()));
+    let temporary = path.with_file_name(name);
+    let result = synced(&temporary, contents).and_then(|()| fs::rename(&temporary, path));
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
 #[must_use]
 pub fn active(state: &Path) -> Config {
-    fs::read(state)
-        .ok()
-        .and_then(|bytes| Config::decode(&bytes))
-        .unwrap_or_default()
+    let bytes = fs::read(state).unwrap_or_default();
+    let config = Config::decode(&bytes);
+    if let Some(config) = &config
+        && crate::state::outdated(&bytes)
+    {
+        let _ = keep(config, state);
+    }
+    config.unwrap_or_default()
 }
 
 pub fn save(config: &Config, file: &Path) -> io::Result<()> {
@@ -102,7 +126,7 @@ pub fn save(config: &Config, file: &Path) -> io::Result<()> {
 }
 
 pub fn keep(config: &Config, state: &Path) -> io::Result<()> {
-    write(state, &config.encode())
+    replace(state, &config.encode())
 }
 
 pub fn load(file: &Path, state: &Path) -> Result<Config, Error> {

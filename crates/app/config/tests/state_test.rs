@@ -1,0 +1,830 @@
+use std::env;
+use std::fs;
+use std::path::PathBuf;
+
+use dartel_color::Rgb;
+use dartel_config::{
+    Action, Config, Key, Keys, Language, Modifiers, Named, Shortcut, active, keep,
+};
+
+const HEADER: &[u8; 7] = b"DARTEL\x01";
+const LANGUAGE: u16 = 1;
+const CONTROL: u16 = 2;
+const CLIPBOARD_READ: u16 = 3;
+const FONT_FAMILY: u16 = 4;
+const FONT_FALLBACK: u16 = 5;
+const FONT_SIZE: u16 = 6;
+const COLUMNS: u16 = 7;
+const LINES: u16 = 8;
+const PADDING: u16 = 9;
+const SCROLLBACK: u16 = 10;
+const FOREGROUND: u16 = 11;
+const ANSI: u16 = 14;
+const SHORTCUT: u16 = 15;
+const MODIFIER_BITS: [(Modifiers, u8); 4] = [
+    (Modifiers::CMD, 1),
+    (Modifiers::CTRL, 2),
+    (Modifiers::SHIFT, 4),
+    (Modifiers::ALT, 8),
+];
+const NAMED: [Named; 27] = [
+    Named::Up,
+    Named::Down,
+    Named::Left,
+    Named::Right,
+    Named::PageUp,
+    Named::PageDown,
+    Named::Home,
+    Named::End,
+    Named::Enter,
+    Named::Tab,
+    Named::Escape,
+    Named::Space,
+    Named::Backspace,
+    Named::Delete,
+    Named::Insert,
+    Named::F1,
+    Named::F2,
+    Named::F3,
+    Named::F4,
+    Named::F5,
+    Named::F6,
+    Named::F7,
+    Named::F8,
+    Named::F9,
+    Named::F10,
+    Named::F11,
+    Named::F12,
+];
+const RELEASED_ACTIONS: [&str; 33] = [
+    "paste",
+    "copy",
+    "copy-output",
+    "search",
+    "previous-prompt",
+    "next-prompt",
+    "new-tab",
+    "close-tab",
+    "new-window",
+    "previous-tab",
+    "next-tab",
+    "tab-1",
+    "tab-2",
+    "tab-3",
+    "tab-4",
+    "tab-5",
+    "tab-6",
+    "tab-7",
+    "tab-8",
+    "tab-9",
+    "zoom-in",
+    "zoom-out",
+    "zoom-reset",
+    "save-settings",
+    "load-settings",
+    "page-up",
+    "page-down",
+    "mouse-reporting",
+    "settings",
+    "command-palette",
+    "filter-output",
+    "rerun-command",
+    "copy-mode",
+];
+const FIRST_ACTIONS: [&str; 25] = [
+    "paste",
+    "copy",
+    "copy-output",
+    "search",
+    "previous-prompt",
+    "next-prompt",
+    "new-tab",
+    "close-tab",
+    "new-window",
+    "tab-1",
+    "tab-2",
+    "tab-3",
+    "tab-4",
+    "tab-5",
+    "tab-6",
+    "tab-7",
+    "tab-8",
+    "tab-9",
+    "zoom-in",
+    "zoom-out",
+    "zoom-reset",
+    "save-settings",
+    "load-settings",
+    "page-up",
+    "page-down",
+];
+
+type Records = Vec<(u16, Vec<u8>)>;
+
+fn action(name: &str) -> Action {
+    Action::ALL
+        .into_iter()
+        .find(|action| action.name() == name)
+        .unwrap()
+}
+
+fn alternative() -> Keys {
+    let mut keys = Keys::default();
+    for (action, character) in Action::ALL
+        .into_iter()
+        .zip("abcdefghijklmnopqrstuvwxyz0123456".chars())
+    {
+        keys.set(
+            action,
+            Some(Shortcut {
+                modifiers: Modifiers::ALT,
+                key: Key::Character(character),
+            }),
+        );
+    }
+    keys.set(
+        Action::Copy,
+        Some(Shortcut {
+            modifiers: Modifiers::CTRL | Modifiers::ALT,
+            key: Key::Named(Named::F5),
+        }),
+    );
+    keys.set(Action::Search, None);
+    keys
+}
+
+fn custom() -> Config {
+    Config {
+        language: Language::Japanese,
+        control: true,
+        clipboard_read: true,
+        font_family: "\u{30e1}\u{30a4}\u{30ea}\u{30aa}".to_owned(),
+        font_fallback: vec!["IPAGothic".to_owned(), "\u{6587}\u{6cc9}".to_owned()],
+        font_size: 15.5,
+        columns: 132,
+        lines: 43,
+        padding: 2.5,
+        scrollback: 250_000,
+        foreground: Rgb::new(1, 2, 3),
+        background: Rgb::new(4, 5, 6),
+        cursor: Rgb::new(7, 8, 9),
+        ansi: std::array::from_fn(|index| Rgb::new(index as u8, 100, 200)),
+        keys: alternative(),
+    }
+}
+
+fn portable() -> Keys {
+    let mut keys = Keys::default();
+    for action in Action::ALL {
+        let shortcut = keys.get(action).map(|shortcut| Shortcut {
+            modifiers: if shortcut.modifiers == Modifiers::SHIFT {
+                Modifiers::SHIFT
+            } else {
+                Modifiers::CTRL | Modifiers::SHIFT
+            },
+            ..shortcut
+        });
+        keys.set(action, shortcut);
+    }
+    keys
+}
+
+fn sample() -> Config {
+    Config {
+        font_family: "Test Mono".to_owned(),
+        keys: portable(),
+        ..Config::default()
+    }
+}
+
+fn pair(shortcut: Option<Shortcut>) -> [u8; 2] {
+    shortcut.map_or([0, 0], |shortcut| {
+        [
+            MODIFIER_BITS
+                .into_iter()
+                .filter(|(modifier, _)| shortcut.modifiers.contains(*modifier))
+                .map(|(_, bit)| bit)
+                .sum(),
+            match shortcut.key {
+                Key::Character(character) => character as u8,
+                Key::Named(named) => {
+                    0x80 + NAMED.iter().position(|other| *other == named).unwrap() as u8
+                }
+            },
+        ]
+    })
+}
+
+fn layout(number: u8, names: &[&str], switches: usize, config: &Config) -> Vec<u8> {
+    let mut bytes = b"DARTEL\x00".to_vec();
+    bytes.push(number);
+    bytes.extend_from_slice(&config.font_size.to_le_bytes());
+    bytes.extend_from_slice(&config.padding.to_le_bytes());
+    bytes.extend_from_slice(&config.columns.to_le_bytes());
+    bytes.extend_from_slice(&config.lines.to_le_bytes());
+    bytes.extend_from_slice(&config.scrollback.to_le_bytes());
+    for rgb in [config.foreground, config.background, config.cursor]
+        .iter()
+        .chain(&config.ansi)
+    {
+        bytes.extend_from_slice(&[rgb.r, rgb.g, rgb.b]);
+    }
+    for name in names {
+        bytes.extend_from_slice(&pair(config.keys.get(action(name))));
+    }
+    bytes.extend_from_slice(
+        &[
+            config.language as u8,
+            u8::from(config.control),
+            u8::from(config.clipboard_read),
+        ][..switches],
+    );
+    bytes.push(config.font_fallback.len() as u8);
+    for name in &config.font_fallback {
+        bytes.push(name.len() as u8);
+        bytes.extend_from_slice(name.as_bytes());
+    }
+    bytes.extend_from_slice(config.font_family.as_bytes());
+    bytes
+}
+
+fn layout_of_0_7_2(config: &Config) -> Vec<u8> {
+    layout(0x0d, &RELEASED_ACTIONS, 3, config)
+}
+
+fn layout_of_0_5_0(config: &Config) -> Vec<u8> {
+    layout(0x0b, &RELEASED_ACTIONS[..32], 2, config)
+}
+
+fn layout_of_0_2_1(config: &Config) -> Vec<u8> {
+    layout(0x04, &FIRST_ACTIONS, 0, config)
+}
+
+fn patched(offset: usize, bytes: &[u8]) -> Vec<u8> {
+    let mut encoded = layout_of_0_7_2(&sample());
+    encoded[offset..offset + bytes.len()].copy_from_slice(bytes);
+    encoded
+}
+
+fn records(bytes: &[u8]) -> Records {
+    let mut rest = bytes.strip_prefix(HEADER).unwrap();
+    let mut records = Vec::new();
+    while let Some((id, tail)) = rest.split_first_chunk::<2>() {
+        let (length, tail) = tail.split_first_chunk::<4>().unwrap();
+        let (value, tail) = tail.split_at(u32::from_le_bytes(*length) as usize);
+        records.push((u16::from_le_bytes(*id), value.to_vec()));
+        rest = tail;
+    }
+    records
+}
+
+fn assembled(records: &[(u16, Vec<u8>)]) -> Vec<u8> {
+    let mut bytes = HEADER.to_vec();
+    for (id, value) in records {
+        bytes.extend_from_slice(&id.to_le_bytes());
+        bytes.extend_from_slice(&(value.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(value);
+    }
+    bytes
+}
+
+fn edited(edit: impl FnOnce(&mut Records)) -> Config {
+    let mut records = records(&custom().encode());
+    edit(&mut records);
+    Config::decode(&assembled(&records)).unwrap()
+}
+
+fn replaced(id: u16, value: &[u8]) -> Config {
+    edited(|records| {
+        for record in records.iter_mut().filter(|record| record.0 == id) {
+            record.1 = value.to_vec();
+        }
+    })
+}
+
+fn rebound(name: &str, code: [u8; 2]) -> Config {
+    edited(|records| {
+        for record in records
+            .iter_mut()
+            .filter(|record| record.0 == SHORTCUT && record.1[2..] == *name.as_bytes())
+        {
+            record.1[..2].copy_from_slice(&code);
+        }
+    })
+}
+
+fn unbound(name: &str) -> Records {
+    let mut records = records(&custom().encode());
+    records.retain(|record| record.0 != SHORTCUT || record.1[2..] != *name.as_bytes());
+    records
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let path = env::temp_dir().join(format!("dartel-state-{}-{name}", std::process::id()));
+    fs::create_dir_all(&path).unwrap();
+    path
+}
+
+#[test]
+fn encode_starts_with_dartel_and_the_byte_one() {
+    assert_eq!(&custom().encode()[..7], b"DARTEL\x01");
+}
+
+#[test]
+fn encode_writes_a_record_as_its_id_its_length_and_its_value() {
+    assert_eq!(&custom().encode()[7..14], &[1, 0, 1, 0, 0, 0, 1]);
+}
+
+#[test]
+fn encode_writes_the_settings_under_their_ids_and_then_one_record_for_each_action() {
+    let ids: Vec<u16> = records(&custom().encode())
+        .into_iter()
+        .map(|record| record.0)
+        .collect();
+    assert_eq!(ids[..14], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    assert_eq!(ids[14..], [SHORTCUT; Action::ALL.len()]);
+}
+
+#[test]
+fn encode_writes_the_two_bytes_of_a_shortcut_before_the_name_of_its_action() {
+    let records = records(&custom().encode());
+    assert_eq!(records[14], (SHORTCUT, b"\x08apaste".to_vec()));
+    assert_eq!(records[15], (SHORTCUT, b"\x0a\x93copy".to_vec()));
+}
+
+#[test]
+fn encode_writes_two_zero_bytes_for_an_action_without_a_shortcut() {
+    assert_eq!(records(&custom().encode())[17].1, b"\x00\x00search");
+}
+
+#[test]
+fn encoded_config_decodes_to_the_same_config() {
+    assert_eq!(Config::decode(&custom().encode()), Some(custom()));
+}
+
+#[test]
+fn decode_skips_a_record_with_an_unknown_id() {
+    assert_eq!(
+        edited(|records| records.insert(3, (999, vec![1, 2, 3]))),
+        custom()
+    );
+}
+
+#[test]
+fn decode_skips_the_shortcut_of_an_unknown_action() {
+    assert_eq!(
+        edited(|records| records.push((SHORTCUT, b"\x08zno-such-action".to_vec()))),
+        custom()
+    );
+}
+
+#[test]
+fn decode_reads_the_shortcuts_in_any_order() {
+    assert_eq!(edited(|records| records[14..].reverse()), custom());
+}
+
+#[test]
+fn decode_takes_the_upgrade_value_of_a_setting_without_a_record() {
+    assert_eq!(
+        edited(|records| records.retain(|record| record.0 != FONT_SIZE)),
+        Config {
+            font_size: Config::upgraded().font_size,
+            ..custom()
+        }
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_shortcut_of_an_action_without_a_record() {
+    assert_eq!(
+        Config::decode(&assembled(&unbound("paste")))
+            .unwrap()
+            .keys
+            .get(Action::Paste),
+        Config::upgraded().keys.get(Action::Paste)
+    );
+}
+
+#[test]
+fn decode_of_a_header_without_records_is_the_upgrade_base() {
+    assert_eq!(Config::decode(HEADER), Some(Config::upgraded()));
+}
+
+#[test]
+fn decode_takes_the_upgrade_value_of_an_unknown_language() {
+    assert_eq!(
+        replaced(LANGUAGE, &[2]).language,
+        Config::upgraded().language
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_value_of_a_switch_other_than_zero_or_one() {
+    assert_eq!(replaced(CONTROL, &[2]).control, Config::upgraded().control);
+    assert_eq!(
+        replaced(CLIPBOARD_READ, &[2]).clipboard_read,
+        Config::upgraded().clipboard_read
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_value_of_a_size_outside_its_range() {
+    let base = Config::upgraded();
+    assert_eq!(
+        replaced(FONT_SIZE, &200.0_f64.to_le_bytes()).font_size,
+        base.font_size
+    );
+    assert_eq!(
+        replaced(PADDING, &f64::NAN.to_le_bytes()).padding,
+        base.padding
+    );
+    assert_eq!(
+        replaced(COLUMNS, &1_u16.to_le_bytes()).columns,
+        base.columns
+    );
+    assert_eq!(replaced(LINES, &0_u16.to_le_bytes()).lines, base.lines);
+    assert_eq!(
+        replaced(SCROLLBACK, &2_000_000_u32.to_le_bytes()).scrollback,
+        base.scrollback
+    );
+}
+
+#[test]
+fn decode_keeps_the_other_settings_beside_a_value_it_cannot_take() {
+    assert_eq!(
+        replaced(COLUMNS, &1_u16.to_le_bytes()),
+        Config {
+            columns: Config::upgraded().columns,
+            ..custom()
+        }
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_value_of_a_record_of_another_length() {
+    let base = Config::upgraded();
+    assert_eq!(replaced(LANGUAGE, &[]).language, base.language);
+    assert_eq!(
+        replaced(FONT_SIZE, &[0, 0, 0x30, 0x40]).font_size,
+        base.font_size
+    );
+    assert_eq!(replaced(FOREGROUND, &[1, 2]).foreground, base.foreground);
+    assert_eq!(replaced(ANSI, &[7; 47]).ansi, base.ansi);
+}
+
+#[test]
+fn decode_takes_the_upgrade_font_family_for_bytes_that_are_not_utf8() {
+    assert_eq!(
+        replaced(FONT_FAMILY, &[0xFF]).font_family,
+        Config::upgraded().font_family
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_fallback_fonts_for_a_list_it_cannot_read() {
+    for value in [
+        &[17][..],
+        &[1, 0],
+        &[1, 9, b'x'],
+        &[1, 2, 0xFF, 0xFE],
+        &[0, 5],
+    ] {
+        assert_eq!(
+            replaced(FONT_FALLBACK, value).font_fallback,
+            Config::upgraded().font_fallback
+        );
+    }
+}
+
+#[test]
+fn decode_takes_the_upgrade_shortcut_for_two_bytes_that_name_no_shortcut() {
+    for code in [
+        [16, b'v'],
+        [6, b'V'],
+        [6, 0],
+        [6, 0x20],
+        [6, 0x7F],
+        [6, 0x80 + 27],
+    ] {
+        assert_eq!(
+            rebound("paste", code).keys.get(Action::Paste),
+            Config::upgraded().keys.get(Action::Paste)
+        );
+    }
+}
+
+#[test]
+fn decode_reads_two_zero_bytes_as_no_shortcut() {
+    assert_eq!(rebound("paste", [0, 0]).keys.get(Action::Paste), None);
+}
+
+#[test]
+fn decode_keeps_the_records_before_the_cut_of_a_truncated_file() {
+    let encoded = custom().encode();
+    let cut = 7
+        + records(&encoded)[..5]
+            .iter()
+            .map(|record| 6 + record.1.len())
+            .sum::<usize>()
+        + 9;
+    let base = Config::upgraded();
+    assert_eq!(
+        Config::decode(&encoded[..cut]),
+        Some(Config {
+            language: Language::Japanese,
+            control: true,
+            clipboard_read: true,
+            font_family: custom().font_family,
+            font_fallback: custom().font_fallback,
+            ..base
+        })
+    );
+}
+
+#[test]
+fn decode_rejects_a_file_cut_inside_the_header() {
+    assert_eq!(Config::decode(b"DARTEL"), None);
+}
+
+#[test]
+fn decode_drops_the_shortcut_of_the_later_of_two_actions_with_one_shortcut() {
+    let keys = rebound("copy", *b"\x08a").keys;
+    assert_eq!(keys.get(Action::Paste), alternative().get(Action::Paste));
+    assert_eq!(keys.get(Action::Copy), None);
+}
+
+#[test]
+fn decode_leaves_an_action_without_a_record_unbound_when_another_holds_its_upgrade_shortcut() {
+    let mut records = unbound("copy-mode");
+    let taken = pair(Config::upgraded().keys.get(Action::CopyMode));
+    records[14].1[..2].copy_from_slice(&taken);
+    let keys = Config::decode(&assembled(&records)).unwrap().keys;
+    assert_eq!(
+        keys.get(Action::Paste),
+        Config::upgraded().keys.get(Action::CopyMode)
+    );
+    assert_eq!(keys.get(Action::CopyMode), None);
+}
+
+#[test]
+fn decode_reads_the_layout_of_0_6_0_to_0_7_2() {
+    assert_eq!(Config::decode(&layout_of_0_7_2(&custom())), Some(custom()));
+}
+
+#[test]
+fn decode_reads_the_layout_of_0_3_0_to_0_5_0() {
+    let base = Config::upgraded();
+    let mut keys = custom().keys;
+    keys.set(Action::CopyMode, base.keys.get(Action::CopyMode));
+    assert_eq!(
+        Config::decode(&layout_of_0_5_0(&custom())),
+        Some(Config {
+            clipboard_read: base.clipboard_read,
+            keys,
+            ..custom()
+        })
+    );
+}
+
+#[test]
+fn decode_reads_the_layout_of_0_2_0_and_0_2_1() {
+    let base = Config::upgraded();
+    let mut keys = base.keys;
+    for name in FIRST_ACTIONS {
+        keys.set(action(name), custom().keys.get(action(name)));
+    }
+    assert_eq!(
+        Config::decode(&layout_of_0_2_1(&custom())),
+        Some(Config {
+            language: base.language,
+            control: base.control,
+            clipboard_read: base.clipboard_read,
+            keys,
+            ..custom()
+        })
+    );
+}
+
+#[test]
+fn decode_leaves_an_action_added_after_a_released_layout_unbound_when_its_shortcut_is_taken() {
+    let mut keys = custom().keys;
+    keys.set(Action::Paste, Config::upgraded().keys.get(Action::CopyMode));
+    let decoded = Config::decode(&layout_of_0_5_0(&Config { keys, ..custom() }))
+        .unwrap()
+        .keys;
+    assert_eq!(
+        decoded.get(Action::Paste),
+        Config::upgraded().keys.get(Action::CopyMode)
+    );
+    assert_eq!(decoded.get(Action::CopyMode), None);
+}
+
+#[test]
+fn decode_rejects_a_layout_that_no_release_wrote() {
+    assert_eq!(Config::decode(&patched(7, &[0x0c])), None);
+}
+
+#[test]
+fn decode_rejects_another_magic() {
+    assert_eq!(Config::decode(&patched(7, &[1])), None);
+}
+
+#[test]
+fn decode_rejects_a_truncated_released_layout() {
+    let encoded = layout_of_0_7_2(&sample());
+    for length in [0, 7, 15, 23, 25, 27, 31, 88, 154, 155, 156, 157, 158] {
+        assert_eq!(Config::decode(&encoded[..length]), None);
+    }
+}
+
+#[test]
+fn decode_accepts_an_empty_font_family_in_a_released_layout() {
+    assert_eq!(
+        Config::decode(&layout_of_0_7_2(&Config::upgraded())[..159]),
+        Some(Config {
+            font_family: String::new(),
+            ..Config::upgraded()
+        })
+    );
+}
+
+#[test]
+fn decode_rejects_an_unknown_language_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(155, &[2])), None);
+}
+
+#[test]
+fn decode_rejects_a_control_byte_other_than_zero_or_one_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(156, &[2])), None);
+}
+
+#[test]
+fn decode_rejects_a_clipboard_read_byte_other_than_zero_or_one_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(157, &[2])), None);
+}
+
+#[test]
+fn decode_rejects_more_than_sixteen_fallback_fonts_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(158, &[17])), None);
+}
+
+#[test]
+fn decode_rejects_an_empty_fallback_font_name_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(158, &[1, 0])), None);
+}
+
+#[test]
+fn decode_rejects_a_fallback_font_name_cut_by_the_end_of_a_released_layout() {
+    assert_eq!(Config::decode(&patched(158, &[1, 9])), None);
+}
+
+#[test]
+fn decode_rejects_a_fallback_font_name_that_is_not_utf8_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(158, &[1, 2, 0xFF, 0xFE])), None);
+}
+
+#[test]
+fn decode_reads_two_zero_bytes_as_no_shortcut_in_a_released_layout() {
+    assert_eq!(
+        Config::decode(&patched(89, &[0, 0]))
+            .unwrap()
+            .keys
+            .get(Action::Paste),
+        None
+    );
+}
+
+#[test]
+fn decode_rejects_modifiers_outside_the_four_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(89, &[16, b'v'])), None);
+}
+
+#[test]
+fn decode_rejects_an_uppercase_letter_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(89, &[6, b'V'])), None);
+}
+
+#[test]
+fn decode_rejects_a_byte_that_is_no_key_in_a_released_layout() {
+    for key in [0, 0x20, 0x7F] {
+        assert_eq!(Config::decode(&patched(89, &[6, key])), None);
+    }
+}
+
+#[test]
+fn decode_rejects_a_named_key_past_the_list_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(89, &[6, 0x80 + 27])), None);
+}
+
+#[test]
+fn decode_rejects_two_actions_with_one_shortcut_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(89, &[6, b'c'])), None);
+}
+
+#[test]
+fn decode_rejects_a_font_size_outside_the_range_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(8, &200.0_f64.to_le_bytes())), None);
+}
+
+#[test]
+fn decode_rejects_a_padding_outside_the_range_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(16, &f64::NAN.to_le_bytes())), None);
+}
+
+#[test]
+fn decode_rejects_columns_outside_the_range_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(24, &1_u16.to_le_bytes())), None);
+}
+
+#[test]
+fn decode_rejects_lines_outside_the_range_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(26, &0_u16.to_le_bytes())), None);
+}
+
+#[test]
+fn decode_rejects_a_scrollback_outside_the_range_in_a_released_layout() {
+    assert_eq!(
+        Config::decode(&patched(28, &2_000_000_u32.to_le_bytes())),
+        None
+    );
+}
+
+#[test]
+fn decode_rejects_a_font_family_that_is_not_utf8_in_a_released_layout() {
+    assert_eq!(Config::decode(&patched(159, &[0xFF])), None);
+}
+
+#[test]
+fn active_rewrites_a_released_layout_as_records() {
+    let directory = scratch("rewrite");
+    let state = directory.join("settings.bin");
+    fs::write(&state, layout_of_0_7_2(&custom())).unwrap();
+    assert_eq!(active(&state), custom());
+    assert_eq!(fs::read(&state).unwrap(), custom().encode());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn active_leaves_a_file_of_records_as_it_is() {
+    let directory = scratch("records");
+    let state = directory.join("settings.bin");
+    let mut kept = custom().encode();
+    kept.extend_from_slice(&[0xE7, 0x03, 2, 0, 0, 0, 1, 2]);
+    fs::write(&state, &kept).unwrap();
+    assert_eq!(active(&state), custom());
+    assert_eq!(fs::read(&state).unwrap(), kept);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn active_leaves_a_file_it_cannot_read_as_it_is() {
+    let directory = scratch("unreadable");
+    let state = directory.join("settings.bin");
+    let kept = patched(7, &[0x0c]);
+    fs::write(&state, &kept).unwrap();
+    assert_eq!(active(&state), Config::default());
+    assert_eq!(fs::read(&state).unwrap(), kept);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn active_takes_the_defaults_of_a_fresh_install_without_a_file() {
+    let directory = scratch("fresh");
+    let state = directory.join("settings.bin");
+    assert_eq!(active(&state), Config::default());
+    assert!(!state.exists());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn keep_leaves_no_other_file_beside_the_state_file() {
+    let directory = scratch("keep-alone");
+    let state = directory.join("settings.bin");
+    keep(&custom(), &state).unwrap();
+    keep(&sample(), &state).unwrap();
+    let names: Vec<_> = fs::read_dir(&directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(names, ["settings.bin"]);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn keep_replaces_the_earlier_state_file() {
+    let directory = scratch("keep-replace");
+    let state = directory.join("settings.bin");
+    keep(&custom(), &state).unwrap();
+    keep(&sample(), &state).unwrap();
+    assert_eq!(fs::read(&state).unwrap(), sample().encode());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn keep_creates_the_directory_of_the_state_file() {
+    let directory = scratch("keep-directory");
+    let state = directory.join("dartel/settings.bin");
+    keep(&custom(), &state).unwrap();
+    assert_eq!(active(&state), custom());
+    fs::remove_dir_all(directory).unwrap();
+}

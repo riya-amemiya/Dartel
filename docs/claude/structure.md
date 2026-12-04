@@ -11,13 +11,14 @@ Dartel/
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Config and its defaults, the language, the limits of the settings
 │   │   │   │   ├── edit.rs       # One-key edits and the list of settings for the settings window
-│   │   │   │   ├── files.rs      # File locations, save, load, and the error type
+│   │   │   │   ├── files.rs      # File locations, save, load, the atomic write and start-up rewrite of the state file, and the error type
 │   │   │   │   ├── from_toml.rs  # Config from a TOML document, the checks of each entry
 │   │   │   │   ├── keys.rs       # Shortcuts, actions, their names and defaults, the two bytes of a shortcut in the state file
-│   │   │   │   ├── state.rs      # State file codec
+│   │   │   │   ├── state.rs      # State file records and their ids, the upgrade values, the layouts of released versions
 │   │   │   │   └── to_toml.rs    # Config as a TOML document
 │   │   │   └── tests/
-│   │   │       └── config_test.rs
+│   │   │       ├── config_test.rs
+│   │   │       └── state_test.rs
 │   │   ├── toml/                 # dartel-toml, no dependency
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Error, values, entries, and tables

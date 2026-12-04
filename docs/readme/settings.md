@@ -7,7 +7,7 @@ dartel config save [FILE]
 dartel config load [FILE]
 ```
 
-`FILE` defaults to `$XDG_CONFIG_HOME/dartel/dartel.toml`, or `~/.config/dartel/dartel.toml` when the variable is unset. The kept result lives in `$XDG_STATE_HOME/dartel/settings.bin`, or `~/.local/state/dartel/settings.bin`. Both platforms use these paths.
+`FILE` defaults to `$XDG_CONFIG_HOME/dartel/dartel.toml`, or `~/.config/dartel/dartel.toml` when the variable is unset. The kept result lives in `$XDG_STATE_HOME/dartel/settings.bin`, or `~/.local/state/dartel/settings.bin`. Both platforms use these paths. A result that an earlier version of Dartel kept, from 0.2.0 on, stays in use after an upgrade, and the first start rewrites it in the form of the running version. A setting that the kept result does not have, or holds in a form that cannot be read, takes the value that keeps Dartel behaving as the earlier version did, which is its default unless the table below says otherwise. A kept result is replaced whole, so a crash while it is written leaves the earlier one.
 
 In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the colors, the shortcuts, and clipboard reading to every open window at once. The scrollback limit applies to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
 
