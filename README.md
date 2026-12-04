@@ -23,7 +23,8 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - True color and 256 colors, bold, dim, italic, straight, double, curly, dotted, and dashed underlines, strikethrough, and inverse
 - Wide characters, combining marks, and emoji through font fallback
 - Emoji sequences such as families, skin tones, and flags drawn as one emoji when the font joins them, each covering the cells of its characters
-- Programming ligatures such as `->` and `!=` when the font has them, each covering the cells of its characters
+- Programming ligatures such as `->` and `!=` when the font has them, each covering the cells of its characters, with a setting that turns them off
+- A taller or shorter line and a wider or narrower cell than the font gives, chosen in the settings, with the text centered in the cell and the window keeping its columns and lines
 - Box drawing characters, block elements, and the Powerline arrows drawn by Dartel to fill the cell, so lines join without gaps between cells and rows
 - Images through Sixel, the kitty graphics protocol, and the iTerm2 inline image protocol
 - `dartel icat` shows PNG, GIF, JPEG, and WebP files in the terminal and plays animated GIF and WebP files
@@ -72,7 +73,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 - [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, the iTerm2 inline image protocol, and `dartel icat`.
 - [Recording](docs/readme/recording.md) explains `dartel record` and `dartel replay`, their options and exit status, and what the asciicast v2 file holds.
 - [Clipboard](docs/readme/clipboard.md) explains `dartel clipboard copy` and `dartel clipboard paste`, their limits, messages, and exit status, and the setting that `paste` needs in Dartel.
-- [Settings](docs/readme/settings.md) explains saving and loading the settings, the settings window and its button that exports the Claude Code skill, every key with its range and default, the cursor, the program, arguments, and start directory of new tabs, fonts, ligatures, emoji sequences, fallback, and the defaults outside the settings file.
+- [Settings](docs/readme/settings.md) explains saving and loading the settings, the settings window and its button that exports the Claude Code skill, every key with its range and default, the cursor, the program, arguments, and start directory of new tabs, fonts, the size of the cell, ligatures, emoji sequences, fallback, and the defaults outside the settings file.
 - [Crash log](docs/readme/crash-log.md) says where panic reports are written.
 - [Architecture](docs/architecture.md) lists the crates and links to the design notes, one file per topic, which explain the threads, the data structures, and the rendering path with diagrams.
 - [Contributing](CONTRIBUTING.md)

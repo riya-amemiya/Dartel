@@ -162,10 +162,23 @@ flowchart TD
   `Fonts::new` takes a `Library` and keeps it, so the caller chooses the
   thread of the scan. Each `Scene` has a `Library` of its own, because
   loading a face changes its entry in the list.
-- `Fonts::new` reads the writing systems of the regular face once and sets
-  `Fonts::ligatures` when the default or Latin script has the `calt`, `liga`,
-  or `clig` feature. Without it, `Scene::compose` does no ligature work, and
-  `Scene::compose_row` is the same code for every font.
+- `Fonts::new` takes `font.ligatures`, and while it is on, reads the writing
+  systems of the regular face once and sets `Fonts::ligatures` when the
+  default or Latin script has the `calt`, `liga`, or `clig` feature. Without
+  it, `Scene::compose` does no ligature work, and `Scene::compose_row` is the
+  same code for every font. A change of `font.ligatures` builds a new `Scene`.
+- `Fonts::measure` adds the cell adjustments, `font.cell-width` and
+  `font.cell-height` times the scale factor of the window, to the advance of
+  `M` and the line height of the regular face, with at least one pixel left.
+  It adds half of the height adjustment to `Metrics::ascent`,
+  `Metrics::underline`, and `Metrics::strikeout`, so `Scene::compose_row`
+  places glyphs and lines in the middle of a taller cell with the same code.
+  `centering` already centers a glyph whose advance differs from the cell by
+  more than a pixel, so a wider cell needs nothing more. Box drawing
+  characters, block elements, and the Powerline arrows are rasterized at the
+  size of `Metrics`, so they fill the adjusted cell. `Fonts::new` and
+  `Fonts::set_size` take the adjustments in pixels, and `Scene::rescale` drops
+  the glyph cache after a change.
 - With ligatures, `Scene::ligate_rows` runs after `Scene::compose_rows` over
   the same rebuilt lines. `Scene::ligate` splits the cells of a line into
   runs of at least two cells of one style, and a run ends at a default cell, a

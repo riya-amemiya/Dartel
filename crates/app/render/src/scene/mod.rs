@@ -178,9 +178,18 @@ impl Scene {
         font_fallback: &[String],
         font_size: f32,
         padding: i32,
+        cell: [i32; 2],
+        ligatures: bool,
     ) -> Option<Scene> {
         Some(Scene {
-            fonts: Fonts::new(library, font_family, font_fallback, font_size)?,
+            fonts: Fonts::new(
+                library,
+                font_family,
+                font_fallback,
+                font_size,
+                cell,
+                ligatures,
+            )?,
             ascii: [[None; 128]; 4],
             glyphs: HashMap::new(),
             shaped: HashMap::new(),
@@ -253,10 +262,20 @@ impl Scene {
         crate::form::definitions(self.fonts.interface())
     }
 
-    pub fn rescale(&mut self, font_size: f32, padding: i32) {
-        self.fonts.set_size(font_size);
+    pub fn rescale(&mut self, font_size: f32, padding: i32, cell: [i32; 2]) {
+        self.fonts.set_size(font_size, cell);
         self.padding = padding;
         self.forget_glyphs();
+    }
+
+    #[must_use]
+    pub fn window_size(&self, columns: usize, lines: usize) -> [u32; 2] {
+        let metrics = self.fonts.metrics();
+        let margin = 2 * self.padding.max(0) as u32;
+        [
+            columns as u32 * metrics.width + margin,
+            self.header() as u32 + lines as u32 * metrics.height + margin,
+        ]
     }
 
     #[must_use]

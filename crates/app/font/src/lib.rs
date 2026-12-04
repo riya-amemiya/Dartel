@@ -112,6 +112,7 @@ pub struct Fonts {
     sequences: [HashMap<String, Option<(usize, u16)>>; 4],
     ligatures: bool,
     size: f32,
+    cell: [i32; 2],
     metrics: Metrics,
 }
 
@@ -122,6 +123,8 @@ impl Fonts {
         family: &str,
         fallback: &[String],
         size: f32,
+        cell: [i32; 2],
+        ligatures: bool,
     ) -> Option<Fonts> {
         let regular = database
             .query(&Query {
@@ -180,6 +183,7 @@ impl Fonts {
             sequences: Default::default(),
             ligatures: false,
             size,
+            cell,
             metrics: Metrics {
                 width: 1,
                 height: 1,
@@ -196,7 +200,7 @@ impl Fonts {
             fonts.load(ids[3])?,
         ];
         fonts.metrics = fonts.measure();
-        fonts.ligatures = ligates(fonts.faces[fonts.styles[REGULAR]].font());
+        fonts.ligatures = ligatures && ligates(fonts.faces[fonts.styles[REGULAR]].font());
         Some(fonts)
     }
 
@@ -210,8 +214,9 @@ impl Fonts {
         self.ligatures
     }
 
-    pub fn set_size(&mut self, size: f32) {
+    pub fn set_size(&mut self, size: f32, cell: [i32; 2]) {
         self.size = size;
+        self.cell = cell;
         self.metrics = self.measure();
     }
 
@@ -234,19 +239,21 @@ impl Fonts {
     fn measure(&self) -> Metrics {
         let font = self.faces[self.styles[REGULAR]].font();
         let metrics = font.metrics(&[]).scale(self.size);
+        let [wider, taller] = self.cell;
+        let rise = taller / 2;
         Metrics {
-            width: font
+            width: (font
                 .glyph_metrics(&[])
                 .scale(self.size)
                 .advance_width(font.charmap().map('M'))
-                .round()
-                .max(1.0) as u32,
-            height: (metrics.ascent + metrics.descent + metrics.leading)
-                .ceil()
-                .max(1.0) as u32,
-            ascent: metrics.ascent.round() as i32,
-            underline: (metrics.ascent - metrics.underline_offset).round() as i32,
-            strikeout: (metrics.ascent - metrics.strikeout_offset).round() as i32,
+                .round() as i32
+                + wider)
+                .max(1) as u32,
+            height: ((metrics.ascent + metrics.descent + metrics.leading).ceil() as i32 + taller)
+                .max(1) as u32,
+            ascent: metrics.ascent.round() as i32 + rise,
+            underline: (metrics.ascent - metrics.underline_offset).round() as i32 + rise,
+            strikeout: (metrics.ascent - metrics.strikeout_offset).round() as i32 + rise,
             stroke: metrics.stroke_size.round().max(1.0) as u32,
         }
     }

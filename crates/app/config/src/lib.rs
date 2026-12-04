@@ -23,6 +23,7 @@ const FONT_FAMILY: &str = "Menlo";
 const FONT_FAMILY: &str = "DejaVu Sans Mono";
 
 pub const FONT_SIZE: RangeInclusive<f64> = 4.0..=96.0;
+pub const CELL: RangeInclusive<i64> = -8..=32;
 pub const PADDING: RangeInclusive<f64> = 0.0..=64.0;
 pub const COLUMNS: RangeInclusive<i64> = 2..=1000;
 pub const LINES: RangeInclusive<i64> = 1..=1000;
@@ -99,6 +100,16 @@ impl CursorShape {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Ligatures {
+    Off,
+    On,
+}
+
+impl Ligatures {
+    pub const ALL: [Ligatures; 2] = [Ligatures::Off, Ligatures::On];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Hold {
     Never,
     NonZero,
@@ -132,6 +143,9 @@ pub struct Config {
     pub font_family: String,
     pub font_fallback: Vec<String>,
     pub font_size: f64,
+    pub cell_height: i8,
+    pub cell_width: i8,
+    pub ligatures: Ligatures,
     pub columns: u16,
     pub lines: u16,
     pub padding: f64,
@@ -160,6 +174,9 @@ impl Default for Config {
             font_family: FONT_FAMILY.into(),
             font_fallback: Vec::new(),
             font_size: 13.0,
+            cell_height: 0,
+            cell_width: 0,
+            ligatures: Ligatures::On,
             columns: 80,
             lines: 24,
             padding: 8.0,

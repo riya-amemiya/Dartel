@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use dartel_config::{Config, Locations, Meta};
+use dartel_config::{Config, Ligatures, Locations, Meta};
 use dartel_render::{Gpu, Library, Scene};
 use dartel_term::Modes;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -45,6 +45,10 @@ fn attributes(_: Meta) -> WindowAttributes {
         .with_inner_size(LogicalSize::new(800.0, 520.0))
 }
 
+fn cell(config: &Config, scale: f64) -> [i32; 2] {
+    [config.cell_width, config.cell_height].map(|pixels| (f64::from(pixels) * scale).round() as i32)
+}
+
 fn scene(library: Library, config: &Config, size: f64, scale: f64) -> Option<Scene> {
     Scene::new(
         library,
@@ -52,6 +56,8 @@ fn scene(library: Library, config: &Config, size: f64, scale: f64) -> Option<Sce
         &config.font_fallback,
         (size * scale) as f32,
         (config.padding * scale).round() as i32,
+        cell(config, scale),
+        config.ligatures == Ligatures::On,
     )
 }
 
@@ -165,6 +171,7 @@ impl View {
         self.scene.rescale(
             (self.common.font_size.get() * scale) as f32,
             (self.config.padding * scale).round() as i32,
+            cell(&self.config, scale),
         );
         self.resize(self.window.inner_size());
     }
@@ -212,18 +219,26 @@ impl View {
     pub(super) fn apply(&mut self, config: Config) {
         let size = self.common.font_size.get();
         let scale = self.window.scale_factor();
+        let grid = {
+            let term = self.session().term();
+            (term.cols(), term.lines())
+        };
+        let refit = cell(&config, scale) != cell(&self.config, scale);
         if config.font_family != self.config.font_family
             || config.font_fallback != self.config.font_fallback
+            || config.ligatures != self.config.ligatures
         {
             if let Some(scene) = scene(Library::load(), &config, size, scale) {
                 self.scene = scene;
             }
-        } else if config.font_size.to_bits() != self.config.font_size.to_bits()
+        } else if refit
+            || config.font_size.to_bits() != self.config.font_size.to_bits()
             || config.padding.to_bits() != self.config.padding.to_bits()
         {
             self.scene.rescale(
                 (size * scale) as f32,
                 (config.padding * scale).round() as i32,
+                cell(&config, scale),
             );
         }
         for tab in &self.tabs {
@@ -242,6 +257,15 @@ impl View {
         self.config = config;
         self.caret = None;
         self.arrange();
+        if refit && self.window.fullscreen().is_none() && !self.window.is_maximized() {
+            let [width, height] = self.scene.window_size(grid.0, grid.1);
+            if let Some(size) = self
+                .window
+                .request_inner_size(PhysicalSize::new(width, height))
+            {
+                self.resize(size);
+            }
+        }
         self.retitle(self.active);
     }
 }

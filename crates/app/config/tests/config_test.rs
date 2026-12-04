@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
-    Action, Config, CursorShape, Error, Hold, Key, Keys, Language, Locations, Meta, Modifiers,
-    Named, Parsed, Shortcut, Warning, active, expand, keep, load, save, toml,
+    Action, Config, CursorShape, Error, Hold, Key, Keys, Language, Ligatures, Locations, Meta,
+    Modifiers, Named, Parsed, Shortcut, Warning, active, expand, keep, load, save, toml,
 };
 
 const MACOS_SHORTCUTS: [&str; 35] = [
@@ -101,6 +101,9 @@ read = false
 family = \"Test Mono\"
 fallback = []
 size = 13.0
+cell-height = 0
+cell-width = 0
+ligatures = true
 
 [window]
 columns = 80
@@ -1192,6 +1195,139 @@ fn fallback_fonts_with_special_characters_survive_a_round_trip() {
         ..sample()
     };
     assert_eq!(parse(&config.to_toml()), Ok(config));
+}
+
+#[test]
+fn default_cell_is_the_size_of_the_font_with_ligatures() {
+    let config = Config::default();
+    assert_eq!(
+        (config.cell_height, config.cell_width, config.ligatures),
+        (0, 0, Ligatures::On)
+    );
+}
+
+#[test]
+fn cell_settings_are_read() {
+    let config = parse("[font]\ncell-height = 4\ncell-width = -1\nligatures = false").unwrap();
+    assert_eq!(
+        (config.cell_height, config.cell_width, config.ligatures),
+        (4, -1, Ligatures::Off)
+    );
+}
+
+#[test]
+fn cell_adjustments_accept_the_ends_of_their_range() {
+    let config = parse("[font]\ncell-height = -8\ncell-width = 32").unwrap();
+    assert_eq!((config.cell_height, config.cell_width), (-8, 32));
+}
+
+#[test]
+fn cell_adjustment_outside_its_range_is_rejected() {
+    for (key, value) in [
+        ("cell-height", -9),
+        ("cell-height", 33),
+        ("cell-width", -9),
+        ("cell-width", 33),
+    ] {
+        assert_eq!(
+            rejected(&format!("[font]\n{key} = {value}")),
+            refusal(2, &format!("`font.{key}` must be an integer from -8 to 32"))
+        );
+    }
+}
+
+#[test]
+fn cell_adjustment_that_is_not_an_integer_is_rejected() {
+    for value in ["1.5", "\"2\"", "true"] {
+        assert_eq!(
+            rejected(&format!("[font]\ncell-height = {value}")),
+            refusal(2, "`font.cell-height` must be an integer from -8 to 32")
+        );
+    }
+}
+
+#[test]
+fn ligatures_that_are_not_a_boolean_are_rejected() {
+    assert_eq!(
+        rejected("[font]\nligatures = \"off\""),
+        refusal(2, "`font.ligatures` must be true or false")
+    );
+}
+
+#[test]
+fn to_toml_writes_the_cell_settings_after_the_font_size() {
+    let config = Config {
+        cell_height: -2,
+        cell_width: 3,
+        ligatures: Ligatures::Off,
+        ..sample()
+    };
+    assert!(config.to_toml().contains(
+        "\nsize = 13.0\ncell-height = -2\ncell-width = 3\nligatures = false\n\n[window]\n"
+    ));
+}
+
+#[test]
+fn written_cell_settings_read_back_as_the_same_config() {
+    for (cell_height, cell_width, ligatures) in [(-8, 32, Ligatures::Off), (32, -8, Ligatures::On)]
+    {
+        let config = Config {
+            cell_height,
+            cell_width,
+            ligatures,
+            ..sample()
+        };
+        assert_eq!(parse(&config.to_toml()), Ok(config));
+    }
+}
+
+#[test]
+fn encoded_cell_settings_decode_to_the_same_config() {
+    for (cell_height, cell_width, ligatures) in [(-8, 32, Ligatures::Off), (32, -8, Ligatures::On)]
+    {
+        let config = Config {
+            cell_height,
+            cell_width,
+            ligatures,
+            ..sample()
+        };
+        assert_eq!(Config::decode(&config.encode()), Some(config));
+    }
+}
+
+#[test]
+fn settings_show_a_negative_cell_adjustment_with_its_sign() {
+    let config = Config {
+        cell_height: -3,
+        ..sample()
+    };
+    assert_eq!(value(&config, "font.cell-height"), "-3");
+}
+
+#[test]
+fn with_reads_a_negative_cell_adjustment() {
+    assert_eq!(changed("font.cell-height", "-3").cell_height, -3);
+}
+
+#[test]
+fn with_rejects_a_cell_adjustment_outside_its_range() {
+    assert_eq!(
+        refused("font.cell-width", "-9"),
+        "`font.cell-width` must be an integer from -8 to 32"
+    );
+}
+
+#[test]
+fn with_rejects_a_lone_minus_sign_as_a_number() {
+    assert_eq!(
+        refused("font.cell-width", "-"),
+        "`font.cell-width` must be an integer from -8 to 32"
+    );
+}
+
+#[test]
+fn with_turns_off_ligatures() {
+    assert_eq!(changed("font.ligatures", "false").ligatures, Ligatures::Off);
 }
 
 #[test]
@@ -2443,6 +2579,9 @@ fn encoded_config_decodes_to_the_same_config() {
         font_family: "\u{30e1}\u{30a4}\u{30ea}\u{30aa}".to_owned(),
         font_fallback: vec!["IPAGothic".to_owned(), "\u{6587}\u{6cc9}".to_owned()],
         font_size: 15.5,
+        cell_height: -8,
+        cell_width: 32,
+        ligatures: Ligatures::Off,
         columns: 132,
         lines: 43,
         padding: 2.5,
@@ -2820,6 +2959,9 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
         "font.family",
         "font.fallback",
         "font.size",
+        "font.cell-height",
+        "font.cell-width",
+        "font.ligatures",
         "window.columns",
         "window.lines",
         "window.padding",
@@ -3058,7 +3200,10 @@ fn with_rejects_a_shortcut_that_another_action_uses() {
 
 #[test]
 fn with_rejects_an_unknown_key() {
-    assert_eq!(refused("font.weight", "bold"), "unknown key `font.weight`");
+    assert_eq!(
+        refused("font.variant", "bold"),
+        "unknown key `font.variant`"
+    );
 }
 
 #[test]

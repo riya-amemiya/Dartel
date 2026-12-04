@@ -60,6 +60,25 @@ flowchart LR
   `session::style_cursor`, which maps the `CursorShape` of `dartel-config` to
   the one of `dartel-term`, because `dartel-config` does not depend on
   `dartel-term`.
+- `Config::cell_height` and `Config::cell_width` are `[font] cell-height`
+  and `[font] cell-width`, integers in `CELL`, -8 to 32, and records of one
+  byte with ids 25 and 26, the `i8` in two's complement. `from_toml` and
+  `Config::decode` both check the range, and a record outside it or of
+  another length keeps the upgrade value. `Config::ligatures` is
+  `[font] ligatures`, a boolean in TOML that maps to `Ligatures::On` and
+  `Ligatures::Off`, and a record of one byte with id 27, the index in
+  `Ligatures::ALL`. It is an enum because clippy pedantic allows a struct at
+  most three `bool` fields, and `Config` has them. The three records follow
+  the records of the shell. Their defaults and upgrade values are the same, no
+  adjustment and ligatures on, the cell and the ligatures of earlier
+  versions. `edit::literal` writes a number with a leading minus sign as a
+  TOML number, so `Config::with` reads a negative adjustment.
+- `View::apply` builds a new `Scene` when `font.ligatures` changes, as for
+  `font.family` and `font.fallback`, because `Fonts::new` decides
+  `Fonts::ligatures`. A change of an adjustment goes through `Scene::rescale`,
+  and then the window asks for the size that `Scene::window_size` gives for
+  the columns and lines of the active tab, unless it is full screen or
+  maximized.
 - `Config::hold` is `[shell] hold`, one of `"never"`, `"non-zero"`, and
   `"always"`, and a record of one byte in the state file, the index of the
   `Hold`, with id 16 after the records of the actions. A file without the
@@ -182,6 +201,7 @@ flowchart LR
     paste --> actions["id 15 for each other action"]
     actions --> hold["id 16, length 1, hold"]
     hold --> shell["ids 17 to 19, the program, the arguments, and the directory"]
+    shell --> cell["ids 25 to 27, the cell height, the cell width, and the ligatures"]
 ```
 
 - `Config::decode` starts from `Config::upgraded`, the values that a kept

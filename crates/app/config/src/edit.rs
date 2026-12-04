@@ -47,16 +47,17 @@ fn gather(section: &str, table: &Table<'_>, settings: &mut Vec<Setting>) {
     }
 }
 
+fn numeric(value: &str) -> bool {
+    let digits = value.strip_prefix('-').unwrap_or(value);
+    !digits.is_empty()
+        && digits
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b'.')
+}
+
 fn literal(form: Form, value: &str) -> String {
     match form {
-        Form::Number
-            if !value.is_empty()
-                && value
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || byte == b'.') =>
-        {
-            value.to_owned()
-        }
+        Form::Number if numeric(value) => value.to_owned(),
         Form::Boolean if value == "true" || value == "false" => value.to_owned(),
         Form::Text | Form::Number | Form::Boolean => quoted(value),
         Form::List => listed(

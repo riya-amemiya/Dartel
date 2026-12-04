@@ -1,7 +1,7 @@
 use dartel_config::toml::Error;
 use dartel_config::{
-    ARGUMENTS, Action, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES,
-    Language, PADDING, Parsed, SCROLLBACK, SHADES, Warning,
+    ARGUMENTS, Action, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES,
+    Language, Ligatures, PADDING, Parsed, SCROLLBACK, SHADES, Warning,
 };
 use dartel_term::Rgb;
 use egui::{ComboBox, DragValue, Grid, RichText, ScrollArea, TextEdit, TextStyle, Ui};
@@ -204,6 +204,21 @@ impl Settings {
                     .speed(0.25)
                     .max_decimals(1),
             );
+            ui.end_row();
+            ui.label(words.cell_height);
+            ui.add(DragValue::new(&mut self.draft.cell_height).range(CELL));
+            ui.end_row();
+            ui.label(words.cell_width);
+            ui.add(DragValue::new(&mut self.draft.cell_width).range(CELL));
+            ui.end_row();
+            ui.label("");
+            note(ui, words.cell_note);
+            ui.end_row();
+            ui.label(words.ligatures);
+            let mut on = self.draft.ligatures == Ligatures::On;
+            if ui.checkbox(&mut on, words.enabled).changed() {
+                self.draft.ligatures = Ligatures::ALL[usize::from(on)];
+            }
             ui.end_row();
             ui.label(words.fallback);
             ui.vertical(|ui| self.fallback(ui, words));
