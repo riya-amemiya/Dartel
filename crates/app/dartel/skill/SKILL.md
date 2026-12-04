@@ -38,7 +38,7 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 - An unknown id, a closed tab, a closed socket, and a malformed request print one line on standard error and exit with status 1.
 - Options of `send`, `open`, and `title` come before the text and the command, and `--` ends the options.
 
-`list` prints one line per tab of every window, with fields separated by tabs: the tab id, the window number counted from 1, the tab number in its window counted from 1, `1` for the active tab of its window or `0`, `1` while a command runs in the tab or `0`, the working directory the shell reported with OSC 7 or nothing, and the title.
+`list` prints one line per tab of every window, with fields separated by tabs: the tab id, the window number counted from 1, the tab number in its window counted from 1, `1` for the active tab of its window or `0`, `1` while a command runs in the tab or `0`, the working directory the shell reported with OSC 7 or nothing, and the title. A command runs while the foreground process group of the terminal is not the shell, so a program such as `vim` counts without shell integration, and with shell integration also from `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`.
 
 `read ID` prints the last lines of the tab, as many as the screen has, without blank lines at the bottom. `--lines N` prints the last `N` rows, reaching into the scrollback, and a wrapped line is printed without a break. `--output` prints the output of the last command instead and fails when the tab has none. It needs shell integration.
 
@@ -46,7 +46,7 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 
 `open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last. `--cwd DIR` starts it in `DIR`. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
 
-`wait ID` waits until no command runs in the tab and prints the exit code the shell reported for the last command, or nothing when it reported none. It exits with status 0 when the command ended and with 2 when `--timeout SECONDS` passed first. It needs shell integration. After a `send` or an `open` with a command, it also waits for a command to end after that input. Input that ends no command, such as text without `--enter`, leaves such a `wait` waiting until its timeout, so give it a `--timeout`.
+`wait ID` waits until no command runs in the tab and prints the exit code the shell reported for the last command, or nothing when it reported none. It exits with status 0 when the command ended and with 2 when `--timeout SECONDS` passed first. A command runs by the same rule as in `list`, so without shell integration it waits for a program such as `vim` to exit and prints nothing. A program that keeps the terminal, such as a shell started inside the tab or `ssh`, holds such a `wait` until that program exits. A `wait` that starts after a `send` or an `open` with a command, before a command ended after that input, waits instead for a command to end after that input, which only shell integration reports, and returns when it ends, even inside a shell started in the tab. Without shell integration, or after input that ends no command, such as text without `--enter`, such a `wait` lasts until its timeout, so give it a `--timeout`.
 
 `focus ID` makes the tab the active tab of its window and brings the window to the front. `close ID` closes the tab, and the window closes with its last tab. `title ID TEXT...` sets the title that the tab bar shows for the tab, and `title ID` without text clears it. These three print nothing.
 
@@ -115,7 +115,7 @@ Prints the bytes that the terminal sends for each key press, one line per read, 
 "$DARTEL_BIN" shell fish
 ```
 
-Prints the shell integration script for zsh, bash, or fish. The script marks prompts, commands, and their exit codes with OSC 133 and reports the working directory with OSC 7, which `read --output` and `wait` need. The user adds one line to the startup file of the shell, such as `[[ -n $DARTEL_BIN ]] && eval "$("$DARTEL_BIN" shell zsh)"` in `~/.zshrc`.
+Prints the shell integration script for zsh, bash, or fish. The script marks prompts, commands, and their exit codes with OSC 133 and reports the working directory with OSC 7. `read --output` needs it, and `wait` needs it for exit codes and for the end of a command after `send` or `open`. The user adds one line to the startup file of the shell, such as `[[ -n $DARTEL_BIN ]] && eval "$("$DARTEL_BIN" shell zsh)"` in `~/.zshrc`.
 
 ## Recipes
 

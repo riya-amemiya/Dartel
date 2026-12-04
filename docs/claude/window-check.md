@@ -73,7 +73,11 @@ printf '[control]\nenabled = true\n' > on.toml
 ```
 
 `wait` after `send` waits for a command that ends after the input, so it
-needs shell integration in the tab and prints `3` here. `focus`, `title`,
+needs shell integration in the tab and prints `3` here. With `SHELL=/bin/bash`
+and no startup file, so without shell integration, `vim` typed with `xdotool`
+makes `list` print `1` in the running field, a `wait` started then returns
+after `:q!` with nothing printed, and Run Command Again from the command
+palette shows the notice of a running command. `focus`, `title`,
 and `close` print nothing, and `list` and a screenshot show the active tab,
 the label, and the tabs left. Without a window manager the window does not
 take the input focus after `focus`, so only the change of the active tab can

@@ -64,20 +64,24 @@ flowchart TD
   includes the earliest expiry, and `redraw` drops every expired progress
   before it composes.
 - `Tab::running` holds `Session::running`, which is `Term::running`, set by
-  OSC 133 between `C` and the end of the command, or else `Pty::busy`, the
-  check of the foreground process group. The question before closing asks the
-  same function, so the blue dot and the question agree. `Tab::attention` is
-  set by a bell that rings while the tab is in the background or its window
-  has no focus. Selecting the tab in a focused window, or focusing the window
-  of the active tab, clears it. `View::states` holds one `TabState` per tab
+  OSC 133 between `C` and the end of the command, or else `Foreground::busy`,
+  the check of the foreground process group. The question before closing and
+  Run Command Again ask the same function, and the control socket asks the
+  same check through `Handle::running`, so the blue dot, the question, the
+  refusal, `dartel list`, and `dartel wait` agree, apart from a `wait` for the
+  command of a `send` or an `open`, which the control socket explains.
+  `Tab::attention` is set by a bell that rings while the tab is in the
+  background or its window has no focus. Selecting the tab in a focused
+  window, or focusing the window of the active tab, clears it. `View::states` holds one `TabState` per tab
   for the `Overlay`, with `Attention` ahead of `Running`. `redraw` reads the
   active tab before it composes, and `wake` reads a background tab, each
-  under the lock of the `Term` it already takes. `Pty::busy` runs only while
-  `Term::running` is clear, so `tcgetpgrp` runs at most once per frame of the
-  active tab and once per wake-up of a background tab, on the UI thread, and
-  never on the reader thread or in the parser. The shell gives the terminal
-  to a command after it echoes the command line, so the frame that draws the
-  echo can come first. No timer asks again, so a command that prints nothing,
+  under the lock of the `Term` it already takes. `Foreground::busy` runs only
+  while `Term::running` is clear, so on the UI thread `tcgetpgrp` runs at most
+  once per frame of the active tab and once per wake-up of a background tab.
+  The request threads of the control socket call it for `list` and on every
+  look of `wait`, and it never runs on the reader thread or in the parser. The
+  shell gives the terminal to a command after it echoes the command line, so
+  the frame that draws the echo can come first. No timer asks again, so a command that prints nothing,
   such as `sleep 30`, then shows its dot at the next frame of the window, or
   at its next output while its tab is in the background.
 - The previous-tab and next-tab actions step the active index by one and wrap
@@ -152,9 +156,10 @@ flowchart TD
 - The Close Tab action runs `View::close_tab` with the active index, and the
   close button with the index of its tab. `View::close_tab` locks the `Term`
   of that tab and calls `Session::running` at that moment, so it asks for a
-  command whose dot has not been drawn yet. `Pty::busy` reads the foreground
-  process group with `tcgetpgrp` on the master and compares it with the pid
-  of the shell, which leads its own group after `setsid`. A shell with job
+  command whose dot has not been drawn yet. `Foreground::busy` reads the
+  foreground process group with `tcgetpgrp` on a copy of the master that
+  `Pty::foreground` made when the session started, and compares it with the
+  pid of the shell, which leads its own group after `setsid`. A shell with job
   control gives each job its own group, so a running program counts without
   shell integration, and a builtin running in the shell counts only through
   `Term::running`, which needs shell integration. A busy tab gets

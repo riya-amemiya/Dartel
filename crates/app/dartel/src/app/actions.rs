@@ -53,7 +53,7 @@ impl View {
         let words = words(self.config.language);
         let command = {
             let term = self.session().term();
-            if term.running() || term.modes().contains(Modes::ALTERNATE) {
+            if self.session().running(&term) || term.modes().contains(Modes::ALTERNATE) {
                 Err(words.busy)
             } else {
                 term.focused_command()

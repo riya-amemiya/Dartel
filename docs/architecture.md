@@ -132,7 +132,7 @@ flowchart TD
 | `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `find`, `graphics`, `placeholder`, `modes`, `charset` | Screen, scrollback, styles, modes, images, Unicode placeholders, the stack of kitty keyboard flags, and the `Perform` implementation |
 | `dartel-color` | `lib` | `Rgb` and its color specifications, the packed `Color` of a style, and `Palette` with the xterm 256-color table |
 | `dartel-keys` | `lib` | The kitty keyboard protocol encoding of one key stroke |
-| `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, the shell named by `SHELL`, the window size of a terminal, resize, hangup, and the host name |
+| `dartel-pty` | `lib` | PTY allocation, login shell spawn in a start directory with the Dartel environment variables, the shell named by `SHELL`, the window size of a terminal, resize, hangup, the check of the foreground job on the PTY and on a copy of its master, and the host name |
 | `dartel-config` | `lib`, `edit`, `files`, `from_toml`, `keys`, `state`, `to_toml` | Settings, the language, the one-key edits that check a shortcut, the saved state, and the file locations |
 | `dartel-toml` | `lib`, `parser` | TOML parser |
 | `dartel-control` | `lib`, `wire`, `remote` | Requests and replies of the control socket, their wire format, and the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, and `title` subcommands with their argument parsing and socket discovery |

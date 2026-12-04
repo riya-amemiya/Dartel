@@ -34,7 +34,11 @@ fields separated by tabs:
   7. The title set with dartel title while there is one, and the title that the
      shell set otherwise
 
-Control characters in the directory and the title become spaces.
+Control characters in the directory and the title become spaces. A command
+runs while the foreground process group of the terminal is not the shell, so a
+program such as vim counts without shell integration, which dartel shell --help
+explains. With shell integration, a command also runs from OSC 133 ; C to the
+next OSC 133 ; D or OSC 133 ; A.
 
 Options:
   --socket PATH  Talk to the control socket at PATH
@@ -135,13 +139,20 @@ const WAIT: &str = concat!(
 
 Wait until no command runs in the tab ID, looking every 100 ms, and print the
 exit code that the shell reported for the last command, or nothing when it
-reported none. A command runs from OSC 133 ; C to the next OSC 133 ; D or
-OSC 133 ; A, so wait needs shell integration, which dartel shell --help
-explains.
+reported none. A command runs as the fifth field of dartel list says: while the
+foreground process group of the terminal is not the shell, and with shell
+integration, which dartel shell --help explains, also from OSC 133 ; C to the
+next OSC 133 ; D or OSC 133 ; A. Without shell integration, wait waits for a
+program such as vim to exit and prints nothing, because only shell integration
+reports exit codes. A program that keeps the terminal, such as a shell started
+inside the tab or ssh, holds such a wait until it exits.
 
-Right after a send or an open with a command, wait also waits for a command to
-end after that input. Input that ends no command, such as an empty line or text
-without --enter, leaves such a wait waiting until its timeout.
+A wait that starts after a send or an open with a command, before a command
+ended after that input, waits instead for a command to end after that input,
+as shell integration reports it, and then until OSC 133 shows no command
+running. It returns when that command ends, even inside a shell started in the
+tab. Without shell integration, or after input that ends no command, such as
+an empty line or text without --enter, such a wait waits until its timeout.
 
 Options:
   --timeout SECONDS  Stop waiting after SECONDS, which can have a fraction

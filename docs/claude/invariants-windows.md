@@ -3,7 +3,11 @@
 - The reader thread parses into `Term` while it holds the mutex. Keep the work
   under that lock short and never block on I/O there. The request threads of
   the control socket lock it through a `Handle`, copy what they need, and
-  unlock before they write to the socket.
+  unlock before they write to the socket. A `Handle` reaches the PTY only
+  through the `Foreground` in `Shared`, a copy of the master that
+  `Pty::foreground` made when the session started, so a request asks the
+  foreground process group without the UI thread and without the `Pty` that
+  `Session` owns.
 - The UI thread never waits on the control socket. A request thread reaches
   `App` only by sending a `Call` on the channel and `Signal::Control`
   through the event loop proxy, and the `Call` carries the sender of its
@@ -67,15 +71,24 @@
   the process without reaching `App`. Both call `Session::running` for every
   tab they would close, the inactive tabs included. `App::exit` empties
   `App::views`, so `App::finish` looks the window up with `get`.
-- The blue dot of a tab and the question before closing a tab, a window, or
-  Dartel use one predicate, `Session::running`, which is `Term::running` or
-  `Pty::busy`. `Tab::running` takes it in `redraw` for the active tab and in
-  `wake` for a background tab, and the close paths call it at the moment they
-  close. `Pty::busy` calls `tcgetpgrp`, so it runs only on the UI thread and
-  only after `Term::running` was found clear, never on the reader thread, in
-  the parser, or from a timer. A command that prints nothing therefore shows
-  its dot at the next frame or wake-up of its tab, and no timer wakes an idle
-  process to find it sooner.
+- The blue dot of a tab, the question before closing a tab, a window, or
+  Dartel, Run Command Again, the running field of `dartel list`, and
+  `dartel wait` use one predicate, `Shared::running`, which is
+  `Term::running` or `Foreground::busy`. `Session::running` and
+  `Handle::running` call it and add nothing. `Tab::running` takes it in
+  `redraw` for the active tab and in `wake` for a background tab, the close
+  paths and Run Command Again call it at the moment they act, and a request
+  thread of the control socket calls it with the `Term` it locked for `list`
+  and for each look of `wait`. The one exception is a `wait` that starts
+  while `Handle::settled` is false, the wait for the command of a `send` or
+  an `open`, which reads `Term::running` alone, so that command ends it even
+  while a shell started inside the tab holds the foreground.
+  `Foreground::busy` calls `tcgetpgrp`, so it runs only on the UI thread and
+  on the request threads, and only after `Term::running` was found clear,
+  never on the reader thread, in the parser, or from a timer of the UI
+  thread. A command that prints nothing therefore shows its dot at the next
+  frame or wake-up of its tab, and no timer wakes an idle process to find it
+  sooner.
 - `View::select` calls `View::wake` for the tab that leaves the foreground.
   A wake-up that arrived while that tab was active waits for a frame, the
   frame now draws another tab, and the reader thread sends no
