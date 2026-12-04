@@ -59,6 +59,7 @@ impl Term {
                 ..std::mem::take(&mut self.outbox)
             },
             graphics: Graphics::new(self.graphics.cell()),
+            ambiguous: self.ambiguous,
             ..Term::with_palette(
                 self.lines(),
                 self.cols(),

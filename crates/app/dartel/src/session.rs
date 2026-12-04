@@ -11,7 +11,7 @@ use std::thread;
 
 #[cfg(target_os = "macos")]
 use dartel_config::Action;
-use dartel_config::{Config, CursorShape, Hold};
+use dartel_config::{Ambiguous, Config, CursorShape, Hold};
 use dartel_pty::{Exit, Foreground, Leader, Pty, Size, failure, login_shell, program};
 use dartel_term::Term;
 use dartel_vt::Parser;
@@ -74,6 +74,13 @@ pub fn style_cursor(term: &mut Term, config: &Config) {
         },
         config.cursor_blink,
     );
+}
+
+pub fn ambiguous(config: &Config) -> dartel_term::Ambiguous {
+    match config.ambiguous {
+        Ambiguous::Narrow => dartel_term::Ambiguous::Narrow,
+        Ambiguous::Wide => dartel_term::Ambiguous::Wide,
+    }
 }
 
 impl Shared {
@@ -192,6 +199,7 @@ impl Session {
         );
         term.set_cell_size(cell[0], cell[1]);
         term.set_clipboard_read(config.clipboard_read);
+        term.set_ambiguous(ambiguous(config));
         style_cursor(&mut term, config);
         let shared = Arc::new(Shared {
             hold: AtomicU8::new(config.hold as u8),

@@ -1,9 +1,16 @@
 use dartel_search::{Case, Query};
-use dartel_term::{Point, Span, Target, Term, path_candidate};
+use dartel_term::{Ambiguous, Point, Span, Target, Term, path_candidate};
 use dartel_vt::Parser;
 
 fn fed(lines: usize, cols: usize, input: &str) -> Term {
     let mut term = Term::new(lines, cols, 100);
+    Parser::new().advance(&mut term, input.as_bytes());
+    term
+}
+
+fn widened(lines: usize, cols: usize, input: &str) -> Term {
+    let mut term = Term::new(lines, cols, 100);
+    term.set_ambiguous(Ambiguous::Wide);
     Parser::new().advance(&mut term, input.as_bytes());
     term
 }
@@ -89,6 +96,32 @@ fn term_search_maps_wide_and_combined_cells_to_columns() {
 }
 
 #[test]
+fn term_search_maps_wide_ambiguous_characters_to_columns() {
+    let term = widened(1, 10, "\u{25CB}x\u{2605}y");
+    assert_eq!(
+        term.search(&Query::literal("x", Case::Smart).unwrap(), usize::MAX),
+        [span((0, 2), (0, 2))]
+    );
+    assert_eq!(
+        term.search(
+            &Query::literal("\u{2605}", Case::Smart).unwrap(),
+            usize::MAX
+        ),
+        [span((0, 3), (0, 3))]
+    );
+    assert_eq!(
+        term.search(&Query::literal("y", Case::Smart).unwrap(), usize::MAX),
+        [span((0, 5), (0, 5))]
+    );
+}
+
+#[test]
+fn text_of_wide_ambiguous_characters_has_no_spacer() {
+    let term = widened(1, 10, "\u{25CB}x\u{2605}y");
+    assert_eq!(term.text(span((0, 0), (0, 9))), "\u{25CB}x\u{2605}y");
+}
+
+#[test]
 fn term_search_treats_skipped_cells_as_spaces() {
     let term = fed(1, 10, "a\x1b[1;4Hb");
     assert_eq!(
@@ -149,6 +182,14 @@ fn word_at_does_not_cross_a_line_break() {
 #[test]
 fn word_at_covers_wide_characters_from_either_cell() {
     let term = fed(1, 10, "a \u{3042}\u{3044} b");
+    for column in 2..=5 {
+        assert_eq!(term.word_at(at(0, column)), Some(span((0, 2), (0, 5))));
+    }
+}
+
+#[test]
+fn word_at_covers_wide_ambiguous_characters_from_either_cell() {
+    let term = widened(1, 10, "a \u{25CB}\u{2605} b");
     for column in 2..=5 {
         assert_eq!(term.word_at(at(0, column)), Some(span((0, 2), (0, 5))));
     }

@@ -28,4 +28,8 @@ impl Charset {
             _ => c,
         }
     }
+
+    pub(super) fn draws(self, c: char) -> bool {
+        self == Charset::DecSpecial && SPECIAL.contains(&c)
+    }
 }
