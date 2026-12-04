@@ -29,7 +29,11 @@ previous and the next tab, `ctrl+shift+equal`, `ctrl+shift+minus`, and
 `ctrl+shift+0` change the font size, `ctrl+shift+o` copies the last
 output, `ctrl+shift+r` stops or resumes mouse reporting for the tab,
 `ctrl+shift+p` opens the command palette, `ctrl+shift+x` enters or leaves
-copy mode, and `ctrl+shift+comma` opens the settings window. The settings
+copy mode, `ctrl+shift+F11` enters or leaves full screen, and
+`ctrl+shift+comma` opens the settings window. Full screen was checked with
+`openbox`, from `apt-get install -y -qq openbox`, running on the display as
+the window manager. `xwininfo -id` then printed the size of the screen for the window, and
+`xprop -id` printed `_NET_WM_STATE_FULLSCREEN` in its `_NET_WM_STATE`. The settings
 window opens at the same place as the terminal window, so move it with
 `xdotool windowmove` before clicking its controls. `xdotool search --name` does not match the
 Japanese title, so list the windows with `xdotool search --name .` and take

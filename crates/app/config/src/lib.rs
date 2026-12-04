@@ -32,7 +32,7 @@ pub const SHADES: [&str; 8] = [
 const LANGUAGE_CODES: [&str; 2] = ["en", "ja"];
 const LANGUAGE_LOCALES: [Option<&str>; 2] = [None, Some("ja_JP.UTF-8")];
 const META_CODES: [&str; 4] = ["left", "right", "both", "none"];
-const ACTIONS: usize = 33;
+const ACTIONS: usize = 34;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Language {

@@ -8,6 +8,7 @@
 | Clipboard | `pbpaste`, `pbcopy`, both with `LC_ALL=en_US.UTF-8` | `wl-paste` and `wl-copy`, then `xclip` |
 | `LANG` of the shell without any locale variable, in English | `en_US.UTF-8` | Left unset |
 | Default shortcut modifier | Command | Ctrl+Shift |
+| Default full screen shortcut | Control+Command+F | Ctrl+Shift+F11 |
 | Link click modifier | Command | Ctrl+Shift |
 | Opener for links | `open` | `xdg-open` |
 | Meta key | The Option keys that `keyboard.option-as-meta` names, the left one by default | Alt, whatever `keyboard.option-as-meta` names |

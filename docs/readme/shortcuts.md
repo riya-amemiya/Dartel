@@ -13,6 +13,7 @@
 | Open a tab | Command+T | Ctrl+Shift+T | `new-tab` |
 | Close the tab | Command+W | Ctrl+Shift+W | `close-tab` |
 | Open a window | Command+N | Ctrl+Shift+N | `new-window` |
+| Make the window fill its screen without a border, or return it to its size | Control+Command+F | Ctrl+Shift+F11 | `fullscreen` |
 | Select the previous or the next tab, wrapping around at the ends | Command+Left, Command+Right | Ctrl+Shift+Left, Ctrl+Shift+Right | `previous-tab`, `next-tab` |
 | Select one of the first nine tabs | Command+1 to Command+9 | Ctrl+Shift+1 to Ctrl+Shift+9 | `tab-1` to `tab-9` |
 | Make the font larger or smaller | Command+=, Command+- | Ctrl+Shift+=, Ctrl+Shift+- | `zoom-in`, `zoom-out` |

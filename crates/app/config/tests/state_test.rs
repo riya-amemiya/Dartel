@@ -133,7 +133,7 @@ fn alternative() -> Keys {
     let mut keys = Keys::default();
     for (action, character) in Action::ALL
         .into_iter()
-        .zip("abcdefghijklmnopqrstuvwxyz0123456".chars())
+        .zip("abcdefghijklmnopqrstuvwxyz01234567".chars())
     {
         keys.set(
             action,
@@ -188,6 +188,13 @@ fn portable() -> Keys {
         });
         keys.set(action, shortcut);
     }
+    keys.set(
+        Action::Fullscreen,
+        Some(Shortcut {
+            modifiers: Modifiers::CTRL | Modifiers::SHIFT,
+            key: Key::Named(Named::F11),
+        }),
+    );
     keys
 }
 
@@ -200,8 +207,14 @@ fn sample() -> Config {
 }
 
 fn released(config: Config) -> Config {
+    let mut keys = config.keys;
+    keys.set(
+        Action::Fullscreen,
+        Config::upgraded().keys.get(Action::Fullscreen),
+    );
     Config {
         option_as_meta: Config::upgraded().option_as_meta,
+        keys,
         ..config
     }
 }
@@ -648,6 +661,46 @@ fn decode_leaves_an_action_without_a_record_unbound_when_another_holds_its_upgra
 }
 
 #[test]
+fn encode_writes_the_fullscreen_shortcut_in_the_last_record() {
+    assert_eq!(
+        records(&custom().encode()).last(),
+        Some(&(SHORTCUT, b"\x087fullscreen".to_vec()))
+    );
+}
+
+#[test]
+fn decode_reads_the_fullscreen_shortcut_from_its_record() {
+    assert_eq!(
+        Config::decode(&custom().encode())
+            .unwrap()
+            .keys
+            .get(Action::Fullscreen),
+        custom().keys.get(Action::Fullscreen)
+    );
+}
+
+#[test]
+fn decode_gives_fullscreen_its_upgrade_shortcut_without_its_record() {
+    let keys = Config::decode(&assembled(&unbound("fullscreen")))
+        .unwrap()
+        .keys;
+    assert_eq!(
+        keys.get(Action::Fullscreen),
+        Config::upgraded().keys.get(Action::Fullscreen)
+    );
+}
+
+#[test]
+fn decode_gives_fullscreen_its_upgrade_shortcut_for_a_record_with_a_key_that_is_not_one() {
+    assert_eq!(
+        rebound("fullscreen", [8, 0x80 + 27])
+            .keys
+            .get(Action::Fullscreen),
+        Config::upgraded().keys.get(Action::Fullscreen)
+    );
+}
+
+#[test]
 fn decode_reads_the_layout_of_0_6_0_to_0_7_2() {
     assert_eq!(
         Config::decode(&layout_of_0_7_2(&custom())),
@@ -658,7 +711,7 @@ fn decode_reads_the_layout_of_0_6_0_to_0_7_2() {
 #[test]
 fn decode_reads_the_layout_of_0_3_0_to_0_5_0() {
     let base = Config::upgraded();
-    let mut keys = custom().keys;
+    let mut keys = released(custom()).keys;
     keys.set(Action::CopyMode, base.keys.get(Action::CopyMode));
     assert_eq!(
         Config::decode(&layout_of_0_5_0(&custom())),

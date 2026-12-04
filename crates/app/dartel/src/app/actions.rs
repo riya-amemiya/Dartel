@@ -1,6 +1,7 @@
 use dartel_config::Action;
 use dartel_palette::Usage;
 use dartel_term::Modes;
+use winit::window::Fullscreen;
 
 use super::{CommandPalette, Mode, Request, Search, Source, Transfer, View};
 use crate::clipboard;
@@ -168,6 +169,12 @@ impl View {
                     self.enter_copy_mode();
                 }
             }
+            Action::Fullscreen => self.window.set_fullscreen(
+                self.window
+                    .fullscreen()
+                    .is_none()
+                    .then(|| Fullscreen::Borderless(self.window.current_monitor())),
+            ),
         }
     }
 }

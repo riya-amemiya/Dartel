@@ -177,6 +177,8 @@ impl Bar {
         view.append_items(&[&PredefinedMenuItem::separator(), &mouse])?;
         view.append(&PredefinedMenuItem::separator())?;
         fill(&view, &SCROLL, words, &mut items)?;
+        view.append(&PredefinedMenuItem::separator())?;
+        fill(&view, &[Some(Action::Fullscreen)], words, &mut items)?;
         let window = Submenu::new(titles.window, true);
         window.append_items(&[
             &PredefinedMenuItem::minimize(Some(titles.minimize)),
