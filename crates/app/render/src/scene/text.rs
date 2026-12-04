@@ -3,7 +3,7 @@ use dartel_term::Term;
 use unicode_width::UnicodeWidthChar;
 
 use super::paint::{blend, centering, solid, textured, tint};
-use super::{Banner, Label, Picker, SELECTION, Scene};
+use super::{Banner, Label, Picker, Scene};
 
 const RULE_ALPHA: u8 = 48;
 const PICKER_COLUMNS: usize = 64;
@@ -199,10 +199,10 @@ impl Scene {
         ));
         for (offset, choice) in picker.choices[first..first + rows].iter().enumerate() {
             let line = offset + 1;
-            let back = if first + offset == picker.selected {
-                SELECTION
+            let (back, ink) = if first + offset == picker.selected {
+                (self.selection, self.ink.unwrap_or(palette.foreground))
             } else {
-                paper
+                (paper, palette.foreground)
             };
             self.quads.push(solid(
                 left,
@@ -221,7 +221,7 @@ impl Scene {
                     line,
                     column: column + 1,
                     text: head(&choice.text, if fits { room - hint - 2 } else { room }),
-                    ink: palette.foreground,
+                    ink,
                     paper: back,
                     underlined: false,
                 },
@@ -233,7 +233,7 @@ impl Scene {
                         line,
                         column: column + span - 1 - hint,
                         text: &choice.hint,
-                        ink: blend(palette.foreground, back),
+                        ink: blend(ink, back),
                         paper: back,
                         underlined: false,
                     },

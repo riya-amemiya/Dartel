@@ -9,6 +9,15 @@
   and `Scene::flush` uploads them to the atlas. The window calls it after
   `Scene::compose` and before `Gpu::draw`, because a glyph that was not
   uploaded draws as an empty rectangle.
+- The color of selected text is applied by `Scene::ink_selection` after
+  `Scene::compose` appends the glyph quads of the rows to `Scene::quads`, on
+  those copies, so the cached quads of the rows and `Scene::compose_row`
+  carry no selection code. It runs only while `Scene::ink` holds a color and
+  a selection exists, so the default pays one check per frame. A quad belongs
+  to the column of its center. `Scene::colored` holds the atlas origin of
+  every color glyph, filled in `Scene::store` and cleared in
+  `Scene::forget_glyphs`, and such a quad keeps its colors. A cell hidden with
+  `SGR 8` is skipped, because its quads draw in the background color.
 - Box drawing characters, block elements, and Powerline arrows are drawn by
   `Scene::rasterize` as masks of one cell, and `Scene::compose_row` draws
   them as ordinary cached glyphs. A horizontal line of one weight sits on the

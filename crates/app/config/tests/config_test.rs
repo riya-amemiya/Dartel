@@ -158,6 +158,10 @@ magenta = \"#D389E5\"
 cyan = \"#84DDE0\"
 white = \"#E5EFF5\"
 
+[colors.selection]
+background = \"#264F78\"
+foreground = \"\"
+
 [keys]
 paste = \"ctrl+shift+v\"
 copy = \"ctrl+shift+c\"
@@ -1974,8 +1978,8 @@ fn unknown_shell_key_is_rejected() {
 #[test]
 fn unknown_colors_key_is_rejected() {
     assert_eq!(
-        rejected("[colors]\nselection = \"#000000\""),
-        refusal(2, "unknown key `colors.selection`")
+        rejected("[colors]\nhighlight = \"#000000\""),
+        refusal(2, "unknown key `colors.highlight`")
     );
 }
 
@@ -2105,7 +2109,7 @@ fn section_that_is_not_a_table_is_rejected() {
 
 #[test]
 fn color_group_that_is_not_a_table_is_rejected() {
-    for group in ["normal", "bright"] {
+    for group in ["normal", "bright", "selection"] {
         assert_eq!(
             rejected(&format!("[colors]\n{group} = 1")),
             refusal(2, &format!("`colors.{group}` must be a table"))
@@ -2206,6 +2210,116 @@ fn malformed_named_color_is_rejected() {
         rejected("[colors.bright]\nred = \"red\""),
         refusal(2, "`colors.bright.red` must be a color such as \"#212733\"")
     );
+}
+
+#[test]
+fn default_selection_is_the_earlier_blue_behind_the_color_of_the_text() {
+    let config = Config::default();
+    assert_eq!(
+        (config.selection_background, config.selection_foreground),
+        (Rgb::new(0x26, 0x4F, 0x78), None)
+    );
+}
+
+#[test]
+fn selection_colors_are_read() {
+    let config =
+        parse("[colors.selection]\nbackground = \"#010203\"\nforeground = \"#abc\"").unwrap();
+    assert_eq!(config.selection_background, Rgb::new(1, 2, 3));
+    assert_eq!(
+        config.selection_foreground,
+        Some(Rgb::new(0xAA, 0xBB, 0xCC))
+    );
+}
+
+#[test]
+fn empty_selection_foreground_keeps_the_color_of_the_text() {
+    assert_eq!(
+        parse("colors.selection.foreground = \"\"").map(|config| config.selection_foreground),
+        Ok(None)
+    );
+}
+
+#[test]
+fn selection_colors_with_an_alpha_channel_warn_that_the_alpha_is_ignored() {
+    assert_eq!(
+        warned("[colors.selection]\nbackground = \"#264F7880\"\nforeground = \"#10101080\""),
+        [
+            alpha(2, "colors.selection.background"),
+            alpha(3, "colors.selection.foreground"),
+        ]
+    );
+}
+
+#[test]
+fn selection_colors_with_an_opaque_alpha_channel_give_no_warning() {
+    assert_eq!(
+        warned("[colors.selection]\nbackground = \"#264F78FF\"\nforeground = \"#101010ff\""),
+        []
+    );
+}
+
+#[test]
+fn empty_selection_foreground_gives_no_warning() {
+    assert_eq!(warned("colors.selection.foreground = \"\""), []);
+}
+
+#[test]
+fn malformed_selection_background_is_rejected() {
+    for color in ["\"\"", "\"264F78\"", "1", "\"rgb:26/4f/78\""] {
+        assert_eq!(
+            rejected(&format!("colors.selection.background = {color}")),
+            refusal(
+                1,
+                "`colors.selection.background` must be a color such as \"#212733\""
+            )
+        );
+    }
+}
+
+#[test]
+fn malformed_selection_foreground_is_rejected() {
+    for color in ["\"FFFFFF\"", "\"#GGGGGG\"", "false", "\"rgb:ff/ff/ff\""] {
+        assert_eq!(
+            rejected(&format!("colors.selection.foreground = {color}")),
+            refusal(
+                1,
+                "`colors.selection.foreground` must be a color such as \"#212733\", or \"\" for the color of the text"
+            )
+        );
+    }
+}
+
+#[test]
+fn unknown_selection_key_is_rejected() {
+    assert_eq!(
+        rejected("[colors.selection]\ntext = \"#000000\""),
+        refusal(2, "unknown key `colors.selection.text`")
+    );
+}
+
+#[test]
+fn to_toml_writes_the_selection_colors_after_the_bright_colors() {
+    let config = Config {
+        selection_background: Rgb::new(1, 2, 3),
+        selection_foreground: Some(Rgb::new(4, 5, 6)),
+        ..sample()
+    };
+    assert!(config.to_toml().contains(
+        "white = \"#E5EFF5\"\n\n[colors.selection]\nbackground = \"#010203\"\nforeground = \"#040506\"\n\n[keys]\n"
+    ));
+}
+
+#[test]
+fn written_selection_colors_read_back_as_the_same_config() {
+    for foreground in [None, Some(Rgb::new(4, 5, 6))] {
+        let config = Config {
+            selection_background: Rgb::new(1, 2, 3),
+            selection_foreground: foreground,
+            ..sample()
+        };
+        assert_eq!(parse(&config.to_toml()), Ok(config));
+    }
 }
 
 #[test]
@@ -2859,6 +2973,8 @@ fn encoded_config_decodes_to_the_same_config() {
         ansi: std::array::from_fn(|index| Rgb::new(index as u8, 100, 200)),
         cursor_shape: CursorShape::Underline,
         cursor_blink: true,
+        selection_background: Rgb::new(10, 11, 12),
+        selection_foreground: Some(Rgb::new(13, 14, 15)),
         mouse: Mouse {
             hide_while_typing: false,
         },
@@ -2867,6 +2983,16 @@ fn encoded_config_decodes_to_the_same_config() {
             key: "font.size".to_owned(),
             before: "13".to_owned(),
         }],
+    };
+    assert_eq!(Config::decode(&config.encode()), Some(config));
+}
+
+#[test]
+fn encoded_selection_that_keeps_the_color_of_the_text_decodes_to_the_same_config() {
+    let config = Config {
+        selection_background: Rgb::new(10, 11, 12),
+        selection_foreground: None,
+        ..sample()
     };
     assert_eq!(Config::decode(&config.encode()), Some(config));
 }
@@ -3252,6 +3378,7 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
     .map(str::to_owned)
     .chain(shades.map(|shade| format!("colors.normal.{shade}")))
     .chain(shades.map(|shade| format!("colors.bright.{shade}")))
+    .chain(["colors.selection.background", "colors.selection.foreground"].map(str::to_owned))
     .chain(Action::ALL.map(|action| format!("keys.{}", action.name())))
     .collect();
     assert_eq!(
@@ -3406,6 +3533,41 @@ fn with_rejects_an_unknown_hold() {
 #[test]
 fn settings_show_the_hold_without_quotes() {
     assert_eq!(value(&sample(), "shell.hold"), "non-zero");
+}
+
+#[test]
+fn with_reads_a_selection_foreground() {
+    assert_eq!(
+        changed("colors.selection.foreground", "#112233").selection_foreground,
+        Some(Rgb::new(0x11, 0x22, 0x33))
+    );
+}
+
+#[test]
+fn with_reads_an_empty_value_as_the_color_of_the_text() {
+    let config = Config {
+        selection_foreground: Some(Rgb::new(1, 2, 3)),
+        ..sample()
+    };
+    assert_eq!(
+        config
+            .with("colors.selection.foreground", "")
+            .map(|parsed| parsed.config.selection_foreground),
+        Ok(None)
+    );
+}
+
+#[test]
+fn with_rejects_a_malformed_selection_background() {
+    assert_eq!(
+        refused("colors.selection.background", ""),
+        "`colors.selection.background` must be a color such as \"#212733\""
+    );
+}
+
+#[test]
+fn settings_show_a_selection_that_keeps_the_color_of_the_text_as_an_empty_value() {
+    assert_eq!(value(&sample(), "colors.selection.foreground"), "");
 }
 
 #[test]

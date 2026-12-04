@@ -13,12 +13,15 @@ use crate::words::{Words, language_name, words};
 const LIST_HEIGHT: f32 = 320.0;
 const FIELD_WIDTH: f32 = 280.0;
 const HEX_WIDTH: f32 = 80.0;
+const SELECTION: usize = 19;
+const SELECTED_TEXT: usize = 20;
 
 fn swatch(config: &mut Config, index: usize) -> &mut Rgb {
     match index {
         0 => &mut config.foreground,
         1 => &mut config.background,
         2 => &mut config.cursor,
+        SELECTION => &mut config.selection_background,
         _ => &mut config.ansi[index - 3],
     }
 }
@@ -468,7 +471,11 @@ impl Settings {
                             )
                         })
                     }),
-            );
+            )
+            .chain(std::iter::once((
+                words.selection.to_owned(),
+                "colors.selection.background".to_owned(),
+            )));
             for (index, (label, key)) in entries.enumerate() {
                 if color(
                     ui,
@@ -486,6 +493,29 @@ impl Settings {
                     );
                     self.colors[index] = hex(*swatch(&mut self.draft, index));
                 }
+            }
+            ui.label(words.selected_text);
+            let mut keep = self.draft.selection_foreground.is_none();
+            if ui.checkbox(&mut keep, words.keep_text).changed() {
+                self.draft.selection_foreground = (!keep).then_some(self.draft.foreground);
+                self.colors[SELECTED_TEXT] = hex(self.draft.foreground);
+            }
+            ui.end_row();
+            if let Some(rgb) = self.draft.selection_foreground.as_mut()
+                && color(ui, "", rgb, &mut self.colors[SELECTED_TEXT])
+                && self.colors[SELECTED_TEXT] != hex(*rgb)
+            {
+                edit(
+                    &mut self.draft,
+                    &mut self.message,
+                    &mut self.typed,
+                    "colors.selection.foreground",
+                    &self.colors[SELECTED_TEXT],
+                );
+                self.colors[SELECTED_TEXT] = hex(self
+                    .draft
+                    .selection_foreground
+                    .unwrap_or(self.draft.foreground));
             }
         });
         ui.add_space(12.0);

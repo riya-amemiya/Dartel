@@ -9,18 +9,17 @@ mod rows;
 mod tabs;
 mod text;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
 use dartel_font::{Fonts, Library, Ligature, Metrics};
-use dartel_term::{Attrs, Picture, Progress, Rgb, Selection, Span};
+use dartel_term::{Attrs, Picture, Progress, Rgb, SELECTION, Selection, Span};
 
 use crate::gpu::{Layer, Quad};
 
 pub use text::picker_caret;
 
-const SELECTION: Rgb = Rgb::new(0x26, 0x4F, 0x78);
 const JOINER: char = '\u{200D}';
 const SELECTOR: char = '\u{FE0F}';
 
@@ -166,6 +165,9 @@ pub struct Scene {
     popup: Option<[i32; 4]>,
     popup_rows: Vec<(usize, [i32; 2])>,
     stale: bool,
+    colored: HashSet<[u16; 2]>,
+    selection: Rgb,
+    ink: Option<Rgb>,
 }
 
 fn slack(room: i32, cell: u32) -> i32 {
@@ -221,7 +223,15 @@ impl Scene {
             popup: None,
             popup_rows: Vec::new(),
             stale: true,
+            colored: HashSet::new(),
+            selection: SELECTION,
+            ink: None,
         })
+    }
+
+    pub fn set_selection(&mut self, background: Rgb, foreground: Option<Rgb>) {
+        self.selection = background;
+        self.ink = foreground;
     }
 
     pub fn balance(&mut self, height: u32) {

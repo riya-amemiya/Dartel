@@ -139,6 +139,7 @@ impl Scene {
         self.pen = [0; 2];
         self.shelf = 0;
         self.patches.clear();
+        self.colored.clear();
         self.rows.clear();
         self.stale = true;
     }
@@ -212,8 +213,12 @@ impl Scene {
         }) else {
             return Some(Glyph::default());
         };
+        let origin = self.place([raster.width, raster.height], raster.pixels)?;
+        if raster.colored {
+            self.colored.insert(origin);
+        }
         Some(Glyph {
-            origin: self.place([raster.width, raster.height], raster.pixels)?,
+            origin,
             size: [raster.width as u16, raster.height as u16],
             left: raster.left as i16,
             top: raster.top as i16,

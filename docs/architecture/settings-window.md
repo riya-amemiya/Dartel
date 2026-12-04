@@ -53,6 +53,11 @@
   panel wrap at the width of the window, as egui wraps a label in a
   vertical layout, so a long error or warning takes more lines instead of
   being cut.
+- The selection rows are the background swatch and a checkbox for the color
+  of the selected text. Clearing the checkbox sets
+  `Config::selection_foreground` to the foreground color and shows a swatch
+  for it. Its code field sends `colors.selection.foreground` through
+  `Config::with`, so an empty field reads as `""` and checks the box again.
 - The Export button of Claude Code skill calls `skill::export` with the
   home directory of the window that opened the settings window, which writes
   the embedded `SKILL.md` on the UI thread. `Settings::exported` keeps the

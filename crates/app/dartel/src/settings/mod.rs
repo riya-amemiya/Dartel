@@ -64,6 +64,10 @@ fn color_texts(config: &Config) -> Vec<String> {
     [config.foreground, config.background, config.cursor]
         .iter()
         .chain(&config.ansi)
+        .chain(&[
+            config.selection_background,
+            config.selection_foreground.unwrap_or(config.foreground),
+        ])
         .map(|rgb| hex(*rgb))
         .collect()
 }

@@ -39,11 +39,9 @@ impl Report {
         }
     }
 
-    fn color(&mut self, field: &mut Rgb, section: &str, entry: &Entry<'_>) {
-        let outcome = color(section, entry);
-        if outcome.is_ok()
-            && matches!(&entry.value, Value::String(text)
-                if text.len() == 9 && !text[7..].eq_ignore_ascii_case("ff"))
+    fn alpha(&mut self, section: &str, entry: &Entry<'_>) {
+        if matches!(&entry.value, Value::String(text)
+            if text.len() == 9 && !text[7..].eq_ignore_ascii_case("ff"))
         {
             self.warnings.push(Warning {
                 line: Some(entry.line),
@@ -51,6 +49,21 @@ impl Report {
                     key: format!("{section}{}", entry.key),
                 },
             });
+        }
+    }
+
+    fn color(&mut self, field: &mut Rgb, section: &str, entry: &Entry<'_>) {
+        let outcome = color(section, entry);
+        if outcome.is_ok() {
+            self.alpha(section, entry);
+        }
+        self.set(field, outcome);
+    }
+
+    fn ink(&mut self, field: &mut Option<Rgb>, section: &str, entry: &Entry<'_>) {
+        let outcome = ink(section, entry);
+        if outcome.is_ok() {
+            self.alpha(section, entry);
         }
         self.set(field, outcome);
     }
@@ -251,6 +264,21 @@ fn color(section: &str, entry: &Entry<'_>) -> Result<Rgb, toml::Error> {
         _ => None,
     }
     .ok_or_else(|| invalid(section, entry, "a color such as \"#212733\""))
+}
+
+fn ink(section: &str, entry: &Entry<'_>) -> Result<Option<Rgb>, toml::Error> {
+    match &entry.value {
+        Value::String(text) if text.is_empty() => Some(None),
+        Value::String(text) if text.starts_with('#') => Rgb::parse(text).map(Some),
+        _ => None,
+    }
+    .ok_or_else(|| {
+        invalid(
+            section,
+            entry,
+            "a color such as \"#212733\", or \"\" for the color of the text",
+        )
+    })
 }
 
 fn strings(
@@ -493,7 +521,26 @@ impl Config {
                         self.shades("colors.bright.", shades, 8, report);
                     }
                 }
+                "selection" => {
+                    if let Some(selection) = report.table("colors.", entry) {
+                        self.selection(selection, report);
+                    }
+                }
                 _ => report.fail(unknown("colors.", entry)),
+            }
+        }
+    }
+
+    fn selection(&mut self, table: &Table<'_>, report: &mut Report) {
+        for entry in table.entries() {
+            match &*entry.key {
+                "background" => {
+                    report.color(&mut self.selection_background, "colors.selection.", entry);
+                }
+                "foreground" => {
+                    report.ink(&mut self.selection_foreground, "colors.selection.", entry);
+                }
+                _ => report.fail(unknown("colors.selection.", entry)),
             }
         }
     }

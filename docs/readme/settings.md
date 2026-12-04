@@ -21,6 +21,7 @@ Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so 
 - The sizes, the cell height and width, and the scrollback limit are number fields that change by dragging or by typing.
 - The program and the start directory under Shell are text fields, applied when Enter is pressed or the field loses focus. Each argument has a text field of its own, applied the same way, with a Remove button beside it, and Add an argument adds an empty one until there are 32. A value that a load would refuse is put back, and the bottom of the window shows the reason in English.
 - Each color is a swatch that opens a color picker, with a field beside it that holds its hex code. A code typed into the field, such as `#212733`, applies when Enter is pressed or the field loses focus. A code that a load would refuse shows the same message at the bottom of the window, and the field goes back to the color in use. A code with an alpha channel applies without it, and unless the alpha is `FF` or `ff`, the bottom of the window says that the alpha is ignored.
+- Selected text has a checkbox that keeps the color of the text. Clearing it starts the selected text in the foreground color and shows its swatch, and an empty hex field checks the box again.
 - Each shortcut is a text field in the form described in [Shortcuts](shortcuts.md), applied with Enter. A shortcut that a load would reject is put back, and the bottom of the window shows the reason in English.
 
 The bottom of the window also lists the warnings described below about the contrast and the fonts of the settings in use, and the list follows every change.
@@ -113,6 +114,10 @@ magenta = "#D389E5"
 cyan = "#84DDE0"
 white = "#E5EFF5"
 
+[colors.selection]
+background = "#264F78"
+foreground = ""
+
 [keys]
 paste = "cmd+v"
 copy = "cmd+c"
@@ -176,6 +181,8 @@ secure-input = ""
 | `shell.hold` | `"never"` closes a tab when its shell exits, `"non-zero"` keeps it open when the shell fails, `"always"` keeps it open | `"non-zero"`, and `"never"` for a result kept by an earlier version |
 | `mouse.hide-while-typing` | `true` hides the mouse pointer over the window while typing, `false` keeps it | `true`, and `false` for settings kept by an earlier version |
 | `colors.*` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored, and a warning unless the alpha is `FF` | The values above |
+| `colors.selection.background` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored, and a warning unless the alpha is `FF` | `"#264F78"` |
+| `colors.selection.foreground` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored, and a warning unless the alpha is `FF`, or `""` to keep the color of the text | `""` |
 | `keys.*` | A shortcut as described in [Shortcuts](shortcuts.md), or `""` for none | The values above on macOS, with `ctrl+shift` in place of `cmd` on Linux, except `fullscreen`, which is `ctrl+shift+f11` there |
 
 A program in a tab copies text to the clipboard with `OSC 52 ; c ; base64 ST`, whatever the setting. A program asks for the clipboard with `OSC 52 ; c ; ? ST`. While `clipboard.read` is `true`, Dartel answers from the system clipboard with `OSC 52 ; c ; base64 ST`, whatever selection the query names, where the base64 holds the clipboard text in UTF-8 and the answer ends with BEL when the query ended with BEL. The base64 is empty when the clipboard is empty or cannot be read. While the setting is `false`, a query gets no answer. It is `false` by default because any program that runs in a tab, including one on a remote host reached over ssh, can read what the user copied while it is `true`.
@@ -189,6 +196,8 @@ A new tab takes the directory of the active tab when its shell reported one with
 `shell.hold` decides what a tab does when its shell exits. The shell fails when it exits with a status other than 0 or is ended by a signal, such as after `exit 3` or `kill -9 $$`, and a shell that stops at start with an error fails too. A tab that stays open prints a line with the exit status or the signal at the bottom of its text, and [Tabs and windows](tabs-and-windows.md) describes how it looks and closes. A change applies at once to every open tab whose shell still runs.
 
 While `mouse.hide-while-typing` is `true`, a key press that types into the tab hides the mouse pointer over the window, and so does text that an input method commits to the tab. A shortcut, a key that only presses a modifier, and typing into the context menu, the command palette, a prompt, the search prompt, or copy mode leave the pointer as it is. Moving the mouse or pressing any of its buttons shows the pointer again. Turning the setting off shows a hidden pointer at once. The setting is `true` for a fresh install, and settings kept by a version without it read as `false`, so an upgrade keeps the pointer as it was.
+
+`colors.selection.background` fills the selected cells, and `colors.selection.foreground` draws their text, underlines, and strikethrough. With `""`, the selected text keeps the color it has outside the selection. Color emoji and images keep their colors, and text hidden with `SGR 8` stays in the background color. The selected row of the command palette, and the highlighted row of the context menu that Dartel draws on Linux, use the same two colors.
 
 `font.cell-height` and `font.cell-width` make the cell taller or shorter and wider or narrower than the font gives, by whole pixels at a scale of 1, so a display with a scale of 2 adds twice as many, as it does for `window.padding`. A taller cell adds half of the extra height above the text and the rest below it, so the text stays in the middle of the line, and a wider cell centers each character. Underlines and strikethrough move with the text. Box drawing characters, block elements, and the Powerline arrows fill the whole cell, so lines still join between cells and rows. The tab bar, the command palette, and the context menu use the same line height. A cell is at least one pixel in each direction. A change applies to every open window at once, and each window changes its size to keep the columns and lines it has, unless it is full screen or maximized, where it keeps its size and the number of columns and lines changes instead. A new window opens with `window.columns` and `window.lines` of the new cell.
 
