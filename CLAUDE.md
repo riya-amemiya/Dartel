@@ -207,9 +207,8 @@ it, so open the one whose work matches the change.
   a reply, does not make one asked for and gets no sentence in any language.
   A reply to an order of silence is the work alone, and a sentence the
   maintainer rejected is not sent again in another language or in other
-  words. A question written in anger, such as why a
-  change was not made, gets no reason and no motive, because the work it
-  points at is the answer.
+  words. A question written in anger, such as why a change was not made,
+  gets no reason and no motive, because the work it points at is the answer.
 - The list of work the maintainer handed over stays the instruction until
   every item is merged. Do not ask what to do next while an item remains, and
   say in one sentence when the last item is merged.
