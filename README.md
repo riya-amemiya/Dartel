@@ -26,6 +26,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - `dartel record` saves what a shell prints to an asciicast v2 file, and `dartel replay` plays it back with its pauses, faster or with long pauses cut
 - `dartel clipboard copy` and `dartel clipboard paste` copy standard input to the clipboard and paste the clipboard to standard output through OSC 52, in any terminal that speaks it, also from a shell on another machine
 - `dartel grep` searches files recursively and links each match to its file, so a click opens it
+- `dartel --help` lists the subcommands, and `--help` after a subcommand prints its arguments, options, and exit status
 - The kitty keyboard protocol
 - Shell integration through OSC 133 and OSC 7
 - `dartel` subcommands that list, read, type into, open, and wait on tabs through a Unix socket, for agents and scripts, off by default

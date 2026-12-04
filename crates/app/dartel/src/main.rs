@@ -2,6 +2,7 @@ mod app;
 mod clipboard;
 mod control;
 mod crash;
+mod help;
 mod input;
 #[cfg(target_os = "macos")]
 mod menu;
@@ -86,8 +87,8 @@ fn load(file: Option<&OsString>) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn shell(script: &str) -> Result<(), Box<dyn Error>> {
-    io::stdout().write_all(script.as_bytes())?;
+fn print(text: &str) -> Result<(), Box<dyn Error>> {
+    io::stdout().write_all(text.as_bytes())?;
     Ok(())
 }
 
@@ -158,11 +159,12 @@ fn main() -> ExitCode {
         .collect();
     let outcome = match words.as_slice() {
         [] => run(),
+        _ if let Some(text) = help::text(&words) => print(text),
         ["config", "save"] | ["config", "save", _] => save(arguments.get(2)),
         ["config", "load"] | ["config", "load", _] => load(arguments.get(2)),
-        ["shell", "zsh"] => shell(ZSH),
-        ["shell", "bash"] => shell(BASH),
-        ["shell", "fish"] => shell(FISH),
+        ["shell", "zsh"] => print(ZSH),
+        ["shell", "bash"] => print(BASH),
+        ["shell", "fish"] => print(FISH),
         ["icat", _, ..] => icat(&arguments[1..]),
         ["show-key"] | ["show-key", "--kitty"] => show_key(words.len() == 2),
         ["record", _, ..] => return record(&arguments[1..]),

@@ -1,0 +1,225 @@
+const DARTEL: &str = r#"Usage: dartel [COMMAND [ARGUMENTS...]]
+
+Without a command, open the terminal window. With a command, do one job in the
+terminal that runs it, or drive the tabs of a running Dartel. Run
+dartel COMMAND --help for the arguments of one command.
+
+A shell that Dartel starts has DARTEL_BIN set to this executable. Dartel puts
+no dartel command on PATH, so run the commands as "$DARTEL_BIN" COMMAND there.
+
+Commands:
+  config     Save the settings in use to a TOML file, or load one
+  shell      Print the shell integration script for zsh, bash, or fish
+  icat       Show image files in the terminal
+  show-key   Print the bytes that the terminal sends for each key
+  record     Save what a shell prints to a file
+  replay     Play a recording in the terminal
+  clipboard  Put standard input on the clipboard, or print the clipboard
+  grep       Search files for lines that match a pattern
+
+Commands for a running Dartel, while its control socket is open:
+  list       Print the tabs of every window
+  read       Print the text of a tab
+  send       Type text into a tab
+  open       Open a tab
+  wait       Wait until the command in a tab ends
+  focus      Bring a tab to the front
+  close      Close a tab
+  title      Set the title of a tab
+
+Options:
+  --help     Print this help
+"#;
+
+const CONFIG: &str = r"Usage: dartel config save [FILE]
+       dartel config load [FILE]
+
+save writes the settings in use to the TOML file FILE, with every key, and
+prints its path. load reads the TOML file FILE and keeps its settings, and
+every later start of Dartel uses the kept settings without reading FILE again.
+
+A file may leave out any key, and a missing key keeps its default. An unknown
+key, a wrong type, or a value outside its range stops the load with the line
+number, and the kept settings stay as they were.
+
+FILE defaults to $XDG_CONFIG_HOME/dartel/dartel.toml, or
+~/.config/dartel/dartel.toml when the variable is unset. The kept settings live
+in $XDG_STATE_HOME/dartel/settings.bin, or ~/.local/state/dartel/settings.bin.
+
+Options:
+  --help  Print this help
+
+Exit status:
+  0  The settings were saved or loaded
+  1  The file cannot be read or written, the load was refused, or the home
+     directory is unknown, with one line on standard error
+";
+
+const SHELL: &str = r#"Usage: dartel shell zsh | bash | fish
+
+Print the shell integration script for zsh, bash, or fish. The script makes
+the shell mark each prompt and command with OSC 133 and report its working
+directory with OSC 7, which the prompt shortcuts, Copy Output, Run Command
+Again, new tabs, and dartel wait rely on.
+
+A shell that Dartel starts has DARTEL_BIN set, so this line in the startup file
+of the shell loads the script only inside Dartel:
+
+  zsh, in ~/.zshrc
+    [[ -n $DARTEL_BIN ]] && eval "$("$DARTEL_BIN" shell zsh)"
+  bash, in ~/.bash_profile
+    [ -n "$DARTEL_BIN" ] && eval "$("$DARTEL_BIN" shell bash)"
+  fish, in ~/.config/fish/config.fish
+    test -n "$DARTEL_BIN"; and "$DARTEL_BIN" shell fish | source
+
+The bash script needs bash 4.4 or later to mark commands, and it leaves out the
+command line, so Run Command Again does nothing in bash.
+
+Options:
+  --help  Print this help
+
+Exit status:
+  0  The script was printed
+"#;
+
+const ICAT: &str = r"Usage: dartel icat FILE...
+
+Show PNG, GIF, JPEG, and WebP files one below the other in the terminal that
+runs the command, with the kitty graphics protocol. The command reads no reply,
+so it works in any terminal that reads image data in the escape code, and a
+terminal without the protocol shows nothing. No running Dartel is needed.
+
+An image starts in the first column, and one wider than the window is scaled
+to the width of the window. A PNG of at most 4096 pixels on each side is sent
+as it is, and every other image is decoded and sent as RGBA pixels. An image
+larger than 16384 pixels on a side is refused. A GIF with several frames plays
+as an animation.
+
+Options:
+  --help  Print this help
+
+Exit status:
+  0  Every file was shown
+  1  A file cannot be read or decoded, with its name and the error on standard
+     error. The files before it were shown.
+";
+
+const SHOW_KEY: &str = r"Usage: dartel show-key [--kitty]
+
+Print the bytes that the terminal sends for each key press, one line for each
+read. A byte from ! to ~ is shown as it is, except the backslash, which is
+shown as \\. Every other byte, the space included, is shown as \x and two
+hexadecimal digits. Ctrl+C or Ctrl+D pressed alone ends the command, and the
+terminal gets back its settings. No running Dartel is needed.
+
+Options:
+  --kitty  Push the kitty keyboard flag 8 while the command runs, so each line
+           shows the CSI u form of the key
+  --help   Print this help
+
+Exit status:
+  0  Ctrl+C or Ctrl+D ended the command
+  1  Standard input is not a terminal, with one line on standard error
+";
+
+const CLIPBOARD: &str = r"Usage: dartel clipboard copy
+       dartel clipboard paste
+
+copy reads standard input to its end and puts it on the clipboard. paste writes
+the clipboard to standard output as it is, without a newline after it. Both
+talk to the controlling terminal through OSC 52, so they work in a pipe and in
+any terminal that speaks OSC 52, and over ssh they reach the clipboard of the
+machine that the terminal runs on. No running Dartel is needed.
+
+copy refuses input that is not UTF-8 or that is longer than 12582906 bytes.
+paste needs a terminal that lets programs read the clipboard, which in Dartel
+is the setting clipboard.read, off by default, and it stops when nothing
+arrives for two seconds.
+
+Examples:
+  dartel clipboard copy < notes.txt
+  dartel clipboard paste | wc -l
+
+Options:
+  --help  Print this help
+
+Exit status:
+  0  The clipboard was copied or pasted
+  1  The input was refused, the terminal cannot be opened, did not answer, or
+     answered with damaged data, with one line on standard error
+";
+
+pub fn text(words: &[&str]) -> Option<&'static str> {
+    match words {
+        ["--help", ..] => Some(DARTEL),
+        ["record", "--help", ..] => Some(dartel_record::RECORD_HELP),
+        [command, rest @ ..] if rest.contains(&"--help") => match *command {
+            "config" => Some(CONFIG),
+            "shell" => Some(SHELL),
+            "icat" => Some(ICAT),
+            "show-key" => Some(SHOW_KEY),
+            "clipboard" => Some(CLIPBOARD),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn help_alone_or_first_prints_the_overview() {
+        assert_eq!(text(&["--help"]), Some(DARTEL));
+        assert_eq!(text(&["--help", "list"]), Some(DARTEL));
+    }
+
+    #[test]
+    fn help_after_a_command_prints_the_help_of_the_command() {
+        for (words, help) in [
+            (["config", "--help"].as_slice(), CONFIG),
+            (&["config", "save", "--help"], CONFIG),
+            (&["shell", "--help"], SHELL),
+            (&["shell", "zsh", "--help"], SHELL),
+            (&["icat", "a.png", "--help"], ICAT),
+            (&["show-key", "--kitty", "--help"], SHOW_KEY),
+            (&["clipboard", "--help"], CLIPBOARD),
+            (&["record", "--help"], dartel_record::RECORD_HELP),
+        ] {
+            assert_eq!(text(words), Some(help));
+        }
+    }
+
+    #[test]
+    fn help_after_the_file_of_record_is_part_of_the_command() {
+        assert_eq!(text(&["record", "demo.cast", "man", "--help"]), None);
+    }
+
+    #[test]
+    fn commands_that_parse_their_own_options_get_no_help_here() {
+        for command in ["grep", "replay", "list", "send", "open"] {
+            assert_eq!(text(&[command, "--help"]), None);
+        }
+    }
+
+    #[test]
+    fn words_without_help_get_no_help() {
+        assert_eq!(text(&[]), None);
+        assert_eq!(text(&["shell", "zsh"]), None);
+    }
+
+    #[test]
+    fn every_help_starts_with_its_usage() {
+        for (help, usage) in [
+            (DARTEL, "Usage: dartel ["),
+            (CONFIG, "Usage: dartel config save "),
+            (SHELL, "Usage: dartel shell zsh "),
+            (ICAT, "Usage: dartel icat FILE"),
+            (SHOW_KEY, "Usage: dartel show-key ["),
+            (CLIPBOARD, "Usage: dartel clipboard copy\n"),
+        ] {
+            assert!(help.starts_with(usage));
+        }
+    }
+}

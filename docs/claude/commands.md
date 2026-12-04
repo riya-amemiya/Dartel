@@ -43,6 +43,14 @@ cargo bench -p dartel-render --bench compose
 cargo bench -p dartel-render --bench compose -- lines=50 cols=200 only=seq
 ```
 
+Print the overview of the subcommands, or the help of one subcommand with its
+options and exit status:
+
+```sh
+cargo run -p dartel -- --help
+cargo run -p dartel -- grep --help
+```
+
 Write the settings in use to a TOML file, or load a TOML file and keep it for
 later starts:
 
