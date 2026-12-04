@@ -102,7 +102,11 @@ One `dartel-reload` thread per process blocks in accept on the reload socket,
 `reload-PID.sock` in the directory of the state file, which `App::new` opens
 and `App::finish` closes. Only the user can read and write the socket and the
 directory. `dartel config load` connects to it after it keeps the state file
-and sends nothing, so the connection is the whole message. The thread closes
+and sends nothing, so the connection is the whole message. Another Dartel
+connects the same way after a load from its prompt or a change in its
+settings window, from a short-lived `dartel-notify` thread that `App::adopt`
+or `View::transfer` starts, so the UI thread never waits on a connect, and
+the thread ends when it has tried every other socket once. The thread closes
 the connection without reading from it and sends `Signal::Reload`, and the
 UI thread decodes the state file and applies it only when it differs from
 the `Config` in use. The thread does nothing between connections, and a
@@ -110,7 +114,7 @@ failure to open the socket leaves the process without it.
 
 ```mermaid
 sequenceDiagram
-    participant CLI as dartel config load
+    participant CLI as dartel config load or dartel-notify
     participant State as State file
     participant Reload as dartel-reload thread
     participant UI as UI thread

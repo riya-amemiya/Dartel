@@ -86,10 +86,13 @@ be checked this way.
 The reload socket was checked with two Dartel processes on one display, the
 first with two windows. `config load` with another background color, typed in
 a tab of either process, changed the background of all three windows at once,
-a color typed in the settings window of one process changed only its own
-windows and used no CPU afterwards, and `ls` of the state directory showed one
+and `ls` of the state directory showed one
 `reload-PID.sock` per process, which `config load` removed after `kill -9` of
-its process and Dartel removed when it exited:
+its process and Dartel removed when it exited. With the settings window of
+each process open, a background typed in the field of one changed the
+windows of both and the field of the other, a load from the prompt of one
+changed the other too, the state file kept the time of that one write, and
+neither process used CPU afterwards:
 
 ```sh
 printf '[colors]\nbackground = "#6A1E1E"\n' > red.toml
