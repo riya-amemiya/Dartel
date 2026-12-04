@@ -203,8 +203,8 @@ impl Session {
         let _ = self.pty.resize(size);
     }
 
-    pub fn busy(&self) -> bool {
-        self.pty.busy()
+    pub fn running(&self, term: &Term) -> bool {
+        term.running() || self.pty.busy()
     }
 
     pub fn close(mut self) {

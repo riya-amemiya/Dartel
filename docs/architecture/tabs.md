@@ -17,7 +17,7 @@ flowchart TD
     shift -- release or loss of focus --> loose
     digit["Command or Ctrl+Shift with a digit"] --> active
     cycle["Command or Ctrl+Shift with Left or Right"] --> active
-    shut["Command+W or Ctrl+Shift+W"] --> busy{"Foreground process group other than the shell"}
+    shut["Command+W or Ctrl+Shift+W"] --> busy{"Term running or a foreground process group other than the shell"}
     busy -- no --> close
     busy -- yes --> ask["Ask::Close with the session id on the banner"]
     ask -- Enter --> close
@@ -39,10 +39,10 @@ flowchart TD
   a signal finds its window and its tab after other tabs and windows have
   closed.
 - A wake-up from a background tab draws no terminal content. The UI thread
-  takes the title change, the bell, the progress change, and `Term::running`
-  from that `Term` and redraws only when the tab label, the tab state, or the
-  progress changed. An OSC 52 write of that tab reaches the clipboard through
-  the reader thread, not through this wake-up.
+  takes the title change, the bell, and the progress change from that `Term`
+  and the running state from `Session::running`, and redraws only when the tab
+  label, the tab state, or the progress changed. An OSC 52 write of that tab
+  reaches the clipboard through the reader thread, not through this wake-up.
 - `Tab::title` holds the title of the shell, and `Tab::named` the title that
   `dartel title` set. `Tab::heading` returns `Tab::named` while it is set and
   `Tab::title` otherwise, and the labels and the window title are built from
@@ -57,12 +57,23 @@ flowchart TD
   has no clock, so the 15 second timeout lives in `View`: `View::deadline`
   includes the earliest expiry, and `redraw` drops every expired progress
   before it composes.
-- `Tab::running` copies `Term::running`, and `Tab::attention` is set by a bell
-  that rings while the tab is in the background or its window has no focus.
-  Selecting the tab in a focused window, or focusing the window of the active
-  tab, clears it. `View::states` holds one `TabState` per tab for the
-  `Overlay`, with `Attention` ahead of `Running`. `redraw` reads the active
-  tab before it composes, and `wake` reads a background tab.
+- `Tab::running` holds `Session::running`, which is `Term::running`, set by
+  OSC 133 between `C` and the end of the command, or else `Pty::busy`, the
+  check of the foreground process group. The question before closing asks the
+  same function, so the blue dot and the question agree. `Tab::attention` is
+  set by a bell that rings while the tab is in the background or its window
+  has no focus. Selecting the tab in a focused window, or focusing the window
+  of the active tab, clears it. `View::states` holds one `TabState` per tab
+  for the `Overlay`, with `Attention` ahead of `Running`. `redraw` reads the
+  active tab before it composes, and `wake` reads a background tab, each
+  under the lock of the `Term` it already takes. `Pty::busy` runs only while
+  `Term::running` is clear, so `tcgetpgrp` runs at most once per frame of the
+  active tab and once per wake-up of a background tab, on the UI thread, and
+  never on the reader thread or in the parser. The shell gives the terminal
+  to a command after it echoes the command line, so the frame that draws the
+  echo can come first. No timer asks again, so a command that prints nothing,
+  such as `sleep 30`, then shows its dot at the next frame of the window, or
+  at its next output while its tab is in the background.
 - The previous-tab and next-tab actions step the active index by one and wrap
   around at the ends, and do nothing with one tab.
 - A left press on a tab selects it and sets `View::grip` to `Grip::Waiting`
@@ -105,12 +116,14 @@ flowchart TD
   exited. Otherwise `Pty::kill_job` sends `SIGKILL` to the foreground process
   group of the terminal when that group is not the shell, the process group
   of the shell gets `SIGHUP`, and a `dartel-reap` thread waits for the shell.
-- The Close Tab action runs `View::close_active`. `Pty::busy` reads the
-  foreground process group with `tcgetpgrp` on the master and compares it
-  with the pid of the shell, which leads its own group after `setsid`. A
-  shell with job control gives each job its own group, so a running program
-  counts without shell integration, and a builtin running in the shell does
-  not. The call runs only on Close Tab. A busy tab gets `Ask::Close` with its
+- The Close Tab action runs `View::close_active`, which locks the `Term` and
+  calls `Session::running` at that moment, so it asks for a command whose dot
+  has not been drawn yet. `Pty::busy` reads the foreground process group with
+  `tcgetpgrp` on the master and compares it with the pid of the shell, which
+  leads its own group after `setsid`. A shell with job control gives each job
+  its own group, so a running program counts without shell integration, and a
+  builtin running in the shell counts only through `Term::running`, which
+  needs shell integration. A busy tab gets `Ask::Close` with its
   session id instead of closing, the banner shows the question, and Enter
   finds the tab by the id, so a tab switch in between does not close another
   tab. `View::close` drops the question when that tab closes first. The
