@@ -61,11 +61,13 @@ pub struct App {
 struct Common {
     spawned: Cell<u64>,
     socket: RefCell<Option<PathBuf>>,
+    font_size: Cell<f64>,
 }
 
 enum Request {
     Window(Option<PathBuf>),
     Apply(Box<Config>),
+    Zoom(f64),
     Settings,
     #[cfg(target_os = "macos")]
     Quit,
@@ -160,7 +162,6 @@ struct View {
     locations: Option<Locations>,
     home: Option<PathBuf>,
     host: String,
-    base_size: f64,
     size: PhysicalSize<u32>,
     tabs: Vec<Tab>,
     labels: Vec<String>,

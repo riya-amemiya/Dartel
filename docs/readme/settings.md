@@ -22,7 +22,7 @@ Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so 
 - Each color is a swatch that opens a color picker, with a field beside it that holds its hex code. A code typed into the field, such as `#212733`, applies when Enter is pressed or the field loses focus. A code that a load would refuse shows the same message at the bottom of the window, and the field goes back to the color in use.
 - Each shortcut is a text field in the form described in [Shortcuts](shortcuts.md), applied with Enter. A shortcut that a load would reject is put back, and the bottom of the window shows the reason in English.
 
-A change reaches every open window as a load does, and it is kept for the next start. A change other than the font size keeps the size that a font size shortcut set in each window. The settings window never writes the TOML file, and a save writes the changed settings to it.
+A change reaches every open window as a load does, and it is kept for the next start. A change other than the font size keeps the size that the font size shortcuts set, and a change of the font size sets every window to the new size. The settings window never writes the TOML file, and a save writes the changed settings to it.
 
 `interface.language` chooses English or Japanese for the menu bar, the settings window, the prompts, and the notices. Error messages stay in English. With `"ja"`, every shell that Dartel starts afterwards gets `LANG=ja_JP.UTF-8`, so programs in it that choose their language from `LANG` show Japanese too.
 

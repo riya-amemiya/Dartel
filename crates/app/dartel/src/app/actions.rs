@@ -112,9 +112,11 @@ impl View {
                     self.select(index);
                 }
             }
-            Action::ZoomIn => self.zoom(self.config.font_size + 1.0),
-            Action::ZoomOut => self.zoom(self.config.font_size - 1.0),
-            Action::ZoomReset => self.zoom(self.base_size),
+            Action::ZoomIn => self.request = Some(Request::Zoom(self.common.font_size.get() + 1.0)),
+            Action::ZoomOut => {
+                self.request = Some(Request::Zoom(self.common.font_size.get() - 1.0));
+            }
+            Action::ZoomReset => self.request = Some(Request::Zoom(self.config.font_size)),
             Action::SaveSettings => self.prompt(Transfer::Save),
             Action::LoadSettings => self.prompt(Transfer::Load),
             Action::PageUp => {
