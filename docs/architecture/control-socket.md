@@ -18,12 +18,14 @@ sequenceDiagram
     participant Request as dartel-request thread
     participant UI as UI thread
     participant Term as Term behind a Mutex
+    participant PTY as master side of the PTY
     participant Write as dartel-write thread
 
     CLI->>Request: NUL-separated fields, then shutdown of the write side
     Request->>UI: Call Tabs, Open, Focus, Close, or Title on the channel, then Signal Control
     UI-->>Request: one Entry per tab with a Handle, a new id, or the next id for a missing tab
     Request->>Term: lock, take the text, the title, or the state, unlock
+    Request->>PTY: tcgetpgrp through Foreground for list and wait, while the Term is locked and Term::running is clear
     Request->>Write: typed bytes through the Handle
     Request-->>CLI: ok, timeout, or error line, then the payload until EOF
 ```
@@ -48,24 +50,42 @@ sequenceDiagram
   last window ends the event loop. `title` replaces control
   characters with spaces and keeps the text in `Tab::named`, and an empty
   text clears it. `list` prints `Entry::title` when it is set and
-  `Term::title` otherwise.
+  `Term::title` otherwise, and `Handle::running` in its running field.
 - A `Handle` is a clone of the `Arc` that the threads of a session share and
   of the sender of its writer thread. A request thread locks the `Term`
   through it, copies what it needs, and unlocks before it writes to the
   socket. It does not set `frame_waiting`, which belongs to the UI thread.
+- The `Arc` holds `Shared`, which keeps a `Foreground` that
+  `Pty::foreground` made at the start of the session: a copy of the master
+  side of the PTY and the pid of the shell. `Handle::running` and
+  `Session::running` both call `Shared::running`, which is `Term::running`
+  or `Foreground::busy`, so the running field of `list`, the blue dot of a
+  tab, the question before closing, Run Command Again, and every `wait`
+  except one for the command of a `send` or an `open` use one check.
+  A request thread calls it with the `Term` it has locked, and
+  `Foreground::busy` calls `tcgetpgrp` only when `Term::running` is clear, so
+  a request reads the foreground process group without the UI thread, and
+  still unlocks before it writes to the socket.
 - `read` takes the span of `Term::tail`, the last lines up to the last row
   with text, and copies it with `Term::text`. `read --output` copies
   `Term::last_output`. `send` puts the bytes on the channel of the writer
   thread, as a key press does. `open` writes the command line to the new
   session right after `Session::spawn`, and the PTY keeps it until the shell
   reads it.
-- `wait` locks the `Term` every 100 ms to read `Term::running`,
+- `wait` locks the `Term` every 100 ms to read the running state,
   `Term::last_status`, and `Term::finished`, the count of `OSC 133 ; D`
   marks, and stops when the command ends, the timeout passes, the shell
   exits, or the socket closes. `Handle::send` keeps the count at the time of
   the input, and `Handle::settled` holds a `wait` until the count has moved
   past it, so a `wait` right after `send` or `open` does not end before the
-  shell starts the command.
+  shell starts the command. A `wait` that finds the count still at the input
+  when it starts reads `Term::running` alone, so the command of that input
+  ends it even while a shell started inside the tab holds the foreground and
+  `Foreground::busy` stays set. Any other `wait` reads `Handle::running`, so
+  it waits for a program that holds the foreground without shell integration,
+  and a shell started inside the tab holds it until that shell exits. Without
+  shell integration the count never moves, so a `wait` after `send` or `open`
+  lasts until its timeout.
 - The socket opens in `App::new` and after every `App::apply`, the path of a
   load and of a change in the settings window, when the setting is on and no
   `Control` exists, and closes when the setting is off. Dropping `Control`

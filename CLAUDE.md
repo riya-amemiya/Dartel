@@ -140,8 +140,10 @@ it, so open the one whose work matches the change.
   caret, the selection it builds, and how it follows rows that arrive while
   it is open, `reload.rs` the names of reload sockets and the connections of
   `notify`, which remove a reload socket that refuses and keep any other
-  file, and `opener.rs` the local path that `local_file` takes from a
-  `file://` URL. `skill.rs` unit-tests the path of the skill file under a
+  file, `opener.rs` the local path that `local_file` takes from a `file://`
+  URL, and `session.rs` the check of a running command that the blue dot,
+  `dartel list`, and `dartel wait` share, with a shell in a pseudo terminal
+  of `dartel-pty`. `skill.rs` unit-tests the path of the skill file under a
   home directory, the export into missing directories, over an existing
   file, and to a destination that cannot be created, the refusal of a
   missing or relative home directory, the front matter and the length of the

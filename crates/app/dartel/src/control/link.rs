@@ -97,7 +97,7 @@ impl Link {
                     entry.window,
                     entry.tab,
                     entry.active,
-                    term.running(),
+                    entry.handle.running(&term),
                     term.directory().map_or("", |(_, path)| path),
                     entry.title.as_deref().unwrap_or(term.title()),
                 )
@@ -108,10 +108,19 @@ impl Link {
 
     fn wait(&self, handle: &Handle, timeout: Option<Duration>) -> Result<Reply, String> {
         let deadline = timeout.and_then(|timeout| Instant::now().checked_add(timeout));
+        let sent = !handle.settled(handle.term().finished());
         loop {
             let (running, status, finished) = {
                 let term = handle.term();
-                (term.running(), term.last_status(), term.finished())
+                (
+                    if sent {
+                        term.running()
+                    } else {
+                        handle.running(&term)
+                    },
+                    term.last_status(),
+                    term.finished(),
+                )
             };
             if !running && handle.settled(finished) {
                 return Ok(Reply::Success(lined(

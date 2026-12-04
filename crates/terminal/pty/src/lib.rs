@@ -75,6 +75,12 @@ pub struct Pty {
     child: Child,
 }
 
+#[derive(Debug)]
+pub struct Foreground {
+    master: File,
+    shell: Pid,
+}
+
 #[must_use]
 pub fn start_directory(home: Option<OsString>) -> Option<PathBuf> {
     home.map(PathBuf::from).filter(|home| home.is_dir())
@@ -141,6 +147,10 @@ pub fn login_shell(
     command
 }
 
+fn foreground_job(master: &File, shell: Pid) -> Option<Pid> {
+    tcgetpgrp(master).ok().filter(|group| *group != shell)
+}
+
 impl Pty {
     pub fn spawn(mut command: Command, size: Size) -> io::Result<Pty> {
         let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
@@ -185,6 +195,13 @@ impl Pty {
         self.master.try_clone()
     }
 
+    pub fn foreground(&self) -> io::Result<Foreground> {
+        Ok(Foreground {
+            master: self.master.try_clone()?,
+            shell: Pid::from_child(&self.child),
+        })
+    }
+
     pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
         self.child.try_wait()
     }
@@ -213,8 +230,13 @@ impl Pty {
     }
 
     fn job(&self) -> Option<Pid> {
-        tcgetpgrp(&self.master)
-            .ok()
-            .filter(|group| *group != Pid::from_child(&self.child))
+        foreground_job(&self.master, Pid::from_child(&self.child))
+    }
+}
+
+impl Foreground {
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        foreground_job(&self.master, self.shell).is_some()
     }
 }

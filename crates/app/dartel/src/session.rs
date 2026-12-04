@@ -10,7 +10,7 @@ use std::thread;
 #[cfg(target_os = "macos")]
 use dartel_config::Action;
 use dartel_config::Config;
-use dartel_pty::{Pty, Size, login_shell};
+use dartel_pty::{Foreground, Pty, Size, login_shell};
 use dartel_term::Term;
 use dartel_vt::Parser;
 use winit::event_loop::EventLoopProxy;
@@ -34,6 +34,7 @@ pub enum Signal {
 
 struct Shared {
     term: Mutex<Term>,
+    foreground: Foreground,
     frame_waiting: AtomicBool,
     wake_pending: AtomicBool,
     ended: AtomicBool,
@@ -56,6 +57,23 @@ pub struct Handle {
 
 fn lock(term: &Mutex<Term>) -> MutexGuard<'_, Term> {
     term.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Shared {
+    fn new(term: Term, foreground: Foreground) -> Shared {
+        Shared {
+            term: Mutex::new(term),
+            foreground,
+            frame_waiting: AtomicBool::new(false),
+            wake_pending: AtomicBool::new(false),
+            ended: AtomicBool::new(false),
+            baseline: AtomicU64::new(UNSENT),
+        }
+    }
+
+    fn running(&self, term: &Term) -> bool {
+        term.running() || self.foreground.busy()
+    }
 }
 
 fn pump(
@@ -131,13 +149,7 @@ impl Session {
         );
         term.set_cell_size(cell[0], cell[1]);
         term.set_clipboard_read(config.clipboard_read);
-        let shared = Arc::new(Shared {
-            term: Mutex::new(term),
-            frame_waiting: AtomicBool::new(false),
-            wake_pending: AtomicBool::new(false),
-            ended: AtomicBool::new(false),
-            baseline: AtomicU64::new(UNSENT),
-        });
+        let shared = Arc::new(Shared::new(term, pty.foreground()?));
         let (input, pending) = mpsc::channel::<Vec<u8>>();
         let mut writer = pty.writer()?;
         thread::Builder::new()
@@ -205,7 +217,7 @@ impl Session {
     }
 
     pub fn running(&self, term: &Term) -> bool {
-        term.running() || self.pty.busy()
+        self.shared.running(term)
     }
 
     pub fn close(mut self) {
@@ -228,6 +240,10 @@ impl Handle {
         lock(&self.shared.term)
     }
 
+    pub fn running(&self, term: &Term) -> bool {
+        self.shared.running(term)
+    }
+
     pub fn send(&self, bytes: Vec<u8>) -> bool {
         if self.ended() {
             return false;
@@ -246,5 +262,62 @@ impl Handle {
 
     pub fn ended(&self) -> bool {
         self.shared.ended.load(Ordering::Acquire)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::process::Command;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    use dartel_pty::{Pty, Size};
+    use dartel_term::Term;
+    use dartel_vt::Parser;
+
+    use super::{Shared, lock};
+
+    const SIZE: Size = Size {
+        lines: 24,
+        cols: 80,
+        width: 800,
+        height: 480,
+    };
+
+    fn shell(arguments: &[&str]) -> (Pty, Shared) {
+        let mut command = Command::new("/bin/sh");
+        command.args(arguments);
+        let pty = Pty::spawn(command, SIZE).unwrap();
+        let shared = Shared::new(Term::new(24, 80, 0), pty.foreground().unwrap());
+        (pty, shared)
+    }
+
+    fn running(shared: &Shared) -> bool {
+        shared.running(&lock(&shared.term))
+    }
+
+    #[test]
+    fn shell_that_holds_the_terminal_without_marks_runs_no_command() {
+        let (_pty, shared) = shell(&["-c", "read line"]);
+        assert!(!running(&shared));
+    }
+
+    #[test]
+    fn marks_of_a_command_count_while_the_shell_holds_the_terminal() {
+        let (_pty, shared) = shell(&["-c", "read line"]);
+        Parser::new().advance(&mut *lock(&shared.term), b"\x1b]133;C\x07");
+        assert!(running(&shared));
+    }
+
+    #[test]
+    fn foreground_job_counts_without_marks() {
+        let (pty, shared) = shell(&["-i"]);
+        pty.writer().unwrap().write_all(b"sleep 30\n").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !running(&shared) {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 }

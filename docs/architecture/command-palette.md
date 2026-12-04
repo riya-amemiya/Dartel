@@ -42,8 +42,10 @@ flowchart LR
   hidden, and the IME cursor area follows `picker_caret`.
 - Run Command Again reads `Term::command_line` of the focused command and
   types it with the same bracketed paste as Paste, then a carriage return,
-  after it moves the view to the bottom. It refuses while `Term::running` is
-  set or the alternate screen is active.
+  after it moves the view to the bottom. It refuses while `Session::running`,
+  the check of the blue dot, holds or the alternate screen is active, so a
+  program that holds the terminal without shell integration and without the
+  alternate screen never gets the command line typed into it.
 - `Scene::compose_sticky` draws the text of `Term::sticky_line` on the first
   line, on the tinted band of the palette with a faint rule under it, before
   the scroll position bar. `redraw` reads it only while the view is scrolled

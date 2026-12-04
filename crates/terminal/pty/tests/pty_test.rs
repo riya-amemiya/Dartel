@@ -345,9 +345,9 @@ fn interactive_shell(job: &str) -> Pty {
     pty
 }
 
-fn becomes(expected: bool, pty: &Pty) -> bool {
+fn becomes(expected: bool, busy: impl Fn() -> bool) -> bool {
     let deadline = Instant::now() + Duration::from_secs(30);
-    while pty.busy() != expected {
+    while busy() != expected {
         if Instant::now() >= deadline {
             return false;
         }
@@ -365,30 +365,57 @@ fn shell_without_a_foreground_job_is_not_busy() {
 #[test]
 fn foreground_job_of_an_interactive_shell_makes_it_busy() {
     let pty = interactive_shell("sleep 30");
-    assert!(becomes(true, &pty));
+    assert!(becomes(true, || pty.busy()));
 }
 
 #[test]
 fn interactive_shell_is_not_busy_after_its_job_ends() {
     let pty = interactive_shell("sleep 1");
-    assert!(becomes(true, &pty));
-    assert!(becomes(false, &pty));
+    assert!(becomes(true, || pty.busy()));
+    assert!(becomes(false, || pty.busy()));
+}
+
+#[test]
+fn foreground_of_a_shell_without_a_job_is_not_busy() {
+    let pty = Pty::spawn(shell("read line"), SIZE).unwrap();
+    assert!(!pty.foreground().unwrap().busy());
+}
+
+#[test]
+fn foreground_job_of_an_interactive_shell_makes_the_foreground_busy() {
+    let pty = interactive_shell("sleep 30");
+    let foreground = pty.foreground().unwrap();
+    assert!(becomes(true, || foreground.busy()));
+}
+
+#[test]
+fn foreground_is_not_busy_after_the_job_ends() {
+    let pty = interactive_shell("sleep 1");
+    let foreground = pty.foreground().unwrap();
+    assert!(becomes(true, || foreground.busy()));
+    assert!(becomes(false, || foreground.busy()));
+}
+
+#[test]
+fn foreground_keeps_answering_after_the_pty_is_dropped() {
+    let foreground = interactive_shell("sleep 30").foreground().unwrap();
+    assert!(becomes(true, || foreground.busy()));
 }
 
 #[test]
 fn kill_job_ends_a_job_that_ignores_hangup_and_terminate() {
     let pty = interactive_shell("sh -c 'trap \"\" HUP TERM; sleep 30'");
-    assert!(becomes(true, &pty));
+    assert!(becomes(true, || pty.busy()));
     pty.kill_job().unwrap();
-    assert!(becomes(false, &pty));
+    assert!(becomes(false, || pty.busy()));
 }
 
 #[test]
 fn kill_job_leaves_the_shell_running() {
     let mut pty = interactive_shell("sleep 30");
-    assert!(becomes(true, &pty));
+    assert!(becomes(true, || pty.busy()));
     pty.kill_job().unwrap();
-    assert!(becomes(false, &pty));
+    assert!(becomes(false, || pty.busy()));
     assert!(pty.try_wait().unwrap().is_none());
 }
 

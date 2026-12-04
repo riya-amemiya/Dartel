@@ -115,7 +115,7 @@ Dartel/
 │   │           ├── menu.rs       # macOS menu bar, one item per action
 │   │           ├── opener.rs     # Links and paths through the platform opener, local paths of file URLs
 │   │           ├── reload.rs     # Reload socket and its listener thread, the connections of config load
-│   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket, OSC 52 jobs sent after each read
+│   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read
 │   │           ├── settings/     # Settings window built with egui
 │   │           │   ├── mod.rs    # Window, events, redraw
 │   │           │   └── sections.rs # Controls of each section
@@ -275,7 +275,7 @@ Dartel/
 │   │   │       └── keys_test.rs
 │   │   └── pty/                  # dartel-pty, Unix only
 │   │       ├── src/
-│   │       │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and the LANG of the language or a UTF-8 LANG on macOS, the shell named by SHELL, window size of a terminal, resize, hangup, foreground job check and kill, host name
+│   │       │   └── lib.rs        # PTY allocation, login shell spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and the LANG of the language or a UTF-8 LANG on macOS, the shell named by SHELL, window size of a terminal, resize, hangup, foreground job check and kill, Foreground that checks the job through a copy of the master, host name
 │   │       └── tests/
 │   │           └── pty_test.rs
 │   └── tools/                # Crates of subcommands that talk to the terminal they run in
