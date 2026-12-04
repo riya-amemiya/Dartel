@@ -25,6 +25,14 @@
   `#[cold]`, so `Scene::glyph` inlines into `Scene::compose_rows` with only
   its cache lookup, and fallback and presentation work never costs the cached
   path.
+- `Scene::compose_popup` draws the context menu of Linux after every other
+  overlay, so the menu covers the tab bar and the palette. It is `#[cold]`,
+  so it stays out of `Scene::compose`, and a frame without a menu pays one
+  store to `Scene::popup` and one check of `Overlay::popup`. It reads glyphs
+  through `Scene::glyph`, and callgrind showed the same instruction count of
+  `Scene::compose_rows` before and after it, so compare that count again
+  after a change to how it draws text. `Scene::popup` and
+  `Scene::popup_rows` hold the layout of the last frame for the hit tests.
 - `Library::load` scans the system font directories. `main` starts it on the
   `dartel-fonts` thread before it builds the event loop, and `View::new` joins
   the thread after the window exists. Keep the scan off the UI thread between

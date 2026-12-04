@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::time::Instant;
 
 use dartel_config::Action;
@@ -8,14 +7,16 @@ use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, Modifiers, MouseButton, MouseScrollDelta};
 use winit::window::CursorIcon;
 
-use super::{Grip, HOLD, MULTI_CLICK, View};
+use super::{Grip, HOLD, MULTI_CLICK, Opening, View};
 use crate::opener;
 
 const WHEEL_LINES: f64 = 3.0;
 
-enum Opening {
-    Url(String),
-    File(PathBuf),
+pub(super) fn launch(opening: &Opening) {
+    match opening {
+        Opening::Url(url) => opener::url(url),
+        Opening::File(path) => opener::file(path),
+    }
 }
 
 fn shape(link: bool, hover: Option<Part>, reporting: bool, text: bool) -> CursorIcon {
@@ -29,7 +30,7 @@ fn shape(link: bool, hover: Option<Part>, reporting: bool, text: bool) -> Cursor
 }
 
 impl View {
-    fn aimed(&self) -> Option<(Opening, Span)> {
+    pub(super) fn aimed(&self) -> Option<(Opening, Span)> {
         let point = self.pointed();
         let (target, span) = self.session().term().link_at(point)?;
         let opening = match target {
@@ -47,10 +48,8 @@ impl View {
     }
 
     fn follow(&self) {
-        match self.aimed() {
-            Some((Opening::Url(url), _)) => opener::url(&url),
-            Some((Opening::File(path), _)) => opener::file(&path),
-            None => {}
+        if let Some((opening, _)) = self.aimed() {
+            launch(&opening);
         }
     }
 
@@ -135,6 +134,11 @@ impl View {
     pub(super) fn leave_window(&mut self) {
         self.present = false;
         self.spot = None;
+        if let Some(popup) = &mut self.popup
+            && popup.selected.take().is_some()
+        {
+            self.window.request_redraw();
+        }
         self.skim();
         if self.commanding() {
             self.window.request_redraw();
@@ -147,7 +151,7 @@ impl View {
             && !self.modifiers.state().shift_key()
     }
 
-    fn reporting(&self) -> Option<Modes> {
+    pub(super) fn reporting(&self) -> Option<Modes> {
         Some(self.session().term().modes()).filter(|&modes| self.reports(modes))
     }
 
@@ -235,6 +239,11 @@ impl View {
         if button == MouseButton::Left && state == ElementState::Released {
             self.loosen();
         }
+        if state == ElementState::Pressed && self.popup.is_some() {
+            self.swallowed |= 1 << code;
+            self.popup_press(button);
+            return;
+        }
         if state == ElementState::Pressed && !self.scene.over_text(self.pointer.x, self.pointer.y) {
             self.swallowed |= 1 << code;
             if button == MouseButton::Left && self.scene.over_tabs(self.pointer.y) {
@@ -259,12 +268,19 @@ impl View {
             self.click();
         } else if button == MouseButton::Left {
             self.tabs[self.active].anchor = None;
+        } else if button == MouseButton::Right && state == ElementState::Pressed {
+            self.swallowed |= 1 << code;
+            self.open_menu();
         }
     }
 
     pub(super) fn point(&mut self, position: PhysicalPosition<f64>) {
         self.pointer = position;
         self.present = true;
+        if self.popup.is_some() {
+            self.popup_hover();
+            return;
+        }
         match self.grip {
             Some(Grip::Holding) => {
                 self.shift();

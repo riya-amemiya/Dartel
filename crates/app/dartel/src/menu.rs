@@ -2,15 +2,20 @@ use std::sync::Arc;
 
 use dartel_config::{Action, Key, Keys, Language, Modifiers, Named, Shortcut};
 use muda::accelerator::{Key as Pressed, KeyAccelerator, Modifiers as Held, NamedKey};
+use muda::dpi::{PhysicalPosition, Position};
 use muda::{
-    CheckMenuItem, Menu, MenuEvent, MenuEventHandler, MenuItem, PredefinedMenuItem, Submenu,
+    CheckMenuItem, ContextMenu, Menu, MenuEvent, MenuEventHandler, MenuItem, PredefinedMenuItem,
+    Submenu,
 };
 use winit::event_loop::EventLoopProxy;
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use winit::window::Window;
 
 use crate::session::Signal;
 use crate::words::{Words, words};
 
 const QUIT: &str = "quit";
+const CONTEXT: &str = "context-";
 const HELD: [(Modifiers, Held); 4] = [
     (Modifiers::CMD, Held::META),
     (Modifiers::CTRL, Held::CONTROL),
@@ -196,6 +201,13 @@ impl Bar {
         let handler: MenuEventHandler = Arc::new(move |event: MenuEvent| {
             if event.id == QUIT {
                 let _ = proxy.send_event(Signal::Quit);
+            } else if let Some(index) = event
+                .id
+                .as_ref()
+                .strip_prefix(CONTEXT)
+                .and_then(|index| index.parse().ok())
+            {
+                let _ = proxy.send_event(Signal::Context(index));
             } else if let Some(action) = Action::ALL
                 .into_iter()
                 .find(|action| event.id == action.name())
@@ -253,6 +265,38 @@ fn fill(
         }
     }
     Ok(())
+}
+
+pub fn pop_up(window: &Window, items: &[Option<(&str, Option<Shortcut>)>], at: [f64; 2]) -> bool {
+    let menu = Menu::new();
+    for (index, item) in items.iter().enumerate() {
+        let appended = match *item {
+            Some((text, shortcut)) => {
+                let entry = MenuItem::with_id(format!("{CONTEXT}{index}"), text, true, None);
+                let _ = entry.set_key_accelerator(shortcut.map(accelerator));
+                menu.append(&entry)
+            }
+            None => menu.append(&PredefinedMenuItem::separator()),
+        };
+        if appended.is_err() {
+            return false;
+        }
+    }
+    let Ok(handle) = window.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::AppKit(view) = handle.as_raw() else {
+        return false;
+    };
+    unsafe {
+        menu.show_context_menu_for_nsview(
+            view.ns_view.as_ptr(),
+            Some(Position::Physical(PhysicalPosition::new(
+                at[0] as i32,
+                at[1] as i32,
+            ))),
+        )
+    }
 }
 
 fn accelerator(shortcut: Shortcut) -> KeyAccelerator {

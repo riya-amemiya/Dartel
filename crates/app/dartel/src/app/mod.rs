@@ -1,6 +1,7 @@
 mod actions;
 mod calls;
 mod command_palette;
+mod context_menu;
 mod copy_mode;
 mod draw;
 mod handler;
@@ -31,6 +32,8 @@ use dartel_term::{Point, Progress, Selection, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::Modifiers;
 use winit::event_loop::EventLoopProxy;
+#[cfg(target_os = "macos")]
+use winit::window::WindowId;
 use winit::window::{CursorIcon, Window};
 
 use self::copy_mode::CopyMode;
@@ -58,6 +61,8 @@ pub struct App {
     reload: Option<Reload>,
     #[cfg(target_os = "macos")]
     menu: Option<crate::menu::Bar>,
+    #[cfg(target_os = "macos")]
+    context: Option<(WindowId, ContextMenu)>,
 }
 
 struct Common {
@@ -73,6 +78,8 @@ enum Request {
     Settings,
     #[cfg(target_os = "macos")]
     Quit,
+    #[cfg(target_os = "macos")]
+    Menu,
 }
 
 #[derive(Default)]
@@ -145,6 +152,26 @@ impl CommandPalette {
     }
 }
 
+enum Opening {
+    Url(String),
+    File(PathBuf),
+}
+
+#[derive(Clone, Copy)]
+enum Entry {
+    Action(Action),
+    OpenLink,
+    CopyLink,
+}
+
+struct ContextMenu {
+    entries: Vec<Option<Entry>>,
+    choices: Vec<Option<Choice>>,
+    link: Option<Opening>,
+    at: PhysicalPosition<f64>,
+    selected: Option<usize>,
+}
+
 struct Tab {
     session: Session,
     title: String,
@@ -178,6 +205,7 @@ struct View {
     request: Option<Request>,
     ask: Option<Ask>,
     palette: Option<CommandPalette>,
+    popup: Option<ContextMenu>,
     notice: Option<(String, Instant)>,
     notices: VecDeque<String>,
     modifiers: Modifiers,

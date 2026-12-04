@@ -6,14 +6,14 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 
 #[cfg(target_os = "macos")]
-use dartel_config::Action;
+use dartel_config::{Action, Shortcut};
 use dartel_config::{Config, FONT_SIZE, Locations};
 use dartel_render::Library;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 
-#[cfg(target_os = "macos")]
-use super::Ask;
 use super::{App, Common, Request, View, scan};
+#[cfg(target_os = "macos")]
+use super::{Ask, Entry};
 use crate::reload::{self, Reload};
 use crate::session::Signal;
 use crate::settings::Settings;
@@ -44,6 +44,8 @@ impl App {
             reload: None,
             #[cfg(target_os = "macos")]
             menu: None,
+            #[cfg(target_os = "macos")]
+            context: None,
         };
         if let Err(message) = app.steer() {
             eprintln!("dartel: {message}");
@@ -198,7 +200,49 @@ impl App {
             Request::Settings => self.open_settings(event_loop, index),
             #[cfg(target_os = "macos")]
             Request::Quit => self.exit(event_loop),
+            #[cfg(target_os = "macos")]
+            Request::Menu => self.pop_up(index),
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn pop_up(&mut self, index: usize) {
+        let view = &self.views[index];
+        let menu = view.context_menu();
+        let items: Vec<Option<(&str, Option<Shortcut>)>> = menu
+            .entries
+            .iter()
+            .zip(&menu.choices)
+            .map(|(entry, choice)| {
+                entry.zip(choice.as_ref()).map(|(entry, choice)| {
+                    (
+                        choice.text.as_str(),
+                        match entry {
+                            Entry::Action(action) => self.config.keys.get(action),
+                            Entry::OpenLink | Entry::CopyLink => None,
+                        },
+                    )
+                })
+            })
+            .collect();
+        if crate::menu::pop_up(&view.window, &items, [menu.at.x, menu.at.y]) {
+            self.context = Some((view.window.id(), menu));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn choose(&mut self, event_loop: &ActiveEventLoop, index: usize) {
+        let Some((id, menu)) = self.context.take() else {
+            return;
+        };
+        let Some(window) = self.views.iter().position(|view| view.window.id() == id) else {
+            return;
+        };
+        self.views[window].choose(&menu, index);
+        if let Some(request) = self.views[window].request.take() {
+            self.serve(event_loop, window, request);
+        }
+        self.finish(event_loop, window);
     }
 
     #[cfg(target_os = "macos")]

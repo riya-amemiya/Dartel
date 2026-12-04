@@ -69,6 +69,7 @@ Dartel/
 │   │   │       │   ├── glyphs.rs # Glyph cache, atlas placement, underline masks, tab state dot, cross and rounded square of the tab bar buttons
 │   │   │       │   ├── ligature.rs # Ligatures
 │   │   │       │   ├── paint.rs  # Colors of a style, quads
+│   │   │       │   ├── popup.rs  # Context menu of Linux, its place in the window, the box and the row under a pixel
 │   │   │       │   ├── rows.rs   # Scene::compose_rows and Scene::compose_row
 │   │   │       │   ├── tabs.rs   # Tab bar, its close and new tab buttons, the part under a pixel, progress lines
 │   │   │       │   └── text.rs   # Labels, sticky line, command palette
@@ -91,6 +92,7 @@ Dartel/
 │   │           │   ├── actions.rs # View::perform, one arm per action
 │   │           │   ├── calls.rs  # Calls from the control socket
 │   │           │   ├── command_palette.rs # Command palette and the filter of output lines
+│   │           │   ├── context_menu.rs # Items of the context menu, its keys, clicks, and choices
 │   │           │   ├── copy_mode.rs # Copy mode, its caret, keys, and selection
 │   │           │   ├── draw.rs   # Redraw of a window and the time of its next frame
 │   │           │   ├── handler.rs # ApplicationHandler of winit
@@ -102,7 +104,7 @@ Dartel/
 │   │           │   ├── shortcuts.rs # Match of a key event with the shortcut of an action
 │   │           │   ├── tabs.rs   # Tabs of a window, their order, labels, and states
 │   │           │   ├── view.rs   # Creation of a window, resize, zoom, focus
-│   │           │   └── windows.rs # App, its windows, the menu bar, the settings window
+│   │           │   └── windows.rs # App, its windows, the menu bar, the context menu of macOS, the settings window
 │   │           ├── clipboard.rs  # Clipboard through the platform commands, the thread that runs OSC 52 writes and queries in order
 │   │           ├── control/      # Control socket
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
@@ -113,7 +115,7 @@ Dartel/
 │   │           │   ├── mod.rs    # Choice of the encoding, Meta of a key, escaped paths of dropped files
 │   │           │   ├── kitty.rs  # Stroke of the kitty keyboard protocol from a key event
 │   │           │   └── legacy.rs # Encoding without the protocol
-│   │           ├── menu.rs       # macOS menu bar, one item per action
+│   │           ├── menu.rs       # macOS menu bar, one item per action, and the context menu at the pointer
 │   │           ├── opener.rs     # Links and paths through the platform opener, local paths of file URLs
 │   │           ├── reload.rs     # Reload socket and its listener thread, the connections after a load or a settings change
 │   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read

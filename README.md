@@ -40,6 +40,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - IME input
 - Files dropped on the window typed as their paths, with spaces and shell metacharacters escaped
 - Selection by drag, rectangle, word, or line, and copy and paste through the system clipboard
+- A menu on the right button with copy and paste, the link under the pointer, the commands on the last output, tabs, search, the settings, and the command palette
 - OSC 52 copy, and OSC 52 clipboard reading, off by default
 
 ## Build and run
@@ -57,6 +58,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 
 - [Shortcuts](docs/readme/shortcuts.md) lists the keyboard shortcuts and how the `[keys]` table changes them, and describes the command palette, the search prompt, the keys of copy mode, and the font size shortcuts.
 - [Menu bar](docs/readme/menu-bar.md) lists the menus and items on macOS.
+- [Context menu](docs/readme/context-menu.md) lists the items of the menu that a right click opens, and explains how Shift opens it while the application gets the mouse.
 - [Tabs and windows](docs/readme/tabs-and-windows.md) explains where new tabs and windows start, how a long press moves a tab, the state dots and the progress line of a tab, and what each window keeps.
 - [Selection](docs/readme/selection.md) explains selecting text and rectangles with the mouse or in copy mode, and stopping mouse reporting for a tab.
 - [Shell integration](docs/readme/shell-integration.md) lists the OSC 133 and OSC 7 sequences and the startup lines for zsh, bash, and fish, and explains the completion of the `dartel` subcommands.

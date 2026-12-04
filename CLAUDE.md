@@ -67,9 +67,11 @@ it, so open the one whose work matches the change.
   one level deeper, as `dartel-png` in `crates/image/codec/png`.
 - Express platform differences with `cfg`, and keep the macOS and Linux
   variants of a constant or function next to each other.
-- `unsafe` appears in five files: `scan/neon.rs` and `scan/sse2.rs` in
-  `dartel-vt`, `lib.rs` in `dartel-pty`, `gpu.rs` in `dartel-render`, and
-  `lib.rs` in `dartel-font`. Keep new code safe.
+- `unsafe` appears in six files: `scan/neon.rs` and `scan/sse2.rs` in
+  `dartel-vt`, `lib.rs` in `dartel-pty`, `gpu.rs` in `dartel-render`,
+  `lib.rs` in `dartel-font`, and `menu.rs` in the `dartel` crate, whose
+  context menu of macOS calls `show_context_menu_for_nsview` of `muda` with
+  the `NSView` of the window. Keep new code safe.
 - A library crate has no dependency on the window. `dartel-render` is the only
   library crate that depends on `wgpu` and `winit`.
 - Code, tests, commit messages, and documentation are written in English.
@@ -127,8 +129,9 @@ it, so open the one whose work matches the change.
   tab, the close area, and the new tab button under a pixel, and the arms of
   the plus, `text.rs` the layout of the command palette, `ligature.rs`
   the split of ligature runs and the swap of glyph quads, `emoji.rs` the
-  search for emoji sequences, `frame.rs` the scroll thumb, and `mod.rs` the
-  leftover height of the grid. `fallback.rs` of `dartel-font` unit-tests the
+  search for emoji sequences, `frame.rs` the scroll thumb, `popup.rs` the
+  place of the context menu on each axis and its width in columns, and
+  `mod.rs` the leftover height of the grid. `fallback.rs` of `dartel-font` unit-tests the
   check that picks the text form of a character. In the `dartel` crate,
   `control/link.rs` unit-tests the lines
   of `list` and the message for an id that names no open tab, `app/calls.rs`
@@ -140,7 +143,9 @@ it, so open the one whose work matches the change.
   moves, `app/copy_mode.rs` the
   keys of copy mode, the moves of its caret, the offset that shows the
   caret, the selection it builds, and how it follows rows that arrive while
-  it is open, `reload.rs` the names of reload sockets and the connections of
+  it is open, `app/context_menu.rs` the groups of the context menu with and
+  without a link and the moves of its highlight past separators and around
+  the ends, `reload.rs` the names of reload sockets and the connections of
   `notify` and `announce`, which skip the socket of their own process, remove
   a reload socket that refuses, and keep any other file, `opener.rs` the local
   path that `local_file` takes from a `file://` URL, and `session.rs` the

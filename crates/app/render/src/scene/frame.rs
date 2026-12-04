@@ -194,6 +194,10 @@ impl Scene {
         } else if let Some(Some(progress)) = overlay.progress.get(overlay.active) {
             self.compose_progress(term.palette(), *progress, 0, 0, overlay.width as i32);
         }
+        self.popup = None;
+        if let Some(popup) = &overlay.popup {
+            self.compose_popup(term.palette(), popup, overlay.width);
+        }
         self.layers.push(Layer {
             picture: None,
             count: self.quads.len() as u32

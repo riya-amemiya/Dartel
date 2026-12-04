@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use dartel_render::{Overlay, Picker, picker_caret};
+use dartel_render::{Overlay, Picker, Popup, picker_caret};
 use dartel_term::{Modes, Point, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 
@@ -138,6 +138,12 @@ impl View {
                             },
                         ),
                         sticky: sticky.as_deref(),
+                        popup: self.popup.as_ref().map(|popup| Popup {
+                            at: [popup.at.x as i32, popup.at.y as i32],
+                            height: self.size.height,
+                            choices: &popup.choices,
+                            selected: popup.selected,
+                        }),
                     },
                 );
                 term.reset_damage();
