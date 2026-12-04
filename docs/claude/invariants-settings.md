@@ -138,7 +138,7 @@
   release it before the event loop exits, and dropping a `Secure` releases it
   too. `View::perform` sends `Request::SecureInput` and keeps no state. On
   Linux the arm does nothing, and `Action::supported` keeps the action out of
-  the command palette.
+  the command palette and the shortcuts of the settings window.
 - `Config::keys` holds parsed shortcuts, and no key event parses text. An
   `Action` has an entry in `ACTION_NAMES`, `Action::ALL`, and `DEFAULT_KEYS`
   at the same index, an arm in `View::perform`, an item in `menu.rs`, whose id
