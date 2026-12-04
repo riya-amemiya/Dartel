@@ -197,23 +197,29 @@ it, so open the one whose work matches the change.
   points out gets that pull request in the same reply, without being asked
   twice.
 - Write every reply, and the reasoning that the app shows, in plain Japanese
-  that reads without the context of the conversation. A reply answers what
-  was asked and nothing else. Progress and completion reports, the state of
-  CI or of a pull request and the news that one merged among them, even when
-  the merged one carries a rule, causes, motives, excuses, apologies,
-  admissions of a mistake, agreement with a complaint, running commentary on
-  work in progress, plans for the next steps, announcements of what the next
-  replies will or will not say, and descriptions of a rule or of a
-  change made to prevent a repeat, that nobody asked for, are left out.
-  Before sending, every sentence of the reply is checked against this list,
-  and a sentence that matches is deleted, never sent with a note that it is
-  one. A prompt from the tool for visible output, or a hook that rejects a
-  reply, does not make one asked for, and the reply to it is the next tool
-  call of the ordered work or nothing. A reply to an order of silence is the
-  work alone, and a sentence the maintainer rejected is not sent again in
-  another language or in other words. A question written in anger, such as
-  why a change was not made, gets no reason and no motive, because the work
-  it points at is the answer.
+  that reads without the context of the conversation, also right after an
+  English pull request, commit, or file was written. A reply answers what was
+  asked and nothing else, so a turn in which nothing was asked has no reply
+  text at all, whatever the work in it did. Progress and completion reports,
+  the state of CI or of a pull request and the news that one was opened or
+  merged among them, its link included, even when it carries a rule, what
+  was stopped, deleted, or left undone, causes, motives, excuses, apologies,
+  admissions of a mistake, agreement with a complaint and the complaint said
+  back in other words, running commentary on work in progress, plans for the
+  next steps, announcements of what the next replies will or will not say,
+  and descriptions of a rule or of a change made to prevent a repeat, that
+  nobody asked for, are left out. Before
+  sending, every sentence of the reply is checked against this list, and a
+  sentence that matches is deleted, never sent with a note that it is one. A
+  prompt from the tool for visible output, or a hook that rejects a reply,
+  does not make one asked for, and the reply to it is the next tool call of
+  the ordered work or nothing, never a sentence that an earlier reply already
+  said, and never the rejected reply translated or reworded, because a reply
+  that nobody asked for is rewritten as an empty one. A reply to an order of
+  silence is the work alone, and a sentence the maintainer rejected is not
+  sent again in another language or in other words. A question written in
+  anger, such as why a change was not made, gets no reason and no motive,
+  because the work it points at is the answer.
 - The list of work the maintainer handed over stays the instruction until
   every item is merged. Do not ask what to do next while an item remains.
 - macOS is the first priority. A change keeps both CI targets passing.
