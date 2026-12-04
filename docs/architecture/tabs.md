@@ -74,9 +74,9 @@ flowchart TD
   that moved during the wait moves the tab when the wait ends. While
   `Grip::Holding` is set, a pointer move runs `View::shift` and reaches
   neither the selection nor the mouse reports. `View::shift` takes the place
-  under the pointer from `Scene::tab_at`, or the last place past the last
-  tab, rotates `View::tabs`, `View::states`, and `View::progress` over the
-  places in between with `carry`, rebuilds the labels of those places,
+  under the pointer from `tab_at`, or the last place past the right edge of
+  the window, rotates `View::tabs`, `View::states`, and `View::progress` over
+  the places in between with `carry`, rebuilds the labels of those places,
   because a label starts with the number of its place, and moves the active
   index with the tab. The session of the active tab stays the same, so the
   `Scene` keeps its cached rows. The release of the left button and the loss
@@ -86,6 +86,12 @@ flowchart TD
 - The tab bar is drawn while two or more tabs are open. It takes one cell
   height plus the padding at the top of the window, so opening the second tab
   and closing it resize every session.
+- The tabs share the whole width of the window. The tab at place `i` of `n`
+  starts at the pixel `ceil(i * width / n)` that `edge` returns and ends where
+  the next one starts, so the last tab ends at the right edge and the pixels
+  that do not divide go one each to some tabs. `tab_at` returns
+  `x * n / width`, rounded down, which is the place whose edges hold the
+  pixel `x` for every pixel, and `None` from the right edge on.
 - `View::arrange` calls `Scene::balance` with the window height after
   `Scene::show_tabs`. The height that the padding, the tab bar, and the whole
   lines leave over is split by `slack`, half of it above the grid in

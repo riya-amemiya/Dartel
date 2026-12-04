@@ -118,12 +118,13 @@ it, so open the one whose work matches the change.
   `dartel-render` unit-test their private helpers: `glyphs.rs` the
   underline masks and the disc of the tab state dot, `drawn.rs` the masks of
   box drawing characters, block elements, and Powerline arrows, `tabs.rs`
-  the filled length of a progress line, `text.rs` the layout of the command
-  palette, `ligature.rs` the split of ligature runs and the swap of glyph
-  quads, `emoji.rs` the search for emoji sequences, `frame.rs` the scroll
-  thumb, and `mod.rs` the leftover height of the grid. `fallback.rs` of
-  `dartel-font` unit-tests the check that picks the text form of a
-  character. In the `dartel` crate, `control/link.rs` unit-tests the lines
+  the filled length of a progress line, the edges of the tabs, and the tab
+  under a pixel, `text.rs` the layout of the command palette, `ligature.rs`
+  the split of ligature runs and the swap of glyph quads, `emoji.rs` the
+  search for emoji sequences, `frame.rs` the scroll thumb, and `mod.rs` the
+  leftover height of the grid. `fallback.rs` of `dartel-font` unit-tests the
+  check that picks the text form of a character. In the `dartel` crate,
+  `control/link.rs` unit-tests the lines
   of `list` and the message for an id that names no open tab, `app/calls.rs`
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
   paths, `app/selection.rs` the rows that a selecting drag past the text

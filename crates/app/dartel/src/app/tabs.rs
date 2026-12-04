@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use dartel_pty::Size;
-use dartel_render::{Scene, TabState};
+use dartel_render::{Scene, TabState, tab_at};
 use dartel_term::{Modes, Progress, Term};
 use winit::dpi::PhysicalSize;
 
@@ -214,10 +214,7 @@ impl View {
     pub(super) fn shift(&mut self) {
         let count = self.tabs.len();
         let from = self.active;
-        let to = self
-            .scene
-            .tab_at(self.pointer.x, count, self.size.width)
-            .unwrap_or(count - 1);
+        let to = tab_at(self.pointer.x, count, self.size.width).unwrap_or(count - 1);
         if to == from {
             return;
         }

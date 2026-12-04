@@ -7,10 +7,18 @@ use super::{Overlay, Scene, TabState};
 
 const TRACK_ALPHA: u8 = 48;
 const INDETERMINATE_ALPHA: u8 = 128;
-const TAB_CELLS: u32 = 24;
 
 fn filled(width: i32, value: u8) -> i32 {
     width * i32::from(value) / 100
+}
+
+fn edge(index: usize, count: usize, width: u32) -> i32 {
+    (index as u64 * u64::from(width)).div_ceil(count.max(1) as u64) as i32
+}
+
+#[must_use]
+pub fn tab_at(x: f64, count: usize, width: u32) -> Option<usize> {
+    Some(x.max(0.0) as usize * count / width.max(1) as usize).filter(|&index| index < count)
 }
 
 impl Scene {
@@ -19,31 +27,22 @@ impl Scene {
         self.bar = visible;
     }
 
-    fn tab_span(&self, count: usize, width: u32) -> i32 {
-        (width / count.max(1) as u32).clamp(1, TAB_CELLS * self.fonts.metrics().width) as i32
-    }
-
     #[must_use]
     pub fn over_tabs(&self, y: f64) -> bool {
         self.bar && (y as i32) < self.header()
-    }
-
-    #[must_use]
-    pub fn tab_at(&self, x: f64, count: usize, width: u32) -> Option<usize> {
-        Some(x.max(0.0) as usize / self.tab_span(count, width) as usize)
-            .filter(|&index| index < count)
     }
 
     pub(super) fn compose_tabs(&mut self, palette: &Palette, overlay: &Overlay<'_>) {
         let metrics = self.fonts.metrics();
         let (width, stroke) = (metrics.width as i32, metrics.stroke as i32);
         let header = self.header();
-        let span = self.tab_span(overlay.tabs.len(), overlay.width);
+        let count = overlay.tabs.len();
         let strip = tint(palette.background, palette.foreground);
         self.quads
             .push(solid(0, 0, overlay.width as i32, header, strip, u8::MAX));
         for (index, title) in overlay.tabs.iter().enumerate() {
-            let left = index as i32 * span;
+            let left = edge(index, count, overlay.width);
+            let span = edge(index + 1, count, overlay.width) - left;
             let ink = if index == overlay.active {
                 self.quads
                     .push(solid(left, 0, span, header, palette.background, u8::MAX));
@@ -133,7 +132,7 @@ impl Scene {
 
 #[cfg(test)]
 mod tests {
-    use super::filled;
+    use super::{edge, filled, tab_at};
 
     #[test]
     fn filled_length_is_the_share_of_the_width() {
@@ -148,5 +147,41 @@ mod tests {
     #[test]
     fn filled_length_rounds_down() {
         assert_eq!(filled(7, 33), 2);
+    }
+
+    #[test]
+    fn two_tabs_take_half_of_the_width_each() {
+        assert_eq!(
+            (edge(0, 2, 200), edge(1, 2, 200), edge(2, 2, 200)),
+            (0, 100, 200)
+        );
+    }
+
+    #[test]
+    fn last_tab_ends_at_the_width_when_it_does_not_divide() {
+        assert_eq!((edge(1, 3, 10), edge(2, 3, 10), edge(3, 3, 10)), (4, 7, 10));
+    }
+
+    #[test]
+    fn every_pixel_belongs_to_the_tab_whose_edges_hold_it() {
+        for width in 1..64 {
+            for count in 1..9 {
+                for x in 0..width {
+                    let index = tab_at(f64::from(x), count, width).unwrap();
+                    let x = x as i32;
+                    assert!(edge(index, count, width) <= x && x < edge(index + 1, count, width));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_tab_lies_past_the_width() {
+        assert_eq!(tab_at(10.0, 3, 10), None);
+    }
+
+    #[test]
+    fn a_pixel_left_of_the_window_belongs_to_the_first_tab() {
+        assert_eq!(tab_at(-5.0, 3, 10), Some(0));
     }
 }
