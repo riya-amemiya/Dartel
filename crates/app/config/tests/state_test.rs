@@ -29,6 +29,8 @@ const DIRECTORY: u16 = 19;
 const PASTE_CONFIRM: u16 = 20;
 const CURSOR_SHAPE: u16 = 21;
 const CURSOR_BLINK: u16 = 22;
+const SELECTION_BACKGROUND: u16 = 23;
+const SELECTION_FOREGROUND: u16 = 24;
 const CELL_HEIGHT: u16 = 25;
 const CELL_WIDTH: u16 = 26;
 const LIGATURES: u16 = 27;
@@ -194,6 +196,8 @@ fn custom() -> Config {
         ansi: std::array::from_fn(|index| Rgb::new(index as u8, 100, 200)),
         cursor_shape: CursorShape::Bar,
         cursor_blink: true,
+        selection_background: Rgb::new(10, 11, 12),
+        selection_foreground: Some(Rgb::new(13, 14, 15)),
         mouse: Mouse {
             hide_while_typing: true,
         },
@@ -207,6 +211,15 @@ fn steady(config: Config) -> Config {
     Config {
         cursor_shape: base.cursor_shape,
         cursor_blink: base.cursor_blink,
+        ..config
+    }
+}
+
+fn unselected(config: Config) -> Config {
+    let base = Config::upgraded();
+    Config {
+        selection_background: base.selection_background,
+        selection_foreground: base.selection_foreground,
         ..config
     }
 }
@@ -241,7 +254,7 @@ fn released(config: Config) -> Config {
     Config {
         option_as_meta: Config::upgraded().option_as_meta,
         keys,
-        ..steady(natural(shown(config)))
+        ..steady(unselected(natural(shown(config))))
     }
 }
 
@@ -480,7 +493,7 @@ fn encode_writes_the_settings_under_their_ids_and_then_one_record_for_each_actio
         .map(|record| record.0)
         .collect();
     assert_eq!(
-        ids[..18],
+        ids[..20],
         [
             1,
             2,
@@ -499,11 +512,13 @@ fn encode_writes_the_settings_under_their_ids_and_then_one_record_for_each_actio
             OPTION_AS_META,
             CURSOR_SHAPE,
             CURSOR_BLINK,
+            SELECTION_BACKGROUND,
+            SELECTION_FOREGROUND,
             HIDE_WHILE_TYPING
         ]
     );
     assert_eq!(
-        ids[18..18 + Action::ALL.len()],
+        ids[20..20 + Action::ALL.len()],
         [SHORTCUT; Action::ALL.len()]
     );
 }
@@ -516,9 +531,28 @@ fn encode_writes_the_cursor_shape_and_blinking_as_one_byte_each() {
 }
 
 #[test]
+fn encode_writes_the_selection_colors_as_three_bytes_each() {
+    let records = records(&custom().encode());
+    assert_eq!(records[17], (SELECTION_BACKGROUND, vec![10, 11, 12]));
+    assert_eq!(records[18], (SELECTION_FOREGROUND, vec![13, 14, 15]));
+}
+
+#[test]
+fn encode_writes_an_empty_selection_foreground_for_the_color_of_the_text() {
+    let config = Config {
+        selection_foreground: None,
+        ..custom()
+    };
+    assert_eq!(
+        records(&config.encode())[18],
+        (SELECTION_FOREGROUND, Vec::new())
+    );
+}
+
+#[test]
 fn encode_writes_the_hold_after_the_shortcuts() {
     let records = records(&holding().encode());
-    assert_eq!(records[18 + Action::ALL.len()], (HOLD, vec![2]));
+    assert_eq!(records[20 + Action::ALL.len()], (HOLD, vec![2]));
 }
 
 #[test]
@@ -559,7 +593,7 @@ fn encode_writes_the_program_the_arguments_and_the_directory_after_the_hold() {
     let mut arguments = vec![3, 2, b'-', b'l', 0, 255];
     arguments.extend_from_slice(&[b'x'; 255]);
     assert_eq!(
-        records[19 + Action::ALL.len()..22 + Action::ALL.len()],
+        records[21 + Action::ALL.len()..24 + Action::ALL.len()],
         [
             (PROGRAM, shelled().program.into_bytes()),
             (ARGUMENTS, arguments),
@@ -572,7 +606,7 @@ fn encode_writes_the_program_the_arguments_and_the_directory_after_the_hold() {
 fn encode_writes_the_paste_confirmation_after_the_ligatures() {
     let records = records(&confirming().encode());
     assert_eq!(
-        records[24 + Action::ALL.len()..],
+        records[26 + Action::ALL.len()..],
         [(LIGATURES, vec![0]), (PASTE_CONFIRM, vec![1])]
     );
 }
@@ -661,7 +695,7 @@ fn decode_reads_thirty_two_arguments() {
 fn encode_writes_the_cell_adjustments_and_ligatures_after_the_directory() {
     let records = records(&custom().encode());
     assert_eq!(
-        records[22 + Action::ALL.len()..25 + Action::ALL.len()],
+        records[24 + Action::ALL.len()..27 + Action::ALL.len()],
         [
             (CELL_HEIGHT, vec![0xFD]),
             (CELL_WIDTH, vec![2]),
@@ -748,7 +782,7 @@ fn decode_takes_the_upgrade_cell_settings_of_records_of_another_length() {
 #[test]
 fn encode_writes_hiding_the_pointer_while_typing_as_one_byte() {
     assert_eq!(
-        records(&custom().encode())[17],
+        records(&custom().encode())[19],
         (HIDE_WHILE_TYPING, vec![1])
     );
     let config = Config {
@@ -757,7 +791,7 @@ fn encode_writes_hiding_the_pointer_while_typing_as_one_byte() {
         },
         ..custom()
     };
-    assert_eq!(records(&config.encode())[17], (HIDE_WHILE_TYPING, vec![0]));
+    assert_eq!(records(&config.encode())[19], (HIDE_WHILE_TYPING, vec![0]));
 }
 
 #[test]
@@ -809,13 +843,13 @@ fn decode_takes_the_upgrade_paste_confirmation_from_a_released_layout() {
 #[test]
 fn encode_writes_the_two_bytes_of_a_shortcut_before_the_name_of_its_action() {
     let records = records(&custom().encode());
-    assert_eq!(records[18], (SHORTCUT, b"\x08apaste".to_vec()));
-    assert_eq!(records[19], (SHORTCUT, b"\x0a\x93copy".to_vec()));
+    assert_eq!(records[20], (SHORTCUT, b"\x08apaste".to_vec()));
+    assert_eq!(records[21], (SHORTCUT, b"\x0a\x93copy".to_vec()));
 }
 
 #[test]
 fn encode_writes_two_zero_bytes_for_an_action_without_a_shortcut() {
-    assert_eq!(records(&custom().encode())[21].1, b"\x00\x00search");
+    assert_eq!(records(&custom().encode())[23].1, b"\x00\x00search");
 }
 
 #[test]
@@ -855,7 +889,7 @@ fn decode_skips_the_shortcut_of_an_unknown_action() {
 
 #[test]
 fn decode_reads_the_shortcuts_in_any_order() {
-    assert_eq!(edited(|records| records[18..].reverse()), custom());
+    assert_eq!(edited(|records| records[20..].reverse()), custom());
 }
 
 #[test]
@@ -1023,6 +1057,57 @@ fn decode_keeps_the_pointer_while_typing_for_a_record_of_another_length() {
 }
 
 #[test]
+fn decode_reads_an_empty_selection_foreground_as_the_color_of_the_text() {
+    assert_eq!(
+        replaced(SELECTION_FOREGROUND, &[]),
+        Config {
+            selection_foreground: None,
+            ..custom()
+        }
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_selection_colors_of_a_file_without_their_records() {
+    assert_eq!(
+        edited(|records| records.retain(|record| {
+            ![SELECTION_BACKGROUND, SELECTION_FOREGROUND].contains(&record.0)
+        })),
+        unselected(custom())
+    );
+}
+
+#[test]
+fn upgrade_selection_colors_are_the_earlier_blue_behind_the_color_of_the_text() {
+    let base = Config::upgraded();
+    assert_eq!(
+        (base.selection_background, base.selection_foreground),
+        (Rgb::new(0x26, 0x4F, 0x78), None)
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_selection_colors_of_records_of_another_length() {
+    let decoded = edited(|records| {
+        for record in records
+            .iter_mut()
+            .filter(|record| [SELECTION_BACKGROUND, SELECTION_FOREGROUND].contains(&record.0))
+        {
+            record.1.push(0);
+        }
+    });
+    assert_eq!(decoded, unselected(custom()));
+}
+
+#[test]
+fn decode_takes_the_upgrade_selection_foreground_of_a_record_shorter_than_a_color() {
+    assert_eq!(
+        replaced(SELECTION_FOREGROUND, &[1, 2]).selection_foreground,
+        Config::upgraded().selection_foreground
+    );
+}
+
+#[test]
 fn decode_takes_the_upgrade_value_of_a_size_outside_its_range() {
     let base = Config::upgraded();
     assert_eq!(
@@ -1179,7 +1264,7 @@ fn decode_drops_the_shortcut_of_the_later_of_two_actions_with_one_shortcut() {
 fn decode_leaves_an_action_without_a_record_unbound_when_another_holds_its_upgrade_shortcut() {
     let mut records = unbound("copy-mode");
     let taken = pair(Config::upgraded().keys.get(Action::CopyMode));
-    records[18].1[..2].copy_from_slice(&taken);
+    records[20].1[..2].copy_from_slice(&taken);
     let keys = Config::decode(&assembled(&records)).unwrap().keys;
     assert_eq!(
         keys.get(Action::Paste),
@@ -1582,7 +1667,7 @@ fn encode_writes_no_change_record_without_changes() {
 fn encode_writes_one_change_record_for_each_change_after_the_paste_confirmation() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[25 + Action::ALL.len()..],
+        records[27 + Action::ALL.len()..],
         [
             (PASTE_CONFIRM, vec![0]),
             change_record("font.size", "13"),
@@ -1595,7 +1680,7 @@ fn encode_writes_one_change_record_for_each_change_after_the_paste_confirmation(
 fn encode_writes_a_change_as_the_length_of_its_key_its_key_and_its_value_before() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[26 + Action::ALL.len()],
+        records[28 + Action::ALL.len()],
         (CHANGE, b"\x09font.size13".to_vec())
     );
 }

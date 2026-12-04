@@ -13,7 +13,7 @@ mod sgr;
 mod style;
 
 pub use cell::Cell;
-pub use dartel_color::{Color, Palette, Rgb};
+pub use dartel_color::{Color, Palette, Rgb, SELECTION};
 pub use find::{Point, Selection, Span, Target, path_candidate};
 pub use graphics::{Picture, Tile};
 pub use grid::{Grid, Scrolled, Stamp};

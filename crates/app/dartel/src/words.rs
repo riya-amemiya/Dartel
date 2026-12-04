@@ -89,6 +89,9 @@ pub struct Words {
     pub normal: &'static str,
     pub bright: &'static str,
     pub shades: [&'static str; 8],
+    pub selection: &'static str,
+    pub selected_text: &'static str,
+    pub keep_text: &'static str,
     pub shortcuts: &'static str,
     pub shortcut_hint: &'static str,
 }
@@ -248,6 +251,9 @@ const ENGLISH: Words = Words {
     shades: [
         "Black", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White",
     ],
+    selection: "Selection",
+    selected_text: "Selected text",
+    keep_text: "Keep the color of the text",
     shortcuts: "Shortcuts",
     shortcut_hint: "Type a shortcut such as cmd+shift+c and press Enter. An empty field leaves the action without a shortcut.",
 };
@@ -436,6 +442,9 @@ const JAPANESE: Words = Words {
         "\u{30b7}\u{30a2}\u{30f3}",
         "\u{767d}",
     ],
+    selection: "\u{9078}\u{629e}\u{7bc4}\u{56f2}",
+    selected_text: "\u{9078}\u{629e}\u{3057}\u{305f}\u{6587}\u{5b57}",
+    keep_text: "\u{6587}\u{5b57}\u{306e}\u{8272}\u{306e}\u{307e}\u{307e}",
     shortcuts: "\u{30b7}\u{30e7}\u{30fc}\u{30c8}\u{30ab}\u{30c3}\u{30c8}",
     shortcut_hint: "cmd+shift+c \u{306e}\u{3088}\u{3046}\u{306b}\u{5165}\u{529b}\u{3057}\u{3066} Enter \u{3092}\u{62bc}\u{3057}\u{307e}\u{3059}\u{3002}\u{7a7a}\u{6b04}\u{306b}\u{3059}\u{308b}\u{3068}\u{30b7}\u{30e7}\u{30fc}\u{30c8}\u{30ab}\u{30c3}\u{30c8}\u{306a}\u{3057}\u{306b}\u{306a}\u{308a}\u{307e}\u{3059}\u{3002}",
 };

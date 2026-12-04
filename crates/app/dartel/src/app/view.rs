@@ -138,6 +138,10 @@ impl View {
             clicks: None,
         };
         view.arm(view.config.mouse.hide_while_typing);
+        view.scene.set_selection(
+            view.config.selection_background,
+            view.config.selection_foreground,
+        );
         view.open(directory)?;
         Ok(view)
     }
@@ -243,6 +247,8 @@ impl View {
                 cell(&config, scale),
             );
         }
+        self.scene
+            .set_selection(config.selection_background, config.selection_foreground);
         for tab in &self.tabs {
             tab.session.set_hold(config.hold);
             let mut term = tab.session.term();

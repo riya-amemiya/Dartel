@@ -4,7 +4,7 @@ use unicode_width::UnicodeWidthChar;
 
 use super::paint::{blend, centering, solid, textured, tint};
 use super::text::cells_of;
-use super::{Popup, SELECTION, Scene};
+use super::{Popup, Scene};
 
 const BORDER_ALPHA: u8 = 96;
 const RULE_ALPHA: u8 = 48;
@@ -95,22 +95,22 @@ impl Scene {
                     ));
                     return row + rule;
                 };
-                let back = if popup.selected == Some(index) {
+                let (back, ink) = if popup.selected == Some(index) {
                     self.quads
-                        .push(solid(left, row, size[0], item, SELECTION, u8::MAX));
-                    SELECTION
+                        .push(solid(left, row, size[0], item, self.selection, u8::MAX));
+                    (self.selection, self.ink.unwrap_or(palette.foreground))
                 } else {
-                    paper
+                    (paper, palette.foreground)
                 };
                 let baseline = row + (item - line) / 2;
-                self.write(&choice.text, [left + cell, baseline], palette.foreground);
+                self.write(&choice.text, [left + cell, baseline], ink);
                 self.write(
                     &choice.hint,
                     [
                         left + size[0] - (1 + cells_of(&choice.hint)) as i32 * cell,
                         baseline,
                     ],
-                    blend(palette.foreground, back),
+                    blend(ink, back),
                 );
                 self.popup_rows.push((index, [row, row + item]));
                 row + item

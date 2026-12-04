@@ -1,4 +1,4 @@
-use dartel_color::Rgb;
+use dartel_color::{Rgb, SELECTION};
 
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
@@ -93,6 +93,8 @@ mod id {
     pub(super) const PASTE_CONFIRM: u16 = 20;
     pub(super) const CURSOR_SHAPE: u16 = 21;
     pub(super) const CURSOR_BLINK: u16 = 22;
+    pub(super) const SELECTION_BACKGROUND: u16 = 23;
+    pub(super) const SELECTION_FOREGROUND: u16 = 24;
     pub(super) const CELL_HEIGHT: u16 = 25;
     pub(super) const CELL_WIDTH: u16 = 26;
     pub(super) const LIGATURES: u16 = 27;
@@ -340,6 +342,18 @@ fn records(mut bytes: &[u8]) -> Config {
                 &mut config.directory,
                 str::from_utf8(value).ok().map(str::to_owned),
             ),
+            id::SELECTION_BACKGROUND => update(
+                &mut config.selection_background,
+                fixed(value).map(|[r, g, b]| Rgb::new(r, g, b)),
+            ),
+            id::SELECTION_FOREGROUND => update(
+                &mut config.selection_foreground,
+                match value {
+                    [] => Some(None),
+                    &[r, g, b] => Some(Some(Rgb::new(r, g, b))),
+                    _ => None,
+                },
+            ),
             id::HIDE_WHILE_TYPING => update(
                 &mut config.mouse.hide_while_typing,
                 fixed(value).and_then(|[byte]| pick(byte, &[false, true])),
@@ -443,6 +457,8 @@ fn released(bytes: &[u8]) -> Option<Config> {
         ansi,
         cursor_shape: base.cursor_shape,
         cursor_blink: base.cursor_blink,
+        selection_background: base.selection_background,
+        selection_foreground: base.selection_foreground,
         mouse: base.mouse,
         keys: stored.settle(),
         changes: Vec::new(),
@@ -465,6 +481,8 @@ impl Config {
         Config {
             cursor_shape: CursorShape::Block,
             cursor_blink: false,
+            selection_background: SELECTION,
+            selection_foreground: None,
             hold: Hold::Never,
             mouse: Mouse {
                 hide_while_typing: false,
@@ -533,6 +551,18 @@ impl Config {
         });
         record(&mut bytes, id::CURSOR_BLINK, |value| {
             value.push(u8::from(self.cursor_blink));
+        });
+        record(&mut bytes, id::SELECTION_BACKGROUND, |value| {
+            value.extend_from_slice(&[
+                self.selection_background.r,
+                self.selection_background.g,
+                self.selection_background.b,
+            ]);
+        });
+        record(&mut bytes, id::SELECTION_FOREGROUND, |value| {
+            if let Some(rgb) = self.selection_foreground {
+                value.extend_from_slice(&[rgb.r, rgb.g, rgb.b]);
+            }
         });
         record(&mut bytes, id::HIDE_WHILE_TYPING, |value| {
             value.push(u8::from(self.mouse.hide_while_typing));

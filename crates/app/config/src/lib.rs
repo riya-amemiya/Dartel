@@ -16,7 +16,7 @@ pub use warnings::{Issue, Parsed, Warning};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
-use dartel_color::{Palette, Rgb};
+use dartel_color::{Palette, Rgb, SELECTION};
 
 #[cfg(target_os = "macos")]
 const FONT_FAMILY: &str = "Menlo";
@@ -172,6 +172,8 @@ pub struct Config {
     pub ansi: [Rgb; 16],
     pub cursor_shape: CursorShape,
     pub cursor_blink: bool,
+    pub selection_background: Rgb,
+    pub selection_foreground: Option<Rgb>,
     pub mouse: Mouse,
     pub keys: Keys,
     pub changes: Vec<Change>,
@@ -206,6 +208,8 @@ impl Default for Config {
             ansi: std::array::from_fn(|index| palette.indexed(index as u8)),
             cursor_shape: CursorShape::Block,
             cursor_blink: false,
+            selection_background: SELECTION,
+            selection_foreground: None,
             mouse: Mouse {
                 hide_while_typing: true,
             },

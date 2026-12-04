@@ -39,7 +39,8 @@ flowchart LR
 - `Scene::compose_picker` draws the palette after the cursor and before the
   tab bar: a box of at most 64 columns centered on the first line, the query
   with a bar caret, a faint rule under it, and up to 12 rows with the
-  selected row in the selection color and the shortcut aligned right. While
+  selected row in `Scene::selection`, its text in `Scene::ink` when that
+  holds a color, and the shortcut aligned right. While
   the palette is open, the IME preedit joins the query, the terminal caret is
   hidden, and the IME cursor area follows `picker_caret`.
 - Run Command Again reads `Term::command_line` of the focused command and

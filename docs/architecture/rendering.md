@@ -38,9 +38,18 @@ flowchart TD
   blank cells that ends the row and covers the run with one background quad.
   A run whose style draws an underline or a strikethrough is read cell by
   cell, because each of its cells gets a quad.
-- The selection is drawn on every frame in opaque `#264F78`, after the
-  background quads of the rows and before their glyph quads, so the text stays
-  on top of it.
+- The selection is drawn on every frame in the opaque color of
+  `Scene::selection`, `#264F78` unless `colors.selection.background` says
+  otherwise, after the background quads of the rows and before their glyph
+  quads, so the text stays on top of it. `View::new` and `View::apply` set it
+  and `Scene::ink` through `Scene::set_selection`. When `Scene::ink` holds a
+  color, `Scene::ink_selection` recolors the copies of the glyph quads in
+  `Scene::quads` whose center falls in a selected cell, after they are
+  appended, so the cached quads of the rows keep their colors and an
+  unselected frame pays one check. It skips a quad whose atlas origin is in
+  `Scene::colored`, which `Scene::store` fills with every color glyph, and a
+  cell hidden with `SGR 8`. The selected row of the command palette and the
+  highlighted row of the context menu use the same two colors.
 - Overlays are appended after the cached quads on every frame. They are search
   matches, the scroll position bar, the cursor, the banner at the bottom,
   the IME preedit text, the tab bar, and on Linux the context menu, which

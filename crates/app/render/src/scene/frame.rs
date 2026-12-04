@@ -1,9 +1,10 @@
+use std::ops::Range;
 use std::sync::Arc;
 
-use dartel_term::{CursorShape, Picture, Rgb, Selection, Span, Term};
+use dartel_term::{Attrs, CursorShape, Picture, Rgb, Selection, Span, Term};
 
 use super::paint::{centering, look, solid, textured};
-use super::{Label, Overlay, Row, SELECTION, Scene};
+use super::{Label, Overlay, Row, Scene};
 use crate::gpu::{Layer, Quad};
 
 const MATCH_ALPHA: u8 = 90;
@@ -18,6 +19,33 @@ fn thumb(track: i32, cell: i32, lines: usize, history: usize, first: usize) -> (
         (i64::from(track - length) * first as i64 / history.max(1) as i64) as i32,
         length,
     )
+}
+
+fn stream(term: &Term, span: Span, line: usize) -> Range<usize> {
+    let start = if line == span.start.line {
+        span.start.column
+    } else {
+        0
+    };
+    let end = if line == span.end.line {
+        (span.end.column
+            + 1
+            + usize::from(
+                term.grid()
+                    .absolute(line)
+                    .cells()
+                    .get(span.end.column)
+                    .is_some_and(|cell| cell.is_wide()),
+            ))
+        .min(term.cols())
+    } else {
+        term.cols()
+    };
+    start..end
+}
+
+fn column_of(rect: [i16; 4], left: i32, width: i32) -> Option<usize> {
+    usize::try_from((i32::from(rect[0]) + i32::from(rect[2]) / 2 - left).div_euclid(width)).ok()
 }
 
 impl Scene {
@@ -94,12 +122,18 @@ impl Scene {
             self.quads.extend_from_slice(&row.backgrounds);
         }
         match overlay.selection {
-            Some(Selection::Stream(span)) => self.highlight(term, span, SELECTION, u8::MAX),
-            Some(Selection::Block(span)) => self.highlight_block(term, span, SELECTION, u8::MAX),
+            Some(Selection::Stream(span)) => self.highlight(term, span, self.selection, u8::MAX),
+            Some(Selection::Block(span)) => {
+                self.highlight_block(term, span, self.selection, u8::MAX);
+            }
             None => {}
         }
+        let glyphs = self.quads.len();
         for row in &self.rows {
             self.quads.extend_from_slice(&row.glyphs);
+        }
+        if let (Some(ink), Some(selection)) = (self.ink, overlay.selection) {
+            self.ink_selection(term, selection, ink, glyphs);
         }
         self.compose_pictures();
         let first = term.grid().history() - term.display_offset();
@@ -194,34 +228,55 @@ impl Scene {
         let (width, height) = (metrics.width as i32, metrics.height as i32);
         let first = term.grid().history() - term.display_offset();
         for line in span.start.line.max(first)..=span.end.line.min(first + term.lines() - 1) {
-            let start = if line == span.start.line {
-                span.start.column
-            } else {
-                0
-            };
-            let end = if line == span.end.line {
-                (span.end.column
-                    + 1
-                    + usize::from(
-                        term.grid()
-                            .absolute(line)
-                            .cells()
-                            .get(span.end.column)
-                            .is_some_and(|cell| cell.is_wide()),
-                    ))
-                .min(term.cols())
-            } else {
-                term.cols()
-            };
-            if start < end {
+            let columns = stream(term, span, line);
+            if !columns.is_empty() {
                 self.quads.push(solid(
-                    self.padding + start as i32 * width,
+                    self.padding + columns.start as i32 * width,
                     self.top() + (line - first) as i32 * height + band[0],
-                    (end - start) as i32 * width,
+                    columns.len() as i32 * width,
                     band[1],
                     color,
                     alpha,
                 ));
+            }
+        }
+    }
+
+    #[cold]
+    fn ink_selection(&mut self, term: &Term, selection: Selection, ink: Rgb, start: usize) {
+        let width = self.fonts.metrics().width as i32;
+        let first = term.grid().history() - term.display_offset();
+        let (Selection::Stream(span) | Selection::Block(span)) = selection;
+        for (index, range) in self
+            .rows
+            .iter()
+            .scan(start, |end, row| {
+                let range = *end..*end + row.glyphs.len();
+                *end = range.end;
+                Some(range)
+            })
+            .enumerate()
+        {
+            let line = first + index;
+            if !(span.start.line..=span.end.line).contains(&line) {
+                continue;
+            }
+            let columns = match selection {
+                Selection::Stream(span) => stream(term, span, line),
+                Selection::Block(span) => term.block_columns(line, span),
+            };
+            let cells = term.visible_row(index).cells();
+            for quad in &mut self.quads[range] {
+                if column_of(quad.rect, self.padding, width).is_some_and(|column| {
+                    columns.contains(&column)
+                        && !cells.get(column).is_some_and(|cell| {
+                            term.style(cell.style()).attrs.contains(Attrs::HIDDEN)
+                        })
+                }) && !(quad.source[2] > 0
+                    && self.colored.contains(&[quad.source[0], quad.source[1]]))
+                {
+                    quad.color = [ink.r, ink.g, ink.b, quad.color[3]];
+                }
             }
         }
     }
@@ -332,7 +387,32 @@ impl Scene {
 
 #[cfg(test)]
 mod tests {
-    use super::thumb;
+    use super::{column_of, thumb};
+
+    #[test]
+    fn glyph_belongs_to_the_column_of_its_center() {
+        assert_eq!(column_of([38, 0, 6, 14], 8, 10), Some(3));
+    }
+
+    #[test]
+    fn glyph_that_reaches_into_the_column_before_stays_in_its_own() {
+        assert_eq!(column_of([36, 0, 9, 14], 8, 10), Some(3));
+    }
+
+    #[test]
+    fn wide_glyph_belongs_to_its_second_column() {
+        assert_eq!(column_of([10, 0, 18, 14], 8, 10), Some(1));
+    }
+
+    #[test]
+    fn underline_of_a_cell_belongs_to_that_cell() {
+        assert_eq!(column_of([18, 12, 10, 1], 8, 10), Some(1));
+    }
+
+    #[test]
+    fn glyph_left_of_the_padding_has_no_column() {
+        assert_eq!(column_of([0, 0, 4, 14], 8, 10), None);
+    }
 
     #[test]
     fn thumb_starts_at_the_top_on_the_oldest_row() {

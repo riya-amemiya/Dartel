@@ -95,6 +95,7 @@ const ANSI: [Rgb; 16] = [
 
 const FOREGROUND: Rgb = Rgb::new(0xE0, 0xE0, 0xE0);
 const BACKGROUND: Rgb = Rgb::new(0x19, 0x1D, 0x27);
+pub const SELECTION: Rgb = Rgb::new(0x26, 0x4F, 0x78);
 
 const fn cube(step: usize) -> u8 {
     if step == 0 { 0 } else { (55 + 40 * step) as u8 }

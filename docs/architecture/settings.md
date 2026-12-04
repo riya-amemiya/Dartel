@@ -122,6 +122,15 @@ flowchart LR
   otherwise, so the tab ends through the reader thread as a tab whose shell
   failed, which `Hold::NonZero` keeps open with the message, and the UI
   thread never sees the error.
+- `Config::selection_background` is `[colors.selection] background`, a color
+  and a record of three bytes with id 23. `Config::selection_foreground` is
+  `[colors.selection] foreground`, an `Option<Rgb>` whose `None` keeps the
+  color of the text. TOML writes `None` as `""`, the form `[keys]` uses for
+  no shortcut, and its record with id 24 holds three bytes or none. A record
+  of another length keeps the upgrade value. Both default to the selection
+  that earlier versions drew, `dartel_color::SELECTION` behind the color of
+  the text, so the default and the upgrade value are the same. `View::new` and
+  `View::apply` pass both to `Scene::set_selection`.
 - `Config::mouse` holds the keys of `[mouse]` in the struct `Mouse`.
   `Mouse::hide_while_typing` is `[mouse] hide-while-typing`, a boolean, and
   record 30, one byte, `0` or `1`. It is `true` for a fresh install and
@@ -272,7 +281,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     header["DARTEL 01"] --> language["id 1, length 1, language"]
-    language --> more["ids 2 to 14, 21, 22, 29, and 30, one for each other field"]
+    language --> more["ids 2 to 14, 21 to 24, 29, and 30, one for each other field"]
     more --> paste["id 15, length 7, modifiers, key, paste"]
     paste --> actions["id 15 for each other action"]
     actions --> hold["id 16, length 1, hold"]
@@ -316,8 +325,9 @@ flowchart LR
   and the load prompt calls `read` and `keep`, the two halves of `load`, so
   that it can ask between them.
 - A load in a window is applied to every window. Each one rebuilds its
-  `Scene` for the font, the fallback fonts, and the padding, sets the palette,
-  clipboard reading, and the cursor of every `Term` through
+  `Scene` for the font, the fallback fonts, and the padding, sets the
+  selection colors of the `Scene` through `Scene::set_selection`, sets the
+  palette, clipboard reading, and the cursor of every `Term` through
   `Term::set_palette`, `Term::set_clipboard_read`, and
   `Term::set_default_cursor`, on macOS sets the Option keys that are Meta
   when they changed, shows a hidden pointer when hiding it while typing was

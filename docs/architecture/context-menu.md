@@ -57,7 +57,9 @@ flowchart LR
   foreground color at a low alpha, a box in the tinted color of the palette
   box, rows of one and a half line heights with the label at the left and the
   shortcut right-aligned in the blended color, a faint rule for each
-  separator, and the highlighted row in the selection color. `place` puts the
+  separator, and the highlighted row in `Scene::selection` with its text in
+  `Scene::ink` when that holds a color, as the command palette draws its
+  selected row. `place` puts the
   box at the pointer, before it on an axis where it would cross the right or
   the bottom edge, and against the far edge when it fits on neither side. It
   records the rectangle in `Scene::popup` and the rows in `Scene::popup_rows`,

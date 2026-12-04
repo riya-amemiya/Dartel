@@ -74,6 +74,12 @@ impl Config {
                 let _ = writeln!(text, "{name} = {}", hex(*rgb));
             }
         }
+        let _ = write!(
+            text,
+            "\n[colors.selection]\nbackground = {}\nforeground = {}\n",
+            hex(self.selection_background),
+            self.selection_foreground.map_or_else(|| quoted(""), hex),
+        );
         text.push_str("\n[keys]\n");
         for action in Action::ALL {
             let shortcut = self
