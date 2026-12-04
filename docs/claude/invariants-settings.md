@@ -15,6 +15,21 @@
   and the titles of the macOS menus, which live in `menu.rs`. `Form::draw`
   drains the texture deltas of egui on every path, because egui panics on a
   dropped delta that still holds entries.
+- `App` holds a `Reload` from `App::new` until `App::finish`, or `App::exit`
+  on macOS, drops it before the event loop exits. It owns
+  `reload-PID.sock` in the directory of the state file, with mode 0600 in a
+  directory of mode 0700, and dropping it connects to its own socket to wake
+  the accept and then removes the file, as `Control` does. A connection
+  carries no data. The `dartel-reload` thread closes it without reading and
+  sends `Signal::Reload`, a variant without data, so `Signal` stays `Copy`.
+  `App::follow` decodes the state file with `dartel_config::active` and runs
+  `App::apply` only when the result differs from `App::config`, and it never
+  writes the state file. Only `dartel config load` connects, after
+  `dartel_config::load` has kept the file, so a Dartel reads a complete file.
+  `App::adopt` and a load in a window set `App::config` to what they keep, so
+  a connection that arrives later applies nothing again and nothing loops.
+  The subcommand removes a `reload-*.sock` whose connection is refused and
+  ignores every other failure, so a load never fails on a socket.
 - `crates/app/dartel/skill/SKILL.md` is the Claude Code skill that the
   Export button of the settings window writes, embedded with `include_str!`.
   It has a line `"$DARTEL_BIN" NAME` for every subcommand that `USAGE` in

@@ -132,7 +132,9 @@ it, so open the one whose work matches the change.
   selected and the order of the tabs after one moves, `app/copy_mode.rs` the
   keys of copy mode, the moves of its caret, the offset that shows the
   caret, the selection it builds, and how it follows rows that arrive while
-  it is open, and `opener.rs` the local path that `local_file` takes from a
+  it is open, `reload.rs` the names of reload sockets and the connections of
+  `notify`, which remove a reload socket that refuses and keep any other
+  file, and `opener.rs` the local path that `local_file` takes from a
   `file://` URL. `skill.rs` unit-tests the path of the skill file under a
   home directory, the export into missing directories, over an existing
   file, and to a destination that cannot be created, the refusal of a
