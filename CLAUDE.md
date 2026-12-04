@@ -199,9 +199,11 @@ it, so open the one whose work matches the change.
 - Write every reply, and the reasoning that the app shows, in plain Japanese
   that reads without the context of the conversation. A reply answers what
   was asked and nothing else. Progress reports, the state of CI or of a pull
-  request among them, causes, motives, excuses, and apologies that nobody
-  asked for are left out, and a prompt from the tool for visible output does
-  not make one asked for. A reply to an order of silence is the work alone,
+  request among them, causes, motives, excuses, apologies, and admissions of
+  a mistake that nobody asked for are left out. A prompt from the tool for
+  visible output, or a hook that rejects a reply, does not make one asked
+  for and gets no sentence in any language. A reply to an order of silence
+  is the work alone,
   and a sentence the maintainer rejected is not sent again in another
   language or in other words. A question written in anger, such as why a
   change was not made, gets no reason and no motive, because the work it
