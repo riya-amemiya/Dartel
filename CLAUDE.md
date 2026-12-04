@@ -181,6 +181,30 @@ it, so open the one whose work matches the change.
 
 ## Notes for AI Assistants
 
+- Do only the work the maintainer ordered. An idea found along the way, such
+  as an optimization that a measurement suggests, a cleanup, or an experiment
+  on a branch, is not started, measured, or committed until the maintainer
+  orders it. A change that nobody ordered is reverted together with every
+  worktree, branch, and pull request it made.
+- When the maintainer orders the work to be done by a team of agents, the
+  agents write the code. The session that leads them hands out the items,
+  reviews what comes back, and opens the pull requests, and does not
+  implement an item itself.
+- Change only this repository. The assistant's own configuration, its rule
+  files, and other repositories stay untouched unless the maintainer names
+  them. A rule that must hold in later sessions goes into this file or a file
+  under `docs/claude/` through a pull request, and a violation the maintainer
+  points out gets that pull request in the same reply, without being asked
+  twice.
+- Write every reply, and the reasoning that the app shows, in plain Japanese
+  that reads without the context of the conversation. A reply answers what
+  was asked and nothing else. Progress reports, causes, excuses, and
+  apologies that nobody asked for are left out, a reply to an order of
+  silence is the work alone, and a question written in anger is not answered
+  as a question, because the work it points at is the answer.
+- The list of work the maintainer handed over stays the instruction until
+  every item is merged. Do not ask what to do next while an item remains, and
+  say in one sentence when the last item is merged.
 - macOS is the first priority. A change keeps both CI targets passing.
 - Measure throughput before and after touching the hot paths, which are
   `Parser::ground`, `Parser::csi`, `Term::write_ascii`, `Term::write_chars`,
