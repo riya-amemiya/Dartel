@@ -15,7 +15,7 @@ use winit::event::Modifiers;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::{CursorIcon, UserAttentionType, Window, WindowAttributes};
 
-use super::{Common, View};
+use super::{Common, Hiding, View};
 use crate::session::{Session, Signal, style_cursor};
 
 #[cfg(target_os = "macos")]
@@ -123,6 +123,7 @@ impl View {
             spot: None,
             hover: None,
             icon: CursorIcon::Default,
+            hiding: Hiding::Off,
             tapped: None,
             wheel: 0.0,
             pressed: None,
@@ -136,6 +137,7 @@ impl View {
             caret: None,
             clicks: None,
         };
+        view.arm(view.config.mouse.hide_while_typing);
         view.open(directory)?;
         Ok(view)
     }
@@ -254,6 +256,7 @@ impl View {
             self.window
                 .set_option_as_alt(option_as_alt(config.option_as_meta));
         }
+        self.arm(config.mouse.hide_while_typing);
         self.config = config;
         self.caret = None;
         self.arrange();

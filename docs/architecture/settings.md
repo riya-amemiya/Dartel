@@ -113,6 +113,13 @@ flowchart LR
   otherwise, so the tab ends through the reader thread as a tab whose shell
   failed, which `Hold::NonZero` keeps open with the message, and the UI
   thread never sees the error.
+- `Config::mouse` holds the keys of `[mouse]` in the struct `Mouse`.
+  `Mouse::hide_while_typing` is `[mouse] hide-while-typing`, a boolean, and
+  record 30, one byte, `0` or `1`. It is `true` for a fresh install and
+  `false` as the upgrade value, because earlier versions never hid the
+  pointer. `View` reads it as [Input](input.md) describes. `Config` keeps it
+  in `Mouse` because clippy pedantic allows a struct at most three `bool`
+  fields, and `Config` already has three.
 
 - `parse` of `dartel-toml` is a single pass over the bytes of the input. Keys and
   unescaped strings borrow from the input. A table is a vector of entries in
@@ -213,7 +220,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     header["DARTEL 01"] --> language["id 1, length 1, language"]
-    language --> more["ids 2 to 14, 21, 22, and 29, one for each other field"]
+    language --> more["ids 2 to 14, 21, 22, 29, and 30, one for each other field"]
     more --> paste["id 15, length 7, modifiers, key, paste"]
     paste --> actions["id 15 for each other action"]
     actions --> hold["id 16, length 1, hold"]
@@ -258,7 +265,8 @@ flowchart LR
   clipboard reading, and the cursor of every `Term` through
   `Term::set_palette`, `Term::set_clipboard_read`, and
   `Term::set_default_cursor`, on macOS sets the Option keys that are Meta
-  when they changed, and resizes every session. It
+  when they changed, shows a hidden pointer when hiding it while typing was
+  turned off, and resizes every session. It
   replaces `View::config`, and the next key event reads the new shortcuts from
   it. `App` keeps the loaded `Config` too, so windows opened later use it.
   The scrollback limit and the shell settings apply to tabs opened after the

@@ -109,6 +109,7 @@ impl Settings {
                 self.window_section(ui, words);
                 self.cursor(ui, words);
                 self.shell(ui, words);
+                self.mouse(ui, words);
                 self.colors(ui, words);
                 self.shortcuts(ui, words);
             });
@@ -425,6 +426,19 @@ impl Settings {
             settle(&mut self.draft, &mut self.message, &mut self.typed, result);
             self.arguments.clone_from(&self.draft.arguments);
         }
+    }
+
+    fn mouse(&mut self, ui: &mut Ui, words: &Words) {
+        ui.heading(words.mouse);
+        Grid::new("mouse").num_columns(2).show(ui, |ui| {
+            ui.label(words.hide_while_typing);
+            ui.checkbox(&mut self.draft.mouse.hide_while_typing, words.enabled);
+            ui.end_row();
+            ui.label("");
+            note(ui, words.mouse_note);
+            ui.end_row();
+        });
+        ui.add_space(12.0);
     }
 
     fn colors(&mut self, ui: &mut Ui, words: &Words) {

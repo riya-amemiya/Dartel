@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use dartel_color::Rgb;
 use dartel_config::{
-    Action, Config, CursorShape, Hold, Key, Keys, Language, Ligatures, Meta, Modifiers, Named,
-    Shortcut, active, keep,
+    Action, Config, CursorShape, Hold, Key, Keys, Language, Ligatures, Meta, Modifiers, Mouse,
+    Named, Shortcut, active, keep,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -32,6 +32,7 @@ const CELL_HEIGHT: u16 = 25;
 const CELL_WIDTH: u16 = 26;
 const LIGATURES: u16 = 27;
 const OPTION_AS_META: u16 = 29;
+const HIDE_WHILE_TYPING: u16 = 30;
 const MODIFIER_BITS: [(Modifiers, u8); 4] = [
     (Modifiers::CMD, 1),
     (Modifiers::CTRL, 2),
@@ -190,6 +191,9 @@ fn custom() -> Config {
         ansi: std::array::from_fn(|index| Rgb::new(index as u8, 100, 200)),
         cursor_shape: CursorShape::Bar,
         cursor_blink: true,
+        mouse: Mouse {
+            hide_while_typing: true,
+        },
         keys: alternative(),
     }
 }
@@ -213,6 +217,13 @@ fn natural(config: Config) -> Config {
     }
 }
 
+fn shown(config: Config) -> Config {
+    Config {
+        mouse: Config::upgraded().mouse,
+        ..config
+    }
+}
+
 fn released(config: Config) -> Config {
     let mut keys = config.keys;
     keys.set(
@@ -226,7 +237,7 @@ fn released(config: Config) -> Config {
     Config {
         option_as_meta: Config::upgraded().option_as_meta,
         keys,
-        ..steady(natural(config))
+        ..steady(natural(shown(config)))
     }
 }
 
@@ -434,7 +445,7 @@ fn encode_writes_the_settings_under_their_ids_and_then_one_record_for_each_actio
         .map(|record| record.0)
         .collect();
     assert_eq!(
-        ids[..17],
+        ids[..18],
         [
             1,
             2,
@@ -452,11 +463,12 @@ fn encode_writes_the_settings_under_their_ids_and_then_one_record_for_each_actio
             14,
             OPTION_AS_META,
             CURSOR_SHAPE,
-            CURSOR_BLINK
+            CURSOR_BLINK,
+            HIDE_WHILE_TYPING
         ]
     );
     assert_eq!(
-        ids[17..17 + Action::ALL.len()],
+        ids[18..18 + Action::ALL.len()],
         [SHORTCUT; Action::ALL.len()]
     );
 }
@@ -471,7 +483,7 @@ fn encode_writes_the_cursor_shape_and_blinking_as_one_byte_each() {
 #[test]
 fn encode_writes_the_hold_after_the_shortcuts() {
     let records = records(&holding().encode());
-    assert_eq!(records[17 + Action::ALL.len()], (HOLD, vec![2]));
+    assert_eq!(records[18 + Action::ALL.len()], (HOLD, vec![2]));
 }
 
 #[test]
@@ -512,7 +524,7 @@ fn encode_writes_the_program_the_arguments_and_the_directory_after_the_hold() {
     let mut arguments = vec![3, 2, b'-', b'l', 0, 255];
     arguments.extend_from_slice(&[b'x'; 255]);
     assert_eq!(
-        records[18 + Action::ALL.len()..21 + Action::ALL.len()],
+        records[19 + Action::ALL.len()..22 + Action::ALL.len()],
         [
             (PROGRAM, shelled().program.into_bytes()),
             (ARGUMENTS, arguments),
@@ -605,7 +617,7 @@ fn decode_reads_thirty_two_arguments() {
 fn encode_writes_the_cell_adjustments_and_ligatures_after_the_directory() {
     let records = records(&custom().encode());
     assert_eq!(
-        records[21 + Action::ALL.len()..],
+        records[22 + Action::ALL.len()..],
         [
             (CELL_HEIGHT, vec![0xFD]),
             (CELL_WIDTH, vec![2]),
@@ -690,15 +702,30 @@ fn decode_takes_the_upgrade_cell_settings_of_records_of_another_length() {
 }
 
 #[test]
+fn encode_writes_hiding_the_pointer_while_typing_as_one_byte() {
+    assert_eq!(
+        records(&custom().encode())[17],
+        (HIDE_WHILE_TYPING, vec![1])
+    );
+    let config = Config {
+        mouse: Mouse {
+            hide_while_typing: false,
+        },
+        ..custom()
+    };
+    assert_eq!(records(&config.encode())[17], (HIDE_WHILE_TYPING, vec![0]));
+}
+
+#[test]
 fn encode_writes_the_two_bytes_of_a_shortcut_before_the_name_of_its_action() {
     let records = records(&custom().encode());
-    assert_eq!(records[17], (SHORTCUT, b"\x08apaste".to_vec()));
-    assert_eq!(records[18], (SHORTCUT, b"\x0a\x93copy".to_vec()));
+    assert_eq!(records[18], (SHORTCUT, b"\x08apaste".to_vec()));
+    assert_eq!(records[19], (SHORTCUT, b"\x0a\x93copy".to_vec()));
 }
 
 #[test]
 fn encode_writes_two_zero_bytes_for_an_action_without_a_shortcut() {
-    assert_eq!(records(&custom().encode())[20].1, b"\x00\x00search");
+    assert_eq!(records(&custom().encode())[21].1, b"\x00\x00search");
 }
 
 #[test]
@@ -738,7 +765,7 @@ fn decode_skips_the_shortcut_of_an_unknown_action() {
 
 #[test]
 fn decode_reads_the_shortcuts_in_any_order() {
-    assert_eq!(edited(|records| records[17..].reverse()), custom());
+    assert_eq!(edited(|records| records[18..].reverse()), custom());
 }
 
 #[test]
@@ -868,6 +895,41 @@ fn decode_takes_the_upgrade_cursor_of_records_of_another_length() {
         }
     });
     assert_eq!(decoded, steady(custom()));
+}
+
+#[test]
+fn upgrade_value_keeps_the_pointer_while_typing() {
+    assert!(!Config::upgraded().mouse.hide_while_typing);
+}
+
+#[test]
+fn decode_reads_hiding_the_pointer_while_typing_from_its_record() {
+    for hide_while_typing in [false, true] {
+        let config = Config {
+            mouse: Mouse { hide_while_typing },
+            ..custom()
+        };
+        assert_eq!(Config::decode(&config.encode()), Some(config));
+    }
+}
+
+#[test]
+fn decode_keeps_the_pointer_while_typing_for_a_file_without_its_record() {
+    assert_eq!(
+        edited(|records| records.retain(|record| record.0 != HIDE_WHILE_TYPING)),
+        shown(custom())
+    );
+}
+
+#[test]
+fn decode_keeps_the_pointer_while_typing_for_a_byte_other_than_zero_or_one() {
+    assert_eq!(replaced(HIDE_WHILE_TYPING, &[2]), shown(custom()));
+}
+
+#[test]
+fn decode_keeps_the_pointer_while_typing_for_a_record_of_another_length() {
+    assert_eq!(replaced(HIDE_WHILE_TYPING, &[1, 0]), shown(custom()));
+    assert_eq!(replaced(HIDE_WHILE_TYPING, &[]), shown(custom()));
 }
 
 #[test]
@@ -1027,7 +1089,7 @@ fn decode_drops_the_shortcut_of_the_later_of_two_actions_with_one_shortcut() {
 fn decode_leaves_an_action_without_a_record_unbound_when_another_holds_its_upgrade_shortcut() {
     let mut records = unbound("copy-mode");
     let taken = pair(Config::upgraded().keys.get(Action::CopyMode));
-    records[17].1[..2].copy_from_slice(&taken);
+    records[18].1[..2].copy_from_slice(&taken);
     let keys = Config::decode(&assembled(&records)).unwrap().keys;
     assert_eq!(
         keys.get(Action::Paste),
