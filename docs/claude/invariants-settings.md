@@ -126,6 +126,19 @@
   matches a menu item never reaches `View::key`. `App::about_to_wait` sets the
   check mark of Allow Mouse Reporting from the active tab of the focused
   window, and `Bar::check` touches the menu only when the mark changes.
+- On macOS, `App::secure` is the one owner of Secure Input. `Secure::wanted`
+  is the choice of `Action::SecureInput`, and `Secure::follow` calls
+  `EnableSecureEventInput` or `DisableSecureEventInput` only when the held
+  state must change, so every enable is matched by one disable.
+  `App::about_to_wait` runs `App::guard`, which holds Secure Input while a
+  terminal window or the settings window has the focus and lets it go while
+  none has, as Apple's TN2150 asks. A failed enable clears the choice, and
+  `Bar::mark` sets the check mark right after the action, because muda flips
+  the mark of a clicked `CheckMenuItem` itself. `App::exit` and `App::finish`
+  release it before the event loop exits, and dropping a `Secure` releases it
+  too. `View::perform` sends `Request::SecureInput` and keeps no state. On
+  Linux the arm does nothing, and `Action::supported` keeps the action out of
+  the command palette and the shortcuts of the settings window.
 - `Config::keys` holds parsed shortcuts, and no key event parses text. An
   `Action` has an entry in `ACTION_NAMES`, `Action::ALL`, and `DEFAULT_KEYS`
   at the same index, an arm in `View::perform`, an item in `menu.rs`, whose id

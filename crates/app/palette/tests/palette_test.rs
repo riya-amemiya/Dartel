@@ -61,6 +61,29 @@ fn choices_leave_out_the_command_palette() {
     );
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn choices_list_secure_input_on_macos() {
+    assert_eq!(
+        Usage::default().choices("secure", label),
+        [Action::SecureInput]
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn choices_leave_out_secure_input_on_linux() {
+    assert_eq!(Usage::default().choices("secure", label), Vec::new());
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn choices_leave_out_secure_input_after_it_ran() {
+    let mut usage = Usage::default();
+    usage.record(Action::SecureInput);
+    assert!(!usage.choices("", label).contains(&Action::SecureInput));
+}
+
 #[test]
 fn choices_keep_only_the_matching_actions() {
     assert_eq!(

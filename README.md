@@ -33,6 +33,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - `dartel --help` lists the subcommands, `--help` after a subcommand prints its arguments, options, and exit status, and `dartel --version` prints the version
 - The kitty keyboard protocol
 - The left, the right, both, or neither Option key as Meta on macOS
+- Secure Keyboard Entry on macOS, which keeps other programs from reading the keys typed into Dartel
 - Shell integration through OSC 133 and OSC 7, with completion of the `dartel` subcommands, their options, and the ids of the open tabs in zsh, bash, and fish
 - `dartel` subcommands that list, read, type into, open, and wait on tabs through a Unix socket, for agents and scripts, off by default
 - A button in the settings window that writes a Claude Code skill on the `dartel` subcommands to `~/.claude/skills/dartel/SKILL.md`
@@ -66,7 +67,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 - [Commands](docs/readme/commands.md) explains Copy Output, Filter Output, and Run Command Again.
 - [Control socket](docs/readme/control-socket.md) explains the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, and `title` subcommands and the socket they use.
 - [Links](docs/readme/links.md) explains what a click on a link, a URL, or a path opens, and `dartel grep`, its options, output, and exit status.
-- [Keyboard](docs/readme/keyboard.md) covers the kitty keyboard protocol and the Option key on macOS.
+- [Keyboard](docs/readme/keyboard.md) covers the kitty keyboard protocol, the Option key, and Secure Keyboard Entry on macOS.
 - [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, the iTerm2 inline image protocol, and `dartel icat`.
 - [Recording](docs/readme/recording.md) explains `dartel record` and `dartel replay`, their options and exit status, and what the asciicast v2 file holds.
 - [Clipboard](docs/readme/clipboard.md) explains `dartel clipboard copy` and `dartel clipboard paste`, their limits, messages, and exit status, and the setting that `paste` needs in Dartel.

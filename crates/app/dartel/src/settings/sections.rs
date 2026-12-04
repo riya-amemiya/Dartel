@@ -373,6 +373,9 @@ impl Settings {
         note(ui, words.shortcut_hint);
         Grid::new("shortcuts").num_columns(2).show(ui, |ui| {
             for (index, action) in Action::ALL.into_iter().enumerate() {
+                if !action.supported() {
+                    continue;
+                }
                 ui.label(words.actions[index]);
                 let response =
                     ui.add(TextEdit::singleline(&mut self.keys[index]).desired_width(FIELD_WIDTH));

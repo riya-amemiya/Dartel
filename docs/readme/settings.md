@@ -13,7 +13,7 @@ dartel config load [FILE]
 
 In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the cursor, the colors, the shortcuts, clipboard reading, the Option keys that are Meta, and what a tab does when its shell exits to every open window at once. The scrollback limit applies to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
 
-Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so does Settings… in the Dartel menu. It shows every key below as a control, except `keyboard.option-as-meta`, which it shows only on macOS.
+Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so does Settings… in the Dartel menu. It shows every key below as a control, except `keyboard.option-as-meta` and `keys.secure-input`, which it shows only on macOS.
 
 - The language, Option as Meta, the font family, the cursor shape, and When the shell exits under Shell are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button.
 - The control socket, clipboard reading, and the blinking of the cursor are checkboxes.
@@ -131,6 +131,7 @@ filter-output = ""
 rerun-command = ""
 copy-mode = "cmd+shift+x"
 fullscreen = "cmd+ctrl+f"
+secure-input = ""
 ```
 
 | Key | Range | Default |

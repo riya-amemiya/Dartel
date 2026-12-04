@@ -25,7 +25,9 @@ flowchart LR
   `dartel_palette::lines` keeps the lines that contain every word of the
   query, at most 1000 of them.
 - `Usage` of `dartel-palette` keeps the actions that ran from the palette,
-  the most recent first, each with its count. `Usage::choices` keeps the
+  the most recent first, each with its count. `Usage::choices` leaves out
+  the palette itself and every action whose `Action::supported` is false on
+  the platform, which is `Action::SecureInput` on Linux, and keeps the
   actions whose label or `[keys]` name contains every word of the query,
   ignoring case, and sorts the five most recent first in their order, then
   the other used actions by count, then the rest by their index in

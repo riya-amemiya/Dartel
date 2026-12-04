@@ -24,6 +24,7 @@
 | Stop or resume passing the mouse to the application of the tab | Command+R | Ctrl+Shift+R | `mouse-reporting` |
 | Open the settings window | Command+, | Ctrl+Shift+, | `settings` |
 | Open or close the command palette | Command+Shift+P | Ctrl+Shift+P | `command-palette` |
+| Turn Secure Keyboard Entry on or off, on macOS only | None | None | `secure-input` |
 | Open the link, URL, or path under the pointer | Command+click | Ctrl+Shift+click | |
 | Select a rectangle | Option+drag | Alt+drag | |
 | Paste the primary selection | None | Middle click | |
@@ -40,7 +41,7 @@ The `[keys]` table of the [settings](settings.md) changes the keyboard shortcuts
 
 The default of `zoom-in` is written `cmd++` on macOS and `ctrl+shift++` on Linux. It matches the key that carries `=` and `+` on a US layout, and any key that types `+`. A key pressed with Command on macOS, or with Super on Linux, never reaches the shell, even when no shortcut uses it.
 
-The command palette lists every action of the table above by its menu name with its shortcut, except the palette itself. Typing narrows the list to the actions whose name contains every typed word, ignoring case, and the name in the `[keys]` table counts too, so `zoom` finds Bigger and `new-tab` works in Japanese. Up and Down move the selection, Enter runs the selected action, and Escape closes the palette. The five actions run last from the palette come first, the most recent at the top, then the other actions that ran from it, the most used first, and then the rest in the order of the table. The record is kept in `palette.txt` next to the state file, so the order stays across starts.
+The command palette lists every action of the table above by its menu name with its shortcut, except the palette itself, and except `secure-input` on Linux, where it does nothing. Typing narrows the list to the actions whose name contains every typed word, ignoring case, and the name in the `[keys]` table counts too, so `zoom` finds Bigger and `new-tab` works in Japanese. Up and Down move the selection, Enter runs the selected action, and Escape closes the palette. The five actions run last from the palette come first, the most recent at the top, then the other actions that ran from it, the most used first, and then the rest in the order of the table. The record is kept in `palette.txt` next to the state file, so the order stays across starts.
 
 While the search prompt is open, Enter moves to the previous match, Shift+Enter moves to the next match, and Escape closes the prompt. The Paste shortcut and Paste in the Edit menu add the text of the clipboard to the end of the query instead of sending it to the shell, without its line breaks, tabs, and other control characters, and a middle click on Linux adds the primary selection the same way. A query is a regex, and it is matched as plain text when it does not compile. Matching ignores case unless the query contains an uppercase letter.
 

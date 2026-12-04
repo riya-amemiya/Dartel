@@ -36,7 +36,7 @@ const LANGUAGE_LOCALES: [Option<&str>; 2] = [None, Some("ja_JP.UTF-8")];
 const META_CODES: [&str; 4] = ["left", "right", "both", "none"];
 const SHAPE_NAMES: [&str; 3] = ["block", "bar", "underline"];
 const HOLD_NAMES: [&str; 3] = ["never", "non-zero", "always"];
-const ACTIONS: usize = 34;
+const ACTIONS: usize = 35;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Language {

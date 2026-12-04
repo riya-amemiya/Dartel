@@ -36,7 +36,7 @@ impl Usage {
     pub fn choices(&self, query: &str, label: impl Fn(Action) -> &'static str) -> Vec<Action> {
         let mut found: Vec<Action> = Action::ALL
             .into_iter()
-            .filter(|action| *action != Action::CommandPalette)
+            .filter(|action| *action != Action::CommandPalette && action.supported())
             .filter(|action| matches(query, label(*action), action.name()))
             .collect();
         found.sort_by_key(|action| rank(&self.order, *action));

@@ -109,6 +109,15 @@ flowchart TD
 - `App::about_to_wait` gives the Allow Mouse Reporting item the state of
   `Tab::mouse` of the active tab of the focused window. `Bar::check` keeps the
   last state and calls into AppKit only when it changes.
+- Secure Keyboard Entry is a `CheckMenuItem` in the Dartel menu with the id
+  `secure-input`. `Action::SecureInput` sets `Request::SecureInput`, and
+  `App::serve` flips `Secure::wanted`, runs `App::guard`, and sets the check
+  mark with `Bar::mark`. `App::guard` runs again in every
+  `App::about_to_wait` and holds Secure Input through `secure.rs` only while
+  a terminal window or the settings window has the focus, so Dartel gives it
+  back when another program comes to the front and takes it again when one
+  of its windows gets the focus. `App::exit` and `App::finish` release it
+  before the event loop exits.
 - `Bar::install` takes the language and labels the items from `words` and
   the menu titles in `menu.rs`. A change of `Config::language` builds the
   menu bar again, with the check mark it had.

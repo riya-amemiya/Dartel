@@ -9,7 +9,7 @@ use dartel_config::{
     Named, Parsed, Shortcut, Warning, active, expand, keep, load, save, toml,
 };
 
-const MACOS_SHORTCUTS: [&str; 34] = [
+const MACOS_SHORTCUTS: [&str; 35] = [
     "cmd+v",
     "cmd+c",
     "cmd+o",
@@ -44,8 +44,9 @@ const MACOS_SHORTCUTS: [&str; 34] = [
     "",
     "cmd+shift+x",
     "cmd+ctrl+f",
+    "",
 ];
-const LINUX_SHORTCUTS: [&str; 34] = [
+const LINUX_SHORTCUTS: [&str; 35] = [
     "ctrl+shift+v",
     "ctrl+shift+c",
     "ctrl+shift+o",
@@ -80,11 +81,12 @@ const LINUX_SHORTCUTS: [&str; 34] = [
     "",
     "ctrl+shift+x",
     "ctrl+shift+f11",
+    "",
 ];
 #[cfg(target_os = "macos")]
-const DEFAULT_SHORTCUTS: [&str; 34] = MACOS_SHORTCUTS;
+const DEFAULT_SHORTCUTS: [&str; 35] = MACOS_SHORTCUTS;
 #[cfg(not(target_os = "macos"))]
-const DEFAULT_SHORTCUTS: [&str; 34] = LINUX_SHORTCUTS;
+const DEFAULT_SHORTCUTS: [&str; 35] = LINUX_SHORTCUTS;
 
 const DOCUMENT: &str = "[interface]
 language = \"en\"
@@ -178,6 +180,7 @@ filter-output = \"\"
 rerun-command = \"\"
 copy-mode = \"ctrl+shift+x\"
 fullscreen = \"ctrl+shift+f11\"
+secure-input = \"\"
 ";
 
 fn portable() -> Keys {
@@ -276,7 +279,7 @@ fn longest_names() -> Vec<String> {
         .collect()
 }
 
-fn keys_document(shortcuts: &[&str; 34]) -> String {
+fn keys_document(shortcuts: &[&str; 35]) -> String {
     Action::ALL
         .into_iter()
         .zip(shortcuts)
@@ -1658,6 +1661,7 @@ fn action_names_are_the_keys_of_the_keys_table() {
             "rerun-command",
             "copy-mode",
             "fullscreen",
+            "secure-input",
         ]
     );
 }
@@ -1696,6 +1700,37 @@ fn default_fullscreen_shortcut_given_to_another_action_is_rejected() {
             1,
             "`keys.copy-mode` must be a shortcut that `keys.fullscreen` does not use"
         )
+    );
+}
+
+#[test]
+fn secure_input_has_no_default_shortcut() {
+    assert_eq!(Keys::default().get(Action::SecureInput), None);
+}
+
+#[test]
+fn secure_input_reads_its_shortcut_from_the_keys_table() {
+    assert_eq!(
+        bound("[keys]\nsecure-input = \"ctrl+alt+s\"", Action::SecureInput),
+        Some(chord(Modifiers::CTRL | Modifiers::ALT, Key::Character('s')))
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn every_action_is_supported_on_macos() {
+    assert!(Action::ALL.into_iter().all(Action::supported));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn secure_input_is_the_one_action_not_supported_on_linux() {
+    assert_eq!(
+        Action::ALL
+            .into_iter()
+            .filter(|action| !action.supported())
+            .collect::<Vec<_>>(),
+        [Action::SecureInput]
     );
 }
 
