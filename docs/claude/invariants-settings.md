@@ -52,10 +52,19 @@
   `Config::warnings(installed)` without a line. `dartel config load`, the
   load prompt of a window, and the settings window each show
   `Parsed::warnings` and then `Config::warnings`, so a new warning goes in
-  one of the two and reaches all three. Warnings stay in English, like error
-  messages. The contrast thresholds 4.5:1 and 3:1 come from success criteria
-  1.4.3 and 1.4.11 of WCAG 2.2, https://www.w3.org/TR/WCAG22/, and the ANSI
-  colors are not checked.
+  one of the two and reaches all three. A `Warning` holds a line and an
+  `Issue`, the key and the values that its text names, and no text. The
+  `Display` of `Warning` and `Issue` is the English line that
+  `dartel config load` prints, and a window shows a warning in the language
+  of `Config::language` through `Words::warning`, with its line, or
+  `Words::issue`, without it. The English parts in `Words` give the same
+  bytes as `Display`, which the tests of `words.rs` check, so a new kind of
+  warning adds a variant to `Issue`, its sentence to `Display`, and its parts
+  to `Words` in both languages. A color whose alpha is `FF` in either case
+  gives no warning, because dropping that alpha changes nothing. The
+  contrast thresholds 4.5:1 and 3:1 come from success criteria 1.4.3 and
+  1.4.11 of WCAG 2.2, https://www.w3.org/TR/WCAG22/, and the ANSI colors are
+  not checked.
 - A letter, a digit, a symbol, `enter`, `tab`, `space`, `backspace`,
   `delete`, or `escape` in a shortcut needs `cmd`, `ctrl`, or `alt`, which
   `chord` checks, because `View::shortcut` matches a shortcut while the held
@@ -71,10 +80,10 @@
   no control is being dragged. `App::adopt` keeps the state file and runs
   `App::apply`, the path of a load, so every window, the menu bar, and the
   settings window get the same `Config`. A string that a window shows goes in
-  `Words` in both languages, except error messages, which stay in English,
-  and the titles of the macOS menus, which live in `menu.rs`. `Form::draw`
-  drains the texture deltas of egui on every path, because egui panics on a
-  dropped delta that still holds entries.
+  `Words` in both languages, warnings included, except error messages, which
+  stay in English, and the titles of the macOS menus, which live in
+  `menu.rs`. `Form::draw` drains the texture deltas of egui on every path,
+  because egui panics on a dropped delta that still holds entries.
 - `App` holds a `Reload` from `App::new` until `App::finish`, or `App::exit`
   on macOS, drops it before the event loop exits. It owns
   `reload-PID.sock` in the directory of the state file, with mode 0600 in a

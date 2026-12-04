@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use dartel_render::{Overlay, Picker, Popup, picker_caret};
+use dartel_render::{Banner, Overlay, Picker, Popup, picker_caret};
 use dartel_term::{Modes, Point, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 
@@ -34,35 +34,42 @@ impl View {
         .flatten();
         let tab = &mut self.tabs[self.active];
         let banner = match (&self.ask, &tab.mode, &self.notice) {
-            (Some(Ask::Path { transfer, path }), _, _) => Some(format!(
-                "{}{}{}",
-                transfer.prompt(&self.config),
-                path,
-                self.preedit
+            (Some(Ask::Path { transfer, path }), _, _) => Some((
+                format!("{}{}{}", transfer.prompt(&self.config), path, self.preedit),
+                false,
             )),
-            (Some(Ask::Rename { text, .. }), _, _) => Some(format!(
-                "{}{}{}",
-                words(self.config.language).tab_title,
-                text,
-                self.preedit
+            (Some(Ask::Rename { text, .. }), _, _) => Some((
+                format!(
+                    "{}{}{}",
+                    words(self.config.language).tab_title,
+                    text,
+                    self.preedit
+                ),
+                false,
             )),
             (Some(Ask::Close(_)), _, _) => {
-                Some(words(self.config.language).close_running.to_owned())
+                Some((words(self.config.language).close_running.to_owned(), true))
             }
-            (Some(Ask::Window), _, _) => {
-                Some(words(self.config.language).close_window_running.to_owned())
-            }
-            #[cfg(target_os = "macos")]
-            (Some(Ask::Quit), _, _) => Some(words(self.config.language).quit_running.to_owned()),
-            (None, Some(Mode::Search(search)), _) => Some(format!(
-                "{}{}{}  {}/{}",
-                words(self.config.language).find,
-                search.query,
-                self.preedit,
-                (search.current + 1).min(search.matches.len()),
-                search.matches.len()
+            (Some(Ask::Window), _, _) => Some((
+                words(self.config.language).close_window_running.to_owned(),
+                true,
             )),
-            (None, _, Some((message, _))) => Some(message.clone()),
+            #[cfg(target_os = "macos")]
+            (Some(Ask::Quit), _, _) => {
+                Some((words(self.config.language).quit_running.to_owned(), true))
+            }
+            (None, Some(Mode::Search(search)), _) => Some((
+                format!(
+                    "{}{}{}  {}/{}",
+                    words(self.config.language).find,
+                    search.query,
+                    self.preedit,
+                    (search.current + 1).min(search.matches.len()),
+                    search.matches.len()
+                ),
+                false,
+            )),
+            (None, _, Some((message, _))) => Some((message.clone(), true)),
             (None, _, None) => None,
         };
         let query = self
@@ -124,7 +131,9 @@ impl View {
                         },
                         current,
                         link,
-                        banner: banner.as_deref(),
+                        banner: banner
+                            .as_ref()
+                            .map(|(text, wrap)| Banner { text, wrap: *wrap }),
                         tabs: &self.labels,
                         states: &self.states,
                         progress: &self.progress,

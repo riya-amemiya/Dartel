@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
-    Action, Config, CursorShape, Error, Hold, Key, Keys, Language, Ligatures, Locations, Meta,
-    Modifiers, Named, Parsed, Shortcut, Warning, active, expand, keep, load, save, toml,
+    Action, Config, CursorShape, Error, Hold, Issue, Key, Keys, Language, Ligatures, Locations,
+    Meta, Modifiers, Named, Parsed, Shortcut, Warning, active, expand, keep, load, save, toml,
 };
 
 const MACOS_SHORTCUTS: [&str; 35] = [
@@ -252,17 +252,19 @@ fn warned(text: &str) -> Vec<Warning> {
     Config::from_toml(text).unwrap().warnings
 }
 
-fn warning(line: Option<usize>, message: &str) -> Warning {
+fn alpha(line: usize, key: &str) -> Warning {
     Warning {
-        line,
-        message: message.to_owned(),
+        line: Some(line),
+        issue: Issue::Alpha {
+            key: key.to_owned(),
+        },
     }
 }
 
-fn messages(warnings: &[Warning]) -> Vec<&str> {
+fn messages(warnings: &[Warning]) -> Vec<String> {
     warnings
         .iter()
-        .map(|warning| warning.message.as_str())
+        .map(|warning| warning.issue.to_string())
         .collect()
 }
 
@@ -1414,21 +1416,33 @@ fn color_with_an_alpha_channel_drops_the_alpha() {
 fn color_with_an_alpha_channel_warns_that_the_alpha_is_ignored() {
     assert_eq!(
         warned("[colors]\n\ncursor = \"#01020380\""),
-        [warning(
-            Some(3),
-            "`colors.cursor` has an alpha channel, which is ignored"
-        )]
+        [alpha(3, "colors.cursor")]
     );
 }
 
 #[test]
-fn shade_with_an_opaque_alpha_channel_still_warns() {
+fn color_with_an_alpha_just_below_opaque_warns() {
     assert_eq!(
-        warned("[colors.bright]\nred = \"#FF0000FF\""),
-        [warning(
-            Some(2),
-            "`colors.bright.red` has an alpha channel, which is ignored"
-        )]
+        warned("[colors]\ncursor = \"#010203FE\""),
+        [alpha(2, "colors.cursor")]
+    );
+}
+
+#[test]
+fn shade_with_an_opaque_alpha_channel_gives_no_warning() {
+    assert_eq!(warned("[colors.bright]\nred = \"#FF0000FF\""), []);
+}
+
+#[test]
+fn color_with_a_lowercase_opaque_alpha_channel_gives_no_warning() {
+    assert_eq!(warned("[colors]\ncursor = \"#010203ff\""), []);
+}
+
+#[test]
+fn color_with_an_opaque_alpha_channel_applies_its_color() {
+    assert_eq!(
+        parse("colors.cursor = \"#010203FF\"").unwrap().cursor,
+        Rgb::new(1, 2, 3)
     );
 }
 
@@ -1444,16 +1458,7 @@ fn colors_without_an_alpha_channel_give_no_warning() {
 fn alpha_warnings_come_in_the_order_of_their_lines() {
     assert_eq!(
         warned("colors.bright.red = \"#FF000080\"\n[colors.normal]\nred = \"#FF000080\""),
-        [
-            warning(
-                Some(1),
-                "`colors.bright.red` has an alpha channel, which is ignored"
-            ),
-            warning(
-                Some(3),
-                "`colors.normal.red` has an alpha channel, which is ignored"
-            ),
-        ]
+        [alpha(1, "colors.bright.red"), alpha(3, "colors.normal.red")]
     );
 }
 
@@ -1481,10 +1486,14 @@ fn foreground_below_four_and_a_half_to_one_warns() {
     assert_eq!(
         colored(Rgb::new(0x77, 0x77, 0x77), white, Rgb::new(0, 0, 0))
             .warnings(&installed(&["Test Mono"])),
-        [warning(
-            None,
-            "`colors.foreground` on `colors.background` has a contrast ratio of 4.47:1, below 4.5:1"
-        )]
+        [Warning {
+            line: None,
+            issue: Issue::Contrast {
+                key: "colors.foreground",
+                ratio: 4.47,
+                least: 4.5
+            }
+        }]
     );
 }
 
@@ -1504,10 +1513,14 @@ fn cursor_below_three_to_one_warns() {
     assert_eq!(
         colored(Rgb::new(0, 0, 0), white, Rgb::new(0x99, 0x99, 0x99))
             .warnings(&installed(&["Test Mono"])),
-        [warning(
-            None,
-            "`colors.cursor` on `colors.background` has a contrast ratio of 2.84:1, below 3:1"
-        )]
+        [Warning {
+            line: None,
+            issue: Issue::Contrast {
+                key: "colors.cursor",
+                ratio: 2.84,
+                least: 3.0
+            }
+        }]
     );
 }
 
@@ -1551,10 +1564,14 @@ fn font_family_that_is_not_installed_warns_with_the_closest_installed_family() {
             "DejaVu Sans Mono",
             "Noto Sans"
         ])),
-        [warning(
-            None,
-            "`font.family` \"DejaVu Sans Mnoo\" is not installed, the closest installed family is \"DejaVu Sans Mono\""
-        )]
+        [Warning {
+            line: None,
+            issue: Issue::Missing {
+                key: "font.family",
+                name: "DejaVu Sans Mnoo".to_owned(),
+                closest: Some("DejaVu Sans Mono".to_owned())
+            }
+        }]
     );
 }
 
@@ -1632,11 +1649,7 @@ fn warnings_list_contrast_before_fonts() {
 #[test]
 fn warning_display_starts_with_its_line() {
     assert_eq!(
-        warning(
-            Some(4),
-            "`colors.cursor` has an alpha channel, which is ignored"
-        )
-        .to_string(),
+        alpha(4, "colors.cursor").to_string(),
         "line 4: `colors.cursor` has an alpha channel, which is ignored"
     );
 }
@@ -1644,8 +1657,55 @@ fn warning_display_starts_with_its_line() {
 #[test]
 fn warning_display_without_a_line_is_the_message() {
     assert_eq!(
-        warning(None, "`font.family` \"Test Mono\" is not installed").to_string(),
+        Warning {
+            line: None,
+            issue: Issue::Missing {
+                key: "font.family",
+                name: "Test Mono".to_owned(),
+                closest: None
+            }
+        }
+        .to_string(),
         "`font.family` \"Test Mono\" is not installed"
+    );
+}
+
+#[test]
+fn contrast_display_gives_the_ratio_and_its_minimum() {
+    assert_eq!(
+        Issue::Contrast {
+            key: "colors.foreground",
+            ratio: 4.47,
+            least: 4.5
+        }
+        .to_string(),
+        "`colors.foreground` on `colors.background` has a contrast ratio of 4.47:1, below 4.5:1"
+    );
+}
+
+#[test]
+fn contrast_display_writes_a_whole_minimum_without_decimals() {
+    assert_eq!(
+        Issue::Contrast {
+            key: "colors.cursor",
+            ratio: 2.84,
+            least: 3.0
+        }
+        .to_string(),
+        "`colors.cursor` on `colors.background` has a contrast ratio of 2.84:1, below 3:1"
+    );
+}
+
+#[test]
+fn missing_font_display_gives_the_closest_installed_family() {
+    assert_eq!(
+        Issue::Missing {
+            key: "font.family",
+            name: "DejaVu Sans Mnoo".to_owned(),
+            closest: Some("DejaVu Sans Mono".to_owned())
+        }
+        .to_string(),
+        "`font.family` \"DejaVu Sans Mnoo\" is not installed, the closest installed family is \"DejaVu Sans Mono\""
     );
 }
 
@@ -2862,13 +2922,7 @@ fn load_returns_the_warnings_and_keeps_the_config() {
     );
     fs::write(&file, "[colors]\ncursor = \"#01020380\"").unwrap();
     let parsed = load(&file, &state).unwrap();
-    assert_eq!(
-        parsed.warnings,
-        [warning(
-            Some(2),
-            "`colors.cursor` has an alpha channel, which is ignored"
-        )]
-    );
+    assert_eq!(parsed.warnings, [alpha(2, "colors.cursor")]);
     assert_eq!(active(&state), parsed.config);
     assert_eq!(parsed.config.cursor, Rgb::new(1, 2, 3));
     fs::remove_dir_all(directory).unwrap();
@@ -3231,6 +3285,17 @@ fn with_rejects_a_shortcut_without_a_modifier() {
 fn with_gives_no_warning_for_an_opaque_color() {
     assert_eq!(
         sample().with("colors.cursor", "#010203").unwrap().warnings,
+        []
+    );
+}
+
+#[test]
+fn with_gives_no_warning_for_an_opaque_alpha_channel() {
+    assert_eq!(
+        sample()
+            .with("colors.cursor", "#010203Ff")
+            .unwrap()
+            .warnings,
         []
     );
 }

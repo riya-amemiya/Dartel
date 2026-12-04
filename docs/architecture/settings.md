@@ -35,8 +35,8 @@ flowchart LR
   The settings window never writes the TOML file.
 - `Config::language` is `[interface] language`, `"en"` or `"ja"`, and a
   record of one byte in the state file. `words::words` gives the strings of
-  the settings window, the prompts, and the notices for it, and error
-  messages stay in English.
+  the settings window, the prompts, the notices, and the warnings for it,
+  and error messages stay in English.
 - `Config::control` is `[control] enabled`, a boolean, and a record of one
   byte in the state file, `0` or `1`. `Config::settings` shows it as
   `true` or `false`, and `Config::with` accepts only those two words for it.
@@ -137,7 +137,9 @@ flowchart LR
   file order. A syntax error of `dartel_toml::parse` comes alone, because the
   parser stops there. Without errors, `Config::from_toml` returns `Parsed`,
   the `Config` and the warnings found in the text, which are the colors
-  written with an alpha channel, each with its line.
+  written with an alpha channel other than `FF`, each with its line. An
+  alpha of `FF` or `ff` gives no warning, because the color is opaque with
+  it or without it.
 - `closest` suggests a known name for an unknown key, action, shade, modifier,
   key name, or language code. It compares the lowercased name with each
   candidate through `umt_damerau_levenshtein_distance` from `umt_rust`, and
@@ -157,15 +159,30 @@ flowchart LR
   `Library::names` and `Scene::names` list every family name of every face in
   every language, because `fontdb` finds a family by any of its names, with
   the same case.
+- A `Warning` is a line, for a warning found in the text, and an `Issue`,
+  which holds what its text names: the key of a color with an alpha channel,
+  the key of a contrast with the ratio rounded down to two decimals and its
+  minimum, or the key and the name of a font that is not installed with the
+  closest installed family. The `Display` of `Warning` writes the English
+  line that `dartel config load` prints, with `line N: ` before a warning
+  that has a line. `dartel-config` holds no other language and does not
+  depend on the `dartel` crate, so `Words::warning` and `Words::issue` in the
+  binary build the text of a window from the parts of `Words` in the
+  language of `Config::language`. The English parts give the bytes of
+  `Display`.
 - Warnings travel one way. A consumer shows `Parsed::warnings` and then
   `Config::warnings` of the loaded `Config`. `dartel config load` starts the
   font scan before it parses, joins it after a successful parse, and prints
-  each warning to standard error. A load in a window gives each error or
-  warning its own notice through `View::notify_each`, shown one after another
-  for four seconds each. The settings window keeps `Config::warnings` of the
-  applied `Config` in `Settings::warnings`, recomputed when it changes, and
-  the warnings of the last `Config::with` in `Settings::typed`, and draws
-  both under the error message at its bottom. A running Dartel that applies
+  each warning in English to standard error. A load in a window gives each
+  error or warning its own notice through `View::notify_each`, shown one
+  after another for four seconds each, with the warnings in the language of
+  the window when the load started and the errors in English. A notice
+  wider than the window wraps onto as many lines as it needs, as
+  [Rendering](rendering.md) describes. The settings window keeps
+  `Config::warnings` of the applied `Config` in `Settings::warnings`,
+  recomputed when it changes, and the warnings of the last `Config::with` in
+  `Settings::typed`, and draws both under the error message at its bottom in
+  the language of the window. A running Dartel that applies
   a load through its reload socket shows no notice, because the command that
   loaded printed the warnings, and its settings window recomputes
   `Settings::warnings` in `Settings::adopt`. Warnings never stop a load.

@@ -16,7 +16,7 @@ Dartel/
 │   │   │   │   ├── keys.rs       # Shortcuts, actions, their names and defaults, the rule for typing keys, the two bytes of a shortcut in the state file
 │   │   │   │   ├── state.rs      # State file records and their ids, the upgrade values, the layouts of released versions
 │   │   │   │   ├── to_toml.rs    # Config as a TOML document
-│   │   │   │   └── warnings.rs   # Warning, Parsed, contrast and installed font checks
+│   │   │   │   └── warnings.rs   # Warning, Issue and its English text, Parsed, contrast and installed font checks
 │   │   │   └── tests/
 │   │   │       ├── config_test.rs
 │   │   │       └── state_test.rs
@@ -72,7 +72,7 @@ Dartel/
 │   │   │       │   ├── popup.rs  # Context menu of Linux, its place in the window, the box and the row under a pixel
 │   │   │       │   ├── rows.rs   # Scene::compose_rows and Scene::compose_row
 │   │   │       │   ├── tabs.rs   # Tab bar, its close and new tab buttons, the part under a pixel, progress lines
-│   │   │       │   └── text.rs   # Labels, sticky line, command palette
+│   │   │       │   └── text.rs   # Labels, banner and the wrapping of a notice, sticky line, command palette
 │   │   │       └── shader.wgsl   # Vertex and fragment shader
 │   │   └── dartel/               # dartel, the binary crate
 │   │       ├── macos/
@@ -124,7 +124,7 @@ Dartel/
 │   │           │   ├── mod.rs    # Window, events, redraw
 │   │           │   └── sections.rs # Controls of each section, the error and warnings at the bottom
 │   │           ├── skill.rs      # Export of the embedded Claude Code skill to the home directory
-│   │           └── words.rs      # English and Japanese strings
+│   │           └── words.rs      # English and Japanese strings, the text of a warning in either language
 │   ├── image/                # Image types, one crate per format, and the sender of the icat subcommand
 │   │   ├── core/                 # dartel-image, the image and animation types, no dependency
 │   │   │   ├── src/

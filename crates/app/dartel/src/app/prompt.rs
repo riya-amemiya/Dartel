@@ -143,7 +143,7 @@ impl View {
                             warnings
                                 .iter()
                                 .chain(&config.warnings(&self.scene.names()))
-                                .map(ToString::to_string),
+                                .map(|warning| words.warning(warning)),
                         )
                         .collect();
                         self.request = Some(Request::Apply(Box::new(config)));

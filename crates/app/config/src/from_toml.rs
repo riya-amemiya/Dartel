@@ -8,8 +8,8 @@ use crate::to_toml::quoted;
 use crate::toml::{self, Entry, Table, Value};
 use crate::{
     ARGUMENT_BYTES, ARGUMENTS, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold,
-    LANGUAGE_CODES, LINES, Language, Ligatures, Meta, NAME_BYTES, PADDING, Parsed, SCROLLBACK,
-    SHADES, Warning,
+    Issue, LANGUAGE_CODES, LINES, Language, Ligatures, Meta, NAME_BYTES, PADDING, Parsed,
+    SCROLLBACK, SHADES, Warning,
 };
 
 #[derive(Default)]
@@ -41,13 +41,15 @@ impl Report {
 
     fn color(&mut self, field: &mut Rgb, section: &str, entry: &Entry<'_>) {
         let outcome = color(section, entry);
-        if outcome.is_ok() && matches!(&entry.value, Value::String(text) if text.len() == 9) {
+        if outcome.is_ok()
+            && matches!(&entry.value, Value::String(text)
+                if text.len() == 9 && !text[7..].eq_ignore_ascii_case("ff"))
+        {
             self.warnings.push(Warning {
                 line: Some(entry.line),
-                message: format!(
-                    "`{section}{}` has an alpha channel, which is ignored",
-                    entry.key
-                ),
+                issue: Issue::Alpha {
+                    key: format!("{section}{}", entry.key),
+                },
             });
         }
         self.set(field, outcome);

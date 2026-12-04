@@ -20,7 +20,8 @@ fn hex(rgb: Rgb) -> String {
     format!("\"#{:02X}{:02X}{:02X}\"", rgb.r, rgb.g, rgb.b)
 }
 
-pub(crate) fn quoted(text: &str) -> String {
+#[must_use]
+pub fn quoted(text: &str) -> String {
     let mut quoted = String::from("\"");
     for c in text.chars() {
         match c {

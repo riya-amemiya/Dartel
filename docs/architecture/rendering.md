@@ -42,13 +42,19 @@ flowchart TD
   background quads of the rows and before their glyph quads, so the text stays
   on top of it.
 - Overlays are appended after the cached quads on every frame. They are search
-  matches, the scroll position bar, the cursor, the banner on the last line,
+  matches, the scroll position bar, the cursor, the banner at the bottom,
   the IME preedit text, the tab bar, and on Linux the context menu, which
   `Scene::compose_popup` draws last as [Context menu](context-menu.md)
   explains. The banner shows the search prompt, a
   settings prompt, the prompt with the title of a tab, the question before
-  closing a busy tab or window or before quitting, or a notice, and keeps the
-  end of a text that is wider than the window. `Scene::banner` keeps the top
+  closing a busy tab or window or before quitting, or a notice. A prompt,
+  whose `Banner::wrap` is false, takes the last line and keeps the end of a
+  text that is wider than the window, where the typing goes. A question or
+  a notice sets `Banner::wrap`, and `Scene::compose_banner` breaks it into
+  lines through `wrap`, at the last space that fits or, in a word wider than
+  the window and in Japanese text, at the last cell that fits, and draws the
+  lines upward from the last line, so the whole text shows. A text taller
+  than the screen keeps its last lines. `Scene::banner` keeps the top
   of the banner, `Scene::thumb` the rectangle of the scroll position bar, and
   `Scene::popup` the rectangle of the context menu of the last frame, and
   `Scene::over_text` answers from them and the height of the tab bar whether

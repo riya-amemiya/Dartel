@@ -130,7 +130,8 @@ it, so open the one whose work matches the change.
   the masks of box drawing characters, block elements, and Powerline arrows,
   `tabs.rs` the filled length of a progress line, the edges of the tabs, the
   tab, the close area, and the new tab button under a pixel, and the arms of
-  the plus, `text.rs` the layout of the command palette, `ligature.rs`
+  the plus, `text.rs` the layout of the command palette and the lines that
+  `wrap` breaks a notice into, `ligature.rs`
   the split of ligature runs and the swap of glyph quads, `emoji.rs` the
   search for emoji sequences, `frame.rs` the scroll thumb, `popup.rs` the
   place of the context menu on each axis and its width in columns, and
@@ -150,7 +151,9 @@ it, so open the one whose work matches the change.
   without a link and the moves of its highlight past separators and around
   the ends, `reload.rs` the names of reload sockets and the connections of
   `notify` and `announce`, which skip the socket of their own process, remove
-  a reload socket that refuses, and keep any other file, `opener.rs` the local
+  a reload socket that refuses, and keep any other file, `words.rs` the text
+  of each warning in both languages, whose English matches the line of
+  `dartel config load`, `opener.rs` the local
   path that `local_file` takes from a `file://` URL, `clipboard.rs` the order
   of its jobs, the reply to a query, and the job of the primary selection,
   which writes nothing to the clipboard, and `session.rs` the

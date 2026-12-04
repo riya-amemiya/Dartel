@@ -1,4 +1,4 @@
-use dartel_config::{Action, Language};
+use dartel_config::{Action, Issue, Language, Warning, quoted};
 
 pub struct Words {
     pub actions: [&'static str; Action::ALL.len()],
@@ -22,6 +22,11 @@ pub struct Words {
     pub exited_tab: &'static str,
     pub saved: [&'static str; 2],
     pub loaded: [&'static str; 2],
+    pub at_line: [&'static str; 2],
+    pub alpha_ignored: [&'static str; 2],
+    pub low_contrast: [&'static str; 4],
+    pub not_installed: [&'static str; 3],
+    pub not_installed_closest: [&'static str; 4],
     pub title: &'static str,
     pub general: &'static str,
     pub language: &'static str,
@@ -145,6 +150,21 @@ const ENGLISH: Words = Words {
     exited_tab: "[exited] ",
     saved: ["settings saved to ", ""],
     loaded: ["settings loaded from ", ""],
+    at_line: ["line ", ": "],
+    alpha_ignored: ["`", "` has an alpha channel, which is ignored"],
+    low_contrast: [
+        "`",
+        "` on `colors.background` has a contrast ratio of ",
+        ":1, below ",
+        ":1",
+    ],
+    not_installed: ["`", "` ", " is not installed"],
+    not_installed_closest: [
+        "`",
+        "` ",
+        " is not installed, the closest installed family is ",
+        "",
+    ],
     title: "Settings",
     general: "General",
     language: "Language",
@@ -280,6 +300,28 @@ const JAPANESE: Words = Words {
         "\u{8a2d}\u{5b9a}\u{3092} ",
         " \u{304b}\u{3089}\u{8aad}\u{307f}\u{8fbc}\u{307f}\u{307e}\u{3057}\u{305f}",
     ],
+    at_line: ["", " \u{884c}\u{76ee}: "],
+    alpha_ignored: [
+        "`",
+        "` \u{306e}\u{30a2}\u{30eb}\u{30d5}\u{30a1}\u{30c1}\u{30e3}\u{30f3}\u{30cd}\u{30eb}\u{306f}\u{7121}\u{8996}\u{3055}\u{308c}\u{307e}\u{3059}",
+    ],
+    low_contrast: [
+        "`",
+        "` \u{3068} `colors.background` \u{306e}\u{30b3}\u{30f3}\u{30c8}\u{30e9}\u{30b9}\u{30c8}\u{6bd4}\u{306f} ",
+        ":1 \u{3067}\u{3001}",
+        ":1 \u{3092}\u{4e0b}\u{56de}\u{3063}\u{3066}\u{3044}\u{307e}\u{3059}",
+    ],
+    not_installed: [
+        "`",
+        "` \u{306e} ",
+        " \u{306f}\u{30a4}\u{30f3}\u{30b9}\u{30c8}\u{30fc}\u{30eb}\u{3055}\u{308c}\u{3066}\u{3044}\u{307e}\u{305b}\u{3093}",
+    ],
+    not_installed_closest: [
+        "`",
+        "` \u{306e} ",
+        " \u{306f}\u{30a4}\u{30f3}\u{30b9}\u{30c8}\u{30fc}\u{30eb}\u{3055}\u{308c}\u{3066}\u{3044}\u{307e}\u{305b}\u{3093}\u{3002}\u{30a4}\u{30f3}\u{30b9}\u{30c8}\u{30fc}\u{30eb}\u{6e08}\u{307f}\u{3067}\u{3082}\u{3063}\u{3068}\u{3082}\u{8fd1}\u{3044}\u{30d5}\u{30a9}\u{30f3}\u{30c8}\u{306f} ",
+        " \u{3067}\u{3059}",
+    ],
     title: "\u{8a2d}\u{5b9a}",
     general: "\u{4e00}\u{822c}",
     language: "\u{8a00}\u{8a9e}",
@@ -374,5 +416,160 @@ pub fn language_name(language: Language) -> &'static str {
     match language {
         Language::English => "English",
         Language::Japanese => "\u{65e5}\u{672c}\u{8a9e}",
+    }
+}
+
+impl Words {
+    #[must_use]
+    pub fn issue(&self, issue: &Issue) -> String {
+        match issue {
+            Issue::Alpha { key } => {
+                format!("{}{key}{}", self.alpha_ignored[0], self.alpha_ignored[1])
+            }
+            Issue::Contrast { key, ratio, least } => format!(
+                "{}{key}{}{ratio:.2}{}{least}{}",
+                self.low_contrast[0],
+                self.low_contrast[1],
+                self.low_contrast[2],
+                self.low_contrast[3]
+            ),
+            Issue::Missing {
+                key,
+                name,
+                closest: None,
+            } => format!(
+                "{}{key}{}{}{}",
+                self.not_installed[0],
+                self.not_installed[1],
+                quoted(name),
+                self.not_installed[2]
+            ),
+            Issue::Missing {
+                key,
+                name,
+                closest: Some(closest),
+            } => format!(
+                "{}{key}{}{}{}{}{}",
+                self.not_installed_closest[0],
+                self.not_installed_closest[1],
+                quoted(name),
+                self.not_installed_closest[2],
+                quoted(closest),
+                self.not_installed_closest[3]
+            ),
+        }
+    }
+
+    #[must_use]
+    pub fn warning(&self, warning: &Warning) -> String {
+        match warning.line {
+            Some(line) => format!(
+                "{}{line}{}{}",
+                self.at_line[0],
+                self.at_line[1],
+                self.issue(&warning.issue)
+            ),
+            None => self.issue(&warning.issue),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dartel_config::{Issue, Language, Warning};
+
+    use super::words;
+
+    fn issues() -> [Issue; 4] {
+        [
+            Issue::Alpha {
+                key: "colors.normal.red".to_owned(),
+            },
+            Issue::Contrast {
+                key: "colors.foreground",
+                ratio: 4.47,
+                least: 4.5,
+            },
+            Issue::Missing {
+                key: "font.fallback",
+                name: "Wingdings".to_owned(),
+                closest: None,
+            },
+            Issue::Missing {
+                key: "font.family",
+                name: "DejaVu Sans Mnoo".to_owned(),
+                closest: Some("DejaVu Sans Mono".to_owned()),
+            },
+        ]
+    }
+
+    #[test]
+    fn english_issues_read_as_config_load_prints_them() {
+        for issue in issues() {
+            assert_eq!(words(Language::English).issue(&issue), issue.to_string());
+        }
+    }
+
+    #[test]
+    fn english_warnings_with_a_line_read_as_config_load_prints_them() {
+        for issue in issues() {
+            let warning = Warning {
+                line: Some(12),
+                issue,
+            };
+            assert_eq!(
+                words(Language::English).warning(&warning),
+                warning.to_string()
+            );
+        }
+    }
+
+    #[test]
+    fn japanese_warning_starts_with_its_line() {
+        assert_eq!(
+            words(Language::Japanese).warning(&Warning {
+                line: Some(3),
+                issue: Issue::Alpha {
+                    key: "colors.cursor".to_owned()
+                },
+            }),
+            "3 \u{884c}\u{76ee}: `colors.cursor` \u{306e}\u{30a2}\u{30eb}\u{30d5}\u{30a1}\u{30c1}\u{30e3}\u{30f3}\u{30cd}\u{30eb}\u{306f}\u{7121}\u{8996}\u{3055}\u{308c}\u{307e}\u{3059}"
+        );
+    }
+
+    #[test]
+    fn japanese_contrast_gives_the_ratio_and_its_minimum() {
+        assert_eq!(
+            words(Language::Japanese).issue(&Issue::Contrast {
+                key: "colors.cursor",
+                ratio: 2.84,
+                least: 3.0,
+            }),
+            "`colors.cursor` \u{3068} `colors.background` \u{306e}\u{30b3}\u{30f3}\u{30c8}\u{30e9}\u{30b9}\u{30c8}\u{6bd4}\u{306f} 2.84:1 \u{3067}\u{3001}3:1 \u{3092}\u{4e0b}\u{56de}\u{3063}\u{3066}\u{3044}\u{307e}\u{3059}"
+        );
+    }
+
+    #[test]
+    fn japanese_missing_font_gives_the_closest_installed_family() {
+        assert_eq!(
+            words(Language::Japanese).issue(&Issue::Missing {
+                key: "font.family",
+                name: "DejaVu Sans Mnoo".to_owned(),
+                closest: Some("DejaVu Sans Mono".to_owned()),
+            }),
+            "`font.family` \u{306e} \"DejaVu Sans Mnoo\" \u{306f}\u{30a4}\u{30f3}\u{30b9}\u{30c8}\u{30fc}\u{30eb}\u{3055}\u{308c}\u{3066}\u{3044}\u{307e}\u{305b}\u{3093}\u{3002}\u{30a4}\u{30f3}\u{30b9}\u{30c8}\u{30fc}\u{30eb}\u{6e08}\u{307f}\u{3067}\u{3082}\u{3063}\u{3068}\u{3082}\u{8fd1}\u{3044}\u{30d5}\u{30a9}\u{30f3}\u{30c8}\u{306f} \"DejaVu Sans Mono\" \u{3067}\u{3059}"
+        );
+    }
+
+    #[test]
+    fn japanese_missing_font_without_a_close_family_names_only_the_font() {
+        assert_eq!(
+            words(Language::Japanese).issue(&Issue::Missing {
+                key: "font.fallback",
+                name: "Wingdings".to_owned(),
+                closest: None,
+            }),
+            "`font.fallback` \u{306e} \"Wingdings\" \u{306f}\u{30a4}\u{30f3}\u{30b9}\u{30c8}\u{30fc}\u{30eb}\u{3055}\u{308c}\u{3066}\u{3044}\u{307e}\u{305b}\u{3093}"
+        );
     }
 }
