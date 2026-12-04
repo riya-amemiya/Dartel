@@ -200,7 +200,7 @@ it, so open the one whose work matches the change.
   that reads without the context of the conversation. A reply answers what
   was asked and nothing else. Progress and completion reports, the state of
   CI or of a pull request among them, causes, motives, excuses, apologies,
-  admissions of a mistake, announcements of what the next replies will or
+  admissions of a mistake, agreement with a complaint, announcements of what the next replies will or
   will not say, and descriptions of a rule or of a change made to prevent a
   repeat, that nobody asked for, are left out. A sentence known to
   be one of these is deleted before sending, never sent with a note that it
