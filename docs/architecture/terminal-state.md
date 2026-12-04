@@ -126,6 +126,37 @@ margin, and combining marks. A range check decides the width of the common
 CJK, Latin, Greek, Cyrillic, and box drawing characters before the
 `unicode-width` table is read.
 
+`Term::ambiguous` holds the width of the characters whose East Asian Width is
+ambiguous, which `Term::set_ambiguous` sets from `font.ambiguous-wide`.
+`Term::write_chars` and `Term::write_char` read it once per call and run
+`write_run`, `write_span`, and `write_one` with the const generic `WIDE`, so
+the loop over the characters has no extra branch. `WIDE` off reads `width`,
+the table that every earlier version used. `WIDE` on reads `wide_width`, which
+takes `width_cjk` of `unicode-width` after the same range check, except that
+box drawing characters, block elements, and the Powerline arrows, the
+characters that `Scene` draws as masks of one cell, stay one cell. The
+`Wide` arm of `Term::write_chars` is marked as the cold path, so the loop of
+the `Narrow` arm compiles as it did before the setting. `Term::write_ascii`
+did not change, and a character that the DEC special graphics set gives
+stays one cell in `write_one`, so the ASCII path is the same in both widths.
+The width
+lives only in the cells that a character takes, so the grid, reflow,
+selection, search, text extraction, and `Scene` follow it without reading
+the setting, and a change leaves the characters already written as they
+are.
+
+```mermaid
+flowchart LR
+    chars["Term::write_chars"] --> setting{"Term::ambiguous"}
+    setting -- Narrow --> narrow["write_run with WIDE off, width"]
+    setting -- "Wide, cold path" --> wide["write_run with WIDE on, wide_width"]
+    ascii["Term::write_ascii slow path"] --> char["Term::write_char"]
+    char --> one["write_one with the WIDE of the setting"]
+    narrow --> cells["Row::write with a span of 1 or 2"]
+    wide --> cells
+    one --> cells
+```
+
 Resizing rewraps the primary screen when the column count changes. Rows joined
 by `wrapped` are merged into logical lines and split again at the new width,
 and the cursor follows its cell. The alternate screen is truncated or padded

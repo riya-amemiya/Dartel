@@ -82,6 +82,16 @@ flowchart LR
   adjustment and ligatures on, the cell and the ligatures of earlier
   versions. `edit::literal` writes a number with a leading minus sign as a
   TOML number, so `Config::with` reads a negative adjustment.
+- `Config::ambiguous` is `[font] ambiguous-wide`, a boolean in TOML that maps
+  to `Ambiguous::Wide` and `Ambiguous::Narrow`, and a record of one byte with
+  id 28 after the record of the paste confirmation, the index in
+  `Ambiguous::ALL`. It is an enum for the same reason as `Config::ligatures`.
+  A fresh install and a file without the record, or with a byte other than
+  `0` and `1`, take `Ambiguous::Narrow`, the width of earlier versions.
+  `Session::spawn` and `View::apply` pass it to `Term::set_ambiguous` through
+  `session::ambiguous`, which maps it to the `Ambiguous` of `dartel-term`, so
+  a load or a change applies to the characters that every open tab writes
+  after it, as [Terminal state](terminal-state.md) describes.
 - `View::apply` builds a new `Scene` when `font.ligatures` changes, as for
   `font.family` and `font.fallback`, because `Fonts::new` decides
   `Fonts::ligatures`. A change of an adjustment goes through `Scene::rescale`,
@@ -280,8 +290,9 @@ flowchart LR
 - `Config::encode` writes `DARTEL` and the byte 1, a record for each field of
   `Config` in the order of their ids, a record for each action, the records
   16 to 19 of the shell settings, the records 25 to 27 of the cell and the
-  ligatures, the record 20 of the paste confirmation, and then a record 64 for
-  each change of the settings window. A record
+  ligatures, the record 20 of the paste confirmation, the record 28 of the
+  width of ambiguous characters, and then a record 64 for each change of the
+  settings window. A record
   is a `u16` id and a `u32` length, both little-endian, and the value. Numbers
   are little-endian, a color is three bytes, the fallback fonts are one byte
   for the count and then a length byte and the UTF-8 bytes of each name, and
@@ -300,7 +311,8 @@ flowchart LR
     hold --> shell["ids 17 to 19, the program, the arguments, and the directory"]
     shell --> cell["ids 25 to 27, the cell height, the cell width, and the ligatures"]
     cell --> confirm["id 20, length 1, paste confirm"]
-    confirm --> change["id 64 for each change of the settings window"]
+    confirm --> ambiguous["id 28, length 1, ambiguous width"]
+    ambiguous --> change["id 64 for each change of the settings window"]
 ```
 
 - `Config::decode` starts from `Config::upgraded`, the values that a kept

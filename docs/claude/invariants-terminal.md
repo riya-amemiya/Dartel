@@ -37,6 +37,23 @@
   sorts after the table, and not an `Option<i64>`.
 - The NEON and SSE2 implementations of `scan::printable_run` return the same
   value as the scalar one for every input.
+- `Term::ambiguous` is read once per `Term::write_chars` and `Term::write_char`
+  call, which pick the instantiation of `write_run` or `write_one` for its
+  value, so the setting costs two instructions per call. The `Wide` arm of
+  `Term::write_chars` calls `std::hint::cold_path`, because while both arms
+  were equally likely, rustc stopped inlining `width` into the loop of the
+  `Narrow` arm, which cost 7% of the instructions of the `cjk` input of the
+  throughput benchmark in callgrind. `wide_width` is a function of its own,
+  because a `width` with a const generic was not inlined into `write_run`
+  for either value. Compare the instruction counts of the `cjk` input with
+  `ambiguous=wide` and without it after a change to the write path.
+  `Term::write_ascii` is the same as before the setting, and `write_one`
+  gives a character of the DEC special graphics set one cell, so neither the
+  ASCII path nor the line drawing of curses changes with
+  `font.ambiguous-wide`. `wide_width` keeps
+  the characters that `Scene` draws as masks, U+2500 to U+259F and U+E0B0 to
+  U+E0B3, at one cell, because a mask covers one cell. `Term::reset` carries
+  `Term::ambiguous` over the new `Term` it builds.
 - `Term::base_shape` and `Term::base_blink` hold the cursor of the settings.
   DECSCUSR 0 and `Term::reset` return to them, and `Term::reset` carries them
   over the new `Term` it builds. `Term::set_default_cursor` moves the cursor

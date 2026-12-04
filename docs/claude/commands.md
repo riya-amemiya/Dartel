@@ -25,11 +25,14 @@ Measure the throughput of the parser and the grid. The benchmark prints the
 best and the median rate of each input in MiB/s. Arguments are optional and
 take the form `key=value`: `size` is the MiB of each input, `lines` and `cols`
 are the grid, `piece` is the bytes of one `Parser::advance` call, `runs` is the
-number of repetitions, and `only` keeps the inputs whose name contains it:
+number of repetitions, `only` keeps the inputs whose name contains it, and
+`ambiguous=wide` counts characters whose East Asian Width is ambiguous as two
+cells, as `font.ambiguous-wide` does:
 
 ```sh
 cargo bench -p dartel-term --bench throughput
 cargo bench -p dartel-term --bench throughput -- size=16 runs=3 only=sgr
+cargo bench -p dartel-term --bench throughput -- only=ambiguous ambiguous=wide
 ```
 
 Measure the time of one `Scene::compose` call. The benchmark fills a screen

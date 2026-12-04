@@ -1,6 +1,6 @@
 use unicode_width::UnicodeWidthChar;
 
-use crate::{Cursor, Modes, Term};
+use crate::{Ambiguous, Cursor, Modes, Term};
 
 #[inline]
 fn width(c: char) -> Option<usize> {
@@ -18,6 +18,24 @@ fn width(c: char) -> Option<usize> {
         | '\u{2500}'..='\u{259F}' => Some(1),
         _ => c.width(),
     }
+}
+
+#[inline]
+fn wide_width(c: char) -> Option<usize> {
+    match c {
+        '\u{3041}'..='\u{3096}'
+        | '\u{30A1}'..='\u{30FA}'
+        | '\u{4E00}'..='\u{9FFF}'
+        | '\u{AC00}'..='\u{D7A3}'
+        | '\u{FF01}'..='\u{FF60}' => Some(2),
+        '\u{2500}'..='\u{259F}' | '\u{E0B0}'..='\u{E0B3}' => Some(1),
+        _ => c.width_cjk(),
+    }
+}
+
+#[inline]
+fn measure<const WIDE: bool>(c: char) -> Option<usize> {
+    if WIDE { wide_width(c) } else { width(c) }
 }
 
 impl Term {
@@ -82,11 +100,21 @@ impl Term {
     }
 
     pub(crate) fn write_chars(&mut self, chars: &[char]) {
+        match self.ambiguous {
+            Ambiguous::Narrow => self.write_run::<false>(chars),
+            Ambiguous::Wide => {
+                std::hint::cold_path();
+                self.write_run::<true>(chars);
+            }
+        }
+    }
+
+    fn write_run<const WIDE: bool>(&mut self, chars: &[char]) {
         let mut rest = chars;
         while let Some(&first) = rest.first() {
-            let taken = self.write_span(rest);
+            let taken = self.write_span::<WIDE>(rest);
             if taken == 0 {
-                self.write_char(first);
+                self.write_one::<WIDE>(first);
                 rest = &rest[1..];
             } else {
                 rest = &rest[taken..];
@@ -94,7 +122,7 @@ impl Term {
         }
     }
 
-    fn write_span(&mut self, chars: &[char]) -> usize {
+    fn write_span<const WIDE: bool>(&mut self, chars: &[char]) -> usize {
         if !self.fast_print || self.cursor.pending_wrap {
             return 0;
         }
@@ -105,7 +133,7 @@ impl Term {
         let mut end = column;
         let mut taken = 0;
         for &c in chars {
-            let Some(span @ 1..) = width(c) else {
+            let Some(span @ 1..) = measure::<WIDE>(c) else {
                 break;
             };
             if end + span >= cols {
@@ -124,12 +152,23 @@ impl Term {
     }
 
     pub(crate) fn write_char(&mut self, c: char) {
+        match self.ambiguous {
+            Ambiguous::Narrow => self.write_one::<false>(c),
+            Ambiguous::Wide => self.write_one::<true>(c),
+        }
+    }
+
+    fn write_one<const WIDE: bool>(&mut self, c: char) {
         let c = if self.fast_print {
             c
         } else {
             self.charsets[self.shift].translate(c)
         };
-        let Some(width) = width(c) else {
+        let Some(width) = (if WIDE && !self.fast_print && self.charsets[self.shift].draws(c) {
+            Some(1)
+        } else {
+            measure::<WIDE>(c)
+        }) else {
             return;
         };
         if width == 0 {
@@ -200,12 +239,24 @@ impl Term {
 mod tests {
     use unicode_width::UnicodeWidthChar;
 
-    use super::width;
+    use super::{wide_width, width};
 
     #[test]
     fn width_matches_the_width_table_for_every_character() {
         for c in (0..=0x0010_FFFF).filter_map(char::from_u32) {
             assert_eq!(width(c), c.width(), "{c:?}");
+        }
+    }
+
+    #[test]
+    fn wide_width_matches_the_cjk_width_table_except_for_the_characters_that_scene_draws() {
+        for c in (0..=0x0010_FFFF).filter_map(char::from_u32) {
+            let expected = if matches!(c, '\u{2500}'..='\u{259F}' | '\u{E0B0}'..='\u{E0B3}') {
+                Some(1)
+            } else {
+                c.width_cjk()
+            };
+            assert_eq!(wide_width(c), expected, "{c:?}");
         }
     }
 }
