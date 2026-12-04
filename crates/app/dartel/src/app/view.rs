@@ -1,7 +1,6 @@
 use std::collections::VecDeque;
 use std::env;
 use std::error::Error;
-use std::mem;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -138,6 +137,7 @@ impl View {
             caret: None,
             clicks: None,
         };
+        view.arm(view.config.mouse.hide_while_typing);
         view.open(directory)?;
         Ok(view)
     }
@@ -256,11 +256,7 @@ impl View {
             self.window
                 .set_option_as_alt(option_as_alt(config.option_as_meta));
         }
-        if !config.mouse.hide_while_typing
-            && mem::replace(&mut self.hiding, Hiding::Off) == Hiding::Hidden
-        {
-            self.window.set_cursor_visible(true);
-        }
+        self.arm(config.mouse.hide_while_typing);
         self.config = config;
         self.caret = None;
         self.arrange();

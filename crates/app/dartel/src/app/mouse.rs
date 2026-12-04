@@ -93,14 +93,22 @@ impl View {
         }
     }
 
-    fn expose(&mut self) {
-        match self.hiding {
-            Hiding::Hidden => {
-                self.hiding = Hiding::Armed;
+    pub(super) fn arm(&mut self, enabled: bool) {
+        match (enabled, self.hiding) {
+            (true, Hiding::Off) => self.hiding = Hiding::Armed,
+            (false, Hiding::Hidden) => {
+                self.hiding = Hiding::Off;
                 self.window.set_cursor_visible(true);
             }
-            Hiding::Off if self.config.mouse.hide_while_typing => self.hiding = Hiding::Armed,
-            _ => {}
+            (false, _) => self.hiding = Hiding::Off,
+            (true, Hiding::Armed | Hiding::Hidden) => {}
+        }
+    }
+
+    fn expose(&mut self) {
+        if self.hiding == Hiding::Hidden {
+            self.hiding = Hiding::Armed;
+            self.window.set_cursor_visible(true);
         }
     }
 
