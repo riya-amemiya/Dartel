@@ -198,9 +198,10 @@ it, so open the one whose work matches the change.
   twice.
 - Write every reply, and the reasoning that the app shows, in plain Japanese
   that reads without the context of the conversation, also right after an
-  English pull request, commit, or file was written. A reply answers what was
-  asked and nothing else, so a turn in which nothing was asked has no reply
-  text at all, whatever the work in it did. Progress and completion reports,
+  English pull request, commit, file, or tool result was written or read. A
+  reply answers what was asked and nothing else, so a turn in which nothing
+  was asked has no reply text at all, whatever the work in it did. Progress
+  and completion reports,
   the state of CI or of a pull request and the news that one was opened or
   merged among them, its link included, even when it carries a rule, what
   was stopped, deleted, or left undone, causes, motives, excuses, apologies,
@@ -211,8 +212,9 @@ it, so open the one whose work matches the change.
   nobody asked for, are left out. Before
   sending, every sentence of the reply is checked against this list, and a
   sentence that matches is deleted, never sent with a note that it is one. A
-  prompt from the tool for visible output, or a hook that rejects a reply,
-  does not make one asked for, and the reply to it is the next tool call of
+  prompt from the tool for visible output or for a word on what is being
+  done, or a hook that rejects a reply, does not make one asked for, and the
+  reply to it is the next tool call of
   the ordered work or nothing, never a sentence that an earlier reply already
   said, and never the rejected reply translated or reworded, because a reply
   that nobody asked for is rewritten as an empty one. A reply to an order of
@@ -223,8 +225,8 @@ it, so open the one whose work matches the change.
 - The list of work the maintainer handed over stays the instruction until
   every item is merged. A pull request that the maintainer closed or refused
   is not merged and takes no item off the list, so its work is opened again
-  at once as a new pull request. Do not ask what to do next while an item
-  remains.
+  as a new pull request, at once or after the condition that the maintainer
+  named for it. Do not ask what to do next while an item remains.
 - macOS is the first priority. A change keeps both CI targets passing.
 - Measure throughput before and after touching the hot paths, which are
   `Parser::ground`, `Parser::csi`, `Term::write_ascii`, `Term::write_chars`,
