@@ -7,6 +7,26 @@ use winit::event::{ElementState, Ime, KeyEvent};
 use super::{Ask, BLINK, Mode, View};
 use crate::clipboard;
 use crate::input;
+use crate::session::Session;
+
+fn unsafe_lines(text: &str) -> Option<usize> {
+    text.chars().any(char::is_control).then(|| {
+        text.replace("\r\n", "\n")
+            .split_terminator(['\n', '\r'])
+            .count()
+    })
+}
+
+pub(super) fn send_text(session: &Session, text: &str) {
+    session.send(
+        if session.term().modes().contains(Modes::BRACKETED_PASTE) {
+            format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', ""))
+        } else {
+            text.replace("\r\n", "\r").replace('\n', "\r")
+        }
+        .into_bytes(),
+    );
+}
 
 impl View {
     pub(super) fn paste(&mut self) {
@@ -31,25 +51,26 @@ impl View {
                 .query
                 .extend(text.chars().filter(|character| !character.is_control()));
             self.find();
+        } else if self.config.paste.confirm
+            && let Some(lines) = unsafe_lines(text)
+            && !self
+                .session()
+                .term()
+                .modes()
+                .contains(Modes::BRACKETED_PASTE)
+        {
+            self.confirm(Ask::Paste {
+                id: self.session().id(),
+                text: text.to_owned(),
+                lines,
+            });
         } else {
             self.type_text(text);
         }
     }
 
     pub(super) fn type_text(&self, text: &str) {
-        self.session().send(
-            if self
-                .session()
-                .term()
-                .modes()
-                .contains(Modes::BRACKETED_PASTE)
-            {
-                format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', ""))
-            } else {
-                text.replace("\r\n", "\r").replace('\n', "\r")
-            }
-            .into_bytes(),
-        );
+        send_text(self.session(), text);
     }
 
     pub(super) fn key(&mut self, event: &KeyEvent) {
@@ -144,7 +165,8 @@ impl View {
                 search.query.push_str(text);
                 self.find();
             }
-            (Some(Ask::Close(_) | Ask::Window), _) | (None, Some(Mode::Copy(_))) => {}
+            (Some(Ask::Close(_) | Ask::Window | Ask::Paste { .. }), _)
+            | (None, Some(Mode::Copy(_))) => {}
             #[cfg(target_os = "macos")]
             (Some(Ask::Quit), _) => {}
             (None, None) => return false,
@@ -176,5 +198,55 @@ impl View {
             self.type_text(&input::dropped(path));
         }
         self.window.request_redraw();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unsafe_lines;
+
+    #[test]
+    fn text_without_control_characters_is_safe() {
+        assert_eq!(unsafe_lines("echo \u{3042} 'a b'"), None);
+    }
+
+    #[test]
+    fn text_with_a_newline_counts_its_lines() {
+        assert_eq!(unsafe_lines("ls\nrm -rf build\n"), Some(2));
+    }
+
+    #[test]
+    fn text_with_a_line_after_the_last_newline_counts_that_line() {
+        assert_eq!(unsafe_lines("ls\npwd"), Some(2));
+    }
+
+    #[test]
+    fn carriage_return_and_newline_count_as_one_line_break() {
+        assert_eq!(unsafe_lines("ls\r\npwd\r\n"), Some(2));
+    }
+
+    #[test]
+    fn lone_carriage_return_counts_as_a_line_break() {
+        assert_eq!(unsafe_lines("ls\rpwd"), Some(2));
+    }
+
+    #[test]
+    fn empty_lines_count() {
+        assert_eq!(unsafe_lines("ls\n\npwd"), Some(3));
+    }
+
+    #[test]
+    fn tab_makes_text_of_one_line_unsafe() {
+        assert_eq!(unsafe_lines("a\tb"), Some(1));
+    }
+
+    #[test]
+    fn escape_makes_text_unsafe() {
+        assert_eq!(unsafe_lines("\x1b[31mred"), Some(1));
+    }
+
+    #[test]
+    fn c1_control_character_makes_text_unsafe() {
+        assert_eq!(unsafe_lines("a\u{85}b"), Some(1));
     }
 }

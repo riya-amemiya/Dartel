@@ -96,9 +96,9 @@ Dartel/
 │   │           │   ├── copy_mode.rs # Copy mode, its caret, keys, and selection
 │   │           │   ├── draw.rs   # Redraw of a window and the time of its next frame
 │   │           │   ├── handler.rs # ApplicationHandler of winit
-│   │           │   ├── keyboard.rs # Key events, IME, paste of the clipboard and of the primary selection, dropped files
+│   │           │   ├── keyboard.rs # Key events, IME, paste of the clipboard and of the primary selection, the check that asks before an unsafe paste, dropped files
 │   │           │   ├── mouse.rs  # Pointer, its shape, and hiding it while typing, link hover, mouse reports, wheel, clicks on the tab bar, long press on a tab, middle click paste
-│   │           │   ├── prompt.rs # Prompts that save and load the settings with a notice for each error or warning of a load, rename a tab, and ask before closing
+│   │           │   ├── prompt.rs # Prompts that save and load the settings with a notice for each error or warning of a load, rename a tab, ask before closing, and paste after the question
 │   │           │   ├── search.rs # Search prompt
 │   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy, the primary selection on Linux
 │   │           │   ├── shortcuts.rs # Match of a key event with the shortcut of an action

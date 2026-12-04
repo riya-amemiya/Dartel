@@ -287,7 +287,9 @@ impl View {
 
     pub(super) fn close(&mut self, index: usize) {
         let session = self.tabs.remove(index).session;
-        if matches!(self.ask, Some(Ask::Close(id) | Ask::Rename { id, .. }) if id == session.id()) {
+        if let Some(Ask::Close(id) | Ask::Rename { id, .. } | Ask::Paste { id, .. }) = self.ask
+            && id == session.id()
+        {
             self.ask = None;
         }
         session.close();

@@ -5,6 +5,7 @@ use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
 use super::calls::named;
+use super::keyboard::send_text;
 use super::{Ask, Request, Transfer, View};
 use crate::reload;
 use crate::words::words;
@@ -93,6 +94,11 @@ impl View {
                     }
                 }
                 Some(Ask::Window) => self.close_tabs(),
+                Some(Ask::Paste { id, text, .. }) => {
+                    if let Some(index) = self.position(id) {
+                        send_text(&self.tabs[index].session, &text);
+                    }
+                }
                 #[cfg(target_os = "macos")]
                 Some(Ask::Quit) => self.request = Some(Request::Quit),
                 None => {}
@@ -112,7 +118,7 @@ impl View {
                     line.push_str(text);
                 }
             }
-            (_, Some(Ask::Close(_) | Ask::Window) | None) => {}
+            (_, Some(Ask::Close(_) | Ask::Window | Ask::Paste { .. }) | None) => {}
             #[cfg(target_os = "macos")]
             (_, Some(Ask::Quit)) => {}
         }

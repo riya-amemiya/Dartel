@@ -42,7 +42,7 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 
 `read ID` prints the last lines of the tab, as many as the screen has, without blank lines at the bottom. `--lines N` prints the last `N` rows, reaching into the scrollback, and a wrapped line is printed without a break. `--output` prints the output of the last command instead and fails when the tab has none. It needs shell integration.
 
-`send ID TEXT...` types the words, joined by single spaces, into the tab byte for byte, as if typed on the keyboard. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are, so `"$DARTEL_BIN" send 3 $'\x03'` in zsh or bash sends Ctrl+C. It fails for a tab whose shell has exited.
+`send ID TEXT...` types the words, joined by single spaces, into the tab byte for byte, as if typed on the keyboard. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are, so `"$DARTEL_BIN" send 3 $'\x03'` in zsh or bash sends Ctrl+C. It is not a paste, so the question that the setting `paste.confirm` asks before a paste never stops it. It fails for a tab whose shell has exited.
 
 `open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last. `--cwd DIR` starts it in `DIR`. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
 

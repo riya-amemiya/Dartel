@@ -103,9 +103,20 @@
   link lookup runs at most once per cell. `View::aimed` takes the point under
   the pointer before it locks the terminal for `Term::link_at`, because
   `View::pointed` locks it too and the mutex is not reentrant.
-- `Ask::Rename` and `Ask::Close` name the tab by its session id, so a tab
-  that moves or closes in between never takes the answer of another, and
-  `View::close` drops either when its tab closes.
+- `Ask::Rename`, `Ask::Close`, and `Ask::Paste` name the tab by its session
+  id, so a tab that moves or closes in between never takes the answer of
+  another, and `View::close` drops each when its tab closes.
+- Every paste into a tab goes through `View::paste_text`: the Paste action
+  of the shortcut, the menu bar, the context menu, and the command palette
+  through `View::paste`, and the middle click on Linux through
+  `View::paste_primary`. While `Config::paste` has `confirm` set, it puts
+  `Ask::Paste` with the text and its line count in `View::ask` instead of
+  sending text that `unsafe_lines` finds a control character in, unless the
+  active tab has `Modes::BRACKETED_PASTE`. Enter sends the text to that tab
+  through `send_text`, which reads the mode again, and Escape drops it. A
+  new way to paste calls `View::paste_text`. `View::type_text` and
+  `send_text` never ask, because Run Command Again, a dropped file, and
+  `dartel send` are not pastes.
 - The close request of a window and Quit Dartel on macOS ask on the banner
   before they close a busy tab. The close request runs `View::close_window`,
   and Quit Dartel is a menu item of its own that sends `Signal::Quit` to

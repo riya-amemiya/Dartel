@@ -61,7 +61,7 @@ ok 41 tests
 /Users/me/src/app %
 ```
 
-`dartel send ID TEXT...` types the words, joined by single spaces, into the tab as if they were typed on the keyboard, byte for byte. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are, so `dartel send 3 $'\x03'` in zsh or bash sends Ctrl+C. A tab whose shell has exited takes no text, and `send` fails for it with status 1.
+`dartel send ID TEXT...` types the words, joined by single spaces, into the tab as if they were typed on the keyboard, byte for byte. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are, so `dartel send 3 $'\x03'` in zsh or bash sends Ctrl+C. `send` is not a paste, so it never waits for the question of `paste.confirm` and never wraps the text in bracketed paste markers. A tab whose shell has exited takes no text, and `send` fails for it with status 1.
 
 ```sh
 dartel send 3 --enter 'git status --short'

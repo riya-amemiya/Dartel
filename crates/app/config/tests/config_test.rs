@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
     Action, Config, CursorShape, Error, Hold, Issue, Key, Keys, Language, Ligatures, Locations,
-    Meta, Modifiers, Mouse, Named, Parsed, Shortcut, Warning, active, expand, keep, load, save,
-    toml,
+    Meta, Modifiers, Mouse, Named, Parsed, Paste, Shortcut, Warning, active, expand, keep, load,
+    save, toml,
 };
 
 const MACOS_SHORTCUTS: [&str; 35] = [
@@ -97,6 +97,9 @@ enabled = false
 
 [clipboard]
 read = false
+
+[paste]
+confirm = true
 
 [font]
 family = \"Test Mono\"
@@ -597,6 +600,94 @@ fn with_rejects_text_for_the_clipboard_read_setting() {
     assert_eq!(
         refused("clipboard.read", "yes"),
         "`clipboard.read` must be true or false"
+    );
+}
+
+#[test]
+fn default_config_confirms_an_unsafe_paste() {
+    assert!(Config::default().paste.confirm);
+}
+
+#[test]
+fn upgraded_config_pastes_without_confirmation() {
+    assert!(!Config::upgraded().paste.confirm);
+}
+
+#[test]
+fn paste_confirm_setting_is_read() {
+    assert!(!parse("[paste]\nconfirm = false").unwrap().paste.confirm);
+}
+
+#[test]
+fn paste_confirm_setting_stays_on_when_the_key_is_absent() {
+    assert!(
+        parse("[paste]\n[clipboard]\nread = true")
+            .unwrap()
+            .paste
+            .confirm
+    );
+}
+
+#[test]
+fn paste_confirm_setting_that_is_not_a_boolean_is_rejected() {
+    for value in ["0", "\"false\"", "[false]"] {
+        assert_eq!(
+            rejected(&format!("[paste]\nconfirm = {value}")),
+            refusal(2, "`paste.confirm` must be true or false")
+        );
+    }
+}
+
+#[test]
+fn misspelled_paste_key_is_rejected_with_a_suggestion() {
+    assert_eq!(
+        rejected("[paste]\nconfrim = false"),
+        refusal(
+            2,
+            "unknown key `paste.confrim`, did you mean `paste.confirm`?"
+        )
+    );
+}
+
+#[test]
+fn to_toml_writes_the_paste_section_after_the_clipboard_section() {
+    let config = Config {
+        paste: Paste { confirm: false },
+        ..sample()
+    };
+    assert!(
+        config
+            .to_toml()
+            .contains("\n[clipboard]\nread = false\n\n[paste]\nconfirm = false\n\n[font]\n")
+    );
+}
+
+#[test]
+fn written_paste_confirm_setting_reads_back_as_the_same_config() {
+    for confirm in [false, true] {
+        let config = Config {
+            paste: Paste { confirm },
+            ..sample()
+        };
+        assert_eq!(parse(&config.to_toml()), Ok(config));
+    }
+}
+
+#[test]
+fn settings_show_the_paste_confirm_setting() {
+    assert_eq!(value(&sample(), "paste.confirm"), "true");
+}
+
+#[test]
+fn with_turns_off_the_paste_confirm_setting() {
+    assert!(!changed("paste.confirm", "false").paste.confirm);
+}
+
+#[test]
+fn with_rejects_text_for_the_paste_confirm_setting() {
+    assert_eq!(
+        refused("paste.confirm", "no"),
+        "`paste.confirm` must be true or false"
     );
 }
 
@@ -2731,6 +2822,7 @@ fn encoded_config_decodes_to_the_same_config() {
         language: Language::Japanese,
         control: true,
         clipboard_read: true,
+        paste: Paste { confirm: false },
         option_as_meta: Meta::Both,
         font_family: "\u{30e1}\u{30a4}\u{30ea}\u{30aa}".to_owned(),
         font_fallback: vec!["IPAGothic".to_owned(), "\u{6587}\u{6cc9}".to_owned()],
@@ -2808,6 +2900,15 @@ fn encoded_control_setting_decodes_to_the_same_config() {
 fn encoded_clipboard_read_setting_decodes_to_the_same_config() {
     let config = Config {
         clipboard_read: true,
+        ..sample()
+    };
+    assert_eq!(Config::decode(&config.encode()), Some(config));
+}
+
+#[test]
+fn encoded_paste_confirm_setting_decodes_to_the_same_config() {
+    let config = Config {
+        paste: Paste { confirm: false },
         ..sample()
     };
     assert_eq!(Config::decode(&config.encode()), Some(config));
@@ -3109,6 +3210,7 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
         "interface.language",
         "control.enabled",
         "clipboard.read",
+        "paste.confirm",
         "font.family",
         "font.fallback",
         "font.size",

@@ -44,6 +44,15 @@ flowchart LR
   one byte in the state file, `0` or `1`. `Session::spawn` and
   `View::apply` pass it to `Term::set_clipboard_read`, so an OSC 52 query is
   recorded only while it is on.
+- `Config::paste` is the `[paste]` section, a `Paste` that holds `confirm`,
+  `[paste] confirm`, a boolean, and a record of one byte in the state file,
+  `0` or `1`, with id 20 after the record of the ligatures. It is a struct of its
+  own because clippy pedantic refuses a fourth `bool` field in `Config`. A
+  fresh install takes `true`, and a file without the record, a layout of
+  0.2.0 to 0.7.2 included, or with a byte other than `0` and `1`, takes
+  `false`, the paste of earlier versions. `View::paste_text` reads it from
+  `View::config`, as [Input](input.md) describes, so a load or a change
+  applies to the next paste of every window.
 - `Config::option_as_meta` is `[keyboard] option-as-meta`, one of `"left"`,
   `"right"`, `"both"`, and `"none"`, which are `Meta::Left`, `Meta::Right`,
   `Meta::Both`, and `Meta::Neither`, and a record of one byte in the state
@@ -208,7 +217,8 @@ flowchart LR
   one byte of the state file.
 - `Config::encode` writes `DARTEL` and the byte 1, a record for each field of
   `Config` in the order of their ids, a record for each action, and then the
-  records 16 to 19 of the shell settings. A record
+  records 16 to 19 of the shell settings, 25 to 27 of the cell and the
+  ligatures, and 20 of the paste confirmation. A record
   is a `u16` id and a `u32` length, both little-endian, and the value. Numbers
   are little-endian, a color is three bytes, the fallback fonts are one byte
   for the count and then a length byte and the UTF-8 bytes of each name, and
@@ -226,6 +236,7 @@ flowchart LR
     actions --> hold["id 16, length 1, hold"]
     hold --> shell["ids 17 to 19, the program, the arguments, and the directory"]
     shell --> cell["ids 25 to 27, the cell height, the cell width, and the ligatures"]
+    cell --> confirm["id 20, length 1, paste confirm"]
 ```
 
 - `Config::decode` starts from `Config::upgraded`, the values that a kept

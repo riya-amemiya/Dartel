@@ -63,8 +63,8 @@
   `View::paste_primary`, and `Job::Select` exist only on Linux, so the left
   release and the middle press do on macOS what they did before.
 - A settings prompt, the prompt with the title of a tab, and the questions
-  before closing a busy tab or window and before quitting, which share
-  `View::ask`, take keys before the search prompt, and the search prompt takes them before the shell. A question takes
+  before closing a busy tab or window, before quitting, and before an unsafe
+  paste, which share `View::ask`, take keys before the search prompt, and the search prompt takes them before the shell. A question takes
   Enter and Escape and drops other keys and text. Copy mode takes keys at the
   place of the search prompt, after the shortcuts, so its own shortcut leaves
   it. While it is open, no key, IME text, or dropped file reaches the shell.
@@ -128,7 +128,25 @@
   pointer is hidden and puts it back when the pointer is shown.
 - When the application enabled bracketed paste, paste removes `ESC` from the
   text and wraps it in the markers. Otherwise it converts line breaks to
-  carriage returns.
+  carriage returns. `send_text` does both for one session, and
+  `View::type_text` calls it for the active tab.
+- `View::paste_text` is the one function that every paste reaches: the Paste
+  action, whether it comes from the shortcut, the menu bar, the context
+  menu, or the command palette, reads the clipboard in `View::paste`, and the
+  middle click on Linux reads the primary selection in `View::paste_primary`.
+  Outside the search prompt, while `paste.confirm` is on and the active tab
+  has not enabled bracketed paste, text in which `unsafe_lines` finds a
+  control character, a newline, a carriage return, a tab, an escape, or a C1
+  control among them, becomes `Ask::Paste` with the session id of the tab,
+  the text, and its number of lines, where `\r\n`, `\n`, and a lone `\r` each
+  end a line and a line break at the end starts no new line. The banner
+  shows the count, Enter sends the text to the tab with that id through
+  `send_text`, and Escape drops it, so a tab switch in between never pastes
+  into another tab. Another unsafe paste while the question shows replaces
+  it. Text
+  without control characters, a tab with bracketed paste, and the setting
+  off go to `View::type_text` at once. `dartel send`, Run Command Again, and
+  a dropped file do not pass `View::paste_text` and never ask.
 - While the search prompt is open and neither the command palette nor a
   settings prompt covers it, `View::paste_text` adds the pasted text to the
   query without its control characters and runs `View::find`, as a typed

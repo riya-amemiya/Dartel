@@ -140,11 +140,17 @@ pub struct Mouse {
     pub hide_while_typing: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Paste {
+    pub confirm: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub language: Language,
     pub control: bool,
     pub clipboard_read: bool,
+    pub paste: Paste,
     pub option_as_meta: Meta,
     pub font_family: String,
     pub font_fallback: Vec<String>,
@@ -177,6 +183,7 @@ impl Default for Config {
             language: Language::English,
             control: false,
             clipboard_read: false,
+            paste: Paste { confirm: true },
             option_as_meta: Meta::Left,
             font_family: FONT_FAMILY.into(),
             font_fallback: Vec::new(),
