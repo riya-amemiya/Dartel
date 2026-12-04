@@ -1667,7 +1667,7 @@ fn encode_writes_no_change_record_without_changes() {
 fn encode_writes_one_change_record_for_each_change_after_the_paste_confirmation() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[25 + Action::ALL.len()..],
+        records[27 + Action::ALL.len()..],
         [
             (PASTE_CONFIRM, vec![0]),
             change_record("font.size", "13"),
@@ -1680,7 +1680,7 @@ fn encode_writes_one_change_record_for_each_change_after_the_paste_confirmation(
 fn encode_writes_a_change_as_the_length_of_its_key_its_key_and_its_value_before() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[26 + Action::ALL.len()],
+        records[28 + Action::ALL.len()],
         (CHANGE, b"\x09font.size13".to_vec())
     );
 }
