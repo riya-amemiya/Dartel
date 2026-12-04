@@ -5,8 +5,8 @@ use dartel_color::Rgb;
 use crate::keys::{Action, Fault, Shortcut, chord};
 use crate::toml::{self, Entry, Table, Value};
 use crate::{
-    COLUMNS, Config, FALLBACK_NAMES, FONT_SIZE, LINES, Language, NAME_BYTES, PADDING, SCROLLBACK,
-    SHADES,
+    COLUMNS, Config, FALLBACK_NAMES, FONT_SIZE, LINES, Language, Meta, NAME_BYTES, PADDING,
+    SCROLLBACK, SHADES,
 };
 
 fn shortcut(section: &str, entry: &Entry<'_>) -> Result<Option<Shortcut>, toml::Error> {
@@ -90,6 +90,14 @@ fn language(section: &str, entry: &Entry<'_>) -> Result<Language, toml::Error> {
     .ok_or_else(|| invalid(section, entry, "\"en\" or \"ja\""))
 }
 
+fn meta(section: &str, entry: &Entry<'_>) -> Result<Meta, toml::Error> {
+    match &entry.value {
+        Value::String(text) => Meta::ALL.into_iter().find(|meta| meta.code() == text),
+        _ => None,
+    }
+    .ok_or_else(|| invalid(section, entry, "\"left\", \"right\", \"both\", or \"none\""))
+}
+
 fn integer(
     section: &str,
     entry: &Entry<'_>,
@@ -153,6 +161,7 @@ impl Config {
                 "font" => self.font(table("", entry)?)?,
                 "window" => self.window(table("", entry)?)?,
                 "scrollback" => self.history(table("", entry)?)?,
+                "keyboard" => self.keyboard(table("", entry)?)?,
                 "colors" => self.colors(table("", entry)?)?,
                 "keys" => self.keys(table("", entry)?)?,
                 _ => return Err(unknown("", entry)),
@@ -220,6 +229,16 @@ impl Config {
             match &*entry.key {
                 "lines" => self.scrollback = integer("scrollback.", entry, &SCROLLBACK)? as u32,
                 _ => return Err(unknown("scrollback.", entry)),
+            }
+        }
+        Ok(())
+    }
+
+    fn keyboard(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+        for entry in table.entries() {
+            match &*entry.key {
+                "option-as-meta" => self.option_as_meta = meta("keyboard.", entry)?,
+                _ => return Err(unknown("keyboard.", entry)),
             }
         }
         Ok(())

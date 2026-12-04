@@ -11,11 +11,11 @@ dartel config load [FILE]
 
 `dartel config load` also reaches every Dartel that is running, whether it runs in one of their tabs or in another terminal, and each of them applies the kept result to all of its windows at once, as a load in a window does. Each running Dartel listens on a socket of its own, `reload-PID.sock` in the directory of the kept result, where `PID` is its process id. Only the user can read and write the socket and the directory, which Dartel creates when it is missing. The command connects to every such socket after it has kept the result. A connection carries no data and only tells that Dartel to read the kept result again, and Dartel changes nothing when it is the same as the settings in use. The command removes the file of a socket whose Dartel is gone, and a socket it cannot reach never fails the load. When a Dartel cannot open its socket, for example because the path is longer than a Unix socket path can be, it prints the reason to standard error at start and keeps its settings until a load in its window or the next start. Dartel removes its socket file when it exits.
 
-In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the colors, the shortcuts, and clipboard reading to every open window at once. The scrollback limit applies to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
+In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the colors, the shortcuts, clipboard reading, and the Option keys that are Meta to every open window at once. The scrollback limit applies to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
 
-Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so does Settings… in the Dartel menu. It shows every key below as a control.
+Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so does Settings… in the Dartel menu. It shows every key below as a control, except `keyboard.option-as-meta`, which it shows only on macOS.
 
-- The language and the font family are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button.
+- The language, Option as Meta, and the font family are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button.
 - The control socket and clipboard reading are checkboxes.
 - Claude Code skill under General has an Export button. It writes a Claude Code skill that describes the `dartel` subcommands to `.claude/skills/dartel/SKILL.md` in the directory named by `HOME`, creates the directories that are missing, and replaces the file when it exists, so pressing the button again puts back the text of the running Dartel. Under the button, the window shows the path it wrote, or the error in English. The button changes no setting.
 - The sizes and the scrollback limit are number fields that change by dragging or by typing.
@@ -50,6 +50,9 @@ padding = 8.0
 
 [scrollback]
 lines = 10000
+
+[keyboard]
+option-as-meta = "left"
 
 [colors]
 foreground = "#E0E0E0"
@@ -124,6 +127,7 @@ copy-mode = "cmd+shift+x"
 | `window.lines` | 1 to 1000 | 24 |
 | `window.padding` | 0 to 64 | 8 |
 | `scrollback.lines` | 0 to 1000000 | 10000 |
+| `keyboard.option-as-meta` | `"left"`, `"right"`, `"both"`, or `"none"`, the Option keys that are Meta on macOS, as described in [Keyboard](keyboard.md). Linux keeps it and ignores it | `"left"` |
 | `colors.*` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored | The values above |
 | `keys.*` | A shortcut as described in [Shortcuts](shortcuts.md), or `""` for none | The values above on macOS, with `ctrl+shift` in place of `cmd` on Linux |
 

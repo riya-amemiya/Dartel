@@ -39,6 +39,13 @@ flowchart LR
   one byte in the state file, `0` or `1`. `Session::spawn` and
   `View::apply` pass it to `Term::set_clipboard_read`, so an OSC 52 query is
   recorded only while it is on.
+- `Config::option_as_meta` is `[keyboard] option-as-meta`, one of `"left"`,
+  `"right"`, `"both"`, and `"none"`, which are `Meta::Left`, `Meta::Right`,
+  `Meta::Both`, and `Meta::Neither`, and a record of one byte in the state
+  file, the index of the value in `Meta::ALL`. Its default and its upgrade
+  value are both `Meta::Left`, the Option key that earlier versions made
+  Meta. Every platform parses, keeps, and writes it, and only macOS reads it,
+  as [Input](input.md) describes.
 
 - `parse` of `dartel-toml` is a single pass over the bytes of the input. Keys and
   unescaped strings borrow from the input. A table is a vector of entries in
@@ -80,7 +87,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     header["DARTEL 01"] --> language["id 1, length 1, language"]
-    language --> more["ids 2 to 14, one for each other field"]
+    language --> more["ids 2 to 14 and 29, one for each other field"]
     more --> paste["id 15, length 7, modifiers, key, paste"]
     paste --> actions["id 15 for each other action"]
 ```
@@ -114,7 +121,8 @@ flowchart LR
 - A load in a window is applied to every window. Each one rebuilds its
   `Scene` for the font, the fallback fonts, and the padding, sets the palette
   and clipboard reading of every `Term` through `Term::set_palette` and
-  `Term::set_clipboard_read`, and resizes every session. It
+  `Term::set_clipboard_read`, on macOS sets the Option keys that are Meta
+  when they changed, and resizes every session. It
   replaces `View::config`, and the next key event reads the new shortcuts from
   it. `App` keeps the loaded `Config` too, so windows opened later use it.
   The scrollback limit applies to tabs opened after the load, and the window

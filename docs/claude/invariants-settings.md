@@ -70,6 +70,15 @@
   fails without it, so a new subcommand adds its section to the skill in the
   same change. The button writes no setting, so it changes neither `Config`
   nor the state file.
+- `Config::option_as_meta` is read only on macOS, in two places that must
+  name the same Option keys: the `OptionAsAlt` that `view::attributes` gives
+  a new window and `View::apply` sets again after a load, which makes winit
+  drop the character that Option types, and `input::held`, which decides
+  whether a key carries Meta. A key that one of them treats as Meta and the
+  other does not sends ESC before an Option character, or a plain character
+  without ESC. On Linux, Alt is Meta whatever the setting holds, the settings
+  window builds no control for it, and its `Words` fields exist only on
+  macOS.
 - `Config::font_fallback` holds at most 16 names of 1 to 255 bytes, because
   the state file stores the count and each length in one byte. `from_toml`
   rejects anything else, and `Config::decode` keeps the upgrade value for a
