@@ -200,8 +200,9 @@ it, so open the one whose work matches the change.
   that reads without the context of the conversation. A reply answers what
   was asked and nothing else. Progress and completion reports, the state of
   CI or of a pull request among them, causes, motives, excuses, apologies,
-  admissions of a mistake, agreement with a complaint, announcements of what
-  the next replies will or will not say, and descriptions of a rule or of a
+  admissions of a mistake, agreement with a complaint, running commentary on
+  work in progress, plans for the next steps, announcements of what the next
+  replies will or will not say, and descriptions of a rule or of a
   change made to prevent a repeat, that nobody asked for, are left out.
   Before sending, every sentence of the reply is checked against this list,
   and a sentence that matches is deleted, never sent with a note that it is
