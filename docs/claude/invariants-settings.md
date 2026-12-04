@@ -4,9 +4,42 @@
   state file through `Config::decode`. The settings window checks a shortcut
   and a typed color code through `Config::with`, which runs a one-key TOML
   document through the section functions of `from_toml`, so the window and a
-  load reject the same shortcuts and colors with the same message. A change
-  to the fields of `Config` changes the layout of the state file, so change
-  the last byte of `MAGIC` with it.
+  load reject the same shortcuts and colors with the same message.
+- The state file is `DARTEL` and the byte 1, followed by one record for each
+  field of `Config` and one for each action. A record is a little-endian
+  `u16` id, a little-endian `u32` length, and that many bytes. A new field of
+  `Config` takes the next unused id in the `id` module of `state.rs`, and an
+  id is never given to another field, even after its own field is removed.
+  `Config::decode` skips a record with an unknown id and the shortcut of an
+  unknown action, so a file that a later Dartel kept still reads. A shortcut
+  record holds the two bytes of the shortcut and the name of its action from
+  `ACTION_NAMES`, so adding, removing, or reordering actions keeps the other
+  shortcuts. `Config::decode` reads every shortcut record before it gives an
+  action without one its upgrade shortcut, and an action whose shortcut is
+  already held gets none, so the later of two actions with one shortcut loses
+  it.
+- A setting has two values. Its default in `Config::default` is what a fresh
+  install without a state file gets. Its upgrade value in `Config::upgraded`
+  is what a state file without its record gets, the layouts of 0.2.0 to 0.7.2
+  included. `Config::decode` starts from `Config::upgraded` and keeps the
+  upgrade value of a setting whose record it cannot read or whose value is
+  out of range. A pull request that adds a setting or an action defines both
+  values. A setting that turns on a new behavior has the behavior turned off
+  as its upgrade value, so an upgrade from an earlier Dartel keeps behaving
+  as before while a fresh install gets the behavior.
+- A change to what the bytes of an existing record mean, such as another unit
+  or another encoding of a value, or a renamed action, needs a migration on
+  read in `Config::decode` that turns the earlier bytes into the new meaning,
+  and a `dartel config migrate` subcommand that rewrites a kept file with it.
+  The first change of that kind adds both.
+- `Config::decode` still reads the layouts that 0.2.0 to 0.7.2 wrote, which
+  start with `DARTEL`, the byte 0, and the byte `0x04`, `0x0b`, or `0x0d`,
+  and rejects such a file whole when a value in it is out of range, as those
+  versions did. `active` rewrites a file of those layouts as records at once,
+  and leaves a file of records and a file it cannot read as they are. `keep`
+  writes the state file to a temporary file in the same directory, syncs it,
+  and renames it over the old one, so a crash leaves the old file or the new
+  one and never part of one.
 - The settings window edits `Settings::draft` and hands it to `App` only when
   no control is being dragged. `App::adopt` keeps the state file and runs
   `App::apply`, the path of a load, so every window, the menu bar, and the
@@ -36,10 +69,11 @@
   `main.rs` names, and `text_names_every_subcommand_of_usage` in `skill.rs`
   fails without it, so a new subcommand adds its section to the skill in the
   same change. The button writes no setting, so it changes neither `Config`
-  nor `MAGIC`.
+  nor the state file.
 - `Config::font_fallback` holds at most 16 names of 1 to 255 bytes, because
   the state file stores the count and each length in one byte. `from_toml`
-  and `decode` reject anything else.
+  rejects anything else, and `Config::decode` keeps the upgrade value for a
+  record that holds anything else.
 - On macOS, `App::resumed` installs the menu bar of `menu::Bar`, and
   `Bar::bind` gives each item the shortcut of its action from `Config::keys`,
   again after every load. A menu item sends `Signal::Menu` through the event
@@ -54,7 +88,7 @@
   `Action` has an entry in `ACTION_NAMES`, `Action::ALL`, and `DEFAULT_KEYS`
   at the same index, an arm in `View::perform`, an item in `menu.rs`, whose id
   is the name of the action, and a label at the same index in
-  `Words::actions` of both languages. Adding one changes the layout of the
+  `Words::actions` of both languages. Adding one adds a shortcut record to the
   state file, and the command palette lists it without other changes. No two
   actions share a shortcut after a load or a decode.
 - The command palette runs an action through `View::perform`, never through a

@@ -233,12 +233,6 @@ fn refused(key: &str, value: &str) -> String {
     sample().with(key, value).unwrap_err().message
 }
 
-fn patched(offset: usize, bytes: &[u8]) -> Vec<u8> {
-    let mut encoded = sample().encode();
-    encoded[offset..offset + bytes.len()].copy_from_slice(bytes);
-    encoded
-}
-
 #[test]
 fn default_config_carries_the_default_palette() {
     assert_eq!(Config::default().palette(), Palette::default());
@@ -1292,62 +1286,12 @@ fn encoded_keys_decode_to_the_same_keys() {
 }
 
 #[test]
-fn encode_writes_two_bytes_for_each_action_before_the_font_family() {
-    let encoded = sample().encode();
-    assert_eq!(encoded.len(), 159 + "Test Mono".len());
-    assert_eq!(&encoded[89..91], &[6, b'v']);
-    assert_eq!(&encoded[139..147], &[4, 0x84, 4, 0x85, 6, b'r', 6, b',']);
-}
-
-#[test]
-fn encode_writes_the_command_palette_shortcut_after_the_settings_shortcut() {
-    assert_eq!(&sample().encode()[147..149], &[6, b'p']);
-}
-
-#[test]
-fn encode_writes_no_shortcut_for_filter_output_and_rerun_command() {
-    assert_eq!(&sample().encode()[149..153], &[0, 0, 0, 0]);
-}
-
-#[test]
-fn encode_writes_the_copy_mode_shortcut_after_the_rerun_command_shortcut() {
-    assert_eq!(&sample().encode()[153..155], &[6, b'x']);
-}
-
-#[test]
-fn encode_writes_the_language_after_the_shortcuts() {
-    let encoded = Config {
-        language: Language::Japanese,
-        ..sample()
-    }
-    .encode();
-    assert_eq!(encoded[155], 1);
-    assert_eq!(sample().encode()[155], 0);
-}
-
-#[test]
 fn encoded_language_decodes_to_the_same_language() {
     let config = Config {
         language: Language::Japanese,
         ..sample()
     };
     assert_eq!(Config::decode(&config.encode()), Some(config));
-}
-
-#[test]
-fn decode_rejects_an_unknown_language() {
-    assert_eq!(Config::decode(&patched(155, &[2])), None);
-}
-
-#[test]
-fn encode_writes_the_control_setting_after_the_language() {
-    let encoded = Config {
-        control: true,
-        ..sample()
-    }
-    .encode();
-    assert_eq!(encoded[156], 1);
-    assert_eq!(sample().encode()[156], 0);
 }
 
 #[test]
@@ -1360,22 +1304,6 @@ fn encoded_control_setting_decodes_to_the_same_config() {
 }
 
 #[test]
-fn decode_rejects_a_control_byte_other_than_zero_or_one() {
-    assert_eq!(Config::decode(&patched(156, &[2])), None);
-}
-
-#[test]
-fn encode_writes_the_clipboard_read_setting_after_the_control_setting() {
-    let encoded = Config {
-        clipboard_read: true,
-        ..sample()
-    }
-    .encode();
-    assert_eq!(encoded[157], 1);
-    assert_eq!(sample().encode()[157], 0);
-}
-
-#[test]
 fn encoded_clipboard_read_setting_decodes_to_the_same_config() {
     let config = Config {
         clipboard_read: true,
@@ -1385,158 +1313,12 @@ fn encoded_clipboard_read_setting_decodes_to_the_same_config() {
 }
 
 #[test]
-fn decode_rejects_a_clipboard_read_byte_other_than_zero_or_one() {
-    assert_eq!(Config::decode(&patched(157, &[2])), None);
-}
-
-#[test]
-fn encode_writes_the_new_window_shortcut_after_the_close_tab_shortcut() {
-    assert_eq!(&sample().encode()[103..107], &[6, b'w', 6, b'n']);
-}
-
-#[test]
-fn encode_writes_the_tab_cycling_shortcuts_after_the_new_window_shortcut() {
-    assert_eq!(&sample().encode()[107..111], &[6, 0x82, 6, 0x83]);
-}
-
-#[test]
-fn encode_writes_the_fallback_fonts_with_their_lengths_before_the_font_family() {
-    let encoded = Config {
-        font_fallback: vec!["IPA".to_owned(), "Unifont".to_owned()],
-        ..sample()
-    }
-    .encode();
-    assert_eq!(&encoded[158..171], b"\x02\x03IPA\x07Unifont");
-    assert_eq!(&encoded[171..], b"Test Mono");
-}
-
-#[test]
 fn encoded_fallback_fonts_at_the_limits_decode_to_the_same_config() {
     let config = Config {
         font_fallback: vec!["x".repeat(255); 16],
         ..sample()
     };
     assert_eq!(Config::decode(&config.encode()), Some(config));
-}
-
-#[test]
-fn decode_rejects_a_truncated_state() {
-    let encoded = sample().encode();
-    for length in [0, 7, 15, 23, 25, 27, 31, 88, 154, 155, 156, 157, 158] {
-        assert_eq!(Config::decode(&encoded[..length]), None);
-    }
-}
-
-#[test]
-fn decode_rejects_the_state_of_the_previous_format() {
-    assert_eq!(Config::decode(&patched(7, &[12])), None);
-}
-
-#[test]
-fn decode_rejects_more_than_sixteen_fallback_fonts() {
-    assert_eq!(Config::decode(&patched(158, &[17])), None);
-}
-
-#[test]
-fn decode_rejects_an_empty_fallback_font_name() {
-    assert_eq!(Config::decode(&patched(158, &[1, 0])), None);
-}
-
-#[test]
-fn decode_rejects_a_fallback_font_name_cut_by_the_end_of_the_state() {
-    assert_eq!(Config::decode(&patched(158, &[1, 9])), None);
-}
-
-#[test]
-fn decode_rejects_a_fallback_font_name_that_is_not_utf8() {
-    assert_eq!(Config::decode(&patched(158, &[1, 2, 0xFF, 0xFE])), None);
-}
-
-#[test]
-fn decode_accepts_an_empty_font_family() {
-    assert_eq!(
-        Config::decode(&Config::default().encode()[..159]),
-        Some(Config {
-            font_family: String::new(),
-            ..Config::default()
-        })
-    );
-}
-
-#[test]
-fn decode_rejects_another_magic() {
-    assert_eq!(Config::decode(&patched(7, &[1])), None);
-}
-
-#[test]
-fn decode_reads_two_zero_bytes_as_no_shortcut() {
-    assert_eq!(
-        Config::decode(&patched(89, &[0, 0]))
-            .unwrap()
-            .keys
-            .get(Action::Paste),
-        None
-    );
-}
-
-#[test]
-fn decode_rejects_modifiers_outside_the_four() {
-    assert_eq!(Config::decode(&patched(89, &[16, b'v'])), None);
-}
-
-#[test]
-fn decode_rejects_an_uppercase_letter() {
-    assert_eq!(Config::decode(&patched(89, &[6, b'V'])), None);
-}
-
-#[test]
-fn decode_rejects_a_byte_that_is_no_key() {
-    for key in [0, 0x20, 0x7F] {
-        assert_eq!(Config::decode(&patched(89, &[6, key])), None);
-    }
-}
-
-#[test]
-fn decode_rejects_a_named_key_past_the_list() {
-    assert_eq!(Config::decode(&patched(89, &[6, 0x80 + 27])), None);
-}
-
-#[test]
-fn decode_rejects_two_actions_with_one_shortcut() {
-    assert_eq!(Config::decode(&patched(89, &[6, b'c'])), None);
-}
-
-#[test]
-fn decode_rejects_a_font_size_outside_the_range() {
-    assert_eq!(Config::decode(&patched(8, &200.0_f64.to_le_bytes())), None);
-}
-
-#[test]
-fn decode_rejects_a_padding_outside_the_range() {
-    assert_eq!(Config::decode(&patched(16, &f64::NAN.to_le_bytes())), None);
-}
-
-#[test]
-fn decode_rejects_columns_outside_the_range() {
-    assert_eq!(Config::decode(&patched(24, &1_u16.to_le_bytes())), None);
-}
-
-#[test]
-fn decode_rejects_lines_outside_the_range() {
-    assert_eq!(Config::decode(&patched(26, &0_u16.to_le_bytes())), None);
-}
-
-#[test]
-fn decode_rejects_a_scrollback_outside_the_range() {
-    assert_eq!(
-        Config::decode(&patched(28, &2_000_000_u32.to_le_bytes())),
-        None
-    );
-}
-
-#[test]
-fn decode_rejects_a_font_family_that_is_not_utf8() {
-    assert_eq!(Config::decode(&patched(159, &[0xFF])), None);
 }
 
 #[test]
