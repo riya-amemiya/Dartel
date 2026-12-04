@@ -32,9 +32,9 @@
   `App::new_events` runs it again when the deadline passes. It stops when the
   view cannot scroll further, when the pointer comes back over the text, and
   when the button is released.
-- A settings prompt and the questions before closing a busy tab or window and
-  before quitting, which share `View::ask`, take keys before the search
-  prompt, and the search prompt takes them before the shell. A question takes
+- A settings prompt, the prompt with the title of a tab, and the questions
+  before closing a busy tab or window and before quitting, which share
+  `View::ask`, take keys before the search prompt, and the search prompt takes them before the shell. A question takes
   Enter and Escape and drops other keys and text. Copy mode takes keys at the
   place of the search prompt, after the shortcuts, so its own shortcut leaves
   it. While it is open, no key, IME text, or dropped file reaches the shell.
@@ -58,10 +58,21 @@
   `Tab::mouse` is true for a new tab, and `Action::MouseReporting` flips it.
   While it is false, `View::reporting` returns `None`, so clicks, drags, and
   the wheel act as if no mouse mode were enabled.
-- A press on the tab bar selects a tab and is never reported or used for
-  selection, and neither is its release. A left press held on a tab for
+- A press where `Scene::over_text` is false, on the tab bar, the scroll
+  position bar, or the banner, is never reported or used for selection, and
+  neither is its release. A left press on the tab bar selects a tab, closes
+  one, or opens one through `View::tap`. A left press held on a tab for
   500 ms picks the tab up through `View::grip`, and until the release a
   pointer move moves the tab and is neither reported nor used for selection.
+- `View::aim` picks the pointer shape: `CursorIcon::Pointer` while a link
+  would open, `CursorIcon::Default` off the text or while the application
+  gets mouse reports, and `CursorIcon::Text` otherwise. `View::show` calls
+  `Window::set_cursor` only when the shape differs from `View::icon`, and a
+  held tab keeps `CursorIcon::Grabbing`. Without the link modifier a pointer
+  move picks the shape at once. With it, a pointer move asks for a frame only
+  when `View::spot`, the cell under the pointer and whether it is over the
+  text, changed, and `View::redraw` looks the link up and picks the shape
+  after it composes, from the modes it read under the same lock.
 - When the application enabled bracketed paste, paste removes `ESC` from the
   text and wraps it in the markers. Otherwise it converts line breaks to
   carriage returns.

@@ -1,9 +1,10 @@
 use dartel_font::REGULAR;
-use dartel_term::{Palette, Progress, ProgressState};
+use dartel_term::{Palette, Progress, ProgressState, Rgb};
 use unicode_width::UnicodeWidthChar;
 
+use super::glyphs::{matched, weight};
 use super::paint::{blend, centering, solid, textured, tint};
-use super::{Overlay, Scene, TabState};
+use super::{Glyph, Overlay, Part, Scene, TabState};
 
 const TRACK_ALPHA: u8 = 48;
 const INDETERMINATE_ALPHA: u8 = 128;
@@ -16,9 +17,35 @@ fn edge(index: usize, count: usize, width: u32) -> i32 {
     (index as u64 * u64::from(width)).div_ceil(count.max(1) as u64) as i32
 }
 
-#[must_use]
-pub fn tab_at(x: f64, count: usize, width: u32) -> Option<usize> {
+fn tab_at(x: f64, count: usize, width: u32) -> Option<usize> {
     Some(x.max(0.0) as usize * count / width.max(1) as usize).filter(|&index| index < count)
+}
+
+fn reach(close: u32, span: i32) -> i32 {
+    (close as i32).min(span / 2)
+}
+
+fn part_at(x: f64, count: usize, width: u32, [button, close]: [u32; 2]) -> Option<Part> {
+    let room = width - button;
+    let Some(index) = tab_at(x, count, room) else {
+        return (x < f64::from(width)).then_some(Part::New);
+    };
+    let right = edge(index + 1, count, room);
+    Some(
+        if x >= f64::from(right - reach(close, right - edge(index, count, room))) {
+            Part::Close(index)
+        } else {
+            Part::Tab(index)
+        },
+    )
+}
+
+fn plus(center: [i32; 2], length: i32, stroke: i32) -> [[i32; 4]; 2] {
+    let [x, y] = center;
+    [
+        [x - length / 2, y - stroke / 2, length, stroke],
+        [x - stroke / 2, y - length / 2, stroke, length],
+    ]
 }
 
 impl Scene {
@@ -32,23 +59,65 @@ impl Scene {
         self.bar && (y as i32) < self.header()
     }
 
+    fn controls(&self, width: u32) -> [u32; 2] {
+        let side = self.header() as u32;
+        [side.min(width / 2), side]
+    }
+
+    #[must_use]
+    pub fn part_at(&self, x: f64, count: usize, width: u32) -> Option<Part> {
+        part_at(x, count, width, self.controls(width))
+    }
+
+    fn compose_sign(&mut self, glyph: Option<Glyph>, center: [i32; 2], color: Rgb) {
+        if let Some(glyph) = glyph {
+            self.quads.push(textured(
+                center[0] - i32::from(glyph.size[0]) / 2,
+                center[1] - i32::from(glyph.size[1]) / 2,
+                glyph,
+                color,
+            ));
+        }
+    }
+
+    fn compose_new(&mut self, palette: &Palette, overlay: &Overlay<'_>, button: u32) {
+        let metrics = self.fonts.metrics();
+        let center = [(overlay.width - button / 2) as i32, self.header() / 2];
+        let strip = tint(palette.background, palette.foreground);
+        let ink = if overlay.hover == Some(Part::New) {
+            let pad = self.pad();
+            self.compose_sign(pad, center, tint(strip, palette.foreground));
+            palette.foreground
+        } else {
+            blend(palette.foreground, strip)
+        };
+        let stroke = weight(metrics);
+        let length = matched(metrics.height / 2, stroke) as i32;
+        for [left, top, width, height] in plus(center, length, stroke as i32) {
+            self.quads
+                .push(solid(left, top, width, height, ink, u8::MAX));
+        }
+    }
+
     pub(super) fn compose_tabs(&mut self, palette: &Palette, overlay: &Overlay<'_>) {
         let metrics = self.fonts.metrics();
         let (width, stroke) = (metrics.width as i32, metrics.stroke as i32);
         let header = self.header();
         let count = overlay.tabs.len();
+        let [button, close] = self.controls(overlay.width);
+        let room = overlay.width - button;
         let strip = tint(palette.background, palette.foreground);
         self.quads
             .push(solid(0, 0, overlay.width as i32, header, strip, u8::MAX));
         for (index, title) in overlay.tabs.iter().enumerate() {
-            let left = edge(index, count, overlay.width);
-            let span = edge(index + 1, count, overlay.width) - left;
-            let ink = if index == overlay.active {
+            let left = edge(index, count, room);
+            let span = edge(index + 1, count, room) - left;
+            let (ink, paper) = if index == overlay.active {
                 self.quads
                     .push(solid(left, 0, span, header, palette.background, u8::MAX));
-                palette.foreground
+                (palette.foreground, palette.background)
             } else {
-                blend(palette.foreground, strip)
+                (blend(palette.foreground, strip), strip)
             };
             self.quads.push(solid(
                 left + span - stroke,
@@ -61,26 +130,35 @@ impl Scene {
             if let Some(Some(progress)) = overlay.progress.get(index) {
                 self.compose_progress(palette, *progress, left, header - 2 * stroke, span - stroke);
             }
-            let mark = match overlay.states.get(index) {
-                Some(TabState::Running) => Some(palette.indexed(4)),
-                Some(TabState::Attention) => Some(palette.indexed(3)),
-                Some(TabState::Idle) | None => None,
-            };
-            if let Some(color) = mark
-                && let Some(dot) = self.dot()
-            {
-                let size = i32::from(dot.size[0]);
-                self.quads.push(textured(
-                    left + span - width - size / 2,
-                    (header - size) / 2,
-                    dot,
-                    color,
-                ));
+            let reach = reach(close, span);
+            let center = [left + span - reach / 2, header / 2];
+            match overlay.hover {
+                Some(Part::Close(hovered)) if hovered == index => {
+                    let pad = self.pad();
+                    self.compose_sign(pad, center, tint(paper, palette.foreground));
+                    let cross = self.cross();
+                    self.compose_sign(cross, center, palette.foreground);
+                }
+                Some(Part::Tab(hovered)) if hovered == index => {
+                    let cross = self.cross();
+                    self.compose_sign(cross, center, ink);
+                }
+                _ => {
+                    let mark = match overlay.states.get(index) {
+                        Some(TabState::Running) => Some(palette.indexed(4)),
+                        Some(TabState::Attention) => Some(palette.indexed(3)),
+                        Some(TabState::Idle) | None => None,
+                    };
+                    if let Some(color) = mark {
+                        let dot = self.dot();
+                        self.compose_sign(dot, center, color);
+                    }
+                }
             }
             let mut pen = left + width;
             for c in title.chars() {
                 let advance = c.width().unwrap_or(0) as i32 * width;
-                if pen + advance > left + span - 2 * width {
+                if pen + advance > left + span - reach {
                     break;
                 }
                 if advance > 0
@@ -98,6 +176,7 @@ impl Scene {
                 pen += advance;
             }
         }
+        self.compose_new(palette, overlay, button);
     }
 
     pub(super) fn compose_progress(
@@ -132,7 +211,7 @@ impl Scene {
 
 #[cfg(test)]
 mod tests {
-    use super::{edge, filled, tab_at};
+    use super::{Part, edge, filled, part_at, plus, tab_at};
 
     #[test]
     fn filled_length_is_the_share_of_the_width() {
@@ -183,5 +262,93 @@ mod tests {
     #[test]
     fn a_pixel_left_of_the_window_belongs_to_the_first_tab() {
         assert_eq!(tab_at(-5.0, 3, 10), Some(0));
+    }
+
+    #[test]
+    fn new_tab_button_takes_the_right_end_of_the_bar() {
+        assert_eq!(
+            (
+                part_at(176.0, 2, 200, [24, 16]),
+                part_at(199.0, 2, 200, [24, 16])
+            ),
+            (Some(Part::New), Some(Part::New))
+        );
+    }
+
+    #[test]
+    fn nothing_lies_past_the_new_tab_button() {
+        assert_eq!(part_at(200.0, 2, 200, [24, 16]), None);
+    }
+
+    #[test]
+    fn tabs_share_the_width_left_of_the_new_tab_button() {
+        assert_eq!(
+            (
+                part_at(0.0, 2, 200, [24, 16]),
+                part_at(88.0, 2, 200, [24, 16])
+            ),
+            (Some(Part::Tab(0)), Some(Part::Tab(1)))
+        );
+    }
+
+    #[test]
+    fn close_button_takes_the_right_end_of_each_tab() {
+        assert_eq!(
+            (
+                part_at(71.0, 2, 200, [24, 16]),
+                part_at(72.0, 2, 200, [24, 16]),
+                part_at(87.0, 2, 200, [24, 16]),
+                part_at(159.0, 2, 200, [24, 16]),
+                part_at(160.0, 2, 200, [24, 16]),
+                part_at(175.0, 2, 200, [24, 16]),
+            ),
+            (
+                Some(Part::Tab(0)),
+                Some(Part::Close(0)),
+                Some(Part::Close(0)),
+                Some(Part::Tab(1)),
+                Some(Part::Close(1)),
+                Some(Part::Close(1)),
+            )
+        );
+    }
+
+    #[test]
+    fn close_button_takes_at_most_half_of_a_narrow_tab() {
+        assert_eq!(
+            (
+                part_at(4.0, 8, 104, [24, 16]),
+                part_at(5.0, 8, 104, [24, 16])
+            ),
+            (Some(Part::Tab(0)), Some(Part::Close(0)))
+        );
+    }
+
+    #[test]
+    fn every_pixel_left_of_the_button_belongs_to_the_tab_whose_edges_hold_it() {
+        for width in 2..64 {
+            for count in 1..9 {
+                for x in 0..width - width / 2 {
+                    let part = part_at(f64::from(x), count, width, [width / 2, 4]);
+                    let room = width - width / 2;
+                    let x = x as i32;
+                    assert!(matches!(
+                        part,
+                        Some(Part::Tab(index) | Part::Close(index))
+                            if edge(index, count, room) <= x && x < edge(index + 1, count, room)
+                    ));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn plus_arms_cross_at_their_middles() {
+        assert_eq!(plus([12, 12], 9, 1), [[8, 12, 9, 1], [12, 8, 1, 9]]);
+    }
+
+    #[test]
+    fn plus_arms_of_an_even_stroke_cross_at_their_middles() {
+        assert_eq!(plus([24, 24], 16, 2), [[16, 23, 16, 2], [23, 16, 2, 16]]);
     }
 }

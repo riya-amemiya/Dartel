@@ -2,10 +2,9 @@ use std::time::{Duration, Instant};
 
 use dartel_term::{Point, Selection, Span};
 
-use super::View;
+use super::{MULTI_CLICK, View};
 use crate::clipboard;
 
-const MULTI_CLICK: Duration = Duration::from_millis(500);
 const DRIFT: Duration = Duration::from_millis(50);
 
 fn overshoot(y: f64, top: i32, bottom: i32, height: u32) -> isize {

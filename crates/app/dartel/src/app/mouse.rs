@@ -1,28 +1,45 @@
+use std::path::PathBuf;
 use std::time::Instant;
 
-use dartel_render::tab_at;
+use dartel_config::Action;
+use dartel_render::Part;
 use dartel_term::{Modes, Point, Span, Target};
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, Modifiers, MouseButton, MouseScrollDelta};
 use winit::window::CursorIcon;
 
-use super::{Grip, HOLD, View};
+use super::{Grip, HOLD, MULTI_CLICK, View};
 use crate::opener;
 
 const WHEEL_LINES: f64 = 3.0;
 
+enum Opening {
+    Url(String),
+    File(PathBuf),
+}
+
 impl View {
-    fn follow(&self) {
+    fn aimed(&self) -> Option<(Opening, Span)> {
         let point = self.pointed();
-        let target = self.session().term().target_at(point);
-        match target {
-            Some(Target::Url(url)) => match opener::local_file(&url, &self.host) {
-                Some(path) => opener::file(&path),
-                None => opener::url(&url),
+        let (target, span) = self.session().term().link_at(point)?;
+        let opening = match target {
+            Target::Url(url) => match opener::local_file(&url, &self.host) {
+                Some(path) => Opening::File(path.exists().then_some(path)?),
+                None => Opening::Url(url),
             },
-            Some(Target::Path(path)) => {
-                opener::path(&path, self.directory().as_deref(), self.home.as_deref());
-            }
+            Target::Path(path) => Opening::File(opener::resolve(
+                &path,
+                self.directory().as_deref(),
+                self.home.as_deref(),
+            )?),
+        };
+        Some((opening, span))
+    }
+
+    fn follow(&self) {
+        match self.aimed() {
+            Some((Opening::Url(url), _)) => opener::url(&url),
+            Some((Opening::File(path), _)) => opener::file(&path),
             None => {}
         }
     }
@@ -50,38 +67,79 @@ impl View {
     }
 
     pub(super) fn hovered(&self) -> Option<Span> {
-        let point = self.pointed();
-        let (target, span) = self.session().term().link_at(point)?;
-        match target {
-            Target::Url(_) => Some(span),
-            Target::Path(path) => {
-                opener::resolve(&path, self.directory().as_deref(), self.home.as_deref())
-                    .map(|_| span)
-            }
+        self.aimed().map(|(_, span)| span)
+    }
+
+    fn show(&mut self, icon: CursorIcon) {
+        if self.icon != icon {
+            self.icon = icon;
+            self.window.set_cursor(icon);
+        }
+    }
+
+    pub(super) fn aim(&mut self, link: bool, reporting: bool) {
+        if self.grip == Some(Grip::Holding) {
+            return;
+        }
+        self.show(if link {
+            CursorIcon::Pointer
+        } else if reporting || !self.scene.over_text(self.pointer.x, self.pointer.y) {
+            CursorIcon::Default
+        } else {
+            CursorIcon::Text
+        });
+    }
+
+    fn refresh(&mut self) {
+        if self.commanding() {
+            self.window.request_redraw();
+        } else {
+            let reporting = self.reporting().is_some();
+            self.aim(false, reporting);
+        }
+    }
+
+    pub(super) fn skim(&mut self) {
+        let hover = (self.present && self.scene.over_tabs(self.pointer.y))
+            .then(|| {
+                self.scene
+                    .part_at(self.pointer.x, self.tabs.len(), self.size.width)
+            })
+            .flatten();
+        if hover != self.hover {
+            self.hover = hover;
+            self.window.request_redraw();
         }
     }
 
     pub(super) fn modify(&mut self, modifiers: Modifiers) {
         let before = self.commanding();
         self.modifiers = modifiers;
-        if self.present && before != self.commanding() {
-            self.window.request_redraw();
+        if self.present {
+            if before != self.commanding() {
+                self.window.request_redraw();
+            }
+            self.refresh();
         }
     }
 
     pub(super) fn leave_window(&mut self) {
         self.present = false;
+        self.spot = None;
+        self.skim();
         if self.commanding() {
             self.window.request_redraw();
         }
     }
 
+    pub(super) fn reports(&self, modes: Modes) -> bool {
+        self.tabs[self.active].mouse
+            && modes.contains(Modes::ANY_MOUSE)
+            && !self.modifiers.state().shift_key()
+    }
+
     fn reporting(&self) -> Option<Modes> {
-        Some(self.session().term().modes()).filter(|modes| {
-            self.tabs[self.active].mouse
-                && modes.contains(Modes::ANY_MOUSE)
-                && !self.modifiers.state().shift_key()
-        })
+        Some(self.session().term().modes()).filter(|&modes| self.reports(modes))
     }
 
     fn report(&self, modes: Modes, button: u8, released: bool) {
@@ -119,13 +177,42 @@ impl View {
 
     pub(super) fn grab(&mut self) {
         self.grip = Some(Grip::Holding);
-        self.window.set_cursor(CursorIcon::Grabbing);
+        if self.hover.take().is_some() {
+            self.window.request_redraw();
+        }
+        self.show(CursorIcon::Grabbing);
         self.shift();
     }
 
     pub(super) fn loosen(&mut self) {
         if self.grip.take() == Some(Grip::Holding) {
-            self.window.set_cursor(CursorIcon::Default);
+            self.skim();
+            self.refresh();
+        }
+    }
+
+    fn tap(&mut self) {
+        let tapped = self.tapped.take();
+        match self
+            .scene
+            .part_at(self.pointer.x, self.tabs.len(), self.size.width)
+        {
+            Some(Part::Tab(index)) => {
+                let id = self.tabs[index].session.id();
+                if index != self.active {
+                    self.leave();
+                    self.select(index);
+                }
+                if tapped.is_some_and(|(at, last)| last == id && at.elapsed() < MULTI_CLICK) {
+                    self.ask_title();
+                } else {
+                    self.tapped = Some((Instant::now(), id));
+                    self.grip = Some(Grip::Waiting(Instant::now() + HOLD));
+                }
+            }
+            Some(Part::Close(index)) => self.close_tab(index),
+            Some(Part::New) => self.perform(Action::NewTab),
+            None => {}
         }
     }
 
@@ -139,16 +226,10 @@ impl View {
         if button == MouseButton::Left && state == ElementState::Released {
             self.loosen();
         }
-        if state == ElementState::Pressed && self.scene.over_tabs(self.pointer.y) {
+        if state == ElementState::Pressed && !self.scene.over_text(self.pointer.x, self.pointer.y) {
             self.swallowed |= 1 << code;
-            if let Some(index) = tab_at(self.pointer.x, self.tabs.len(), self.size.width)
-                && button == MouseButton::Left
-            {
-                if index != self.active {
-                    self.leave();
-                    self.select(index);
-                }
-                self.grip = Some(Grip::Waiting(Instant::now() + HOLD));
+            if button == MouseButton::Left && self.scene.over_tabs(self.pointer.y) {
+                self.tap();
             }
             return;
         }
@@ -175,9 +256,6 @@ impl View {
     pub(super) fn point(&mut self, position: PhysicalPosition<f64>) {
         self.pointer = position;
         self.present = true;
-        if self.commanding() {
-            self.window.request_redraw();
-        }
         match self.grip {
             Some(Grip::Holding) => {
                 self.shift();
@@ -189,7 +267,19 @@ impl View {
             }
             _ => {}
         }
-        if let Some(modes) = self.reporting() {
+        self.skim();
+        let spot = (
+            self.scene.over_text(position.x, position.y),
+            self.scene.cell_at(position.x, position.y),
+        );
+        let moved = self.spot.replace(spot) != Some(spot);
+        let reporting = self.reporting();
+        if !self.commanding() {
+            self.aim(false, reporting.is_some());
+        } else if moved {
+            self.window.request_redraw();
+        }
+        if let Some(modes) = reporting {
             let cell = self.scene.cell_at(position.x, position.y);
             if self.reported != Some(cell) {
                 self.reported = Some(cell);

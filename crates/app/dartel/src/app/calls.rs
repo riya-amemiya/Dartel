@@ -5,7 +5,7 @@ use winit::event_loop::ActiveEventLoop;
 use super::App;
 use crate::control::{Call, Control, Entry, Tabs};
 
-fn named(text: &str) -> Option<String> {
+pub(super) fn named(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| field(text))
 }
 

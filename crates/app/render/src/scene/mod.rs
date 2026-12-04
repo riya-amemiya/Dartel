@@ -17,7 +17,6 @@ use dartel_term::{Attrs, Picture, Progress, Rgb, Selection, Span};
 
 use crate::gpu::{Layer, Quad};
 
-pub use tabs::tab_at;
 pub use text::picker_caret;
 
 const SELECTION: Rgb = Rgb::new(0x26, 0x4F, 0x78);
@@ -70,6 +69,7 @@ pub struct Overlay<'a> {
     pub states: &'a [TabState],
     pub progress: &'a [Option<Progress>],
     pub active: usize,
+    pub hover: Option<Part>,
     pub width: u32,
     pub picker: Option<Picker<'a>>,
     pub sticky: Option<&'a str>,
@@ -92,6 +92,13 @@ pub enum TabState {
     Idle,
     Running,
     Attention,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Tab(usize),
+    Close(usize),
+    New,
 }
 
 struct Label<'a> {
@@ -126,6 +133,8 @@ pub struct Scene {
     text: String,
     patterns: [Option<Glyph>; 3],
     dot: Option<Glyph>,
+    cross: Option<Glyph>,
+    pad: Option<Glyph>,
     pen: [u32; 2],
     shelf: u32,
     patches: Vec<Patch>,
@@ -135,6 +144,8 @@ pub struct Scene {
     padding: i32,
     lift: i32,
     bar: bool,
+    banner: Option<i32>,
+    thumb: Option<[i32; 4]>,
     stale: bool,
 }
 
@@ -166,6 +177,8 @@ impl Scene {
             text: String::new(),
             patterns: [None; 3],
             dot: None,
+            cross: None,
+            pad: None,
             pen: [0; 2],
             shelf: 0,
             patches: Vec::new(),
@@ -175,6 +188,8 @@ impl Scene {
             padding,
             lift: 0,
             bar: false,
+            banner: None,
+            thumb: None,
             stale: true,
         })
     }
@@ -246,6 +261,16 @@ impl Scene {
             cell(y, self.top(), metrics.height),
             cell(x, self.padding, metrics.width),
         )
+    }
+
+    #[must_use]
+    pub fn over_text(&self, x: f64, y: f64) -> bool {
+        let (column, row) = (x as i32, y as i32);
+        !self.over_tabs(y)
+            && self.banner.is_none_or(|top| row < top)
+            && self.thumb.is_none_or(|[left, top, width, height]| {
+                !((left..left + width).contains(&column) && (top..top + height).contains(&row))
+            })
     }
 
     #[must_use]

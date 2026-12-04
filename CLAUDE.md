@@ -120,10 +120,12 @@ it, so open the one whose work matches the change.
 - The `dartel-render`, `dartel-font`, and `dartel` crates have no
   integration tests. Check them on a display. The files under `scene/` of
   `dartel-render` unit-test their private helpers: `glyphs.rs` the
-  underline masks and the disc of the tab state dot, `drawn.rs` the masks of
-  box drawing characters, block elements, and Powerline arrows, `tabs.rs`
-  the filled length of a progress line, the edges of the tabs, and the tab
-  under a pixel, `text.rs` the layout of the command palette, `ligature.rs`
+  underline masks, the disc of the tab state dot, the cross and the rounded
+  square of the tab bar buttons, and their sizes and line weight, `drawn.rs`
+  the masks of box drawing characters, block elements, and Powerline arrows,
+  `tabs.rs` the filled length of a progress line, the edges of the tabs, the
+  tab, the close area, and the new tab button under a pixel, and the arms of
+  the plus, `text.rs` the layout of the command palette, `ligature.rs`
   the split of ligature runs and the swap of glyph quads, `emoji.rs` the
   search for emoji sequences, `frame.rs` the scroll thumb, and `mod.rs` the
   leftover height of the grid. `fallback.rs` of `dartel-font` unit-tests the

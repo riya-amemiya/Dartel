@@ -2,6 +2,7 @@ use dartel_config::Config;
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
+use super::calls::named;
 use super::{Ask, Request, Transfer, View};
 use crate::words::words;
 
@@ -26,12 +27,21 @@ impl View {
         self.window.request_redraw();
     }
 
-    pub(super) fn close_active(&mut self) {
-        if self.session().running(&self.session().term()) {
-            self.confirm(Ask::Close(self.session().id()));
+    pub(super) fn close_tab(&mut self, index: usize) {
+        let session = &self.tabs[index].session;
+        if session.running(&session.term()) {
+            self.confirm(Ask::Close(session.id()));
         } else {
-            self.close(self.active);
+            self.close(index);
         }
+    }
+
+    pub(super) fn ask_title(&mut self) {
+        let tab = &self.tabs[self.active];
+        self.confirm(Ask::Rename {
+            id: tab.session.id(),
+            text: tab.heading().to_owned(),
+        });
     }
 
     pub(super) fn close_window(&mut self) {
@@ -54,6 +64,10 @@ impl View {
         self.window.request_redraw();
     }
 
+    fn position(&self, id: u64) -> Option<usize> {
+        self.tabs.iter().position(|tab| tab.session.id() == id)
+    }
+
     pub(super) fn close_tabs(&mut self) {
         for tab in self.tabs.drain(..) {
             tab.session.close();
@@ -66,8 +80,13 @@ impl View {
             (Key::Named(NamedKey::Enter), ask) => match ask.take() {
                 Some(Ask::Path { transfer, path }) => self.transfer(transfer, &path),
                 Some(Ask::Close(id)) => {
-                    if let Some(index) = self.tabs.iter().position(|tab| tab.session.id() == id) {
+                    if let Some(index) = self.position(id) {
                         self.close(index);
+                    }
+                }
+                Some(Ask::Rename { id, text }) => {
+                    if let Some(index) = self.position(id) {
+                        self.rename(index, named(&text));
                     }
                 }
                 Some(Ask::Window) => self.close_tabs(),
@@ -75,16 +94,19 @@ impl View {
                 Some(Ask::Quit) => self.request = Some(Request::Quit),
                 None => {}
             },
-            (Key::Named(NamedKey::Backspace), Some(Ask::Path { path, .. })) => {
-                path.pop();
+            (
+                Key::Named(NamedKey::Backspace),
+                Some(Ask::Path { path: line, .. } | Ask::Rename { text: line, .. }),
+            ) => {
+                line.pop();
             }
-            (_, Some(Ask::Path { path, .. })) => {
+            (_, Some(Ask::Path { path: line, .. } | Ask::Rename { text: line, .. })) => {
                 if let Some(text) = event
                     .text
                     .as_deref()
                     .filter(|text| !text.chars().any(char::is_control))
                 {
-                    path.push_str(text);
+                    line.push_str(text);
                 }
             }
             (_, Some(Ask::Close(_) | Ask::Window) | None) => {}

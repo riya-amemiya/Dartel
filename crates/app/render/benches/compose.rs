@@ -131,6 +131,7 @@ fn frame(scene: &mut Scene, term: &mut Term, width: u32) -> Duration {
             states: &[],
             progress: &[],
             active: 0,
+            hover: None,
             width,
             picker: None,
             sticky: None,

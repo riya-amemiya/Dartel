@@ -76,12 +76,6 @@ pub fn resolve(text: &str, directory: Option<&Path>, home: Option<&Path>) -> Opt
     resolved.filter(|path| path.exists())
 }
 
-pub fn path(text: &str, directory: Option<&Path>, home: Option<&Path>) {
-    if let Some(path) = resolve(text, directory, home) {
-        launch(path.as_os_str());
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;

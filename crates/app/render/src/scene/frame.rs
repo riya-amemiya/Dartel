@@ -121,7 +121,7 @@ impl Scene {
         if let Some(text) = overlay.sticky {
             self.compose_sticky(term, text);
         }
-        if term.display_offset() > 0 {
+        self.thumb = (term.display_offset() > 0).then(|| {
             let metrics = self.fonts.metrics();
             let (offset, length) = thumb(
                 (term.lines() as u32 * metrics.height) as i32,
@@ -130,11 +130,19 @@ impl Scene {
                 term.grid().history(),
                 first,
             );
-            self.quads.push(solid(
+            [
                 overlay.width as i32 - 2 * metrics.stroke as i32,
                 self.top() + offset,
                 2 * metrics.stroke as i32,
                 length,
+            ]
+        });
+        if let Some([left, top, width, height]) = self.thumb {
+            self.quads.push(solid(
+                left,
+                top,
+                width,
+                height,
                 term.palette().foreground,
                 SCROLL_ALPHA,
             ));
@@ -142,10 +150,13 @@ impl Scene {
         if overlay.caret && overlay.preedit.is_empty() {
             self.compose_cursor(term, overlay.focused);
         }
-        if let Some(text) = overlay.banner {
+        self.banner = overlay
+            .banner
+            .map(|_| self.top() + (term.lines() - 1) as i32 * self.fonts.metrics().height as i32);
+        if let (Some(text), Some(top)) = (overlay.banner, self.banner) {
             self.quads.push(solid(
                 self.padding,
-                self.top() + (term.lines() - 1) as i32 * self.fonts.metrics().height as i32,
+                top,
                 term.cols() as i32 * self.fonts.metrics().width as i32,
                 self.fonts.metrics().height as i32,
                 term.palette().foreground,
