@@ -546,7 +546,7 @@ fn encode_writes_the_program_the_arguments_and_the_directory_after_the_hold() {
 fn encode_writes_the_paste_confirmation_after_the_ligatures() {
     let records = records(&confirming().encode());
     assert_eq!(
-        records[23 + Action::ALL.len()..],
+        records[24 + Action::ALL.len()..],
         [(LIGATURES, vec![0]), (PASTE_CONFIRM, vec![1])]
     );
 }
