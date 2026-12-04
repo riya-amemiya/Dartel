@@ -32,7 +32,7 @@ The bash script needs bash 4.4 or later for `OSC 133 ; C` and `OSC 133 ; D`, bec
 
 The scripts also make the shell complete the `dartel` subcommands, for a command named `dartel` and for `"$DARTEL_BIN"`. A command named `dartel` is the `dartel` function under [Control socket](control-socket.md) or a `dartel` executable on `PATH`.
 
-- The first word completes to the subcommands, and zsh and fish show what each one does.
+- The first word completes to the subcommands, `--help`, and `--version`, and zsh and fish show what each one does.
 - Each subcommand completes its options, and `config`, `shell`, and `clipboard` complete the words they take, such as `save` and `load`.
 - Where a subcommand takes a file or a directory, the shell completes its names.
 - Where `read`, `send`, `wait`, `focus`, `close`, or `title` takes a tab id, the completion runs `"$DARTEL_BIN" list` and offers the ids of the open tabs, so it offers none while the control socket is closed. zsh and fish show the title of each tab, or its working directory when it has no title.

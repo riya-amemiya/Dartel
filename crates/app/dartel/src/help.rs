@@ -29,7 +29,10 @@ Commands for a running Dartel, while its control socket is open:
 
 Options:
   --help     Print this help
+  --version  Print the version
 "#;
+
+const VERSION: &str = concat!("dartel ", env!("CARGO_PKG_VERSION"), "\n");
 
 const CONFIG: &str = r"Usage: dartel config save [FILE]
        dartel config load [FILE]
@@ -156,6 +159,7 @@ Exit status:
 pub fn text(words: &[&str]) -> Option<&'static str> {
     match words {
         ["--help", ..] => Some(DARTEL),
+        ["--version", ..] => Some(VERSION),
         ["record", "--help", ..] => Some(dartel_record::RECORD_HELP),
         [command, rest @ ..] if rest.contains(&"--help") => match *command {
             "config" => Some(CONFIG),
@@ -177,6 +181,35 @@ mod tests {
     fn help_alone_or_first_prints_the_overview() {
         assert_eq!(text(&["--help"]), Some(DARTEL));
         assert_eq!(text(&["--help", "list"]), Some(DARTEL));
+    }
+
+    #[test]
+    fn version_alone_or_first_prints_the_version() {
+        assert_eq!(text(&["--version"]), Some(VERSION));
+        assert_eq!(text(&["--version", "list"]), Some(VERSION));
+        assert_eq!(text(&["--version", "--help"]), Some(VERSION));
+    }
+
+    #[test]
+    fn help_before_version_prints_the_overview() {
+        assert_eq!(text(&["--help", "--version"]), Some(DARTEL));
+    }
+
+    #[test]
+    fn version_after_a_command_is_not_the_version_option() {
+        for words in [
+            ["config", "--version"].as_slice(),
+            &["shell", "zsh", "--version"],
+            &["list", "--version"],
+            &["grep", "--version"],
+        ] {
+            assert_eq!(text(words), None);
+        }
+    }
+
+    #[test]
+    fn version_is_the_name_and_the_package_version_on_one_line() {
+        assert_eq!(VERSION, format!("dartel {}\n", env!("CARGO_PKG_VERSION")));
     }
 
     #[test]
