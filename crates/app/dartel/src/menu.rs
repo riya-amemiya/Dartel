@@ -10,6 +10,7 @@ use winit::event_loop::EventLoopProxy;
 use crate::session::Signal;
 use crate::words::{Words, words};
 
+const QUIT: &str = "quit";
 const HELD: [(Modifiers, Held); 4] = [
     (Modifiers::CMD, Held::META),
     (Modifiers::CTRL, Held::CONTROL),
@@ -138,6 +139,11 @@ impl Bar {
             None,
         );
         let mut items = vec![(Action::Settings, settings.clone())];
+        let quit = MenuItem::with_id(QUIT, titles.quit, true, None);
+        quit.set_key_accelerator(Some(KeyAccelerator::new(
+            Held::META,
+            Pressed::Character("q".to_owned()),
+        )))?;
         let application = Submenu::with_items(
             "Dartel",
             true,
@@ -152,7 +158,7 @@ impl Bar {
                 &PredefinedMenuItem::hide_others(Some(titles.hide_others)),
                 &PredefinedMenuItem::show_all(Some(titles.show_all)),
                 &PredefinedMenuItem::separator(),
-                &PredefinedMenuItem::quit(Some(titles.quit)),
+                &quit,
             ],
         )?;
         let shell = Submenu::new(titles.shell, true);
@@ -186,7 +192,9 @@ impl Bar {
         menu.init_for_nsapp();
         window.set_as_windows_menu_for_nsapp();
         let handler: MenuEventHandler = Arc::new(move |event: MenuEvent| {
-            if let Some(action) = Action::ALL
+            if event.id == QUIT {
+                let _ = proxy.send_event(Signal::Quit);
+            } else if let Some(action) = Action::ALL
                 .into_iter()
                 .find(|action| event.id == action.name())
             {

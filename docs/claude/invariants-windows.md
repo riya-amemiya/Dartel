@@ -40,6 +40,13 @@
 - `View::grip` is set by a left press on a tab and cleared by the release of
   the left button and by the loss of focus, because a pointer move while it
   holds `Grip::Holding` moves the active tab.
+- The close request of a window and Quit Dartel on macOS ask on the banner
+  before they close a busy tab. The close request runs `View::close_window`,
+  and Quit Dartel is a menu item of its own that sends `Signal::Quit` to
+  `App::quit`, never the predefined item of `muda`, whose `terminate:` ends
+  the process without reaching `App`. Both call `Session::busy` for every tab
+  they would close, the inactive tabs included. `App::exit` empties
+  `App::views`, so `App::finish` looks the window up with `get`.
 - `View::select` calls `View::wake` for the tab that leaves the foreground.
   A wake-up that arrived while that tab was active waits for a frame, the
   frame now draws another tab, and the reader thread sends no

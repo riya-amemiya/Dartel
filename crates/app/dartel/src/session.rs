@@ -27,6 +27,8 @@ pub enum Signal {
     Control,
     #[cfg(target_os = "macos")]
     Menu(Action),
+    #[cfg(target_os = "macos")]
+    Quit,
 }
 
 struct Shared {

@@ -11,6 +11,8 @@ use dartel_config::{Config, Locations};
 use dartel_render::Library;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 
+#[cfg(target_os = "macos")]
+use super::Ask;
 use super::{App, Common, Request, View, scan};
 use crate::session::Signal;
 use crate::settings::Settings;
@@ -150,11 +152,48 @@ impl App {
             },
             Request::Apply(config) => self.apply(*config),
             Request::Settings => self.open_settings(event_loop, index),
+            #[cfg(target_os = "macos")]
+            Request::Quit => self.exit(event_loop),
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(super) fn quit(&mut self, event_loop: &ActiveEventLoop) {
+        if !self.views.iter().any(View::busy) {
+            return self.exit(event_loop);
+        }
+        let Some(index) = self
+            .views
+            .iter()
+            .position(|view| view.focused)
+            .or(self.views.len().checked_sub(1))
+        else {
+            return;
+        };
+        let view = &mut self.views[index];
+        if !view.focused {
+            view.window.focus_window();
+        }
+        view.confirm(Ask::Quit);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn exit(&mut self, event_loop: &ActiveEventLoop) {
+        for view in &mut self.views {
+            view.close_tabs();
+        }
+        self.views.clear();
+        self.settings = None;
+        self.control = None;
+        event_loop.exit();
+    }
+
     pub(super) fn finish(&mut self, event_loop: &ActiveEventLoop, index: usize) {
-        if self.views[index].tabs.is_empty() {
+        if self
+            .views
+            .get(index)
+            .is_some_and(|view| view.tabs.is_empty())
+        {
             self.views.remove(index);
             if self.views.is_empty() {
                 self.control = None;

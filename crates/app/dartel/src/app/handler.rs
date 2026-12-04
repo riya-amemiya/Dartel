@@ -56,6 +56,8 @@ impl ApplicationHandler<Signal> for App {
             Signal::Control => self.answer(event_loop),
             #[cfg(target_os = "macos")]
             Signal::Menu(action) => self.command(event_loop, action),
+            #[cfg(target_os = "macos")]
+            Signal::Quit => self.quit(event_loop),
         }
     }
 
@@ -75,11 +77,7 @@ impl ApplicationHandler<Signal> for App {
         };
         let view = &mut self.views[index];
         match event {
-            WindowEvent::CloseRequested => {
-                for tab in view.tabs.drain(..) {
-                    tab.session.close();
-                }
-            }
+            WindowEvent::CloseRequested => view.close_window(),
             WindowEvent::Resized(size) => view.resize(size),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => view.rescale(scale_factor),
             WindowEvent::RedrawRequested => view.redraw(),
