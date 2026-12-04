@@ -46,6 +46,8 @@ impl App {
             menu: None,
             #[cfg(target_os = "macos")]
             context: None,
+            #[cfg(target_os = "macos")]
+            secure: crate::secure::Secure::default(),
         };
         if let Err(message) = app.steer() {
             eprintln!("dartel: {message}");
@@ -70,6 +72,7 @@ impl App {
             &self.config.keys,
             self.config.language,
             checked,
+            self.secure.wanted(),
             self.proxy.clone(),
         ) {
             Ok(bar) => self.menu = Some(bar),
@@ -202,6 +205,14 @@ impl App {
             Request::Quit => self.exit(event_loop),
             #[cfg(target_os = "macos")]
             Request::Menu => self.pop_up(index),
+            #[cfg(target_os = "macos")]
+            Request::SecureInput => {
+                self.secure.toggle();
+                self.guard();
+                if let Some(menu) = &mut self.menu {
+                    menu.mark(self.secure.wanted());
+                }
+            }
         }
     }
 
@@ -246,6 +257,13 @@ impl App {
     }
 
     #[cfg(target_os = "macos")]
+    pub(super) fn guard(&mut self) {
+        let active = self.views.iter().any(|view| view.focused)
+            || self.settings.as_ref().is_some_and(Settings::focused);
+        self.secure.follow(active);
+    }
+
+    #[cfg(target_os = "macos")]
     pub(super) fn quit(&mut self, event_loop: &ActiveEventLoop) {
         if !self.views.iter().any(View::busy) {
             return self.exit(event_loop);
@@ -274,6 +292,7 @@ impl App {
         self.settings = None;
         self.control = None;
         self.reload = None;
+        self.secure.release();
         event_loop.exit();
     }
 
@@ -287,6 +306,8 @@ impl App {
             if self.views.is_empty() {
                 self.control = None;
                 self.reload = None;
+                #[cfg(target_os = "macos")]
+                self.secure.release();
                 event_loop.exit();
             }
         }

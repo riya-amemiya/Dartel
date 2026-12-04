@@ -64,6 +64,8 @@ pub struct App {
     menu: Option<crate::menu::Bar>,
     #[cfg(target_os = "macos")]
     context: Option<(WindowId, ContextMenu)>,
+    #[cfg(target_os = "macos")]
+    secure: crate::secure::Secure,
 }
 
 struct Common {
@@ -81,6 +83,8 @@ enum Request {
     Quit,
     #[cfg(target_os = "macos")]
     Menu,
+    #[cfg(target_os = "macos")]
+    SecureInput,
 }
 
 #[derive(Default)]

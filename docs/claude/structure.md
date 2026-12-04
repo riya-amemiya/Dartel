@@ -118,6 +118,7 @@ Dartel/
 │   │           ├── menu.rs       # macOS menu bar, one item per action, and the context menu at the pointer
 │   │           ├── opener.rs     # Links and paths through the platform opener, local paths of file URLs
 │   │           ├── reload.rs     # Reload socket and its listener thread, the connections after a load or a settings change
+│   │           ├── secure.rs     # Secure Input of macOS through Carbon, held while Dartel is active, macOS only
 │   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read
 │   │           ├── settings/     # Settings window built with egui
 │   │           │   ├── mod.rs    # Window, events, redraw

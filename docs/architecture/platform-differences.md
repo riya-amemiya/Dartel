@@ -14,5 +14,6 @@
 | Context menu | A `muda` menu through `show_context_menu_for_nsview` | Drawn by `Scene::compose_popup` |
 | Meta key | The Option keys that `keyboard.option-as-meta` names, the left one by default | Alt, whatever `keyboard.option-as-meta` names |
 | Rectangle selection modifier | Option | Alt |
+| Secure Keyboard Entry | Secure Input of Carbon while Dartel is active | The action does nothing and the command palette leaves it out |
 | Default shell without `SHELL` | `/bin/zsh` | `/bin/sh` |
 | Search workers | At most 6 | All available cores |

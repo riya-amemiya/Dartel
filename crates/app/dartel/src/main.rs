@@ -8,6 +8,8 @@ mod input;
 mod menu;
 mod opener;
 mod reload;
+#[cfg(target_os = "macos")]
+mod secure;
 mod session;
 mod settings;
 mod skill;

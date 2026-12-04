@@ -175,6 +175,10 @@ impl View {
                     .is_none()
                     .then(|| Fullscreen::Borderless(self.window.current_monitor())),
             ),
+            #[cfg(target_os = "macos")]
+            Action::SecureInput => self.request = Some(Request::SecureInput),
+            #[cfg(not(target_os = "macos"))]
+            Action::SecureInput => {}
         }
     }
 }
