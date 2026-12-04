@@ -44,9 +44,13 @@ flowchart TD
 - Overlays are appended after the cached quads on every frame. They are search
   matches, the scroll position bar, the cursor, the banner on the last line,
   the IME preedit text, and the tab bar. The banner shows the search prompt, a
-  settings prompt, the question before closing a busy tab or window or before
-  quitting, or a notice, and keeps the end of a text that is wider than the
-  window. In copy mode, `Overlay::current` carries a span of the one cell
+  settings prompt, the prompt with the title of a tab, the question before
+  closing a busy tab or window or before quitting, or a notice, and keeps the
+  end of a text that is wider than the window. `Scene::banner` keeps the top
+  of the banner and `Scene::thumb` the rectangle of the scroll position bar
+  of the last frame, and `Scene::over_text` answers from them and the height
+  of the tab bar whether a pixel is over the text, which the window reads for
+  the pointer shape and to keep a press there from the selection. In copy mode, `Overlay::current` carries a span of the one cell
   under the caret, so the caret is drawn as the current search match, and the
   cursor is hidden.
 - The scroll position bar is one quad on the right edge of the window, drawn
@@ -56,11 +60,26 @@ flowchart TD
 - The cached quads of the lines start below the tab bar. Showing or hiding the
   bar marks every line stale.
 - A tab whose `TabState` is `Running` or `Attention` gets one textured quad of
-  a disc, colored with palette color 4 or 3 and centered one cell from the
-  right end of the tab. `Scene::dot` rasterizes the disc once into the atlas
-  with a diameter of three eighths of the cell height, and
-  `Scene::forget_glyphs` drops it with the glyphs. The title stops two cells
-  before the right end, so the dot never covers it.
+  a disc, colored with palette color 4 or 3 and centered in the close area at
+  the right end of the tab. `Scene::dot` rasterizes the disc once into the
+  atlas with a diameter of three eighths of the cell height, and
+  `Scene::forget_glyphs` drops it with the glyphs. The title stops at the
+  close area, so neither the dot nor the close button covers it.
+- `Overlay::hover` carries the part of the bar under the pointer. The tab
+  under it shows a cross at the center of its close area in place of the dot,
+  and a pointer on the close area adds a rounded square behind the cross in
+  `tint` of the color of the tab, one eighth of the way to the foreground,
+  and draws the cross in the foreground. The new tab button draws a plus of
+  two solid quads in the dimmed foreground of an inactive tab, and on hover
+  in the foreground over the same rounded square tinted from the bar. `Scene::cross` and `Scene::pad`
+  rasterize the cross and the square once into the atlas, and
+  `Scene::forget_glyphs` drops them. The cross and the plus are half the cell
+  height and the square fifteen sixteenths of it. Their lines are `weight`
+  thick, the cell height divided by 16 and rounded, at least the stroke of
+  the font, and `matched` gives each size the parity of that weight, so a
+  line of the plus sits on whole pixels at the center of the square. The
+  diagonal lines of the cross are at least 1.5 pixels wide, because a
+  diagonal of one pixel looks fainter than a straight one.
 - `Scene::compose_progress` draws a progress as two solid quads two strokes
   thick, a track in the foreground color at low opacity and the filled share
   in palette color 4, 1, or 3 for progress, error, and pause. An

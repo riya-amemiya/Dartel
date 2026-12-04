@@ -11,8 +11,9 @@
   tabs, and does nothing that waits. `Signal` stays `Copy`, so a new request
   that needs the windows adds a `Call` variant, not data in `Signal`.
 - A tab label and the window title show `Tab::heading`, which is
-  `Tab::named` while `dartel title` has set it and `Tab::title`, the title of
-  the shell, otherwise. `Tab::title` follows the shell while `Tab::named` is
+  `Tab::named` while `dartel title` or the prompt of a double click has set
+  it and `Tab::title`, the title of the shell, otherwise. Both set it through
+  `View::rename` with `named`. `Tab::title` follows the shell while `Tab::named` is
   set, so clearing it shows the current title of the shell.
 - `App` holds a `Control` exactly while `Config::control` is on and the socket
   could be opened, and `App::steer` runs in `App::new` and after every
@@ -40,6 +41,25 @@
 - `View::grip` is set by a left press on a tab and cleared by the release of
   the left button and by the loss of focus, because a pointer move while it
   holds `Grip::Holding` moves the active tab.
+- The window hit-tests the tab bar only through `Scene::part_at` and the text
+  only through `Scene::over_text`, which read the layout of the last frame,
+  so a click, the pointer shape, and the drawn bar agree on the new tab
+  button, the close area of each tab, the scroll position bar, and the
+  banner. A change to where the bar draws a control changes
+  `Scene::controls` or `part_at` with it.
+- `View::hover` changes only through `View::skim` and `View::grab`, and a
+  frame is requested only when it changes, so a pointer move inside one part
+  of the bar draws nothing. `View::arrange` runs `View::skim`, because a tab
+  that opens or closes moves the parts under a still pointer.
+- `View::show` calls `Window::set_cursor` only when the shape differs from
+  `View::icon`. A pointer move without the link modifier never looks a link
+  up, and with it asks for a frame only when `View::spot` changed, so the
+  link lookup runs at most once per cell. `View::aimed` takes the point under
+  the pointer before it locks the terminal for `Term::link_at`, because
+  `View::pointed` locks it too and the mutex is not reentrant.
+- `Ask::Rename` and `Ask::Close` name the tab by its session id, so a tab
+  that moves or closes in between never takes the answer of another, and
+  `View::close` drops either when its tab closes.
 - The close request of a window and Quit Dartel on macOS ask on the banner
   before they close a busy tab. The close request runs `View::close_window`,
   and Quit Dartel is a menu item of its own that sends `Signal::Quit` to

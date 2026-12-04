@@ -80,14 +80,18 @@
   word of `Term::word_at`. A URL covers the cells of its byte range in the
   logical line, and a path covers the cells of the path that `path_candidate`
   keeps, both mapped back by `Term::reach`. While the modifier of a link
-  click is held and the pointer is in the window, `View::redraw` asks
-  `View::hovered` for the span, which keeps a path only when
-  `opener::resolve` finds it on disk, and passes it as `Overlay::link`.
-  `View::hovered` locks the terminal only for `Term::link_at` and checks the
-  disk after the lock is released. `Scene::compose_link` shades the span and
-  underlines it in palette color 12 after the search matches. A change of the
-  modifiers, a pointer move with the modifier held, and the pointer leaving
-  the window request a frame.
+  click is held and the pointer is over the text of the window,
+  `View::redraw` asks `View::hovered` for the span and passes it as
+  `Overlay::link`. `View::hovered` and the click share `View::aimed`, which
+  keeps a path only when `opener::resolve` finds it on disk and a local
+  `file://` URL only when its file exists, so the span and the pointing hand
+  show exactly where a click opens something. `View::aimed` reads the point
+  under the pointer before it locks the terminal, because the lock is not
+  reentrant, locks it only for `Term::link_at`, and checks the disk after the
+  lock is released. `Scene::compose_link` shades the span and underlines it
+  in palette color 12 after the search matches. A change of the modifiers,
+  a pointer move to another cell with the modifier held, and the pointer
+  leaving the window request a frame.
 - `Term::tail` gives the span of the last lines up to the last row with an
   occupied cell, so the blank rows at the bottom of the screen are left out,
   and `dartel read` copies it with `Term::text`.

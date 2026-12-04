@@ -25,12 +25,12 @@ use std::time::{Duration, Instant};
 
 use dartel_config::{Action, Config, Locations};
 use dartel_palette::Usage;
-use dartel_render::{Choice, Gpu, Library, Scene, TabState};
+use dartel_render::{Choice, Gpu, Library, Part, Scene, TabState};
 use dartel_term::{Point, Progress, Selection, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::Modifiers;
 use winit::event_loop::EventLoopProxy;
-use winit::window::Window;
+use winit::window::{CursorIcon, Window};
 
 use self::copy_mode::CopyMode;
 use crate::control::{Call, Control};
@@ -41,6 +41,7 @@ use crate::settings::Settings;
 const BLINK: Duration = Duration::from_millis(500);
 const PROGRESS_TIMEOUT: Duration = Duration::from_secs(15);
 const HOLD: Duration = Duration::from_millis(500);
+const MULTI_CLICK: Duration = Duration::from_millis(500);
 
 pub struct App {
     proxy: EventLoopProxy<Signal>,
@@ -95,6 +96,10 @@ enum Ask {
         path: String,
     },
     Close(u64),
+    Rename {
+        id: u64,
+        text: String,
+    },
     Window,
     #[cfg(target_os = "macos")]
     Quit,
@@ -178,6 +183,10 @@ struct View {
     seen: Instant,
     pointer: PhysicalPosition<f64>,
     present: bool,
+    spot: Option<(bool, (usize, usize))>,
+    hover: Option<Part>,
+    icon: CursorIcon,
+    tapped: Option<(Instant, u64)>,
     wheel: f64,
     pressed: Option<u8>,
     swallowed: u8,

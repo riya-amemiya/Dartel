@@ -93,7 +93,7 @@ dartel focus 3
 dartel close 7
 ```
 
-`dartel title ID TEXT...` sets the title that the tab bar shows for the tab, with the words joined by single spaces, and the window shows it while the tab is active. Control characters in the text become spaces. The title stays when the shell sets its own, until `dartel title ID` without text clears it and the tab shows the title of the shell again. It prints nothing.
+`dartel title ID TEXT...` sets the title that the tab bar shows for the tab, with the words joined by single spaces, and the window shows it while the tab is active. Control characters in the text become spaces. The title stays when the shell sets its own, until `dartel title ID` without text clears it and the tab shows the title of the shell again. It prints nothing. A double click on the tab edits the same title in a prompt at the bottom of the window.
 
 ```sh
 dartel title 3 tests

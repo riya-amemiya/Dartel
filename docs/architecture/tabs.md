@@ -7,9 +7,14 @@ the `Scene` are shared by all tabs of the window.
 ```mermaid
 flowchart TD
     key["Command+T or Ctrl+Shift+T"] --> spawn["Spawn a session with the next id"]
+    plus["Click on Part::New"] --> spawn
     spawn --> active["The new tab becomes the active tab"]
-    click["Click on a tab"] --> active
-    click --> wait["Grip::Waiting until 500 ms after the press"]
+    click["Click on Part::Tab"] --> active
+    click --> twice{"Second click on the same session within 500 ms"}
+    twice -- yes --> rename["Ask::Rename with the session id and the heading"]
+    rename -- Enter --> label
+    rename -- Escape --> same["Keep the title"]
+    twice -- no --> wait["Grip::Waiting until 500 ms after the press"]
     wait -- release --> loose["Grip cleared"]
     wait -- deadline or a pointer move after it --> grab["Grip::Holding and a grabbing pointer"]
     grab --> shift["The active tab moves to the place under the pointer"]
@@ -18,6 +23,7 @@ flowchart TD
     digit["Command or Ctrl+Shift with a digit"] --> active
     cycle["Command or Ctrl+Shift with Left or Right"] --> active
     shut["Command+W or Ctrl+Shift+W"] --> busy{"Term running or a foreground process group other than the shell"}
+    cross["Click on Part::Close"] --> busy
     busy -- no --> close
     busy -- yes --> ask["Ask::Close with the session id on the banner"]
     ask -- Enter --> close
@@ -76,8 +82,24 @@ flowchart TD
   at its next output while its tab is in the background.
 - The previous-tab and next-tab actions step the active index by one and wrap
   around at the ends, and do nothing with one tab.
-- A left press on a tab selects it and sets `View::grip` to `Grip::Waiting`
-  with the time 500 ms later, so the tab that moves is always the active one.
+- `Scene::part_at` names the part of the bar under a pixel: `Part::Tab`,
+  `Part::Close` with the index of its tab, or `Part::New`. A left press runs
+  `View::tap`, which opens a tab through `View::perform` with
+  `Action::NewTab` for `Part::New`, and runs `View::close_tab` with the index
+  for `Part::Close`, the same function as the Close Tab action. A press on
+  `Part::Tab` selects the tab. When the previous press was on the same
+  session within 500 ms, which `View::tapped` keeps, it runs
+  `View::ask_title` instead of starting a grip.
+- `View::ask_title` puts `Ask::Rename` with the session id and the current
+  `Tab::heading` in `View::ask`, so the banner shows the prompt with the
+  title, and typed text, Backspace, and IME text edit it as they edit a
+  settings path. Enter finds the tab by the id and runs `View::rename` with
+  `named` of the text, the same two functions as `dartel title`, so empty
+  text clears `Tab::named`. `View::close` drops the prompt when that tab
+  closes first.
+- A left press on `Part::Tab` without a double click sets `View::grip` to
+  `Grip::Waiting` with the time 500 ms later, so the tab that moves is always
+  the active one.
   `View::deadline` returns that time, and `App::new_events` runs `View::grab`
   when it passes with the button still down, as `View::point` does for a
   pointer move after it. `View::grab` sets `Grip::Holding`, turns the pointer
@@ -85,24 +107,35 @@ flowchart TD
   that moved during the wait moves the tab when the wait ends. While
   `Grip::Holding` is set, a pointer move runs `View::shift` and reaches
   neither the selection nor the mouse reports. `View::shift` takes the place
-  under the pointer from `tab_at`, or the last place past the right edge of
-  the window, rotates `View::tabs`, `View::states`, and `View::progress` over
+  of the `Part::Tab` or `Part::Close` under the pointer from
+  `Scene::part_at`, or the last place over `Part::New` and past the right
+  edge of the window, rotates `View::tabs`, `View::states`, and `View::progress` over
   the places in between with `carry`, rebuilds the labels of those places,
   because a label starts with the number of its place, and moves the active
   index with the tab. The session of the active tab stays the same, so the
   `Scene` keeps its cached rows. The release of the left button and the loss
-  of focus run `View::loosen`, which clears `View::grip` and puts back the
-  default pointer. Outside a press on a tab `View::grip` is `None`, and a
-  pointer move checks only that.
+  of focus run `View::loosen`, which clears `View::grip`, takes the hovered
+  part again, and puts back the pointer of the place under it. Outside a
+  press on a tab `View::grip` is `None`, and a pointer move checks only that.
 - The tab bar is drawn while two or more tabs are open. It takes one cell
   height plus the padding at the top of the window, so opening the second tab
   and closing it resize every session.
-- The tabs share the whole width of the window. The tab at place `i` of `n`
-  starts at the pixel `ceil(i * width / n)` that `edge` returns and ends where
-  the next one starts, so the last tab ends at the right edge and the pixels
-  that do not divide go one each to some tabs. `tab_at` returns
-  `x * n / width`, rounded down, which is the place whose edges hold the
-  pixel `x` for every pixel, and `None` from the right edge on.
+- `Scene::controls` gives the width of the new tab button and of the close
+  area of a tab, both the height of the bar, and the button never takes more
+  than half of the window. The button takes the right end of the bar, and the
+  tabs share the width `room` left of it. The tab at place `i` of `n` starts
+  at the pixel `ceil(i * room / n)` that `edge` returns and ends where the
+  next one starts, so the last tab ends at the button and the pixels that do
+  not divide go one each to some tabs. `tab_at` returns `x * n / room`,
+  rounded down, which is the place whose edges hold the pixel `x` for every
+  pixel, and `None` from the button on, where `part_at` returns `Part::New`
+  up to the right edge of the window. The close area is the right end of a
+  tab, at most half of it, so a narrow tab keeps a half that selects it.
+- `View::hover` holds the part under the pointer, and `View::skim` sets it
+  from `Scene::part_at` on a pointer move over the bar, after
+  `View::arrange`, after a grip ends, and when the pointer leaves the window,
+  and asks for a frame only when it changes. A pointer move inside one part
+  draws nothing. `View::grab` clears it, so a moving tab shows no button.
 - `View::arrange` calls `Scene::balance` with the window height after
   `Scene::show_tabs`. The height that the padding, the tab bar, and the whole
   lines leave over is split by `slack`, half of it above the grid in
@@ -116,14 +149,16 @@ flowchart TD
   exited. Otherwise `Pty::kill_job` sends `SIGKILL` to the foreground process
   group of the terminal when that group is not the shell, the process group
   of the shell gets `SIGHUP`, and a `dartel-reap` thread waits for the shell.
-- The Close Tab action runs `View::close_active`, which locks the `Term` and
-  calls `Session::running` at that moment, so it asks for a command whose dot
-  has not been drawn yet. `Pty::busy` reads the foreground process group with
-  `tcgetpgrp` on the master and compares it with the pid of the shell, which
-  leads its own group after `setsid`. A shell with job control gives each job
-  its own group, so a running program counts without shell integration, and a
-  builtin running in the shell counts only through `Term::running`, which
-  needs shell integration. A busy tab gets `Ask::Close` with its
+- The Close Tab action runs `View::close_tab` with the active index, and the
+  close button with the index of its tab. `View::close_tab` locks the `Term`
+  of that tab and calls `Session::running` at that moment, so it asks for a
+  command whose dot has not been drawn yet. `Pty::busy` reads the foreground
+  process group with `tcgetpgrp` on the master and compares it with the pid
+  of the shell, which leads its own group after `setsid`. A shell with job
+  control gives each job its own group, so a running program counts without
+  shell integration, and a builtin running in the shell counts only through
+  `Term::running`, which needs shell integration. A busy tab gets
+  `Ask::Close` with its
   session id instead of closing, the banner shows the question, and Enter
   finds the tab by the id, so a tab switch in between does not close another
   tab. `View::close` drops the question when that tab closes first. The
