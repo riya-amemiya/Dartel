@@ -335,6 +335,8 @@ impl View {
         match command(&event.logical_key, self.modifiers.state().control_key()) {
             Command::Yank => {
                 self.copy();
+                #[cfg(not(target_os = "macos"))]
+                self.offer();
                 self.leave_copy_mode();
             }
             Command::Leave => self.leave_copy_mode(),

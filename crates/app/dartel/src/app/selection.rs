@@ -85,13 +85,25 @@ impl View {
         }
     }
 
-    pub(super) fn copy(&self) {
-        if let Some(selection) = self.tabs[self.active].selection {
-            let text = match selection {
+    fn selected(&self) -> Option<String> {
+        self.tabs[self.active]
+            .selection
+            .map(|selection| match selection {
                 Selection::Stream(span) => self.session().term().text(span),
                 Selection::Block(span) => self.session().term().block_text(span),
-            };
+            })
+    }
+
+    pub(super) fn copy(&self) {
+        if let Some(text) = self.selected() {
             clipboard::write(&text);
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub(super) fn offer(&self) {
+        if let Some(text) = self.selected() {
+            clipboard::select(text);
         }
     }
 }

@@ -46,6 +46,22 @@
   `App::new_events` runs it again when the deadline passes. It stops when the
   view cannot scroll further, when the pointer comes back over the text, and
   when the button is released.
+- On Linux, `View::offer` hands the text of `Tab::selection` to
+  `clipboard::select`, which submits a `Job::Select` to the
+  `dartel-clipboard` thread, so the UI thread never waits for `wl-copy` or
+  `xclip`. It runs on the left release that `View::press` neither reports
+  nor swallows, which ends a drag, a double click, or a triple click, and on
+  y and Enter in copy mode after Copy. A release without a selection leaves
+  the primary selection as it was. `View::copy` and `View::offer` take the
+  text from `View::selected`, so both hold the same characters.
+- On Linux, a middle press that `View::press` does not report calls
+  `View::paste_primary`, which reads `clipboard::read_primary` and hands the
+  text to `View::paste_text`, the function after the read of `View::paste`,
+  so the search prompt and bracketed paste treat it as the Paste shortcut
+  does. The press marks its button in `View::swallowed`, so the release is
+  not reported when Shift goes up before the button. `View::offer`,
+  `View::paste_primary`, and `Job::Select` exist only on Linux, so the left
+  release and the middle press do on macOS what they did before.
 - A settings prompt, the prompt with the title of a tab, and the questions
   before closing a busy tab or window and before quitting, which share
   `View::ask`, take keys before the search prompt, and the search prompt takes them before the shell. A question takes
@@ -97,7 +113,7 @@
   text and wraps it in the markers. Otherwise it converts line breaks to
   carriage returns.
 - While the search prompt is open and neither the command palette nor a
-  settings prompt covers it, `View::paste` adds the clipboard text to the
+  settings prompt covers it, `View::paste_text` adds the pasted text to the
   query without its control characters and runs `View::find`, as a typed
   character does, and sends nothing to the shell.
 - IME preedit text is drawn at the cursor and is never sent to the shell.
