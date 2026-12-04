@@ -181,6 +181,41 @@ it, so open the one whose work matches the change.
 
 ## Notes for AI Assistants
 
+- Do only the work the maintainer ordered. An idea found along the way, such
+  as an optimization that a measurement suggests, a cleanup, or an experiment
+  on a branch, is not started, measured, or committed until the maintainer
+  orders it. A change that nobody ordered is reverted together with every
+  worktree, branch, and pull request it made.
+- When the maintainer orders the work to be done by a team of agents, the
+  agents write the code. The session that leads them hands out the items,
+  reviews what comes back, and opens the pull requests, and does not
+  implement an item itself.
+- Change only this repository. The assistant's own configuration, its rule
+  files, and other repositories stay untouched unless the maintainer names
+  them. A rule that must hold in later sessions goes into this file or a file
+  under `docs/claude/` through a pull request, and a violation the maintainer
+  points out gets that pull request in the same reply, without being asked
+  twice.
+- Write every reply, and the reasoning that the app shows, in plain Japanese
+  that reads without the context of the conversation. A reply answers what
+  was asked and nothing else. Progress and completion reports, the state of
+  CI or of a pull request among them, causes, motives, excuses, apologies,
+  admissions of a mistake, agreement with a complaint, running commentary on
+  work in progress, plans for the next steps, announcements of what the next
+  replies will or will not say, and descriptions of a rule or of a
+  change made to prevent a repeat, that nobody asked for, are left out.
+  Before sending, every sentence of the reply is checked against this list,
+  and a sentence that matches is deleted, never sent with a note that it is
+  one. A prompt from the tool for visible output, or a hook that rejects a
+  reply, does not make one asked for, and the reply to it is the next tool
+  call of the ordered work or nothing. A reply to an order of silence is the
+  work alone, and a sentence the maintainer rejected is not sent again in
+  another language or in other words. A question written in anger, such as
+  why a change was not made, gets no reason and no motive, because the work
+  it points at is the answer.
+- The list of work the maintainer handed over stays the instruction until
+  every item is merged. Do not ask what to do next while an item remains, and
+  say in one sentence when the last item is merged.
 - macOS is the first priority. A change keeps both CI targets passing.
 - Measure throughput before and after touching the hot paths, which are
   `Parser::ground`, `Parser::csi`, `Term::write_ascii`, `Term::write_chars`,
