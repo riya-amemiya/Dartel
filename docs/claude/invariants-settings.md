@@ -93,7 +93,9 @@
   a `Config`, `App::apply`, `App::follow`, and the font size shortcuts, adds
   nothing. A load keeps the `Config` of the file, which has no changes, and a
   save keeps the config in use with none, so both clear the record in every
-  running Dartel. `Config::tracked` and `Config::dropped` compare the values
+  running Dartel. When that keep fails after the TOML file was written,
+  `dartel config save` prints a warning, notifies no reload socket, and
+  exits with success. `Config::tracked` and `Config::dropped` compare the values
   of `Config::settings`, so a new setting is tracked without other changes.
   The load prompt reads the file with `dartel_config::read`, asks through
   `Ask::Load` while `Config::dropped` is not empty, and keeps nothing until
@@ -112,7 +114,8 @@
   which no writer that connects leaves. Every writer connects after the state file is
   kept, so a Dartel reads a complete file. `dartel config load` and
   `dartel config save` call `reload::notify`, and `App::adopt` and a load or
-  a save from the prompt in `View::transfer` call `reload::announce`, which runs `notify` on a
+  a save from the prompt in `View::transfer` call `reload::announce`, each
+  only after its keep succeeds, and `announce` runs `notify` on a
   `dartel-notify` thread, because a blocking connect waits on Linux while the
   backlog of a live socket is full and the UI thread never waits.
   `App::follow` and `App::apply` never connect, so a change that arrives
