@@ -105,6 +105,7 @@ impl View {
             request: None,
             ask: None,
             palette: None,
+            popup: None,
             notice: None,
             notices: VecDeque::new(),
             modifiers: Modifiers::default(),
@@ -191,6 +192,7 @@ impl View {
     pub(super) fn focus(&mut self, focused: bool) {
         if !focused {
             self.loosen();
+            self.popup = None;
         }
         self.focused = focused;
         self.blink = Instant::now();

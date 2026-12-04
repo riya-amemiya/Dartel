@@ -56,6 +56,25 @@ which draws it. Giving the offset as `:99+X,Y` failed there. Running with
 shrink the window with `xdotool windowsize` when it is wider than the
 virtual screen.
 
+The context menu was checked with `xdotool click 3`. A `PATH` that puts a
+script named `xdg-open` first, which appends its argument to a file, showed
+what Open Link launched, and `xclip -o -selection clipboard` showed what Copy
+Link and Copy Output copied. A right click near the right and the bottom
+edges showed the box moved inside the window. `xdotool key Down Down Return`
+ran Paste, and `xdotool key Escape` and a click outside closed the menu. In
+`vim -u NONE -N -c 'set mouse=a'`, a plain right click extended the visual
+selection of vim, and Shift with the right click opened the menu. In
+`printf '\e[?1000h\e[?1006h'; cat -v`, a plain right click printed the press
+and the release, and a Shift+right press released after Shift printed
+nothing:
+
+```sh
+xdotool mousemove 200 150 click 3
+xdotool keydown shift
+xdotool mousemove 200 150 click 3
+xdotool keyup shift
+```
+
 The control subcommands were checked against that window from a shell outside
 it. A Unix socket path holds at most 108 bytes on Linux, so when `HOME` is a
 long scratch path, set `XDG_STATE_HOME` to a short scratch directory instead

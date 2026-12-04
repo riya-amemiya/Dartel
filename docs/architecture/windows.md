@@ -13,6 +13,8 @@ flowchart TD
     locate --> handle
     menu["Signal Menu with an action, macOS only"] --> focused["Find the focused View"]
     focused --> handle
+    context["Signal Context with a row, macOS only"] --> opened["Find the View the context menu opened in"]
+    opened --> handle
     handle --> request{"View request set"}
     request -- "Window" --> create["App creates a View from App config"]
     request -- "Apply" --> apply["App applies the config to every View and keeps it"]
@@ -40,9 +42,9 @@ flowchart TD
 - `View::seen` is the time the window was created or last gained the focus,
   and `dartel open` without a known session picks the window where it is
   latest.
-- A `View` cannot reach the event loop or the other windows. A shortcut or a
-  prompt that needs them sets `View::request`, and `App` takes it after the
-  key event.
+- A `View` cannot reach the event loop or the other windows. A shortcut, a
+  prompt, or an item of the context menu that needs them sets
+  `View::request`, and `App` takes it after every window event.
 - `Action::Fullscreen` runs in `View::perform` on the window of the key or
   the menu item. It gives the window `Fullscreen::Borderless` on the monitor
   that `Window::current_monitor` reports, or `None` while the window already
@@ -100,6 +102,10 @@ flowchart TD
   equivalents before the key reaches the input method and the window, so a
   shortcut on a menu item works while an IME is composing, and its key press
   never reaches `View::key`.
+- The context menu of macOS is a separate `muda` menu that `App::pop_up` shows
+  at the pointer. The handler of the menu bar sends its choice as
+  `Signal::Context` with the row, and `App::choose` runs it on the `View` whose
+  `WindowId` it kept, as [Context menu](context-menu.md) explains.
 - `App::about_to_wait` gives the Allow Mouse Reporting item the state of
   `Tab::mouse` of the active tab of the focused window. `Bar::check` keeps the
   last state and calls into AppKit only when it changes.

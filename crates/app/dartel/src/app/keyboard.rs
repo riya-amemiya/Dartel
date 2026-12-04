@@ -43,6 +43,12 @@ impl View {
 
     pub(super) fn key(&mut self, event: &KeyEvent) {
         let pressed = event.state == ElementState::Pressed;
+        if self.popup.is_some() {
+            if pressed {
+                self.popup_key(event);
+            }
+            return;
+        }
         if pressed && (self.shortcut(event) || !self.preedit.is_empty()) {
             return;
         }
@@ -100,6 +106,9 @@ impl View {
     }
 
     fn enter(&mut self, text: &str) -> bool {
+        if self.popup.is_some() {
+            return true;
+        }
         if let Some(palette) = &mut self.palette {
             palette.query.push_str(text);
             self.refilter();

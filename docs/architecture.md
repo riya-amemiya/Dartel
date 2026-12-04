@@ -138,8 +138,8 @@ flowchart TD
 | `dartel-control` | `lib`, `wire`, `remote` | Requests and replies of the control socket, their wire format, and the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, and `title` subcommands with their argument parsing and socket discovery |
 | `dartel-palette` | `lib` | The record of use of the command palette, the filtering and ranking of its actions, and the filter of output lines |
 | `dartel-font` | `lib`, `fallback`, `families`, `raster`, `shape` | The scan of the system fonts, font discovery and fallback, ligature shaping, joined emoji sequences, rasterization, and the font list and fonts of the settings window |
-| `dartel-render` | `scene`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, the wgpu surface, the picture textures, the draw calls, and the egui painter of the settings window |
-| `dartel` | `main`, `app`, `session`, `control`, `reload`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, `show-key`, `record`, `replay`, `clipboard`, and `grep` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket with its listener and request threads, the reload socket with its listener thread and the connections after a load or a settings change, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
+| `dartel-render` | `scene`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the context menu of Linux, the glyph cache, ligatures, emoji sequences, the wgpu surface, the picture textures, the draw calls, and the egui painter of the settings window |
+| `dartel` | `main`, `app`, `session`, `control`, `reload`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, `show-key`, `record`, `replay`, `clipboard`, and `grep` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the context menu, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket with its listener and request threads, the reload socket with its listener thread and the connections after a load or a settings change, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Topics
 
@@ -161,6 +161,7 @@ Each topic has its own file in `docs/architecture/`.
   - [The icat subcommand](architecture/the-icat-subcommand.md) covers `dartel icat`, the sending side of the kitty graphics protocol.
 - [Search](architecture/search.md) covers the scrollback search and its parallel scan.
 - [Command palette](architecture/command-palette.md) covers the palette, its record of use, and the output line filter.
+- [Context menu](architecture/context-menu.md) covers the menu of the right button, the native menu of macOS, and the menu that `Scene` draws on Linux.
 - [Rendering](architecture/rendering.md) covers `Scene`, quads, the glyph atlas, drawn box and block characters, ligatures, emoji sequences, fonts, and picture textures.
 - [Input](architecture/input.md) covers key encoding, shortcuts, selection, the mouse, paste, the IME, and dropped files.
 - [Platform differences](architecture/platform-differences.md) covers what differs between macOS and Linux.

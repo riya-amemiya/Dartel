@@ -33,7 +33,7 @@ fn head(text: &str, cells: usize) -> &str {
     &text[..end]
 }
 
-fn cells_of(text: &str) -> usize {
+pub(super) fn cells_of(text: &str) -> usize {
     text.chars().map(|c| c.width().unwrap_or(0)).sum()
 }
 

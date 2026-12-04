@@ -59,6 +59,8 @@ impl ApplicationHandler<Signal> for App {
             Signal::Menu(action) => self.command(event_loop, action),
             #[cfg(target_os = "macos")]
             Signal::Quit => self.quit(event_loop),
+            #[cfg(target_os = "macos")]
+            Signal::Context(index) => self.choose(event_loop, index),
         }
     }
 
@@ -84,12 +86,7 @@ impl ApplicationHandler<Signal> for App {
             WindowEvent::RedrawRequested => view.redraw(),
             WindowEvent::Focused(focused) => view.focus(focused),
             WindowEvent::ModifiersChanged(modifiers) => view.modify(modifiers),
-            WindowEvent::KeyboardInput { event, .. } => {
-                view.key(&event);
-                if let Some(request) = view.request.take() {
-                    self.serve(event_loop, index, request);
-                }
-            }
+            WindowEvent::KeyboardInput { event, .. } => view.key(&event),
             WindowEvent::Ime(ime) => view.ime(ime),
             WindowEvent::DroppedFile(path) => view.drop_file(&path),
             WindowEvent::MouseWheel { delta, .. } => view.wheel(delta),
@@ -97,6 +94,9 @@ impl ApplicationHandler<Signal> for App {
             WindowEvent::CursorLeft { .. } => view.leave_window(),
             WindowEvent::MouseInput { state, button, .. } => view.press(button, state),
             _ => {}
+        }
+        if let Some(request) = self.views[index].request.take() {
+            self.serve(event_loop, index, request);
         }
         self.finish(event_loop, index);
     }

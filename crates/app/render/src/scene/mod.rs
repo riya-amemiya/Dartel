@@ -4,6 +4,7 @@ mod frame;
 mod glyphs;
 mod ligature;
 mod paint;
+mod popup;
 mod rows;
 mod tabs;
 mod text;
@@ -73,6 +74,7 @@ pub struct Overlay<'a> {
     pub width: u32,
     pub picker: Option<Picker<'a>>,
     pub sticky: Option<&'a str>,
+    pub popup: Option<Popup<'a>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -85,6 +87,13 @@ pub struct Picker<'a> {
     pub query: &'a str,
     pub choices: &'a [Choice],
     pub selected: usize,
+}
+
+pub struct Popup<'a> {
+    pub at: [i32; 2],
+    pub height: u32,
+    pub choices: &'a [Option<Choice>],
+    pub selected: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,6 +155,8 @@ pub struct Scene {
     bar: bool,
     banner: Option<i32>,
     thumb: Option<[i32; 4]>,
+    popup: Option<[i32; 4]>,
+    popup_rows: Vec<(usize, [i32; 2])>,
     stale: bool,
 }
 
@@ -190,6 +201,8 @@ impl Scene {
             bar: false,
             banner: None,
             thumb: None,
+            popup: None,
+            popup_rows: Vec::new(),
             stale: true,
         })
     }
@@ -276,6 +289,7 @@ impl Scene {
             && self.thumb.is_none_or(|[left, top, width, height]| {
                 !((left..left + width).contains(&column) && (top..top + height).contains(&row))
             })
+            && !self.over_popup(x, y)
     }
 
     #[must_use]

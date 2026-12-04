@@ -52,12 +52,28 @@
 - `View::grip` is set by a left press on a tab and cleared by the release of
   the left button and by the loss of focus, because a pointer move while it
   holds `Grip::Holding` moves the active tab.
-- The window hit-tests the tab bar only through `Scene::part_at` and the text
-  only through `Scene::over_text`, which read the layout of the last frame,
-  so a click, the pointer shape, and the drawn bar agree on the new tab
-  button, the close area of each tab, the scroll position bar, and the
-  banner. A change to where the bar draws a control changes
-  `Scene::controls` or `part_at` with it.
+- The window hit-tests the tab bar only through `Scene::part_at`, the text
+  only through `Scene::over_text`, and the context menu of Linux only through
+  `Scene::over_popup` and `Scene::popup_item_at`, which read the layout of
+  the last frame, so a click, the pointer shape, and what is drawn agree on
+  the new tab button, the close area of each tab, the scroll position bar,
+  the banner, and the rows of the menu. A change to where the bar draws a
+  control changes `Scene::controls` or `part_at` with it, and a change to the
+  rows of the menu changes `Scene::popup_rows` with it.
+- An item of the context menu runs its action through `View::perform`, the
+  path of its shortcut, the command palette, and the menu bar, and the menu
+  reads its labels from `Words` and its hints from `Config::keys` each time it
+  opens. While the menu of Linux is open, `View::popup` takes every key, IME
+  commit, dropped file, and press, and a press is swallowed with its release,
+  as is the right press that opens it, so no event reaches the shell or a
+  mouse report. `View::focus` closes it.
+- The context menu of macOS returns its choice as `Signal::Context` with the
+  row index, which keeps `Signal` `Copy`. `App::context` keeps the
+  `ContextMenu` with the `WindowId` it opened in, and `App::choose` runs the
+  choice on that `View`, never on the focused one, then serves its request
+  and calls `App::finish`.
+- `App::window_event` serves `View::request` after every window event, so an
+  action that a click or a key starts reaches `App` in the same event.
 - `View::hover` changes only through `View::skim` and `View::grab`, and a
   frame is requested only when it changes, so a pointer move inside one part
   of the bar draws nothing. `View::arrange` runs `View::skim`, because a tab

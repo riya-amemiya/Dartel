@@ -43,13 +43,16 @@ flowchart TD
   on top of it.
 - Overlays are appended after the cached quads on every frame. They are search
   matches, the scroll position bar, the cursor, the banner on the last line,
-  the IME preedit text, and the tab bar. The banner shows the search prompt, a
+  the IME preedit text, the tab bar, and on Linux the context menu, which
+  `Scene::compose_popup` draws last as [Context menu](context-menu.md)
+  explains. The banner shows the search prompt, a
   settings prompt, the prompt with the title of a tab, the question before
   closing a busy tab or window or before quitting, or a notice, and keeps the
   end of a text that is wider than the window. `Scene::banner` keeps the top
-  of the banner and `Scene::thumb` the rectangle of the scroll position bar
-  of the last frame, and `Scene::over_text` answers from them and the height
-  of the tab bar whether a pixel is over the text, which the window reads for
+  of the banner, `Scene::thumb` the rectangle of the scroll position bar, and
+  `Scene::popup` the rectangle of the context menu of the last frame, and
+  `Scene::over_text` answers from them and the height of the tab bar whether
+  a pixel is over the text, which the window reads for
   the pointer shape and to keep a press there from the selection. In copy mode, `Overlay::current` carries a span of the one cell
   under the caret, so the caret is drawn as the current search match, and the
   cursor is hidden.

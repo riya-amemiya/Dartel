@@ -133,6 +133,10 @@
   `Words::actions` of both languages. Adding one adds a shortcut record to the
   state file, and the command palette lists it without other changes. No two
   actions share a shortcut after a load or a decode.
-- The command palette runs an action through `View::perform`, never through a
-  separate path, so the palette, the shortcut, and the menu item of an action
-  do the same thing.
+- The command palette and the context menu run an action through
+  `View::perform`, never through a separate path, so the palette, the context
+  menu, the shortcut, and the menu item of an action do the same thing. The
+  context menu lists the actions of the `EDITING`, `COMMANDS`, and `SCREEN`
+  groups in `context_menu.rs`, so a new action appears there only when one of
+  them names it. The ids of its macOS items start with `context-`, which no
+  action name does, so the handler of the menu bar tells them apart.

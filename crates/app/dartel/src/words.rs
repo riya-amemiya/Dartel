@@ -15,6 +15,8 @@ pub struct Words {
     #[cfg(target_os = "macos")]
     pub quit_running: &'static str,
     pub no_output: &'static str,
+    pub open_link: &'static str,
+    pub copy_link: &'static str,
     pub saved: [&'static str; 2],
     pub loaded: [&'static str; 2],
     pub title: &'static str,
@@ -112,6 +114,8 @@ const ENGLISH: Words = Words {
     #[cfg(target_os = "macos")]
     quit_running: "a command is running, Enter quits Dartel and kills it, Escape cancels",
     no_output: "this command printed nothing",
+    open_link: "Open Link",
+    copy_link: "Copy Link",
     saved: ["settings saved to ", ""],
     loaded: ["settings loaded from ", ""],
     title: "Settings",
@@ -211,6 +215,8 @@ const JAPANESE: Words = Words {
     #[cfg(target_os = "macos")]
     quit_running: "\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{5b9f}\u{884c}\u{4e2d}\u{3067}\u{3059}\u{3002}Enter \u{3067} Dartel \u{3068}\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{3092}\u{7d42}\u{4e86}\u{3001}Esc \u{3067}\u{53d6}\u{308a}\u{6d88}\u{3057}",
     no_output: "\u{3053}\u{306e}\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{51fa}\u{529b}\u{306f}\u{3042}\u{308a}\u{307e}\u{305b}\u{3093}",
+    open_link: "\u{30ea}\u{30f3}\u{30af}\u{3092}\u{958b}\u{304f}",
+    copy_link: "\u{30ea}\u{30f3}\u{30af}\u{3092}\u{30b3}\u{30d4}\u{30fc}",
     saved: [
         "\u{8a2d}\u{5b9a}\u{3092} ",
         " \u{306b}\u{4fdd}\u{5b58}\u{3057}\u{307e}\u{3057}\u{305f}",

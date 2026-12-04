@@ -11,6 +11,7 @@
 | Default full screen shortcut | Control+Command+F | Ctrl+Shift+F11 |
 | Link click modifier | Command | Ctrl+Shift |
 | Opener for links | `open` | `xdg-open` |
+| Context menu | A `muda` menu through `show_context_menu_for_nsview` | Drawn by `Scene::compose_popup` |
 | Meta key | The Option keys that `keyboard.option-as-meta` names, the left one by default | Alt, whatever `keyboard.option-as-meta` names |
 | Rectangle selection modifier | Option | Alt |
 | Default shell without `SHELL` | `/bin/zsh` | `/bin/sh` |

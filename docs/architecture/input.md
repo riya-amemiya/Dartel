@@ -72,6 +72,10 @@
   `Tab::mouse` is true for a new tab, and `Action::MouseReporting` flips it.
   While it is false, `View::reporting` returns `None`, so clicks, drags, and
   the wheel act as if no mouse mode were enabled.
+- A right press that is not reported opens the context menu through
+  `View::open_menu`, as [Context menu](context-menu.md) explains, and keeps
+  the selection. While the menu of Linux is open, keys, IME text, dropped
+  files, and presses go to it and never to the shell.
 - A press where `Scene::over_text` is false, on the tab bar, the scroll
   position bar, or the banner, is never reported or used for selection, and
   neither is its release. A left press on the tab bar selects a tab, closes
