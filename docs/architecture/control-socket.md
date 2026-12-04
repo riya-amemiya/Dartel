@@ -10,7 +10,8 @@ holds `Request`, `Reply`, their wire format in `wire`, and the clients in
 `remote`, and the `dartel` crate holds the socket and its threads. The reload
 socket `reload-PID.sock` in the same directory is open whatever
 `Config::control` says, carries no data, and has a `dartel-reload` thread of
-its own, which [Settings](settings.md) describes.
+its own and a short-lived `dartel-notify` thread for each load or settings
+change, which [Settings](settings.md) describes.
 
 ```mermaid
 sequenceDiagram
