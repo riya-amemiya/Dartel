@@ -6,7 +6,7 @@ use std::time::Duration;
 use super::{Command, Options};
 use crate::{Opening, Request};
 
-const FLAGS: [&str; 2] = ["enter", "output"];
+const FLAGS: [&str; 3] = ["enter", "output", "help"];
 
 fn options<'a>(
     command: &str,
@@ -27,7 +27,7 @@ fn options<'a>(
             Some(name) => {
                 let name = str::from_utf8(name)
                     .ok()
-                    .filter(|name| allowed.contains(name))
+                    .filter(|name| *name == "help" || allowed.contains(name))
                     .ok_or_else(|| {
                         format!(
                             "`{}` is not an option of {command}",
@@ -37,6 +37,7 @@ fn options<'a>(
                 if FLAGS.contains(&name) {
                     options.output |= name == "output";
                     options.enter |= name == "enter";
+                    options.help |= name == "help";
                     continue;
                 }
                 let value = Some(
@@ -93,18 +94,32 @@ fn typed(words: &[&OsStr], enter: bool) -> Vec<u8> {
     bytes
 }
 
+fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
+    match name {
+        "list" | "focus" | "close" => Ok((&["socket"], usize::MAX)),
+        "read" => Ok((&["socket", "lines", "output"], usize::MAX)),
+        "send" => Ok((&["socket", "enter"], 1)),
+        "open" => Ok((&["socket", "cwd"], 0)),
+        "wait" => Ok((&["socket", "timeout"], usize::MAX)),
+        "title" => Ok((&["socket"], 1)),
+        _ => Err(format!("`{name}` is not a command")),
+    }
+}
+
+pub(super) fn help(arguments: &[OsString]) -> Option<&'static str> {
+    let (name, rest) = arguments.split_first()?;
+    let name = name.to_str()?;
+    let (allowed, fixed) = grammar(name).ok()?;
+    options(name, rest, allowed, fixed)
+        .ok()
+        .filter(|options| options.help)
+        .and(super::help::text(name))
+}
+
 pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<Command, String> {
     let (name, rest) = arguments.split_first().ok_or("a command is missing")?;
     let name = name.to_str().unwrap_or_default();
-    let (allowed, fixed): (&[&str], usize) = match name {
-        "list" | "focus" | "close" => (&["socket"], usize::MAX),
-        "read" => (&["socket", "lines", "output"], usize::MAX),
-        "send" => (&["socket", "enter"], 1),
-        "open" => (&["socket", "cwd"], 0),
-        "wait" => (&["socket", "timeout"], usize::MAX),
-        "title" => (&["socket"], 1),
-        _ => return Err(format!("`{name}` is not a command")),
-    };
+    let (allowed, fixed) = grammar(name)?;
     let options = options(name, rest, allowed, fixed)?;
     let request = match (name, options.words.as_slice()) {
         ("list", []) => Request::List,
@@ -173,6 +188,10 @@ mod tests {
 
     fn refusal(arguments: &[&str]) -> String {
         parsed(arguments).unwrap_err()
+    }
+
+    fn helped(arguments: &[&str]) -> Option<&'static str> {
+        help(&arguments.iter().map(OsString::from).collect::<Vec<_>>())
     }
 
     #[test]
@@ -548,6 +567,56 @@ mod tests {
             refusal(&["read", "1", "--lines"]),
             "`--lines` needs a value"
         );
+    }
+
+    #[test]
+    fn every_command_prints_a_help_that_starts_with_its_usage() {
+        for command in super::super::COMMANDS {
+            assert!(
+                helped(&[command, "--help"])
+                    .unwrap()
+                    .starts_with(&format!("Usage: dartel {command} "))
+            );
+        }
+    }
+
+    #[test]
+    fn help_after_the_tab_id_or_another_option_asks_for_the_help() {
+        for arguments in [
+            ["read", "3", "--help"].as_slice(),
+            &["read", "--lines", "4", "--help"],
+            &["send", "2", "--help"],
+            &["title", "2", "--help"],
+            &["open", "--cwd", "/", "--help"],
+        ] {
+            assert!(helped(arguments).is_some());
+        }
+    }
+
+    #[test]
+    fn help_inside_the_typed_text_is_text() {
+        assert_eq!(helped(&["send", "2", "ls", "--help"]), None);
+        assert_eq!(helped(&["open", "man", "--help"]), None);
+        assert_eq!(helped(&["title", "2", "logs", "--help"]), None);
+        assert_eq!(
+            request(&["send", "2", "ls", "--help"]),
+            Request::Send {
+                id: 2,
+                text: b"ls --help".to_vec()
+            }
+        );
+    }
+
+    #[test]
+    fn help_after_a_double_dash_is_a_word() {
+        assert_eq!(helped(&["open", "--", "--help"]), None);
+        assert_eq!(helped(&["send", "2", "--", "--help"]), None);
+    }
+
+    #[test]
+    fn help_of_an_unknown_command_is_not_printed() {
+        assert_eq!(helped(&["lists", "--help"]), None);
+        assert_eq!(helped(&[]), None);
     }
 
     #[test]

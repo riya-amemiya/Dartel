@@ -1,0 +1,233 @@
+macro_rules! socket {
+    () => {
+        r#"
+The command talks to the running Dartel through its control socket, which is
+open only while Control socket is on under General in the settings window, or
+while a loaded settings file has enabled = true under [control]. The socket is
+found through --socket PATH, then DARTEL_SOCKET, which a shell that Dartel
+starts has while the socket is open, and otherwise as the only control-*.sock
+in $XDG_STATE_HOME/dartel or ~/.local/state/dartel.
+"#
+    };
+}
+
+macro_rules! failure {
+    () => {
+        r"  1  The tab is unknown or closed, the socket was not found or did not
+     answer, or an argument is wrong, with one line on standard error
+"
+    };
+}
+
+const LIST: &str = concat!(
+    r"Usage: dartel list [--socket PATH]
+
+Print one line for each tab of every window of the running Dartel, with these
+fields separated by tabs:
+
+  1. The id of the tab, which read, send, wait, focus, close, and title take
+  2. The number of its window, counted from 1 in the order the windows opened
+  3. The number of the tab, counted from 1 in its window
+  4. 1 for the active tab of its window, and 0 otherwise
+  5. 1 while a command runs in the tab, and 0 otherwise
+  6. The working directory that the shell reported with OSC 7, or nothing
+  7. The title set with dartel title while there is one, and the title that the
+     shell set otherwise
+
+Control characters in the directory and the title become spaces.
+
+Options:
+  --socket PATH  Talk to the control socket at PATH
+  --help         Print this help
+",
+    socket!(),
+    r"
+Exit status:
+  0  The tabs were printed
+  1  The socket was not found or did not answer, or an argument is wrong, with
+     one line on standard error
+"
+);
+
+const READ: &str = concat!(
+    r"Usage: dartel read ID [--lines N | --output] [--socket PATH]
+
+Print the text of the tab ID. Without an option, the last lines of the tab are
+printed, as many as its screen has, and blank lines at the bottom of the screen
+are left out.
+
+Options:
+  --lines N      Print the last N rows instead, reaching into the scrollback.
+                 A line that wraps onto the next row is printed without a
+                 break.
+  --output       Print the output of the last command instead, as Copy Output
+                 copies it while the view is at the bottom. It needs shell
+                 integration, which dartel shell --help explains, and fails
+                 when the tab has no output.
+  --socket PATH  Talk to the control socket at PATH
+  --help         Print this help
+
+--lines and --output cannot be given together.
+",
+    socket!(),
+    r"
+Exit status:
+  0  The text was printed
+",
+    failure!()
+);
+
+const SEND: &str = concat!(
+    r#"Usage: dartel send ID [--enter] [--socket PATH] TEXT...
+
+Type TEXT into the tab ID as if it were typed on the keyboard, byte for byte,
+with the words joined by single spaces. Control characters go in as they are,
+so $'\x03' in zsh or bash sends Ctrl+C.
+
+Options:
+  --enter        Add a carriage return after the text, which runs the command
+                 line in a shell. With --enter, TEXT can be left out.
+  --socket PATH  Talk to the control socket at PATH
+  --help         Print this help
+
+The options come before TEXT, and -- ends them, so TEXT can start with --.
+
+Example:
+  dartel send 3 --enter 'git status --short'
+"#,
+    socket!(),
+    r"
+Exit status:
+  0  The text was typed
+",
+    failure!()
+);
+
+const OPEN: &str = concat!(
+    r"Usage: dartel open [--cwd DIR] [--socket PATH] [COMMAND...]
+
+Open a tab and print its id. The tab opens in the window that holds the tab
+named by DARTEL_SESSION, and otherwise in the window that had the focus last.
+COMMAND is typed into the new tab with a carriage return as soon as it starts.
+
+Options:
+  --cwd DIR      Start the tab in DIR, instead of where a new tab of that
+                 window would start
+  --socket PATH  Talk to the control socket at PATH
+  --help         Print this help
+
+The options come before COMMAND, and -- ends them.
+
+Example:
+  dartel open --cwd ~/src/app -- npm run dev
+",
+    socket!(),
+    r"
+Exit status:
+  0  The tab was opened
+  1  DIR is not a directory, the socket was not found or did not answer, or an
+     argument is wrong, with one line on standard error
+"
+);
+
+const WAIT: &str = concat!(
+    r"Usage: dartel wait ID [--timeout SECONDS] [--socket PATH]
+
+Wait until no command runs in the tab ID, looking every 100 ms, and print the
+exit code that the shell reported for the last command, or nothing when it
+reported none. A command runs from OSC 133 ; C to the next OSC 133 ; D or
+OSC 133 ; A, so wait needs shell integration, which dartel shell --help
+explains.
+
+Right after a send or an open with a command, wait also waits for a command to
+end after that input. Input that ends no command, such as an empty line or text
+without --enter, leaves such a wait waiting until its timeout.
+
+Options:
+  --timeout SECONDS  Stop waiting after SECONDS, which can have a fraction
+  --socket PATH      Talk to the control socket at PATH
+  --help             Print this help
+",
+    socket!(),
+    r"
+Exit status:
+  0  The command ended
+",
+    failure!(),
+    r"  2  The timeout passed first
+"
+);
+
+const FOCUS: &str = concat!(
+    r"Usage: dartel focus ID [--socket PATH]
+
+Make the tab ID the active tab of its window, and ask the system to bring that
+window to the front. Nothing is printed.
+
+Options:
+  --socket PATH  Talk to the control socket at PATH
+  --help         Print this help
+",
+    socket!(),
+    r"
+Exit status:
+  0  The tab was brought to the front
+",
+    failure!()
+);
+
+const CLOSE: &str = concat!(
+    r"Usage: dartel close ID [--socket PATH]
+
+Close the tab ID as Close Tab closes the active tab, without the question that
+Close Tab asks while a command runs, so a running command is killed. The window
+closes with its last tab. Nothing is printed.
+
+Options:
+  --socket PATH  Talk to the control socket at PATH
+  --help         Print this help
+",
+    socket!(),
+    r"
+Exit status:
+  0  The tab was closed
+",
+    failure!()
+);
+
+const TITLE: &str = concat!(
+    r"Usage: dartel title ID [--socket PATH] [TEXT...]
+
+Set the title that the tab bar shows for the tab ID to TEXT, with the words
+joined by single spaces. The window shows it while the tab is active, and it
+stays when the shell sets a title of its own. Without TEXT, the title is
+cleared and the tab shows the title of the shell again. Control characters in
+TEXT become spaces. Nothing is printed.
+
+Options:
+  --socket PATH  Talk to the control socket at PATH
+  --help         Print this help
+
+The options come before TEXT, and -- ends them.
+",
+    socket!(),
+    r"
+Exit status:
+  0  The title was set or cleared
+",
+    failure!()
+);
+
+pub(super) fn text(command: &str) -> Option<&'static str> {
+    match command {
+        "list" => Some(LIST),
+        "read" => Some(READ),
+        "send" => Some(SEND),
+        "open" => Some(OPEN),
+        "wait" => Some(WAIT),
+        "focus" => Some(FOCUS),
+        "close" => Some(CLOSE),
+        "title" => Some(TITLE),
+        _ => None,
+    }
+}

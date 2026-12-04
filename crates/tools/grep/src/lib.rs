@@ -17,6 +17,34 @@ use hc_internal::walker::{FileType, WalkBuilder, WalkState, tree_threads};
 
 pub const USAGE: &str = "usage: dartel grep [-i] [-F] [--] PATTERN [PATH...]";
 
+pub const HELP: &str = r"Usage: dartel grep [-i] [-F] [--] PATTERN [PATH...]
+
+Search the files under each PATH, or under the current directory, for lines
+that match the regular expression PATTERN, and print each line as
+path:line:text. No running Dartel is needed.
+
+Hidden files and the files that .ignore names, and inside a Git repository
+.gitignore, are skipped, and a file stops being searched at its first NUL byte.
+Files are searched on several threads, so the order of the files can change
+from one run to the next, and the lines of one file always come out together.
+
+When standard output is a terminal, the path and the line number of each match
+are an OSC 8 link to the file, and the path, the line number, and the match are
+colored. In a pipe the output is plain text.
+
+Options:
+  -i      Ignore case
+  -F      Take PATTERN as a fixed string instead of a regular expression
+  --      End the options, so PATTERN can start with -
+  --help  Print this help
+
+Exit status:
+  0  A line matched
+  1  No line matched
+  2  An error, such as a bad pattern or a path that does not exist, with one
+     line on standard error
+";
+
 pub const LINK_FORMAT: &str = "file://{host}{path}";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -25,6 +53,7 @@ pub struct Options {
     pub paths: Vec<PathBuf>,
     pub ignore_case: bool,
     pub fixed: bool,
+    pub help: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +83,10 @@ fn read(arguments: &[OsString], options: Options) -> Result<Options, String> {
                 ..options
             },
         ),
+        [first, ..] if first.as_os_str() == "--help" => Ok(Options {
+            help: true,
+            ..options
+        }),
         [first, ..] if first.len() > 1 && first.as_encoded_bytes().starts_with(b"-") => {
             Err(format!("unknown option {}", first.display()))
         }
@@ -82,6 +115,13 @@ pub fn run(
     errors: &mut (dyn Write + Send),
 ) -> u8 {
     match parse(arguments) {
+        Ok(options) if options.help => match out.write_all(HELP.as_bytes()) {
+            Err(error) if error.kind() != ErrorKind::BrokenPipe => {
+                let _ = writeln!(errors, "dartel grep: {error}");
+                2
+            }
+            _ => 0,
+        },
         Ok(options) => search(&options, output, out, errors),
         Err(message) => {
             let _ = writeln!(errors, "dartel grep: {message}\n{USAGE}");

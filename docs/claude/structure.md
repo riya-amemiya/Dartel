@@ -35,7 +35,8 @@ Dartel/
 │   │   │   │   ├── remote/       # list, read, send, open, wait, focus, close, and title subcommands
 │   │   │   │   │   ├── mod.rs    # Run of a subcommand and its output
 │   │   │   │   │   ├── connection.rs # Socket discovery and the exchange with the socket
-│   │   │   │   │   └── parse.rs  # Argument parsing
+│   │   │   │   │   ├── help.rs   # Help of each subcommand
+│   │   │   │   │   └── parse.rs  # Argument parsing, --help in the options
 │   │   │   │   └── wire.rs       # Wire format of requests and replies
 │   │   │   └── tests/
 │   │   │       └── wire_test.rs
@@ -105,6 +106,7 @@ Dartel/
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   └── link.rs   # Listener and request threads, the lines of list
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log
+│   │           ├── help.rs       # Overview and the help of config, shell, icat, show-key, record, and clipboard
 │   │           ├── input/        # Key event to byte sequence encoding
 │   │           │   ├── mod.rs    # Choice of the encoding, escaped paths of dropped files
 │   │           │   ├── kitty.rs  # Stroke of the kitty keyboard protocol from a key event
@@ -292,12 +294,12 @@ Dartel/
 │       │       └── clipboard_test.rs
 │       ├── grep/                 # dartel-grep, the grep subcommand, recursive search with file links, depends on hc-internal
 │       │   ├── src/
-│       │   │   └── lib.rs        # Arguments, parallel walk, search, output with OSC 8 links on a terminal, exit status
+│       │   │   └── lib.rs        # Arguments, help, parallel walk, search, output with OSC 8 links on a terminal, exit status
 │       │   └── tests/
 │       │       └── grep_test.rs
 │       └── record/               # dartel-record, the record and replay subcommands, depends on dartel-pty and dartel-tty, Unix only
 │           ├── src/
-│           │   ├── lib.rs        # Errors, arguments, start and end of a recording, the exit status, replay of a file
+│           │   ├── lib.rs        # Errors, arguments, helps of record and replay, start and end of a recording, the exit status, replay of a file
 │           │   ├── cast.rs       # asciicast v2 header and event lines, JSON string encoding, characters split between reads
 │           │   ├── json.rs       # JSON reader for the lines of a recording
 │           │   ├── play.rs       # Pauses of a replay with the speed and the idle limit

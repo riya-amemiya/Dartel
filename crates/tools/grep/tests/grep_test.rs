@@ -4,7 +4,7 @@ use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use dartel_grep::{Options, Output, USAGE, parse, run, search};
+use dartel_grep::{HELP, Options, Output, USAGE, parse, run, search};
 
 const MARKER: &str = "current_directory_marker";
 
@@ -73,7 +73,74 @@ fn options_are_off_unless_given() {
             paths: vec![PathBuf::from("a"), PathBuf::from("b")],
             ignore_case: false,
             fixed: false,
+            help: false,
         }
+    );
+}
+
+#[test]
+fn help_option_asks_for_the_help_before_or_after_other_options() {
+    assert!(parse(&arguments(&["--help"])).unwrap().help);
+    assert!(parse(&arguments(&["-i", "--help"])).unwrap().help);
+}
+
+#[test]
+fn help_after_the_pattern_is_a_path() {
+    let options = parse(&arguments(&["x", "--help"])).unwrap();
+    assert_eq!(
+        (options.paths, options.help),
+        (vec![PathBuf::from("--help")], false)
+    );
+}
+
+#[test]
+fn help_after_a_double_dash_is_the_pattern() {
+    let options = parse(&arguments(&["--", "--help"])).unwrap();
+    assert_eq!((options.pattern.as_str(), options.help), ("--help", false));
+}
+
+#[test]
+fn help_is_printed_to_standard_output_with_status_zero() {
+    assert_eq!(
+        grep(&["--help"], &Output::Plain),
+        (0, HELP.to_owned(), String::new())
+    );
+}
+
+#[test]
+fn help_starts_with_the_usage() {
+    assert!(HELP.starts_with(&USAGE.replacen("usage", "Usage", 1)));
+}
+
+#[test]
+fn help_into_a_closed_pipe_exits_quietly_with_zero() {
+    let mut errors = Vec::new();
+    let status = run(
+        &arguments(&["--help"]),
+        &Output::Plain,
+        &mut Failing(ErrorKind::BrokenPipe),
+        &mut errors,
+    );
+    assert_eq!((status, errors.is_empty()), (0, true));
+}
+
+#[test]
+fn help_that_cannot_be_written_exits_with_two() {
+    let mut errors = Vec::new();
+    let status = run(
+        &arguments(&["--help"]),
+        &Output::Plain,
+        &mut Failing(ErrorKind::Other),
+        &mut errors,
+    );
+    assert_eq!(
+        (
+            status,
+            String::from_utf8(errors)
+                .unwrap()
+                .starts_with("dartel grep: ")
+        ),
+        (2, true)
     );
 }
 

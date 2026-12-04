@@ -1,4 +1,5 @@
 mod connection;
+mod help;
 mod parse;
 
 use std::env;
@@ -31,6 +32,7 @@ struct Options<'a> {
     timeout: Option<&'a OsStr>,
     output: bool,
     enter: bool,
+    help: bool,
     words: Vec<&'a OsStr>,
 }
 
@@ -45,6 +47,9 @@ fn print(payload: &[u8], code: ExitCode) -> ExitCode {
 }
 
 pub fn run(arguments: &[OsString]) -> ExitCode {
+    if let Some(text) = parse::help(arguments) {
+        return print(text.as_bytes(), ExitCode::SUCCESS);
+    }
     let reply = parse(arguments, env::var_os("DARTEL_SESSION").as_deref()).and_then(|command| {
         exchange(
             &socket(

@@ -13,7 +13,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use dartel_record::{
-    Error, Kind, Pace, Replay, captured, command, exit_code, read, record, replay, replay_options,
+    Error, Kind, Pace, RECORD_HELP, REPLAY_HELP, Replay, captured, command, exit_code, read,
+    record, replay, replay_options,
 };
 use dartel_tty::Tty;
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
@@ -179,10 +180,10 @@ fn command_without_words_or_a_shell_is_the_default_shell() {
 fn replay_options_take_the_file() {
     assert_eq!(
         replay_options(&words(&["demo.cast"])).unwrap(),
-        Replay {
+        Some(Replay {
             file: "demo.cast".into(),
             pace: Pace::default(),
-        }
+        })
     );
 }
 
@@ -190,6 +191,7 @@ fn replay_options_take_the_file() {
 fn replay_options_take_the_speed() {
     assert_eq!(
         replay_options(&words(&["demo.cast", "--speed", "4"]))
+            .unwrap()
             .unwrap()
             .pace
             .speed,
@@ -202,6 +204,7 @@ fn replay_options_take_the_idle_limit() {
     assert_eq!(
         replay_options(&words(&["--idle", "0.5", "demo.cast"]))
             .unwrap()
+            .unwrap()
             .pace
             .idle,
         Some(Duration::from_millis(500))
@@ -213,6 +216,7 @@ fn replay_options_take_an_idle_limit_of_zero() {
     assert_eq!(
         replay_options(&words(&["demo.cast", "--idle", "0"]))
             .unwrap()
+            .unwrap()
             .pace
             .idle,
         Some(Duration::ZERO)
@@ -223,9 +227,36 @@ fn replay_options_take_an_idle_limit_of_zero() {
 fn replay_options_take_a_file_that_is_not_utf8() {
     let file = OsString::from_vec(b"demo-\xff.cast".to_vec());
     assert_eq!(
-        replay_options(std::slice::from_ref(&file)).unwrap().file,
+        replay_options(std::slice::from_ref(&file))
+            .unwrap()
+            .unwrap()
+            .file,
         PathBuf::from(file)
     );
+}
+
+#[test]
+fn replay_options_ask_for_the_help_before_or_after_the_file() {
+    for arguments in [
+        ["--help"].as_slice(),
+        &["demo.cast", "--help"],
+        &["--speed", "2", "--help", "demo.cast"],
+    ] {
+        assert_eq!(replay_options(&words(arguments)).unwrap(), None);
+    }
+}
+
+#[test]
+fn replay_with_help_writes_the_help() {
+    let mut output = Vec::new();
+    replay(&words(&["--help"]), &mut output).unwrap();
+    assert_eq!(output, REPLAY_HELP.as_bytes());
+}
+
+#[test]
+fn helps_start_with_their_usage() {
+    assert!(RECORD_HELP.starts_with("Usage: dartel record FILE "));
+    assert!(REPLAY_HELP.starts_with("Usage: dartel replay FILE "));
 }
 
 fn usage(arguments: &[&str]) -> String {

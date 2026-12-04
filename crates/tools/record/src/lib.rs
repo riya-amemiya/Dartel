@@ -28,6 +28,51 @@ pub use relay::{Inner, Outer, relay};
 pub const TICK: Duration = Duration::from_millis(100);
 const CAPTURED: [&str; 2] = ["SHELL", "TERM"];
 
+pub const RECORD_HELP: &str = r"Usage: dartel record FILE [COMMAND...]
+
+Run the shell named by SHELL, or COMMAND with its arguments, in a pseudo
+terminal of its own with the size of this terminal, and save what it prints to
+FILE. Without SHELL, /bin/zsh starts on macOS and /bin/sh on Linux. No running
+Dartel is needed.
+
+While the shell runs, this terminal is in raw mode. Every key goes to the
+shell, Ctrl+C and Ctrl+Z included, and everything the shell prints goes to this
+terminal and to FILE. The recording ends when the shell exits, and a resize of
+this terminal reaches the shell and FILE. The keys are not recorded.
+
+FILE is in the asciicast v2 format of asciinema, so asciinema plays it too, and
+dartel replay plays it in a terminal. An existing FILE is never replaced.
+
+Options:
+  --help  Print this help, when it comes before FILE
+
+Exit status:
+  The exit status of the shell, or 128 plus the number of the signal that ended
+  it. 1 when FILE exists, the command cannot start, or the terminal cannot be
+  opened, with one line on standard error.
+";
+
+pub const REPLAY_HELP: &str = r"Usage: dartel replay FILE [--speed N] [--idle SECONDS]
+
+Write the output of the recording FILE to standard output, and wait the
+recorded pause before each event. Only the output is written, and the size of
+the terminal stays as it is. A file that is not a recording, or a damaged line,
+is refused before anything is played. Ctrl+C ends the command. No running
+Dartel is needed.
+
+Options:
+  --speed N       Divide every pause by N, which is a number above zero.
+                  --speed 4 plays four times as fast.
+  --idle SECONDS  Cut every pause longer than SECONDS to SECONDS before the
+                  speed divides it. --idle 0 writes the output without pauses.
+  --help          Print this help
+
+Exit status:
+  0  The recording was played
+  1  The file cannot be read, is not a recording, or an argument is wrong, with
+     one line on standard error
+";
+
 #[derive(Debug)]
 pub enum Error {
     Usage(String),
@@ -112,7 +157,7 @@ fn number(option: &str, value: Option<&OsString>) -> Result<f64, Error> {
         })
 }
 
-pub fn replay_options(arguments: &[OsString]) -> Result<Replay, Error> {
+pub fn replay_options(arguments: &[OsString]) -> Result<Option<Replay>, Error> {
     let mut file = None;
     let mut pace = Pace::default();
     let mut rest = arguments.iter();
@@ -126,6 +171,7 @@ pub fn replay_options(arguments: &[OsString]) -> Result<Replay, Error> {
             Some("--idle") => {
                 pace.idle = Some(Duration::from_secs_f64(number("idle", rest.next())?));
             }
+            Some("--help") => return Ok(None),
             Some(option) if option.starts_with("--") => {
                 return Err(Error::Usage(format!(
                     "`{option}` is not an option of replay"
@@ -137,14 +183,16 @@ pub fn replay_options(arguments: &[OsString]) -> Result<Replay, Error> {
             _ => file = Some(PathBuf::from(argument)),
         }
     }
-    Ok(Replay {
+    Ok(Some(Replay {
         file: file.ok_or_else(|| Error::Usage("replay needs a file".into()))?,
         pace,
-    })
+    }))
 }
 
-pub fn replay(arguments: &[OsString], output: impl Write) -> Result<(), Error> {
-    let options = replay_options(arguments)?;
+pub fn replay(arguments: &[OsString], mut output: impl Write) -> Result<(), Error> {
+    let Some(options) = replay_options(arguments)? else {
+        return Ok(output.write_all(REPLAY_HELP.as_bytes())?);
+    };
     let recording = fs::read(&options.file)
         .map_err(Error::Io)
         .and_then(|bytes| read(&bytes))
