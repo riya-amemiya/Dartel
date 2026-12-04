@@ -51,6 +51,11 @@
   frame is requested only when it changes, so a pointer move inside one part
   of the bar draws nothing. `View::arrange` runs `View::skim`, because a tab
   that opens or closes moves the parts under a still pointer.
+- `View::aim` takes the pointing hand over the close area and the new tab
+  button from `View::hover`, and `View::redraw` runs `View::aim` after every
+  frame, so the frame that a change of `View::hover` asks for also sets the
+  shape, with or without the link modifier. `Grip::Holding` returns from
+  `View::aim` first, so a held tab keeps `CursorIcon::Grabbing`.
 - `View::show` calls `Window::set_cursor` only when the shape differs from
   `View::icon`. A pointer move without the link modifier never looks a link
   up, and with it asks for a frame only when `View::spot` changed, so the

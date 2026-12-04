@@ -64,11 +64,13 @@
   one, or opens one through `View::tap`. A left press held on a tab for
   500 ms picks the tab up through `View::grip`, and until the release a
   pointer move moves the tab and is neither reported nor used for selection.
-- `View::aim` picks the pointer shape: `CursorIcon::Pointer` while a link
-  would open, `CursorIcon::Default` off the text or while the application
-  gets mouse reports, and `CursorIcon::Text` otherwise. `View::show` calls
-  `Window::set_cursor` only when the shape differs from `View::icon`, and a
-  held tab keeps `CursorIcon::Grabbing`. Without the link modifier a pointer
+- `View::aim` picks the pointer shape through `shape`: `CursorIcon::Pointer`
+  while a link would open or while `View::hover` holds `Part::Close` or
+  `Part::New`, `CursorIcon::Default` elsewhere off the text or while the
+  application gets mouse reports, and `CursorIcon::Text` otherwise.
+  `View::show` calls `Window::set_cursor` only when the shape differs from
+  `View::icon`, and a held tab keeps `CursorIcon::Grabbing`. Without the
+  link modifier a pointer
   move picks the shape at once. With it, a pointer move asks for a frame only
   when `View::spot`, the cell under the pointer and whether it is over the
   text, changed, and `View::redraw` looks the link up and picks the shape
