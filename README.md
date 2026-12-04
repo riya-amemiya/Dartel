@@ -52,7 +52,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 
 - [Shortcuts](docs/readme/shortcuts.md) lists the keyboard shortcuts and how the `[keys]` table changes them, and describes the command palette, the search prompt, the keys of copy mode, and the font size shortcuts.
 - [Menu bar](docs/readme/menu-bar.md) lists the menus and items on macOS.
-- [Tabs and windows](docs/readme/tabs-and-windows.md) explains where new tabs and windows start, the state dots and the progress line of a tab, and what each window keeps.
+- [Tabs and windows](docs/readme/tabs-and-windows.md) explains where new tabs and windows start, how a long press moves a tab, the state dots and the progress line of a tab, and what each window keeps.
 - [Selection](docs/readme/selection.md) explains selecting text and rectangles with the mouse or in copy mode, and stopping mouse reporting for a tab.
 - [Shell integration](docs/readme/shell-integration.md) lists the OSC 133 and OSC 7 sequences and the startup lines for zsh, bash, and fish.
 - [Commands](docs/readme/commands.md) explains Copy Output, Filter Output, and Run Command Again.

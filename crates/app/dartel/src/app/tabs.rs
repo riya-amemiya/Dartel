@@ -66,6 +66,14 @@ fn departed(active: usize, next: usize, count: usize) -> Option<usize> {
     (active != next && active < count).then_some(active)
 }
 
+fn carry<T>(items: &mut [T], from: usize, to: usize) {
+    if from < to {
+        items[from..=to].rotate_left(1);
+    } else {
+        items[to..=from].rotate_right(1);
+    }
+}
+
 pub(super) fn caption(title: &str) -> &str {
     if title.is_empty() { "Dartel" } else { title }
 }
@@ -203,6 +211,26 @@ impl View {
         self.window.request_redraw();
     }
 
+    pub(super) fn shift(&mut self) {
+        let count = self.tabs.len();
+        let from = self.active;
+        let to = self
+            .scene
+            .tab_at(self.pointer.x, count, self.size.width)
+            .unwrap_or(count - 1);
+        if to == from {
+            return;
+        }
+        carry(&mut self.tabs, from, to);
+        carry(&mut self.states, from, to);
+        carry(&mut self.progress, from, to);
+        for index in from.min(to)..=from.max(to) {
+            self.labels[index] = label(index, self.tabs[index].heading());
+        }
+        self.active = to;
+        self.window.request_redraw();
+    }
+
     pub(super) fn cycle(&mut self, forward: bool) {
         let count = self.tabs.len();
         if count > 1 {
@@ -231,7 +259,7 @@ impl View {
 
 #[cfg(test)]
 mod tests {
-    use super::departed;
+    use super::{carry, departed};
 
     #[test]
     fn tab_that_stays_active_is_not_left() {
@@ -246,5 +274,26 @@ mod tests {
     #[test]
     fn closed_last_tab_is_not_left() {
         assert_eq!(departed(2, 1, 2), None);
+    }
+
+    #[test]
+    fn carry_to_the_right_moves_the_tabs_between_one_place_left() {
+        let mut items = [0, 1, 2, 3, 4];
+        carry(&mut items, 1, 3);
+        assert_eq!(items, [0, 2, 3, 1, 4]);
+    }
+
+    #[test]
+    fn carry_to_the_left_moves_the_tabs_between_one_place_right() {
+        let mut items = [0, 1, 2, 3, 4];
+        carry(&mut items, 3, 1);
+        assert_eq!(items, [0, 3, 1, 2, 4]);
+    }
+
+    #[test]
+    fn carry_to_the_same_place_keeps_the_order() {
+        let mut items = [0, 1, 2];
+        carry(&mut items, 1, 1);
+        assert_eq!(items, [0, 1, 2]);
     }
 }

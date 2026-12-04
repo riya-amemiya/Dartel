@@ -128,15 +128,15 @@ it, so open the one whose work matches the change.
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
   paths, `app/selection.rs` the rows that a selecting drag past the text
   scrolls, `app/tabs.rs` the tab that leaves the foreground when another is
-  selected, `app/copy_mode.rs` the keys of copy mode, the moves of its caret,
-  the offset that shows the caret, the selection it builds, and how it
-  follows rows that arrive while it is open, and `opener.rs` the local path
-  that `local_file` takes from a `file://` URL. `skill.rs` unit-tests the
-  path of the skill file under a home directory, the export into missing
-  directories, over an existing file, and to a destination that cannot be
-  created, the refusal of a missing or relative home directory, the front
-  matter and the length of the skill text, and that the text names every
-  subcommand of `USAGE`.
+  selected and the order of the tabs after one moves, `app/copy_mode.rs` the
+  keys of copy mode, the moves of its caret, the offset that shows the
+  caret, the selection it builds, and how it follows rows that arrive while
+  it is open, and `opener.rs` the local path that `local_file` takes from a
+  `file://` URL. `skill.rs` unit-tests the path of the skill file under a
+  home directory, the export into missing directories, over an existing
+  file, and to a destination that cannot be created, the refusal of a
+  missing or relative home directory, the front matter and the length of the
+  skill text, and that the text names every subcommand of `USAGE`.
 - `grep_test.rs` runs `dartel_grep::run` and `dartel_grep::search` against
   scratch directories under the temporary directory and a `Vec<u8>` writer.
   Only the test without a path searches the crate directory, the current

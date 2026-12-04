@@ -9,6 +9,12 @@ flowchart TD
     key["Command+T or Ctrl+Shift+T"] --> spawn["Spawn a session with the next id"]
     spawn --> active["The new tab becomes the active tab"]
     click["Click on a tab"] --> active
+    click --> wait["Grip::Waiting until 500 ms after the press"]
+    wait -- release --> loose["Grip cleared"]
+    wait -- deadline or a pointer move after it --> grab["Grip::Holding and a grabbing pointer"]
+    grab --> shift["The active tab moves to the place under the pointer"]
+    shift -- pointer move --> shift
+    shift -- release or loss of focus --> loose
     digit["Command or Ctrl+Shift with a digit"] --> active
     cycle["Command or Ctrl+Shift with Left or Right"] --> active
     shut["Command+W or Ctrl+Shift+W"] --> busy{"Foreground process group other than the shell"}
@@ -59,6 +65,24 @@ flowchart TD
   tab before it composes, and `wake` reads a background tab.
 - The previous-tab and next-tab actions step the active index by one and wrap
   around at the ends, and do nothing with one tab.
+- A left press on a tab selects it and sets `View::grip` to `Grip::Waiting`
+  with the time 500 ms later, so the tab that moves is always the active one.
+  `View::deadline` returns that time, and `App::new_events` runs `View::grab`
+  when it passes with the button still down, as `View::point` does for a
+  pointer move after it. `View::grab` sets `Grip::Holding`, turns the pointer
+  into `CursorIcon::Grabbing`, and runs `View::shift` at once, so a pointer
+  that moved during the wait moves the tab when the wait ends. While
+  `Grip::Holding` is set, a pointer move runs `View::shift` and reaches
+  neither the selection nor the mouse reports. `View::shift` takes the place
+  under the pointer from `Scene::tab_at`, or the last place past the last
+  tab, rotates `View::tabs`, `View::states`, and `View::progress` over the
+  places in between with `carry`, rebuilds the labels of those places,
+  because a label starts with the number of its place, and moves the active
+  index with the tab. The session of the active tab stays the same, so the
+  `Scene` keeps its cached rows. The release of the left button and the loss
+  of focus run `View::loosen`, which clears `View::grip` and puts back the
+  default pointer. Outside a press on a tab `View::grip` is `None`, and a
+  pointer move checks only that.
 - The tab bar is drawn while two or more tabs are open. It takes one cell
   height plus the padding at the top of the window, so opening the second tab
   and closing it resize every session.

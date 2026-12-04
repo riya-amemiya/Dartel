@@ -149,7 +149,7 @@ Each topic has its own file in `docs/architecture/`.
 - [Control socket](architecture/control-socket.md) covers the socket, its request threads, the calls they send to `App`, and the client subcommands.
 - [Windows](architecture/windows.md) covers `App` and its `View`s, how events reach a window, and the macOS menu bar.
 - [Settings window](architecture/settings-window.md) covers the egui window that edits the settings.
-- [Tabs](architecture/tabs.md) covers the tabs of a window, background wake-ups, tab states, progress, and the tab bar.
+- [Tabs](architecture/tabs.md) covers the tabs of a window, background wake-ups, tab states, progress, the tab bar, and moving a tab.
 - [Settings](architecture/settings.md) covers `dartel-config`, the TOML parser, shortcuts, the state file, and the file locations.
 - [Parsing](architecture/parsing.md) covers the VT state machine, its bulk paths, UTF-8 decoding, and the limits.
 - [Terminal state](architecture/terminal-state.md) covers cells, rows, the grid ring, styles, damage, and resizing.

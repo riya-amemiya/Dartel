@@ -59,7 +59,9 @@
   While it is false, `View::reporting` returns `None`, so clicks, drags, and
   the wheel act as if no mouse mode were enabled.
 - A press on the tab bar selects a tab and is never reported or used for
-  selection, and neither is its release.
+  selection, and neither is its release. A left press held on a tab for
+  500 ms picks the tab up through `View::grip`, and until the release a
+  pointer move moves the tab and is neither reported nor used for selection.
 - When the application enabled bracketed paste, paste removes `ESC` from the
   text and wraps it in the markers. Otherwise it converts line breaks to
   carriage returns.
