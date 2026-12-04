@@ -28,3 +28,78 @@ __dartel_location() {
 
 add-zsh-hook precmd __dartel_precmd
 add-zsh-hook preexec __dartel_preexec
+
+__dartel_tabs() {
+  local line rest title
+  local -a tabs
+  for line in ${(f)"$("$DARTEL_BIN" list 2>/dev/null)"}; do
+    title=${line##*$'\t'}
+    rest=${line%$'\t'*}
+    [[ -n $title ]] || title=${rest##*$'\t'}
+    tabs+=("${line%%$'\t'*}:${title//:/\\:}")
+  done
+  _describe -t tabs tab tabs
+}
+
+__dartel_complete() {
+  local curcontext=$curcontext state state_descr line
+  local -A opt_args
+  local -a commands help socket
+  commands=(
+    'config:Save the settings to a TOML file, or load one'
+    'shell:Print the shell integration script'
+    'icat:Show image files'
+    'show-key:Print the bytes that each key sends'
+    'record:Save what a shell prints to a file'
+    'replay:Play a recording'
+    'clipboard:Copy to or paste from the clipboard'
+    'grep:Search files for a pattern'
+    'list:Print the tabs of every window'
+    'read:Print the text of a tab'
+    'send:Type text into a tab'
+    'open:Open a tab'
+    'wait:Wait until the command in a tab ends'
+    'focus:Bring a tab to the front'
+    'close:Close a tab'
+    'title:Set the title of a tab'
+  )
+  help=('--help[Print the help]')
+  socket=($help '--socket[Talk to the control socket at PATH]:socket:_files')
+  _arguments -C $help '1: :->command' '*:: :->argument' && return
+  case $state in
+    command) _describe -t commands 'dartel command' commands ;;
+    argument)
+      case $words[1] in
+        config) _arguments $help '1:action:(save load)' '2:file:_files' ;;
+        shell) _arguments $help '1:shell:(zsh bash fish)' ;;
+        icat) _arguments $help '*:image:_files' ;;
+        show-key) _arguments $help '--kitty[Show each key in the kitty keyboard protocol]' ;;
+        record) _arguments $help '1:recording:_files' '*:::command:_normal' ;;
+        replay)
+          _arguments $help '--speed[Divide every pause by N]:N: ' \
+            '--idle[Cut every pause to at most SECONDS]:seconds: ' '1:recording:_files'
+          ;;
+        clipboard) _arguments $help '1:action:(copy paste)' ;;
+        grep)
+          _arguments -S $help '-i[Ignore case]' '-F[Take the pattern as a fixed string]' \
+            '1:pattern: ' '*:path:_files'
+          ;;
+        list) _arguments $socket ;;
+        read)
+          _arguments $socket '(--output)--lines[Print the last N rows]:N: ' \
+            '(--lines)--output[Print the output of the last command]' '1:tab:__dartel_tabs'
+          ;;
+        send)
+          _arguments -S $socket '--enter[Add a carriage return after the text]' \
+            '1:tab:__dartel_tabs' '*:text: '
+          ;;
+        open) _arguments -S $socket '--cwd[Start the tab in DIR]:directory:_directories' '*:::command:_normal' ;;
+        wait) _arguments $socket '--timeout[Stop waiting after SECONDS]:seconds: ' '1:tab:__dartel_tabs' ;;
+        focus|close) _arguments $socket '1:tab:__dartel_tabs' ;;
+        title) _arguments -S $socket '1:tab:__dartel_tabs' '*:title: ' ;;
+      esac
+      ;;
+  esac
+}
+
+(( $+functions[compdef] )) && compdef __dartel_complete dartel '$DARTEL_BIN' '"$DARTEL_BIN"'

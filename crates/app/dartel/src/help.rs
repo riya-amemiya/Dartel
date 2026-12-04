@@ -72,6 +72,10 @@ of the shell loads the script only inside Dartel:
   fish, in ~/.config/fish/config.fish
     test -n "$DARTEL_BIN"; and "$DARTEL_BIN" shell fish | source
 
+The script also completes the subcommands of dartel, their options, and the
+ids of the open tabs, for a command named dartel and for "$DARTEL_BIN". In
+zsh, the line has to come after compinit.
+
 The bash script needs bash 4.4 or later to mark commands, and it leaves out the
 command line, so Run Command Again does nothing in bash.
 

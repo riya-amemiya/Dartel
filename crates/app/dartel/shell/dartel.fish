@@ -15,3 +15,84 @@ function __dartel_preexec --on-event fish_preexec
     set -g __dartel_running
     printf '\e]133;C;cmdline_url=%s\a' (string escape --style=url -- "$argv[1]")
 end
+
+function __dartel_command
+    set -l words (commandline -opc)
+    set -q words[2]; and contains -- $words[2] $argv
+end
+
+function __dartel_count
+    set -l words (commandline -opc)
+    test (count $words) -eq $argv[1]
+end
+
+function __dartel_needs_id
+    set -l words (commandline -opc)
+    set -q words[2]; and contains -- $words[2] read send wait focus close title; or return 1
+    set -e words[1..2]
+    while set -q words[1]
+        switch $words[1]
+            case --socket --lines --timeout
+                set -e words[1]
+                set -q words[1]; and set -e words[1]
+            case '--*'
+                set -e words[1]
+            case '*'
+                return 1
+        end
+    end
+end
+
+function __dartel_tabs
+    "$DARTEL_BIN" list 2>/dev/null | while read -l line
+        set -l fields (string split \t -- $line)
+        if test -n "$fields[7]"
+            printf '%s\t%s\n' $fields[1] $fields[7]
+        else
+            printf '%s\t%s\n' $fields[1] $fields[6]
+        end
+    end
+end
+
+complete -c dartel -f
+complete -c dartel -n '__dartel_count 1' -l help -d 'Print the help'
+complete -c dartel -n '__dartel_count 1' -a config -d 'Save the settings to a TOML file, or load one'
+complete -c dartel -n '__dartel_count 1' -a shell -d 'Print the shell integration script'
+complete -c dartel -n '__dartel_count 1' -a icat -d 'Show image files'
+complete -c dartel -n '__dartel_count 1' -a show-key -d 'Print the bytes that each key sends'
+complete -c dartel -n '__dartel_count 1' -a record -d 'Save what a shell prints to a file'
+complete -c dartel -n '__dartel_count 1' -a replay -d 'Play a recording'
+complete -c dartel -n '__dartel_count 1' -a clipboard -d 'Copy to or paste from the clipboard'
+complete -c dartel -n '__dartel_count 1' -a grep -d 'Search files for a pattern'
+complete -c dartel -n '__dartel_count 1' -a list -d 'Print the tabs of every window'
+complete -c dartel -n '__dartel_count 1' -a read -d 'Print the text of a tab'
+complete -c dartel -n '__dartel_count 1' -a send -d 'Type text into a tab'
+complete -c dartel -n '__dartel_count 1' -a open -d 'Open a tab'
+complete -c dartel -n '__dartel_count 1' -a wait -d 'Wait until the command in a tab ends'
+complete -c dartel -n '__dartel_count 1' -a focus -d 'Bring a tab to the front'
+complete -c dartel -n '__dartel_count 1' -a close -d 'Close a tab'
+complete -c dartel -n '__dartel_count 1' -a title -d 'Set the title of a tab'
+complete -c dartel -n '__dartel_command config shell icat show-key replay clipboard grep list read send open wait focus close title' -l help -d 'Print the help'
+complete -c dartel -n '__dartel_command record; and __dartel_count 2' -l help -d 'Print the help'
+complete -c dartel -n '__dartel_command config; and __dartel_count 2' -a 'save load'
+complete -c dartel -n '__dartel_command config; and __dartel_count 3' -F
+complete -c dartel -n '__dartel_command shell; and __dartel_count 2' -a 'zsh bash fish'
+complete -c dartel -n '__dartel_command clipboard; and __dartel_count 2' -a 'copy paste'
+complete -c dartel -n '__dartel_command icat' -F
+complete -c dartel -n '__dartel_command show-key' -l kitty -d 'Show each key in the kitty keyboard protocol'
+complete -c dartel -n '__dartel_command record; and __dartel_count 2' -F
+complete -c dartel -n '__dartel_command record; and not __dartel_count 2' -xa '(__fish_complete_subcommand --fcs-skip=3)'
+complete -c dartel -n '__dartel_command replay' -F
+complete -c dartel -n '__dartel_command replay' -l speed -x -d 'Divide every pause by N'
+complete -c dartel -n '__dartel_command replay' -l idle -x -d 'Cut every pause to at most SECONDS'
+complete -c dartel -n '__dartel_command grep' -F
+complete -c dartel -n '__dartel_command grep' -s i -d 'Ignore case'
+complete -c dartel -n '__dartel_command grep' -s F -d 'Take the pattern as a fixed string'
+complete -c dartel -n '__dartel_command list read send open wait focus close title' -l socket -r -F -d 'Talk to the control socket at PATH'
+complete -c dartel -n __dartel_needs_id -a '(__dartel_tabs)'
+complete -c dartel -n '__dartel_command read' -l lines -x -d 'Print the last N rows'
+complete -c dartel -n '__dartel_command read' -l output -d 'Print the output of the last command'
+complete -c dartel -n '__dartel_command send' -l enter -d 'Add a carriage return after the text'
+complete -c dartel -n '__dartel_command open' -l cwd -x -a '(__fish_complete_directories)' -d 'Start the tab in DIR'
+complete -c dartel -n '__dartel_command open' -xa '(__fish_complete_subcommand --fcs-skip=2 -- --cwd --socket)'
+complete -c dartel -n '__dartel_command wait' -l timeout -x -d 'Stop waiting after SECONDS'

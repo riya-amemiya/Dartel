@@ -77,9 +77,9 @@ Dartel/
 │   │       │   ├── icon.png      # 1024 px rendering of icon.svg, source of Dartel.icns
 │   │       │   └── icon.svg      # Application icon drawing
 │   │       ├── shell/            # Shell integration scripts embedded in the binary
-│   │       │   ├── dartel.bash   # PROMPT_COMMAND and PS0 hooks
-│   │       │   ├── dartel.fish   # fish_prompt and fish_preexec handlers, command line in OSC 133 C
-│   │       │   └── dartel.zsh    # precmd and preexec hooks, command line in OSC 133 C
+│   │       │   ├── dartel.bash   # PROMPT_COMMAND and PS0 hooks, completion of the subcommands
+│   │       │   ├── dartel.fish   # fish_prompt and fish_preexec handlers, command line in OSC 133 C, completion of the subcommands
+│   │       │   └── dartel.zsh    # precmd and preexec hooks, command line in OSC 133 C, completion of the subcommands
 │   │       ├── skill/
 │   │       │   └── SKILL.md      # Claude Code skill on the dartel subcommands, embedded in the binary
 │   │       └── src/
