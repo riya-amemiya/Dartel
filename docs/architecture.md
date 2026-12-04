@@ -139,13 +139,13 @@ flowchart TD
 | `dartel-palette` | `lib` | The record of use of the command palette, the filtering and ranking of its actions, and the filter of output lines |
 | `dartel-font` | `lib`, `fallback`, `families`, `raster`, `shape` | The scan of the system fonts, font discovery and fallback, ligature shaping, joined emoji sequences, rasterization, and the font list and fonts of the settings window |
 | `dartel-render` | `scene`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the glyph cache, ligatures, emoji sequences, the wgpu surface, the picture textures, the draw calls, and the egui painter of the settings window |
-| `dartel` | `main`, `app`, `session`, `control`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, `show-key`, `record`, `replay`, `clipboard`, and `grep` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket with its listener and request threads, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
+| `dartel` | `main`, `app`, `session`, `control`, `reload`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, `show-key`, `record`, `replay`, `clipboard`, and `grep` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket with its listener and request threads, the reload socket with its listener thread and the connections of `config load`, key events, dropped files, the clipboard, the launch of links, the crash log, and the macOS menu bar |
 
 ## Topics
 
 Each topic has its own file in `docs/architecture/`.
 
-- [Threads and data flow](architecture/threads-and-data-flow.md) covers the reader, writer, and UI threads of a session, the font scan thread, and the panic hook.
+- [Threads and data flow](architecture/threads-and-data-flow.md) covers the reader, writer, and UI threads of a session, the font scan thread, the reload socket thread, and the panic hook.
 - [Control socket](architecture/control-socket.md) covers the socket, its request threads, the calls they send to `App`, and the client subcommands.
 - [Windows](architecture/windows.md) covers `App` and its `View`s, how events reach a window, and the macOS menu bar.
 - [Settings window](architecture/settings-window.md) covers the egui window that edits the settings.

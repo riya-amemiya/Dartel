@@ -11,7 +11,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - GPU rendering with wgpu, one draw call for a frame of text
 - VT parser that scans runs of printable ASCII with NEON or SSE2
 - Several windows, each with its own tabs and a tab bar that Dartel draws
-- Settings in a settings window with font menus and color pickers, and in a TOML file that is loaded and saved on request
+- Settings in a settings window with font menus and color pickers, and in a TOML file that is loaded and saved on request, with a load from a shell applied to every running Dartel at once
 - English and Japanese for the menu bar, the settings window, the prompts, and the notices
 - Scrollback with literal and regex search, and a bar on the right edge that shows the position while the view is scrolled back
 - Lines rewrap when the window width changes

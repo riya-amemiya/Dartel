@@ -69,6 +69,23 @@ the label, and the tabs left. Without a window manager the window does not
 take the input focus after `focus`, so only the change of the active tab can
 be checked this way.
 
+The reload socket was checked with two Dartel processes on one display, the
+first with two windows. `config load` with another background color, typed in
+a tab of either process, changed the background of all three windows at once,
+a color typed in the settings window of one process changed only its own
+windows and used no CPU afterwards, and `ls` of the state directory showed one
+`reload-PID.sock` per process, which `config load` removed after `kill -9` of
+its process and Dartel removed when it exited:
+
+```sh
+printf '[colors]\nbackground = "#6A1E1E"\n' > red.toml
+./target/debug/dartel &
+./target/debug/dartel &
+ls -l "$XDG_STATE_HOME/dartel"
+xdotool type --delay 20 "\"\$DARTEL_BIN\" config load $PWD/red.toml"
+xdotool key Return
+```
+
 An OSC 52 query was checked in that window with a script that puts the tab in
 raw mode, sends the query, and saves what comes back. `xclip` filled the
 clipboard first. The script takes the output file and, for a query that ends

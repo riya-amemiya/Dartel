@@ -8,8 +8,9 @@ decodes without parsing text.
 flowchart LR
     file["TOML file"] -- "load" --> parse["toml parse and Config from_toml"]
     parse --> state["State file, written by Config encode"]
-    parse --> live["Every running window, through View apply"]
+    parse -- "load in a window" --> live["Every running window, through View apply"]
     state -- "start-up, Config decode" --> config["Config"]
+    state -- "dartel config load connects to reload-PID.sock, App follow decodes" --> live
     config -- "save, Config to_toml" --> file
     config --> window["Settings window"]
     window -- "keep" --> state
@@ -90,3 +91,23 @@ flowchart LR
   it. `App` keeps the loaded `Config` too, so windows opened later use it.
   The scrollback limit applies to tabs opened after the load, and the window
   size in cells applies to windows opened after the load.
+- `dartel config load` reaches every running Dartel through its reload
+  socket. `App::new` starts a `Reload`, which owns the socket file
+  `reload-PID.sock` in the directory of the state file and a `dartel-reload`
+  thread that blocks in accept, whatever `Config::control` says. The
+  directory is created when it is missing and set to mode 0700, and the
+  socket file is created with mode 0600 after a leftover file at the same
+  path is removed. A connection carries no data. The thread closes it
+  without reading from it and sends `Signal::Reload`, and `App::follow`
+  decodes the state file with `dartel_config::active` and runs `App::apply`
+  only when the result differs from `App::config`. The subcommand connects to
+  every `reload-*.sock` in that directory after `dartel_config::load` has kept
+  the file, removes a file whose connection is refused because its process
+  is gone, and ignores every other failure, so the load never fails on a
+  socket. The prompt in a window and the settings window keep the state file
+  without connecting. `App::finish`, and `App::exit` on macOS, drop the
+  `Reload` before the event loop exits, which connects to the socket once so
+  that the blocked accept returns and removes the file, as `Control` does.
+  When the socket cannot be opened, such as for a path longer than a Unix
+  socket path can be, `App::new` prints the reason and Dartel runs without
+  it.

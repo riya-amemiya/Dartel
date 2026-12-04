@@ -38,8 +38,9 @@ const CONFIG: &str = r"Usage: dartel config save [FILE]
        dartel config load [FILE]
 
 save writes the settings in use to the TOML file FILE, with every key, and
-prints its path. load reads the TOML file FILE and keeps its settings, and
-every later start of Dartel uses the kept settings without reading FILE again.
+prints its path. load reads the TOML file FILE and keeps its settings, every
+running Dartel applies them to all of its windows at once, and every later
+start of Dartel uses the kept settings without reading FILE again.
 
 A file may leave out any key, and a missing key keeps its default. An unknown
 key, a wrong type, or a value outside its range stops the load with the line

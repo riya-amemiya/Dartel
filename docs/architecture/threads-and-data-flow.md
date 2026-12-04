@@ -98,6 +98,31 @@ changes `font.family` or `font.fallback` scans on the UI thread, where
 new font size or padding goes through `Scene::rescale`, so a color or a
 shortcut changed in the settings window costs no scan.
 
+One `dartel-reload` thread per process blocks in accept on the reload socket,
+`reload-PID.sock` in the directory of the state file, which `App::new` opens
+and `App::finish` closes. Only the user can read and write the socket and the
+directory. `dartel config load` connects to it after it keeps the state file
+and sends nothing, so the connection is the whole message. The thread closes
+the connection without reading from it and sends `Signal::Reload`, and the
+UI thread decodes the state file and applies it only when it differs from
+the `Config` in use. The thread does nothing between connections, and a
+failure to open the socket leaves the process without it.
+
+```mermaid
+sequenceDiagram
+    participant CLI as dartel config load
+    participant State as State file
+    participant Reload as dartel-reload thread
+    participant UI as UI thread
+
+    CLI->>State: keep the parsed Config
+    CLI->>Reload: connect to reload-PID.sock, no data
+    Reload->>Reload: close the connection
+    Reload->>UI: Signal Reload
+    UI->>State: dartel_config active
+    UI->>UI: App apply when the Config differs
+```
+
 `run` calls `crash::install` before it starts the font scan, so the panic hook
 covers every thread above. A panic appends a report to `crash.log` next to the
 state file, with the version, the platform, the Unix time, the thread name,

@@ -7,6 +7,7 @@ mod input;
 #[cfg(target_os = "macos")]
 mod menu;
 mod opener;
+mod reload;
 mod session;
 mod settings;
 mod skill;
@@ -83,6 +84,9 @@ fn load(file: Option<&OsString>) -> Result<(), Box<dyn Error>> {
     let locations = locations()?;
     let file = file.map_or(locations.file, PathBuf::from);
     dartel_config::load(&file, &locations.state)?;
+    if let Some(directory) = locations.state.parent() {
+        reload::notify(directory);
+    }
     println!("settings loaded from {}", file.display());
     Ok(())
 }

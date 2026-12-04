@@ -7,7 +7,10 @@ a short-lived `dartel-request` thread. The `list`, `read`, `send`, `open`,
 `wait`, `focus`, `close`, and `title` subcommands of the same binary are the
 clients. `dartel-control`
 holds `Request`, `Reply`, their wire format in `wire`, and the clients in
-`remote`, and the `dartel` crate holds the socket and its threads.
+`remote`, and the `dartel` crate holds the socket and its threads. The reload
+socket `reload-PID.sock` in the same directory is open whatever
+`Config::control` says, carries no data, and has a `dartel-reload` thread of
+its own, which [Settings](settings.md) describes.
 
 ```mermaid
 sequenceDiagram

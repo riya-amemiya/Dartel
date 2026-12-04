@@ -14,6 +14,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 #[cfg(target_os = "macos")]
 use super::Ask;
 use super::{App, Common, Request, View, scan};
+use crate::reload::Reload;
 use crate::session::Signal;
 use crate::settings::Settings;
 
@@ -39,11 +40,22 @@ impl App {
             calls,
             caller,
             control: None,
+            reload: None,
             #[cfg(target_os = "macos")]
             menu: None,
         };
         if let Err(message) = app.steer() {
             eprintln!("dartel: {message}");
+        }
+        if let Some(directory) = app
+            .locations
+            .as_ref()
+            .and_then(|locations| locations.state.parent())
+        {
+            match Reload::start(directory, app.proxy.clone()) {
+                Ok(reload) => app.reload = Some(reload),
+                Err(error) => eprintln!("dartel: the reload socket could not be opened: {error}"),
+            }
         }
         app
     }
@@ -97,6 +109,15 @@ impl App {
             settings.notify(format!("settings were not kept: {error}"));
         }
         self.apply(config);
+    }
+
+    pub(super) fn follow(&mut self) {
+        if let Some(locations) = &self.locations {
+            let config = dartel_config::active(&locations.state);
+            if config != self.config {
+                self.apply(config);
+            }
+        }
     }
 
     fn open_settings(&mut self, event_loop: &ActiveEventLoop, index: usize) {
@@ -185,6 +206,7 @@ impl App {
         self.views.clear();
         self.settings = None;
         self.control = None;
+        self.reload = None;
         event_loop.exit();
     }
 
@@ -197,6 +219,7 @@ impl App {
             self.views.remove(index);
             if self.views.is_empty() {
                 self.control = None;
+                self.reload = None;
                 event_loop.exit();
             }
         }
