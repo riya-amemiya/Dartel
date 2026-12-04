@@ -5,7 +5,7 @@ use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::window::WindowId;
 
-use super::{App, View};
+use super::{App, Grip, View};
 use crate::session::Signal;
 use crate::settings::Settings;
 
@@ -15,6 +15,9 @@ impl ApplicationHandler<Signal> for App {
             for view in &mut self.views {
                 if view.drift.is_some_and(|due| due <= Instant::now()) {
                     view.glide();
+                }
+                if matches!(view.grip, Some(Grip::Waiting(due)) if due <= Instant::now()) {
+                    view.grab();
                 }
                 if view.deadline().is_some() {
                     view.animation = None;

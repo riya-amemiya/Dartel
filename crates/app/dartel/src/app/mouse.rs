@@ -1,8 +1,11 @@
+use std::time::Instant;
+
 use dartel_term::{Modes, Point, Span, Target};
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, Modifiers, MouseButton, MouseScrollDelta};
+use winit::window::CursorIcon;
 
-use super::View;
+use super::{Grip, HOLD, View};
 use crate::opener;
 
 const WHEEL_LINES: f64 = 3.0;
@@ -113,6 +116,18 @@ impl View {
         }
     }
 
+    pub(super) fn grab(&mut self) {
+        self.grip = Some(Grip::Holding);
+        self.window.set_cursor(CursorIcon::Grabbing);
+        self.shift();
+    }
+
+    pub(super) fn loosen(&mut self) {
+        if self.grip.take() == Some(Grip::Holding) {
+            self.window.set_cursor(CursorIcon::Default);
+        }
+    }
+
     pub(super) fn press(&mut self, button: MouseButton, state: ElementState) {
         let code = match button {
             MouseButton::Left => 0,
@@ -120,16 +135,21 @@ impl View {
             MouseButton::Right => 2,
             _ => return,
         };
+        if button == MouseButton::Left && state == ElementState::Released {
+            self.loosen();
+        }
         if state == ElementState::Pressed && self.scene.over_tabs(self.pointer.y) {
             self.swallowed |= 1 << code;
             if let Some(index) = self
                 .scene
                 .tab_at(self.pointer.x, self.tabs.len(), self.size.width)
                 && button == MouseButton::Left
-                && index != self.active
             {
-                self.leave();
-                self.select(index);
+                if index != self.active {
+                    self.leave();
+                    self.select(index);
+                }
+                self.grip = Some(Grip::Waiting(Instant::now() + HOLD));
             }
             return;
         }
@@ -158,6 +178,17 @@ impl View {
         self.present = true;
         if self.commanding() {
             self.window.request_redraw();
+        }
+        match self.grip {
+            Some(Grip::Holding) => {
+                self.shift();
+                return;
+            }
+            Some(Grip::Waiting(due)) if due <= Instant::now() => {
+                self.grab();
+                return;
+            }
+            _ => {}
         }
         if let Some(modes) = self.reporting() {
             let cell = self.scene.cell_at(position.x, position.y);

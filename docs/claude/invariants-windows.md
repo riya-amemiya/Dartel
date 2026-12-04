@@ -33,9 +33,13 @@
   on the UI thread.
 - Every tab is resized with the window, and `Scene::invalidate` runs when the
   active tab changes, because `Scene` caches the rows of one `Term`.
-- `View::labels` and `View::states` hold one entry per tab, and
-  `View::arrange` rebuilds both after a tab opens or closes, because
+- `View::labels`, `View::states`, and `View::progress` hold one entry per
+  tab, `View::arrange` rebuilds them after a tab opens or closes, and
+  `View::shift` rotates them with `View::tabs` when a tab moves, because
   `View::wake` indexes them by the position of the tab.
+- `View::grip` is set by a left press on a tab and cleared by the release of
+  the left button and by the loss of focus, because a pointer move while it
+  holds `Grip::Holding` moves the active tab.
 - `View::select` calls `View::wake` for the tab that leaves the foreground.
   A wake-up that arrived while that tab was active waits for a frame, the
   frame now draws another tab, and the reader thread sends no

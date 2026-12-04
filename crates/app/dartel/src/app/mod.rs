@@ -39,6 +39,7 @@ use crate::settings::Settings;
 
 const BLINK: Duration = Duration::from_millis(500);
 const PROGRESS_TIMEOUT: Duration = Duration::from_secs(15);
+const HOLD: Duration = Duration::from_millis(500);
 
 pub struct App {
     proxy: EventLoopProxy<Signal>,
@@ -87,6 +88,12 @@ enum Transfer {
 enum Ask {
     Path { transfer: Transfer, path: String },
     Close(u64),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Grip {
+    Waiting(Instant),
+    Holding,
 }
 
 enum Source {
@@ -169,6 +176,7 @@ struct View {
     blinking: bool,
     animation: Option<Instant>,
     drift: Option<Instant>,
+    grip: Option<Grip>,
     caret: Option<(usize, usize)>,
     clicks: Option<(Instant, Point, u8)>,
 }

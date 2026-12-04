@@ -108,6 +108,7 @@ impl View {
             blinking: false,
             animation: None,
             drift: None,
+            grip: None,
             caret: None,
             clicks: None,
         };
@@ -164,6 +165,9 @@ impl View {
     }
 
     pub(super) fn focus(&mut self, focused: bool) {
+        if !focused {
+            self.loosen();
+        }
         self.focused = focused;
         self.blink = Instant::now();
         if focused {

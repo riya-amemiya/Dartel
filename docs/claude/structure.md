@@ -92,12 +92,12 @@ Dartel/
 │   │           │   ├── draw.rs   # Redraw of a window and the time of its next frame
 │   │           │   ├── handler.rs # ApplicationHandler of winit
 │   │           │   ├── keyboard.rs # Key events, IME, paste, dropped files
-│   │           │   ├── mouse.rs  # Pointer, link hover, mouse reports, wheel
+│   │           │   ├── mouse.rs  # Pointer, link hover, mouse reports, wheel, long press on a tab
 │   │           │   ├── prompt.rs # Prompts that save and load the settings
 │   │           │   ├── search.rs # Search prompt
 │   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy
 │   │           │   ├── shortcuts.rs # Match of a key event with the shortcut of an action
-│   │           │   ├── tabs.rs   # Tabs of a window, their labels and states
+│   │           │   ├── tabs.rs   # Tabs of a window, their order, labels, and states
 │   │           │   ├── view.rs   # Creation of a window, resize, zoom, focus
 │   │           │   └── windows.rs # App, its windows, the menu bar, the settings window
 │   │           ├── clipboard.rs  # Clipboard through the platform commands, the thread that runs OSC 52 writes and queries in order

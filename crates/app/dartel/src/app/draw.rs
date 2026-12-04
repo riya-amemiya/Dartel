@@ -5,7 +5,7 @@ use dartel_term::{Modes, Point, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 
 use super::tabs::{caption, label, take_progress};
-use super::{Ask, BLINK, Mode, PROGRESS_TIMEOUT, View};
+use super::{Ask, BLINK, Grip, Mode, PROGRESS_TIMEOUT, View};
 use crate::words::words;
 
 const SYNC_TIMEOUT: Duration = Duration::from_millis(150);
@@ -170,6 +170,10 @@ impl View {
             self.notice.as_ref().map(|(_, since)| *since + NOTICE),
             self.animation,
             self.drift,
+            match self.grip {
+                Some(Grip::Waiting(due)) => Some(due),
+                Some(Grip::Holding) | None => None,
+            },
         ]
         .into_iter()
         .flatten()
