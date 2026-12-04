@@ -85,6 +85,7 @@ impl ApplicationHandler<Signal> for App {
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => view.rescale(scale_factor),
             WindowEvent::RedrawRequested => view.redraw(),
             WindowEvent::Focused(focused) => view.focus(focused),
+            WindowEvent::Occluded(false) => view.window.request_redraw(),
             WindowEvent::ModifiersChanged(modifiers) => view.modify(modifiers),
             WindowEvent::KeyboardInput { event, .. } => view.key(&event),
             WindowEvent::Ime(ime) => view.ime(ime),
