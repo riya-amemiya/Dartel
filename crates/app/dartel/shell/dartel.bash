@@ -31,3 +31,60 @@ fi
 if [[ $PS0 != *__dartel_running* ]]; then
   PS0='${PS0:0:(__dartel_running=1)*0}\e]133;C\a'$PS0
 fi
+
+__dartel_tabs() {
+  local line
+  "$DARTEL_BIN" list 2>/dev/null | while IFS= read -r line; do
+    printf '%s\n' "${line%%$'\t'*}"
+  done
+}
+
+__dartel_needs_id() {
+  local index=2
+  while (( index < COMP_CWORD )); do
+    case ${COMP_WORDS[index]} in
+      --socket|--lines|--timeout) (( index += 2 )) ;;
+      --*) (( index += 1 )) ;;
+      *) return 1 ;;
+    esac
+  done
+}
+
+__dartel_complete() {
+  local current=${COMP_WORDS[COMP_CWORD]} words=
+  case ${COMP_WORDS[COMP_CWORD-1]} in
+    --socket|--cwd|--lines|--timeout|--speed|--idle) return ;;
+  esac
+  if (( COMP_CWORD == 1 )); then
+    words='config shell icat show-key record replay clipboard grep list read send open wait focus close title --help'
+  elif [[ $current == -* ]]; then
+    case ${COMP_WORDS[1]} in
+      config|shell|icat|clipboard) words='--help' ;;
+      show-key) words='--kitty --help' ;;
+      record) (( COMP_CWORD == 2 )) && words='--help' ;;
+      replay) words='--speed --idle --help' ;;
+      grep) words='-i -F --help' ;;
+      list|focus|close|title) words='--socket --help' ;;
+      read) words='--lines --output --socket --help' ;;
+      send) words='--enter --socket --help' ;;
+      open) words='--cwd --socket --help' ;;
+      wait) words='--timeout --socket --help' ;;
+    esac
+  else
+    case ${COMP_WORDS[1]} in
+      config) (( COMP_CWORD == 2 )) && words='save load' ;;
+      shell) (( COMP_CWORD == 2 )) && words='zsh bash fish' ;;
+      clipboard) (( COMP_CWORD == 2 )) && words='copy paste' ;;
+      record)
+        if (( COMP_CWORD == 3 )); then
+          COMPREPLY=($(compgen -c -- "$current"))
+          return
+        fi
+        ;;
+      read|send|wait|focus|close|title) __dartel_needs_id && words=$(__dartel_tabs) ;;
+    esac
+  fi
+  COMPREPLY=($(compgen -W "$words" -- "$current"))
+}
+
+complete -F __dartel_complete -o bashdefault -o default dartel '$DARTEL_BIN' '"$DARTEL_BIN"'

@@ -59,9 +59,10 @@ cargo run -p dartel -- config save [FILE]
 cargo run -p dartel -- config load [FILE]
 ```
 
-Print the shell integration script for zsh, bash, or fish. A shell that
-Dartel starts has `DARTEL_BIN` set to the Dartel executable, and the line in
-its startup file runs this subcommand through that variable:
+Print the shell integration script for zsh, bash, or fish, which also
+completes the subcommands. A shell that Dartel starts has `DARTEL_BIN` set to
+the Dartel executable, and the line in its startup file runs this subcommand
+through that variable:
 
 ```sh
 cargo run -p dartel -- shell zsh
