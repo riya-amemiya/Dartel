@@ -12,7 +12,7 @@ dartel clipboard copy < notes.txt
 dartel clipboard paste | wc -l
 ```
 
-Both commands send their sequences to the controlling terminal and read its answer from there, so `copy` works at the end of a pipe and `paste` at its start. In a shell on another machine reached over ssh, the clipboard is the one of the machine the terminal runs on, and the commands need a `dartel` binary on the machine they run on.
+Both commands send their sequences to the controlling terminal and read its answer from there, so `copy` works at the end of a pipe and `paste` at its start. In a shell on another machine reached over ssh, the clipboard is the one of the machine the terminal runs on, and the commands need a `dartel` binary on the machine they run on. They use the clipboard and never the primary selection, which a selection in a Dartel window sets on Linux, as [Selection](selection.md) explains.
 
 ## Copying
 

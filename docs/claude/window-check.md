@@ -151,6 +151,25 @@ od -c reply.txt
 `reply.txt` then holds `ESC ] 52 ; c ; aGVsbG8= ESC \`, a run with `bel`
 ends it with BEL, and without the load it is empty.
 
+The primary selection was checked in that window with `xclip`. A drag over
+the output, a double click, an Alt drag, and y in copy mode set it, the drag
+left the clipboard alone, and a middle click pasted it into the shell. After
+`printf '\e[?2004h'; cat -v` the paste showed the bracketed paste markers,
+and after `printf '\e[?1000h\e[?1006h'; cat -v` a middle click printed a
+report and a middle click with Shift held pasted, with no release report
+after Shift went up first:
+
+```sh
+printf 'before' | xclip -selection clipboard
+xdotool type --delay 20 'echo primary-check-text'
+xdotool key Return
+xdotool mousemove 9 31 mousedown 1 mousemove 150 31 mouseup 1
+xclip -o -selection primary
+xclip -o -selection clipboard
+xdotool mousemove 300 200 click 2
+xdotool keydown shift mousedown 2 keyup shift mouseup 2
+```
+
 Images were checked in that window with these programs:
 
 ```sh

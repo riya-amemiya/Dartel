@@ -261,6 +261,15 @@ impl View {
             self.follow();
             return;
         }
+        #[cfg(not(target_os = "macos"))]
+        if button == MouseButton::Middle
+            && state == ElementState::Pressed
+            && self.reporting().is_none()
+        {
+            self.swallowed |= 1 << code;
+            self.paste_primary();
+            return;
+        }
         if let Some(modes) = self.reporting() {
             self.pressed = (state == ElementState::Pressed).then_some(code);
             self.report(modes, code, state == ElementState::Released);
@@ -268,6 +277,8 @@ impl View {
             self.click();
         } else if button == MouseButton::Left {
             self.tabs[self.active].anchor = None;
+            #[cfg(not(target_os = "macos"))]
+            self.offer();
         } else if button == MouseButton::Right && state == ElementState::Pressed {
             self.swallowed |= 1 << code;
             self.open_menu();
