@@ -135,6 +135,11 @@ impl Hold {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Mouse {
+    pub hide_while_typing: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub language: Language,
@@ -161,6 +166,7 @@ pub struct Config {
     pub ansi: [Rgb; 16],
     pub cursor_shape: CursorShape,
     pub cursor_blink: bool,
+    pub mouse: Mouse,
     pub keys: Keys,
 }
 
@@ -192,6 +198,9 @@ impl Default for Config {
             ansi: std::array::from_fn(|index| palette.indexed(index as u8)),
             cursor_shape: CursorShape::Block,
             cursor_blink: false,
+            mouse: Mouse {
+                hide_while_typing: true,
+            },
             keys: Keys::default(),
         }
     }

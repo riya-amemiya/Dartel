@@ -41,7 +41,7 @@ impl Config {
     #[must_use]
     pub fn to_toml(&self) -> String {
         let mut text = format!(
-            "[interface]\nlanguage = {}\n\n[control]\nenabled = {}\n\n[clipboard]\nread = {}\n\n[font]\nfamily = {}\nfallback = {}\nsize = {:?}\ncell-height = {}\ncell-width = {}\nligatures = {}\n\n[window]\ncolumns = {}\nlines = {}\npadding = {:?}\n\n[scrollback]\nlines = {}\n\n[keyboard]\noption-as-meta = {}\n\n[cursor]\nshape = {}\nblink = {}\n\n[shell]\nprogram = {}\narguments = {}\ndirectory = {}\nhold = {}\n\n[colors]\nforeground = {}\nbackground = {}\ncursor = {}\n",
+            "[interface]\nlanguage = {}\n\n[control]\nenabled = {}\n\n[clipboard]\nread = {}\n\n[font]\nfamily = {}\nfallback = {}\nsize = {:?}\ncell-height = {}\ncell-width = {}\nligatures = {}\n\n[window]\ncolumns = {}\nlines = {}\npadding = {:?}\n\n[scrollback]\nlines = {}\n\n[keyboard]\noption-as-meta = {}\n\n[cursor]\nshape = {}\nblink = {}\n\n[shell]\nprogram = {}\narguments = {}\ndirectory = {}\nhold = {}\n\n[mouse]\nhide-while-typing = {}\n\n[colors]\nforeground = {}\nbackground = {}\ncursor = {}\n",
             quoted(self.language.code()),
             self.control,
             self.clipboard_read,
@@ -62,6 +62,7 @@ impl Config {
             listed(&self.arguments),
             quoted(&self.directory),
             quoted(self.hold.name()),
+            self.mouse.hide_while_typing,
             hex(self.foreground),
             hex(self.background),
             hex(self.cursor),

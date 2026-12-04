@@ -322,6 +322,7 @@ impl Config {
                 "keyboard" => Config::keyboard,
                 "cursor" => Config::cursor,
                 "shell" => Config::shell,
+                "mouse" => Config::mouse,
                 "colors" => Config::colors,
                 "keys" => Config::keys,
                 _ => {
@@ -451,6 +452,17 @@ impl Config {
                 "directory" => report.set(&mut self.directory, owned("shell.", entry)),
                 "hold" => report.set(&mut self.hold, hold("shell.", entry)),
                 _ => report.fail(unknown("shell.", entry)),
+            }
+        }
+    }
+
+    fn mouse(&mut self, table: &Table<'_>, report: &mut Report) {
+        for entry in table.entries() {
+            match &*entry.key {
+                "hide-while-typing" => {
+                    report.set(&mut self.mouse.hide_while_typing, boolean("mouse.", entry));
+                }
+                _ => report.fail(unknown("mouse.", entry)),
             }
         }
     }

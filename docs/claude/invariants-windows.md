@@ -89,6 +89,14 @@
   frame, so the frame that a change of `View::hover` asks for also sets the
   shape, with or without the link modifier. `Grip::Holding` returns from
   `View::aim` first, so a held tab keeps `CursorIcon::Grabbing`.
+- A key press that types into the tab pays one comparison for hiding the
+  pointer: `View::conceal` acts only while `View::hiding` is
+  `Hiding::Armed`, and calls `Window::set_cursor_visible` once per hide.
+  Keep the setting check out of `View::key`. `View::expose`, at the start of
+  `View::point` and `View::press`, reads `Config::mouse`, shows a hidden
+  pointer, and arms it again, and `View::apply` shows a hidden pointer when
+  the setting turns off, so no path leaves the pointer hidden with the
+  setting off.
 - `View::show` calls `Window::set_cursor` only when the shape differs from
   `View::icon`. A pointer move without the link modifier never looks a link
   up, and with it asks for a frame only when `View::spot` changed, so the

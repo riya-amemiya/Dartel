@@ -7,7 +7,7 @@ use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, Modifiers, MouseButton, MouseScrollDelta};
 use winit::window::CursorIcon;
 
-use super::{Grip, HOLD, MULTI_CLICK, Opening, View};
+use super::{Grip, HOLD, Hiding, MULTI_CLICK, Opening, View};
 use crate::opener;
 
 const WHEEL_LINES: f64 = 3.0;
@@ -83,6 +83,24 @@ impl View {
         if self.icon != icon {
             self.icon = icon;
             self.window.set_cursor(icon);
+        }
+    }
+
+    pub(super) fn conceal(&mut self) {
+        if self.hiding == Hiding::Armed {
+            self.hiding = Hiding::Hidden;
+            self.window.set_cursor_visible(false);
+        }
+    }
+
+    fn expose(&mut self) {
+        match self.hiding {
+            Hiding::Hidden => {
+                self.hiding = Hiding::Armed;
+                self.window.set_cursor_visible(true);
+            }
+            Hiding::Off if self.config.mouse.hide_while_typing => self.hiding = Hiding::Armed,
+            _ => {}
         }
     }
 
@@ -230,6 +248,7 @@ impl View {
     }
 
     pub(super) fn press(&mut self, button: MouseButton, state: ElementState) {
+        self.expose();
         let code = match button {
             MouseButton::Left => 0,
             MouseButton::Middle => 1,
@@ -286,6 +305,7 @@ impl View {
     }
 
     pub(super) fn point(&mut self, position: PhysicalPosition<f64>) {
+        self.expose();
         self.pointer = position;
         self.present = true;
         if self.popup.is_some() {

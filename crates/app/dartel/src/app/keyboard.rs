@@ -115,6 +115,7 @@ impl View {
                 let hidden = self.blinking
                     && !(self.blink.elapsed().as_millis() / BLINK.as_millis()).is_multiple_of(2);
                 self.blink = Instant::now();
+                self.conceal();
                 if scrolled {
                     self.session().term().reset_display();
                 }
@@ -160,6 +161,7 @@ impl View {
                     if self.tabs[self.active].exit.is_some() {
                         self.close(self.active);
                     } else {
+                        self.conceal();
                         self.session().send(text.into_bytes());
                     }
                 }

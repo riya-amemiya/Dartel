@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
     Action, Config, CursorShape, Error, Hold, Issue, Key, Keys, Language, Ligatures, Locations,
-    Meta, Modifiers, Named, Parsed, Shortcut, Warning, active, expand, keep, load, save, toml,
+    Meta, Modifiers, Mouse, Named, Parsed, Shortcut, Warning, active, expand, keep, load, save,
+    toml,
 };
 
 const MACOS_SHORTCUTS: [&str; 35] = [
@@ -125,6 +126,9 @@ program = \"\"
 arguments = []
 directory = \"\"
 hold = \"non-zero\"
+
+[mouse]
+hide-while-typing = true
 
 [colors]
 foreground = \"#E0E0E0\"
@@ -796,6 +800,96 @@ fn with_rejects_an_unknown_cursor_shape() {
         refused("cursor.shape", "beam"),
         "`cursor.shape` must be \"block\", \"bar\", or \"underline\""
     );
+}
+
+#[test]
+fn default_config_hides_the_pointer_while_typing() {
+    assert!(Config::default().mouse.hide_while_typing);
+}
+
+#[test]
+fn hiding_the_pointer_while_typing_is_read() {
+    assert!(
+        !parse("[mouse]\nhide-while-typing = false")
+            .unwrap()
+            .mouse
+            .hide_while_typing
+    );
+}
+
+#[test]
+fn hiding_the_pointer_while_typing_that_is_not_a_boolean_is_rejected() {
+    for value in ["1", "\"true\"", "[true]"] {
+        assert_eq!(
+            rejected(&format!("[mouse]\nhide-while-typing = {value}")),
+            refusal(2, "`mouse.hide-while-typing` must be true or false")
+        );
+    }
+}
+
+#[test]
+fn unknown_mouse_key_is_rejected() {
+    assert_eq!(
+        rejected("[mouse]\nhide = true"),
+        refusal(2, "unknown key `mouse.hide`")
+    );
+}
+
+#[test]
+fn to_toml_writes_the_mouse_settings_after_the_shell_settings() {
+    let config = Config {
+        mouse: Mouse {
+            hide_while_typing: false,
+        },
+        ..sample()
+    };
+    assert!(config.to_toml().contains(
+        "\n[shell]\nhold = \"non-zero\"\n\n[mouse]\nhide-while-typing = false\n\n[colors]\n"
+    ));
+}
+
+#[test]
+fn written_mouse_settings_read_back_as_the_same_config() {
+    for hide_while_typing in [false, true] {
+        let config = Config {
+            mouse: Mouse { hide_while_typing },
+            ..sample()
+        };
+        assert_eq!(parse(&config.to_toml()), Ok(config));
+    }
+}
+
+#[test]
+fn settings_show_hiding_the_pointer_while_typing_as_a_boolean() {
+    assert_eq!(value(&sample(), "mouse.hide-while-typing"), "true");
+}
+
+#[test]
+fn with_reads_hiding_the_pointer_while_typing() {
+    assert!(
+        !changed("mouse.hide-while-typing", "false")
+            .mouse
+            .hide_while_typing
+    );
+}
+
+#[test]
+fn with_rejects_hiding_the_pointer_while_typing_that_is_not_a_boolean() {
+    assert_eq!(
+        refused("mouse.hide-while-typing", "yes"),
+        "`mouse.hide-while-typing` must be true or false"
+    );
+}
+
+#[test]
+fn encoded_mouse_settings_decode_to_the_same_config() {
+    for hide_while_typing in [false, true] {
+        let config = Config {
+            mouse: Mouse { hide_while_typing },
+            ..sample()
+        };
+        assert_eq!(Config::decode(&config.encode()), Some(config));
+    }
 }
 
 #[test]
@@ -2660,6 +2754,9 @@ fn encoded_config_decodes_to_the_same_config() {
         ansi: std::array::from_fn(|index| Rgb::new(index as u8, 100, 200)),
         cursor_shape: CursorShape::Underline,
         cursor_blink: true,
+        mouse: Mouse {
+            hide_while_typing: false,
+        },
         keys: sample().keys,
     };
     assert_eq!(Config::decode(&config.encode()), Some(config));
@@ -3027,6 +3124,7 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
         "shell.arguments",
         "shell.directory",
         "shell.hold",
+        "mouse.hide-while-typing",
         "colors.foreground",
         "colors.background",
         "colors.cursor",

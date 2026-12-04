@@ -109,6 +109,21 @@
   when `View::spot`, the cell under the pointer and whether it is over the
   text, changed, and `View::redraw` looks the link up and picks the shape
   after it composes, from the modes it read under the same lock.
+- `View::hiding` hides the pointer while typing, for `mouse.hide-while-typing`.
+  It is `Hiding::Off` while the setting is off and until the pointer first
+  moves over the window, `Hiding::Armed` while the next typed key hides the
+  pointer, and `Hiding::Hidden` while the pointer is hidden. `View::key`,
+  after `input::encode` gave bytes for a key press, and `View::ime`, for text
+  committed to the tab, call `View::conceal`, which compares `View::hiding`
+  with `Hiding::Armed` and calls `Window::set_cursor_visible` with `false`
+  only on the first key after the pointer was shown, so typing costs one
+  comparison per key. `View::point` and `View::press` call `View::expose`
+  first, which shows a hidden pointer and turns `Hiding::Off` into
+  `Hiding::Armed` while the setting is on, and `View::apply` shows a hidden
+  pointer and sets
+  `Hiding::Off` when a load turns the setting off. winit keeps the shape that
+  `View::show` sets while the pointer is hidden and puts it back when the
+  pointer is shown.
 - When the application enabled bracketed paste, paste removes `ESC` from the
   text and wraps it in the markers. Otherwise it converts line breaks to
   carriage returns.

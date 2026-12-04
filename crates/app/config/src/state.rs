@@ -3,7 +3,7 @@ use dartel_color::Rgb;
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
     ACTIONS, ARGUMENTS, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES,
-    Language, Ligatures, Meta, NAME_BYTES, PADDING, SCROLLBACK,
+    Language, Ligatures, Meta, Mouse, NAME_BYTES, PADDING, SCROLLBACK,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -96,6 +96,7 @@ mod id {
     pub(super) const CELL_WIDTH: u16 = 26;
     pub(super) const LIGATURES: u16 = 27;
     pub(super) const OPTION_AS_META: u16 = 29;
+    pub(super) const HIDE_WHILE_TYPING: u16 = 30;
 }
 
 fn fallback(bytes: &[u8]) -> Option<(Vec<String>, &[u8])> {
@@ -325,6 +326,10 @@ fn records(mut bytes: &[u8]) -> Config {
                 &mut config.directory,
                 str::from_utf8(value).ok().map(str::to_owned),
             ),
+            id::HIDE_WHILE_TYPING => update(
+                &mut config.mouse.hide_while_typing,
+                fixed(value).and_then(|[byte]| pick(byte, &[false, true])),
+            ),
             id::SHORTCUT => {
                 if let Some((pair, name)) = value.split_first_chunk::<2>()
                     && let Some(action) = named(name)
@@ -412,6 +417,7 @@ fn released(bytes: &[u8]) -> Option<Config> {
         ansi,
         cursor_shape: base.cursor_shape,
         cursor_blink: base.cursor_blink,
+        mouse: base.mouse,
         keys: stored.settle(),
     };
     (FONT_SIZE.contains(&config.font_size)
@@ -433,6 +439,9 @@ impl Config {
             cursor_shape: CursorShape::Block,
             cursor_blink: false,
             hold: Hold::Never,
+            mouse: Mouse {
+                hide_while_typing: false,
+            },
             ..Config::default()
         }
     }
@@ -496,6 +505,9 @@ impl Config {
         });
         record(&mut bytes, id::CURSOR_BLINK, |value| {
             value.push(u8::from(self.cursor_blink));
+        });
+        record(&mut bytes, id::HIDE_WHILE_TYPING, |value| {
+            value.push(u8::from(self.mouse.hide_while_typing));
         });
         for action in Action::ALL {
             record(&mut bytes, id::SHORTCUT, |value| {

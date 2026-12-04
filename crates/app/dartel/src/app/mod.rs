@@ -126,6 +126,13 @@ enum Grip {
     Holding,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hiding {
+    Off,
+    Armed,
+    Hidden,
+}
+
 enum Source {
     Actions(Usage),
     Lines(Vec<(usize, String)>),
@@ -223,6 +230,7 @@ struct View {
     spot: Option<(bool, (usize, usize))>,
     hover: Option<Part>,
     icon: CursorIcon,
+    hiding: Hiding,
     tapped: Option<(Instant, u64)>,
     wheel: f64,
     pressed: Option<u8>,
