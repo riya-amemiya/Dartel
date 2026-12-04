@@ -67,6 +67,13 @@
   `Signal::Wake` and `Signal::Exit` reach the `View` that holds the session,
   and a `WindowEvent` reaches the `View` whose window has its `WindowId`. A
   `View` asks `App` for work on other windows through `View::request`.
+- The font size in use lives in `Common::font_size`, and `View::config` keeps
+  `font.size` of the settings. A font size action only sets `Request::Zoom`,
+  and `App::zoom` sets the shared size and runs `View::zoom` on every `View`,
+  so the shortcut, the menu item, and the command palette change every window
+  together, and a new window builds its `Scene` at that size. `App::apply`
+  sets it only when `font.size` changes. A save, the state file, and the
+  settings window read `Config`, so the zoomed size is never written.
 - `Tab::mode` holds the search prompt or copy mode, and at most one of them.
   Key events, the frame, and the overlay check that one field, and the work
   of copy mode runs only inside the arm for `Mode::Copy`, so a tab without
