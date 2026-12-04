@@ -3,7 +3,7 @@
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, OpenOptions};
-use std::io;
+use std::io::{self, ErrorKind};
 use std::os::fd::AsFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
@@ -155,14 +155,63 @@ pub fn login_shell(
 ) -> Command {
     let shell = user_shell(env::var_os("SHELL"));
     let mut command = Command::new(&shell);
+    command.arg0(format!(
+        "-{}",
+        Path::new(&shell)
+            .file_name()
+            .unwrap_or(shell.as_os_str())
+            .to_string_lossy()
+    ));
+    prepare(command, directory, executable, session, socket, lang)
+}
+
+#[must_use]
+pub fn program(
+    program: &OsStr,
+    directory: Option<PathBuf>,
+    executable: Option<PathBuf>,
+    session: u64,
+    socket: Option<&Path>,
+    lang: Option<&str>,
+) -> Command {
+    prepare(
+        Command::new(program),
+        directory,
+        executable,
+        session,
+        socket,
+        lang,
+    )
+}
+
+#[must_use]
+pub fn failure(program: &OsStr, error: &io::Error) -> Command {
+    let mut command = Command::new("/bin/sh");
     command
-        .arg0(format!(
-            "-{}",
-            Path::new(&shell)
-                .file_name()
-                .unwrap_or(shell.as_os_str())
-                .to_string_lossy()
+        .arg("-c")
+        .arg("printf '%s\\n' \"$1\" >&2; exit \"$2\"")
+        .arg("dartel")
+        .arg(format!(
+            "dartel: cannot start {}: {error}",
+            program.to_string_lossy()
         ))
+        .arg(if error.kind() == ErrorKind::NotFound {
+            "127"
+        } else {
+            "126"
+        });
+    command
+}
+
+fn prepare(
+    mut command: Command,
+    directory: Option<PathBuf>,
+    executable: Option<PathBuf>,
+    session: u64,
+    socket: Option<&Path>,
+    lang: Option<&str>,
+) -> Command {
+    command
         .env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor");
     if let Some(lang) = lang

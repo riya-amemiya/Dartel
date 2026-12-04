@@ -116,6 +116,9 @@ shape = \"block\"
 blink = false
 
 [shell]
+program = \"\"
+arguments = []
+directory = \"\"
 hold = \"non-zero\"
 
 [colors]
@@ -800,6 +803,210 @@ fn encoded_cursor_settings_decode_to_the_same_config() {
 }
 
 #[test]
+fn default_config_starts_the_login_shell_in_the_home_directory() {
+    let config = Config::default();
+    assert_eq!(
+        (config.program, config.arguments, config.directory),
+        (String::new(), Vec::new(), String::new())
+    );
+}
+
+#[test]
+fn shell_settings_are_read() {
+    let config = parse(
+        "[shell]\nprogram = \"/bin/bash\"\narguments = [\"--norc\", \"\", \"-i\"]\ndirectory = \"~/src\"",
+    )
+    .unwrap();
+    assert_eq!(
+        (config.program, config.arguments, config.directory),
+        (
+            "/bin/bash".to_owned(),
+            vec!["--norc".to_owned(), String::new(), "-i".to_owned()],
+            "~/src".to_owned()
+        )
+    );
+}
+
+#[test]
+fn shell_arguments_accept_the_most_arguments_of_the_longest_length() {
+    let argument = "x".repeat(255);
+    let config = parse(&format!(
+        "shell.arguments = [{}]",
+        vec![format!("\"{argument}\""); 32].join(", ")
+    ))
+    .unwrap();
+    assert_eq!(config.arguments, vec![argument; 32]);
+}
+
+#[test]
+fn shell_arguments_with_more_than_thirty_two_entries_are_rejected() {
+    assert_eq!(
+        rejected(&format!(
+            "shell.arguments = [{}]",
+            vec!["\"-l\""; 33].join(", ")
+        )),
+        refusal(
+            1,
+            "`shell.arguments` must be an array of at most 32 strings of 0 to 255 bytes"
+        )
+    );
+}
+
+#[test]
+fn shell_argument_longer_than_255_bytes_is_rejected() {
+    assert_eq!(
+        rejected(&format!(
+            "shell.arguments = [\"{}\"]",
+            "\u{3042}".repeat(86)
+        )),
+        refusal(
+            1,
+            "`shell.arguments` must be an array of at most 32 strings of 0 to 255 bytes"
+        )
+    );
+}
+
+#[test]
+fn shell_arguments_that_are_not_an_array_of_strings_are_rejected() {
+    for value in ["\"-l\"", "[\"-l\", 1]", "[[\"-l\"]]", "true"] {
+        assert_eq!(
+            rejected(&format!("[shell]\narguments = {value}")),
+            refusal(
+                2,
+                "`shell.arguments` must be an array of at most 32 strings of 0 to 255 bytes"
+            )
+        );
+    }
+}
+
+#[test]
+fn shell_program_that_is_not_a_string_is_rejected() {
+    assert_eq!(
+        rejected("[shell]\nprogram = [\"/bin/sh\"]"),
+        refusal(2, "`shell.program` must be a string")
+    );
+}
+
+#[test]
+fn shell_directory_that_is_not_a_string_is_rejected() {
+    assert_eq!(
+        rejected("[shell]\ndirectory = 1"),
+        refusal(2, "`shell.directory` must be a string")
+    );
+}
+
+#[test]
+fn to_toml_writes_the_shell_after_the_cursor() {
+    let config = Config {
+        program: "/bin/sh".to_owned(),
+        arguments: vec!["-l".to_owned(), String::new()],
+        directory: "~/src".to_owned(),
+        ..sample()
+    };
+    assert!(config.to_toml().contains(
+        "\nblink = false\n\n[shell]\nprogram = \"/bin/sh\"\narguments = [\"-l\", \"\"]\ndirectory = \"~/src\"\nhold = \"non-zero\"\n\n[colors]\n"
+    ));
+}
+
+#[test]
+fn shell_settings_with_special_characters_survive_a_round_trip() {
+    let config = Config {
+        program: "/opt/\u{30b7}\u{30a7}\u{30eb} \"x\"\\y".to_owned(),
+        arguments: vec![
+            "-c".to_owned(),
+            "echo \"$HOME\" \\\n\u{7}".to_owned(),
+            String::new(),
+        ],
+        directory: "~/\u{4f5c}\u{696d} dir".to_owned(),
+        ..sample()
+    };
+    assert_eq!(parse(&config.to_toml()), Ok(config));
+}
+
+#[test]
+fn settings_show_the_shell_arguments_joined_by_commas() {
+    let config = Config {
+        arguments: vec!["--norc".to_owned(), "-i".to_owned()],
+        ..sample()
+    };
+    assert_eq!(value(&config, "shell.arguments"), "--norc, -i");
+}
+
+#[test]
+fn with_reads_the_shell_program() {
+    assert_eq!(
+        changed("shell.program", "/usr/bin/fish").program,
+        "/usr/bin/fish"
+    );
+}
+
+#[test]
+fn with_reads_the_start_directory() {
+    assert_eq!(changed("shell.directory", "~/src").directory, "~/src");
+}
+
+#[test]
+fn with_items_keeps_each_argument_as_it_is() {
+    let arguments = vec!["-c".to_owned(), "a, b".to_owned(), String::new()];
+    assert_eq!(
+        sample()
+            .with_items("shell.arguments", &arguments)
+            .unwrap()
+            .config
+            .arguments,
+        arguments
+    );
+}
+
+#[test]
+fn with_items_rejects_more_than_thirty_two_arguments() {
+    assert_eq!(
+        sample()
+            .with_items("shell.arguments", &vec!["-l".to_owned(); 33])
+            .unwrap_err()
+            .message,
+        "`shell.arguments` must be an array of at most 32 strings of 0 to 255 bytes"
+    );
+}
+
+#[test]
+fn with_items_rejects_an_unknown_key() {
+    assert_eq!(
+        sample().with_items("shell.argv", &[]).unwrap_err().message,
+        "unknown key `shell.argv`, did you mean `shell.hold`?"
+    );
+}
+
+#[test]
+fn start_directory_of_an_empty_setting_is_none() {
+    assert_eq!(sample().start_directory(Some(Path::new("/home/u"))), None);
+}
+
+#[test]
+fn start_directory_replaces_a_leading_tilde_with_the_home_directory() {
+    let config = changed("shell.directory", "~/src");
+    assert_eq!(
+        config.start_directory(Some(Path::new("/home/u"))),
+        Some(PathBuf::from("/home/u/src"))
+    );
+}
+
+#[test]
+fn start_directory_keeps_an_absolute_path() {
+    let config = changed("shell.directory", "/srv/www");
+    assert_eq!(
+        config.start_directory(Some(Path::new("/home/u"))),
+        Some(PathBuf::from("/srv/www"))
+    );
+}
+
+#[test]
+fn start_directory_keeps_the_tilde_without_a_home_directory() {
+    let config = changed("shell.directory", "~/src");
+    assert_eq!(config.start_directory(None), Some(PathBuf::from("~/src")));
+}
+
+#[test]
 fn default_config_has_no_fallback_fonts() {
     assert_eq!(Config::default().font_fallback, Vec::<String>::new());
 }
@@ -1362,8 +1569,8 @@ fn unknown_scrollback_key_is_rejected() {
 #[test]
 fn unknown_shell_key_is_rejected() {
     assert_eq!(
-        rejected("[shell]\nprogram = \"/bin/sh\""),
-        refusal(2, "unknown key `shell.program`")
+        rejected("[shell]\ncommand = \"/bin/sh\""),
+        refusal(2, "unknown key `shell.command`")
     );
 }
 
@@ -2205,6 +2412,13 @@ fn encoded_config_decodes_to_the_same_config() {
         lines: 43,
         padding: 2.5,
         scrollback: 250_000,
+        program: "/usr/bin/fish".to_owned(),
+        arguments: vec![
+            "--login".to_owned(),
+            String::new(),
+            "\u{30bf}\u{30d6}".to_owned(),
+        ],
+        directory: "~/\u{4f5c}\u{696d}".to_owned(),
         hold: Hold::Always,
         foreground: Rgb::new(1, 2, 3),
         background: Rgb::new(4, 5, 6),
@@ -2578,6 +2792,9 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
         "keyboard.option-as-meta",
         "cursor.shape",
         "cursor.blink",
+        "shell.program",
+        "shell.arguments",
+        "shell.directory",
         "shell.hold",
         "colors.foreground",
         "colors.background",

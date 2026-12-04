@@ -2,8 +2,8 @@ use dartel_color::Rgb;
 
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
-    ACTIONS, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES, Language, Meta,
-    NAME_BYTES, PADDING, SCROLLBACK,
+    ACTIONS, ARGUMENTS, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES,
+    Language, Meta, NAME_BYTES, PADDING, SCROLLBACK,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -87,6 +87,9 @@ mod id {
     pub(super) const ANSI: u16 = 14;
     pub(super) const SHORTCUT: u16 = 15;
     pub(super) const HOLD: u16 = 16;
+    pub(super) const PROGRAM: u16 = 17;
+    pub(super) const ARGUMENTS: u16 = 18;
+    pub(super) const DIRECTORY: u16 = 19;
     pub(super) const CURSOR_SHAPE: u16 = 21;
     pub(super) const CURSOR_BLINK: u16 = 22;
     pub(super) const OPTION_AS_META: u16 = 29;
@@ -111,6 +114,21 @@ fn fallback(bytes: &[u8]) -> Option<(Vec<String>, &[u8])> {
         rest = tail;
     }
     Some((names, rest))
+}
+
+fn arguments(bytes: &[u8]) -> Option<Vec<String>> {
+    let (&count, mut rest) = bytes.split_first()?;
+    if usize::from(count) > ARGUMENTS {
+        return None;
+    }
+    let mut arguments = Vec::with_capacity(usize::from(count));
+    for _ in 0..count {
+        let (&length, tail) = rest.split_first()?;
+        let (argument, tail) = tail.split_at_checked(usize::from(length))?;
+        arguments.push(str::from_utf8(argument).ok()?.to_owned());
+        rest = tail;
+    }
+    rest.is_empty().then_some(arguments)
 }
 
 fn record(bytes: &mut Vec<u8>, id: u16, write: impl FnOnce(&mut Vec<u8>)) {
@@ -289,6 +307,15 @@ fn records(mut bytes: &[u8]) -> Config {
                 &mut config.cursor_blink,
                 fixed(value).and_then(|[byte]| pick(byte, &[false, true])),
             ),
+            id::PROGRAM => update(
+                &mut config.program,
+                str::from_utf8(value).ok().map(str::to_owned),
+            ),
+            id::ARGUMENTS => update(&mut config.arguments, arguments(value)),
+            id::DIRECTORY => update(
+                &mut config.directory,
+                str::from_utf8(value).ok().map(str::to_owned),
+            ),
             id::SHORTCUT => {
                 if let Some((pair, name)) = value.split_first_chunk::<2>()
                     && let Some(action) = named(name)
@@ -357,6 +384,9 @@ fn released(bytes: &[u8]) -> Option<Config> {
         lines: u16::from_le_bytes(*lines),
         padding: f64::from_le_bytes(*padding),
         scrollback: u32::from_le_bytes(*scrollback),
+        program: base.program,
+        arguments: base.arguments,
+        directory: base.directory,
         hold: base.hold,
         foreground,
         background,
@@ -457,6 +487,19 @@ impl Config {
         }
         record(&mut bytes, id::HOLD, |value| {
             value.push(self.hold as u8);
+        });
+        record(&mut bytes, id::PROGRAM, |value| {
+            value.extend_from_slice(self.program.as_bytes());
+        });
+        record(&mut bytes, id::ARGUMENTS, |value| {
+            value.push(self.arguments.len() as u8);
+            for argument in &self.arguments {
+                value.push(argument.len() as u8);
+                value.extend_from_slice(argument.as_bytes());
+            }
+        });
+        record(&mut bytes, id::DIRECTORY, |value| {
+            value.extend_from_slice(self.directory.as_bytes());
         });
         bytes
     }

@@ -13,7 +13,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 
 use dartel_pty::{
-    Exit, Pty, Size, host_name, login_shell, missing_locale, start_directory, user_shell,
+    Exit, Pty, Size, failure, host_name, login_shell, missing_locale, program, start_directory,
+    user_shell,
 };
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::tcsetwinsize;
@@ -362,6 +363,132 @@ fn login_shell_falls_back_to_home_for_a_missing_directory() {
         .map(Path::to_path_buf),
         start_directory(env::var_os("HOME"))
     );
+}
+
+fn ended(command: Command) -> (String, Option<i32>) {
+    let mut pty = Pty::spawn(command, SIZE).unwrap();
+    let output = read_until(&mut pty.reader().unwrap(), "\n");
+    (output, pty.wait().unwrap().code())
+}
+
+#[test]
+fn program_runs_the_given_program() {
+    assert_eq!(
+        program(OsStr::new("/bin/sh"), None, None, 0, None, None).get_program(),
+        OsStr::new("/bin/sh")
+    );
+}
+
+#[test]
+fn program_sets_the_terminal_environment() {
+    let command = program(OsStr::new("/bin/sh"), None, None, 0, None, None);
+    assert_eq!(
+        variable(&command, "TERM").as_deref(),
+        Some(OsStr::new("xterm-256color"))
+    );
+    assert_eq!(
+        variable(&command, "COLORTERM").as_deref(),
+        Some(OsStr::new("truecolor"))
+    );
+}
+
+#[test]
+fn program_passes_the_dartel_variables_and_the_given_lang() {
+    let command = program(
+        OsStr::new("/bin/sh"),
+        None,
+        Some("/opt/dartel/bin/dartel".into()),
+        42,
+        Some(Path::new("/tmp/dartel-501/dartel.sock")),
+        Some("ja_JP.UTF-8"),
+    );
+    assert_eq!(
+        ["DARTEL_BIN", "DARTEL_SESSION", "DARTEL_SOCKET", "LANG"]
+            .map(|name| variable(&command, name)),
+        [
+            Some("/opt/dartel/bin/dartel".into()),
+            Some("42".into()),
+            Some("/tmp/dartel-501/dartel.sock".into()),
+            Some("ja_JP.UTF-8".into())
+        ]
+    );
+}
+
+#[test]
+fn program_starts_in_the_given_directory() {
+    assert_eq!(
+        program(
+            OsStr::new("/bin/sh"),
+            Some(env::temp_dir()),
+            None,
+            0,
+            None,
+            None
+        )
+        .get_current_dir()
+        .map(Path::to_path_buf),
+        Some(env::temp_dir())
+    );
+}
+
+#[test]
+fn program_falls_back_to_home_for_a_missing_directory() {
+    assert_eq!(
+        program(
+            OsStr::new("/bin/sh"),
+            Some("/nonexistent/dartel-directory".into()),
+            None,
+            0,
+            None,
+            None
+        )
+        .get_current_dir()
+        .map(Path::to_path_buf),
+        start_directory(env::var_os("HOME"))
+    );
+}
+
+#[test]
+fn program_reaches_the_child_with_its_session_and_directory() {
+    let mut command = program(
+        OsStr::new("/bin/sh"),
+        Some(env::temp_dir()),
+        None,
+        7,
+        None,
+        None,
+    );
+    command
+        .arg("-c")
+        .arg("printf '%s:%s.\\n' \"$DARTEL_SESSION\" \"$(pwd -P)\"");
+    assert_eq!(
+        ended(command),
+        (
+            format!(
+                "7:{}.\r\n",
+                std::fs::canonicalize(env::temp_dir()).unwrap().display()
+            ),
+            Some(0)
+        )
+    );
+}
+
+#[test]
+fn failure_reports_a_missing_program_and_exits_with_127() {
+    let missing = OsStr::new("/nonexistent/dartel-shell");
+    let error = Pty::spawn(Command::new(missing), SIZE).err().unwrap();
+    let (output, code) = ended(failure(missing, &error));
+    assert!(output.starts_with("dartel: cannot start /nonexistent/dartel-shell: "));
+    assert_eq!(code, Some(127));
+}
+
+#[test]
+fn failure_reports_a_program_that_cannot_run_and_exits_with_126() {
+    let directory = env::temp_dir();
+    let error = Pty::spawn(Command::new(&directory), SIZE).err().unwrap();
+    let (output, code) = ended(failure(directory.as_os_str(), &error));
+    assert!(output.starts_with(&format!("dartel: cannot start {}: ", directory.display())));
+    assert_eq!(code, Some(126));
 }
 
 #[test]

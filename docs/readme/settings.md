@@ -11,7 +11,7 @@ dartel config load [FILE]
 
 `dartel config load` also reaches every Dartel that is running, whether it runs in one of their tabs or in another terminal, and each of them applies the kept result to all of its windows at once, as a load in a window does. A load from the prompt in a window and a change in the settings window reach every other running Dartel the same way. Each running Dartel listens on a socket of its own, `reload-PID.sock` in the directory of the kept result, where `PID` is its process id. Only the user can read and write the socket and the directory, which Dartel creates when it is missing. The command, or the Dartel that kept a load or a change, connects to every such socket other than its own after the result is kept. A connection carries no data and only tells that Dartel to read the kept result again, and Dartel changes nothing when it is the same as the settings in use. A Dartel that applies a result this way neither keeps it again nor connects to any socket, so nothing goes back and forth between two of them. The file of a socket whose Dartel is gone is removed, and a socket that cannot be reached never fails the load or the change. When a Dartel cannot open its socket, for example because the path is longer than a Unix socket path can be, it prints the reason to standard error at start and keeps its settings until a load or a change in one of its own windows or the next start. Dartel removes its socket file when it exits.
 
-In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the cursor, the colors, the shortcuts, clipboard reading, the Option keys that are Meta, and what a tab does when its shell exits to every open window at once. The scrollback limit applies to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
+In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the cursor, the colors, the shortcuts, clipboard reading, the Option keys that are Meta, and what a tab does when its shell exits to every open window at once. The scrollback limit and the program, the arguments, and the start directory of the shell apply to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
 
 Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so does Settings… in the Dartel menu. It shows every key below as a control, except `keyboard.option-as-meta`, which it shows only on macOS.
 
@@ -19,6 +19,7 @@ Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so 
 - The control socket, clipboard reading, and the blinking of the cursor are checkboxes.
 - Claude Code skill under General has an Export button. It writes a Claude Code skill that describes the `dartel` subcommands to `.claude/skills/dartel/SKILL.md` in the directory named by `HOME`, creates the directories that are missing, and replaces the file when it exists, so pressing the button again puts back the text of the running Dartel. Under the button, the window shows the path it wrote, or the error in English. The button changes no setting.
 - The sizes and the scrollback limit are number fields that change by dragging or by typing.
+- The program and the start directory under Shell are text fields, applied when Enter is pressed or the field loses focus. Each argument has a text field of its own, applied the same way, with a Remove button beside it, and Add an argument adds an empty one until there are 32. A value that a load would refuse is put back, and the bottom of the window shows the reason in English.
 - Each color is a swatch that opens a color picker, with a field beside it that holds its hex code. A code typed into the field, such as `#212733`, applies when Enter is pressed or the field loses focus. A code that a load would refuse shows the same message at the bottom of the window, and the field goes back to the color in use. A code with an alpha channel applies without it, and the bottom of the window says that the alpha is ignored.
 - Each shortcut is a text field in the form described in [Shortcuts](shortcuts.md), applied with Enter. A shortcut that a load would reject is put back, and the bottom of the window shows the reason in English.
 
@@ -69,6 +70,9 @@ shape = "block"
 blink = false
 
 [shell]
+program = ""
+arguments = []
+directory = ""
 hold = "non-zero"
 
 [colors]
@@ -148,6 +152,9 @@ fullscreen = "cmd+ctrl+f"
 | `keyboard.option-as-meta` | `"left"`, `"right"`, `"both"`, or `"none"`, the Option keys that are Meta on macOS, as described in [Keyboard](keyboard.md). Linux keeps it and ignores it | `"left"` |
 | `cursor.shape` | `"block"`, `"bar"`, or `"underline"` | `"block"` |
 | `cursor.blink` | `true` blinks the cursor, `false` keeps it steady | `false` |
+| `shell.program` | The program that a new tab runs, such as `"/opt/homebrew/bin/fish"`, or `""` for `$SHELL` as a login shell. A name without a slash is looked up in the `PATH` that Dartel itself has | `""` |
+| `shell.arguments` | An array of at most 32 strings, each 0 to 255 bytes of UTF-8, passed in its order to the program, or to the login shell when `shell.program` is `""` | `[]` |
+| `shell.directory` | The directory that a new tab starts in when it does not take the directory of another tab, or `""` for the home directory. A leading `~/` or a lone `~` stands for the home directory | `""` |
 | `shell.hold` | `"never"` closes a tab when its shell exits, `"non-zero"` keeps it open when the shell fails, `"always"` keeps it open | `"non-zero"`, and `"never"` for a result kept by an earlier version |
 | `colors.*` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored and a warning | The values above |
 | `keys.*` | A shortcut as described in [Shortcuts](shortcuts.md), or `""` for none | The values above on macOS, with `ctrl+shift` in place of `cmd` on Linux, except `fullscreen`, which is `ctrl+shift+f11` there |
@@ -155,6 +162,8 @@ fullscreen = "cmd+ctrl+f"
 A program in a tab copies text to the clipboard with `OSC 52 ; c ; base64 ST`, whatever the setting. A program asks for the clipboard with `OSC 52 ; c ; ? ST`. While `clipboard.read` is `true`, Dartel answers from the system clipboard with `OSC 52 ; c ; base64 ST`, whatever selection the query names, where the base64 holds the clipboard text in UTF-8 and the answer ends with BEL when the query ended with BEL. The base64 is empty when the clipboard is empty or cannot be read. While the setting is `false`, a query gets no answer. It is `false` by default because any program that runs in a tab, including one on a remote host reached over ssh, can read what the user copied while it is `true`.
 
 `cursor.shape` and `cursor.blink` give the cursor of a tab when it starts. A program in the tab can change both with `CSI Ps SP q`, where 1 and 2 ask for a block, 3 and 4 for an underline, and 5 and 6 for a bar, an odd number blinking and an even one steady, and can start and stop the blinking with `CSI ? 12 h` and `CSI ? 12 l`. `CSI 0 SP q` and a full reset with `ESC c` return to the settings. A change of the settings reaches at once every open tab whose cursor still has the earlier settings, and a tab whose program set another cursor keeps it until the program sets one again. The cursor blinks every 500 ms only while the window has the focus, and a key press shows it again and restarts the blinking. A window without the focus draws a steady hollow block.
+
+A new tab takes the directory of the active tab when its shell reported one with OSC 7, and a tab that `dartel open --cwd` opens takes the given directory. Every other tab starts in `shell.directory`, and in the home directory when the setting is `""` or names no directory that exists. A program set in `shell.program` runs under its own name, not as a login shell, so a shell that should read its login files needs an argument such as `-l` or `--login` in `shell.arguments`. It gets `TERM`, `COLORTERM`, `LANG`, `DARTEL_BIN`, `DARTEL_SESSION`, and `DARTEL_SOCKET` the same way the login shell does. When the program cannot start, Dartel runs `/bin/sh` in the tab in its place, which prints `dartel: cannot start PROGRAM: REASON` and exits with status 127 when the program does not exist and 126 otherwise, so the tab ends as a tab whose shell failed, and with `shell.hold` at `"non-zero"` it stays open with the message.
 
 `shell.hold` decides what a tab does when its shell exits. The shell fails when it exits with a status other than 0 or is ended by a signal, such as after `exit 3` or `kill -9 $$`, and a shell that stops at start with an error fails too. A tab that stays open prints a line with the exit status or the signal at the bottom of its text, and [Tabs and windows](tabs-and-windows.md) describes how it looks and closes. A change applies at once to every open tab whose shell still runs.
 
@@ -172,8 +181,8 @@ A character that the font family does not have is drawn from the first font in `
 
 | Setting | Value |
 | --- | --- |
-| Shell | `$SHELL` as a login shell, or `/bin/zsh` on macOS and `/bin/sh` on Linux when it is unset |
-| Start directory | `$HOME`, as `cd` without an argument |
+| Shell | `$SHELL` as a login shell, or `/bin/zsh` on macOS and `/bin/sh` on Linux when it is unset, while `shell.program` is `""` |
+| Start directory | `$HOME`, as `cd` without an argument, while `shell.directory` is `""` |
 | `TERM` | `xterm-256color` |
 | `COLORTERM` | `truecolor` |
 | `LANG` | `ja_JP.UTF-8` while `interface.language` is `"ja"`. Otherwise `en_US.UTF-8` on macOS when Dartel itself has none of `LC_ALL`, `LC_CTYPE`, and `LANG`, so `pbcopy`, `pbpaste`, and other programs in the shell read and write UTF-8. Otherwise the shell keeps the variables Dartel has |

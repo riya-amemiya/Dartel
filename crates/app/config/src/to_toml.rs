@@ -40,7 +40,7 @@ impl Config {
     #[must_use]
     pub fn to_toml(&self) -> String {
         let mut text = format!(
-            "[interface]\nlanguage = {}\n\n[control]\nenabled = {}\n\n[clipboard]\nread = {}\n\n[font]\nfamily = {}\nfallback = {}\nsize = {:?}\n\n[window]\ncolumns = {}\nlines = {}\npadding = {:?}\n\n[scrollback]\nlines = {}\n\n[keyboard]\noption-as-meta = {}\n\n[cursor]\nshape = {}\nblink = {}\n\n[shell]\nhold = {}\n\n[colors]\nforeground = {}\nbackground = {}\ncursor = {}\n",
+            "[interface]\nlanguage = {}\n\n[control]\nenabled = {}\n\n[clipboard]\nread = {}\n\n[font]\nfamily = {}\nfallback = {}\nsize = {:?}\n\n[window]\ncolumns = {}\nlines = {}\npadding = {:?}\n\n[scrollback]\nlines = {}\n\n[keyboard]\noption-as-meta = {}\n\n[cursor]\nshape = {}\nblink = {}\n\n[shell]\nprogram = {}\narguments = {}\ndirectory = {}\nhold = {}\n\n[colors]\nforeground = {}\nbackground = {}\ncursor = {}\n",
             quoted(self.language.code()),
             self.control,
             self.clipboard_read,
@@ -54,6 +54,9 @@ impl Config {
             quoted(self.option_as_meta.code()),
             quoted(self.cursor_shape.name()),
             self.cursor_blink,
+            quoted(&self.program),
+            listed(&self.arguments),
+            quoted(&self.directory),
             quoted(self.hold.name()),
             hex(self.foreground),
             hex(self.background),

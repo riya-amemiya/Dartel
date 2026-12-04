@@ -13,6 +13,7 @@ pub use keys::{Action, Key, Keys, Modifiers, Named, Shortcut};
 pub use warnings::{Parsed, Warning};
 
 use std::ops::RangeInclusive;
+use std::path::{Path, PathBuf};
 
 use dartel_color::{Palette, Rgb};
 
@@ -28,6 +29,8 @@ pub const LINES: RangeInclusive<i64> = 1..=1000;
 pub const SCROLLBACK: RangeInclusive<i64> = 0..=1_000_000;
 pub const FALLBACK_NAMES: usize = 16;
 const NAME_BYTES: RangeInclusive<usize> = 1..=255;
+pub const ARGUMENTS: usize = 32;
+const ARGUMENT_BYTES: RangeInclusive<usize> = 0..=255;
 pub const SHADES: [&str; 8] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 ];
@@ -133,6 +136,9 @@ pub struct Config {
     pub lines: u16,
     pub padding: f64,
     pub scrollback: u32,
+    pub program: String,
+    pub arguments: Vec<String>,
+    pub directory: String,
     pub hold: Hold,
     pub foreground: Rgb,
     pub background: Rgb,
@@ -158,6 +164,9 @@ impl Default for Config {
             lines: 24,
             padding: 8.0,
             scrollback: 10_000,
+            program: String::new(),
+            arguments: Vec::new(),
+            directory: String::new(),
             hold: Hold::NonZero,
             foreground: palette.foreground,
             background: palette.background,
@@ -181,5 +190,10 @@ impl Config {
         palette.background = self.background;
         palette.cursor = self.cursor;
         palette
+    }
+
+    #[must_use]
+    pub fn start_directory(&self, home: Option<&Path>) -> Option<PathBuf> {
+        (!self.directory.is_empty()).then(|| expand(&self.directory, home))
     }
 }

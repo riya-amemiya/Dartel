@@ -39,7 +39,8 @@
 - The scripts in `crates/app/dartel/shell` print these marks for zsh, bash, and
   fish. `include_str!` embeds them in the binary, and `dartel shell NAME`
   prints one. `Session::spawn` passes `std::env::current_exe` to
-  `dartel_pty::login_shell`, which sets `DARTEL_BIN` to that path when it is
+  `dartel_pty::login_shell`, or to `dartel_pty::program` for the program of
+  `shell.program`, which sets `DARTEL_BIN` to that path when it is
   absolute and removes the variable otherwise, so the line in a startup file
   finds the executable inside `Dartel.app`. It also sets `DARTEL_SESSION` to
   the session id, and `DARTEL_SOCKET` to the path of the control socket

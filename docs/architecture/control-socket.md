@@ -102,8 +102,9 @@ sequenceDiagram
 - The socket file is created with mode 0600 after a leftover file at the same
   path is removed, and the directory is created with mode 0700 when it is
   missing. The path of the open socket is kept in `Common` beside the session
-  counter, and `View::open` passes it to `dartel_pty::login_shell` with the
-  session id, which sets `DARTEL_SOCKET` and `DARTEL_SESSION`.
+  counter, and `View::open` passes it to `dartel_pty::login_shell`, or to
+  `dartel_pty::program` for the program of `shell.program`, with the session
+  id, which sets `DARTEL_SOCKET` and `DARTEL_SESSION`.
 - A request is read with a timeout of 10 seconds and a limit of 16 MiB. A
   reply starts with `ok`, `timeout`, or `error` and a message on one line,
   and the payload of `ok` and `timeout` follows until the end of the stream.
