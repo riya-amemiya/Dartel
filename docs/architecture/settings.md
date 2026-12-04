@@ -168,8 +168,11 @@ flowchart LR
   from the subcommand or from the prompt, writes the TOML file and then,
   when the record is not empty, keeps the config in use with an empty
   record and notifies the reload sockets, so every running Dartel drops it
-  too. When that keep fails, the subcommand fails after the TOML file was
-  written, and the prompt adds `settings were not kept` to its notices.
+  too. When that keep fails, the TOML file stays written, the record stays,
+  and neither notifies the reload sockets, because the state file did not
+  change. The subcommand prints `dartel: warning: settings were not kept`
+  with the error before `settings saved to` and exits with success, and the
+  prompt adds `settings were not kept` to its notices.
 - The state file holds one record with id 64 for each change, after the
   record of the paste confirmation. Its value is one byte for the length of the key,
   the key, and then the value before the change, all UTF-8. Id 64 leaves the ids below it to

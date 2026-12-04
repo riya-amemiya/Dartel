@@ -80,15 +80,19 @@ fn save(file: Option<&OsString>) -> Result<(), Box<dyn Error>> {
     let config = dartel_config::active(&locations.state);
     dartel_config::save(&config, &file)?;
     if !config.changes.is_empty() {
-        dartel_config::keep(
+        match dartel_config::keep(
             &Config {
                 changes: Vec::new(),
                 ..config
             },
             &locations.state,
-        )?;
-        if let Some(directory) = locations.state.parent() {
-            reload::notify(directory);
+        ) {
+            Ok(()) => {
+                if let Some(directory) = locations.state.parent() {
+                    reload::notify(directory);
+                }
+            }
+            Err(error) => eprintln!("dartel: warning: settings were not kept: {error}"),
         }
     }
     println!("settings saved to {}", file.display());
