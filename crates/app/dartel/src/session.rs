@@ -113,7 +113,13 @@ impl Session {
         proxy: EventLoopProxy<Signal>,
     ) -> io::Result<Session> {
         let pty = Pty::spawn(
-            login_shell(directory, env::current_exe().ok(), id, socket),
+            login_shell(
+                directory,
+                env::current_exe().ok(),
+                id,
+                socket,
+                config.language.locale(),
+            ),
             size,
         )?;
         let mut term = Term::with_palette(

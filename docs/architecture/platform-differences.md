@@ -6,7 +6,7 @@
 | wgpu backend | Metal | Vulkan or GLES |
 | Default font family | Menlo, then Monaco | DejaVu Sans Mono, then Liberation Mono |
 | Clipboard | `pbpaste`, `pbcopy`, both with `LC_ALL=en_US.UTF-8` | `wl-paste` and `wl-copy`, then `xclip` |
-| `LANG` of the shell without any locale variable | `en_US.UTF-8` | Left unset |
+| `LANG` of the shell without any locale variable, in English | `en_US.UTF-8` | Left unset |
 | Default shortcut modifier | Command | Ctrl+Shift |
 | Link click modifier | Command | Ctrl+Shift |
 | Opener for links | `open` | `xdg-open` |

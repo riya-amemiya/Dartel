@@ -105,6 +105,7 @@ pub fn login_shell(
     executable: Option<PathBuf>,
     session: u64,
     socket: Option<&Path>,
+    lang: Option<&str>,
 ) -> Command {
     let shell = user_shell(env::var_os("SHELL"));
     let mut command = Command::new(&shell);
@@ -118,7 +119,8 @@ pub fn login_shell(
         ))
         .env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor");
-    if let Some(lang) = FALLBACK_LANG.filter(|_| missing_locale(&LOCALE_VARIABLES.map(env::var_os)))
+    if let Some(lang) = lang
+        .or_else(|| FALLBACK_LANG.filter(|_| missing_locale(&LOCALE_VARIABLES.map(env::var_os))))
     {
         command.env("LANG", lang);
     }
