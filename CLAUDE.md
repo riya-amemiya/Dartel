@@ -148,7 +148,9 @@ it, so open the one whose work matches the change.
   the ends, `reload.rs` the names of reload sockets and the connections of
   `notify` and `announce`, which skip the socket of their own process, remove
   a reload socket that refuses, and keep any other file, `opener.rs` the local
-  path that `local_file` takes from a `file://` URL, and `session.rs` the
+  path that `local_file` takes from a `file://` URL, `clipboard.rs` the order
+  of its jobs, the reply to a query, and the job of the primary selection,
+  which writes nothing to the clipboard, and `session.rs` the
   check of a running command that the blue dot, `dartel list`, and
   `dartel wait` share, with a shell in a pseudo terminal of `dartel-pty`.
   `skill.rs` unit-tests the path of the skill file under a

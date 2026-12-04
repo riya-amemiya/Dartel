@@ -35,7 +35,13 @@
   `Outbox` keeps one write and one query of one read. The UI thread has no
   part in OSC 52, so neither waits for a frame, and a window that is not
   drawn still copies and answers. Copies the user starts in the window stay
-  on the UI thread.
+  on the UI thread. On Linux, the primary selection is written on that
+  thread too: the left release that ends a selection and y or Enter of copy
+  mode call `View::offer`, which submits a `Job::Select`, so selecting never
+  waits for a platform command. A middle press that is not reported pastes
+  the primary selection through `View::paste_text`, the path of the Paste
+  shortcut, and swallows its release. Keep the primary selection code under
+  `cfg(not(target_os = "macos"))`, because macOS has none.
 - Every tab is resized with the window, and `Scene::invalidate` runs when the
   active tab changes, because `Scene` caches the rows of one `Term`.
 - The blink of the cursor lives in `View`, because `Term` has no clock.
