@@ -105,7 +105,7 @@ Prints the bytes that the terminal sends for each key press, one line per read, 
 "$DARTEL_BIN" config load [FILE]
 ```
 
-`config save` writes the settings in use to a TOML file, and `config load` reads a TOML file and keeps the result for every later start. `FILE` defaults to `$XDG_CONFIG_HOME/dartel/dartel.toml` or `~/.config/dartel/dartel.toml`. A load stops at an unknown key, a wrong type, or a value outside its range, with the line number, and keeps the settings as they were.
+`config save` writes the settings in use to a TOML file, and `config load` reads a TOML file, keeps the result for every later start, and applies it at once to every window of every running Dartel. `FILE` defaults to `$XDG_CONFIG_HOME/dartel/dartel.toml` or `~/.config/dartel/dartel.toml`. A load stops at an unknown key, a wrong type, or a value outside its range, with the line number, and keeps the settings as they were.
 
 ### shell
 
