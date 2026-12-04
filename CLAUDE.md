@@ -199,7 +199,8 @@ it, so open the one whose work matches the change.
 - Write every reply, and the reasoning that the app shows, in plain Japanese
   that reads without the context of the conversation. A reply answers what
   was asked and nothing else. Progress and completion reports, the state of
-  CI or of a pull request among them, causes, motives, excuses, apologies,
+  CI or of a pull request and the news that one merged among them, even when
+  the merged one carries a rule, causes, motives, excuses, apologies,
   admissions of a mistake, agreement with a complaint, running commentary on
   work in progress, plans for the next steps, announcements of what the next
   replies will or will not say, and descriptions of a rule or of a
@@ -214,8 +215,7 @@ it, so open the one whose work matches the change.
   why a change was not made, gets no reason and no motive, because the work
   it points at is the answer.
 - The list of work the maintainer handed over stays the instruction until
-  every item is merged. Do not ask what to do next while an item remains, and
-  say in one sentence when the last item is merged.
+  every item is merged. Do not ask what to do next while an item remains.
 - macOS is the first priority. A change keeps both CI targets passing.
 - Measure throughput before and after touching the hot paths, which are
   `Parser::ground`, `Parser::csi`, `Term::write_ascii`, `Term::write_chars`,
