@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use dartel_render::tab_at;
 use dartel_term::{Modes, Point, Span, Target};
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, Modifiers, MouseButton, MouseScrollDelta};
@@ -140,9 +141,7 @@ impl View {
         }
         if state == ElementState::Pressed && self.scene.over_tabs(self.pointer.y) {
             self.swallowed |= 1 << code;
-            if let Some(index) = self
-                .scene
-                .tab_at(self.pointer.x, self.tabs.len(), self.size.width)
+            if let Some(index) = tab_at(self.pointer.x, self.tabs.len(), self.size.width)
                 && button == MouseButton::Left
             {
                 if index != self.active {

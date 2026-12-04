@@ -17,6 +17,7 @@ use dartel_term::{Attrs, Picture, Progress, Rgb, Selection, Span};
 
 use crate::gpu::{Layer, Quad};
 
+pub use tabs::tab_at;
 pub use text::picker_caret;
 
 const SELECTION: Rgb = Rgb::new(0x26, 0x4F, 0x78);
