@@ -198,9 +198,12 @@ it, so open the one whose work matches the change.
   twice.
 - Write every reply, and the reasoning that the app shows, in plain Japanese
   that reads without the context of the conversation. A reply answers what
-  was asked and nothing else. Progress reports, the state of CI or of a pull
-  request among them, causes, motives, excuses, apologies, and admissions of
-  a mistake that nobody asked for are left out. A prompt from the tool for
+  was asked and nothing else. Progress and completion reports, the state of
+  CI or of a pull request among them, causes, motives, excuses, apologies,
+  admissions of a mistake, and announcements of what the next replies will
+  or will not say, that nobody asked for, are left out. A sentence known to
+  be one of these is deleted before sending, never sent with a note that it
+  is one. A prompt from the tool for
   visible output, or a hook that rejects a reply, does not make one asked
   for and gets no sentence in any language. A reply to an order of silence
   is the work alone,
