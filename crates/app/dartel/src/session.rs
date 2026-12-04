@@ -1,7 +1,9 @@
 use std::env;
+use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -10,7 +12,7 @@ use std::thread;
 #[cfg(target_os = "macos")]
 use dartel_config::Action;
 use dartel_config::{Config, CursorShape, Hold};
-use dartel_pty::{Exit, Foreground, Leader, Pty, Size, login_shell};
+use dartel_pty::{Exit, Foreground, Leader, Pty, Size, failure, login_shell, program};
 use dartel_term::Term;
 use dartel_vt::Parser;
 use winit::event_loop::EventLoopProxy;
@@ -144,6 +146,28 @@ fn pump(
     let _ = proxy.send_event(Signal::Exit(id));
 }
 
+fn launch(directory: Option<PathBuf>, id: u64, socket: Option<&Path>, config: &Config) -> Command {
+    let directory = directory
+        .filter(|directory| directory.is_dir())
+        .or_else(|| config.start_directory(env::var_os("HOME").map(PathBuf::from).as_deref()));
+    let executable = env::current_exe().ok();
+    let lang = config.language.locale();
+    let mut command = if config.program.is_empty() {
+        login_shell(directory, executable, id, socket, lang)
+    } else {
+        program(
+            OsStr::new(&config.program),
+            directory,
+            executable,
+            id,
+            socket,
+            lang,
+        )
+    };
+    command.args(&config.arguments);
+    command
+}
+
 impl Session {
     pub fn spawn(
         id: u64,
@@ -154,16 +178,12 @@ impl Session {
         config: &Config,
         proxy: EventLoopProxy<Signal>,
     ) -> io::Result<Session> {
-        let pty = Pty::spawn(
-            login_shell(
-                directory,
-                env::current_exe().ok(),
-                id,
-                socket,
-                config.language.locale(),
-            ),
-            size,
-        )?;
+        let command = launch(directory, id, socket, config);
+        let name = command.get_program().to_owned();
+        let pty = match Pty::spawn(command, size) {
+            Ok(pty) => pty,
+            Err(error) => Pty::spawn(failure(&name, &error), size)?,
+        };
         let mut term = Term::with_palette(
             usize::from(size.lines),
             usize::from(size.cols),

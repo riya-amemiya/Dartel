@@ -1,6 +1,7 @@
+use dartel_config::toml::Error;
 use dartel_config::{
-    Action, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES, Language,
-    PADDING, Parsed, SCROLLBACK, SHADES, Warning,
+    ARGUMENTS, Action, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES,
+    Language, PADDING, Parsed, SCROLLBACK, SHADES, Warning,
 };
 use dartel_term::Rgb;
 use egui::{ComboBox, DragValue, Grid, RichText, ScrollArea, TextEdit, TextStyle, Ui};
@@ -43,14 +44,13 @@ fn color(ui: &mut Ui, label: &str, rgb: &mut Rgb, text: &mut String) -> bool {
     typed
 }
 
-fn edit(
+fn settle(
     draft: &mut Config,
     message: &mut Option<String>,
     typed: &mut Vec<Warning>,
-    key: &str,
-    value: &str,
+    result: Result<Parsed, Error>,
 ) {
-    match draft.with(key, value) {
+    match result {
         Ok(Parsed { config, warnings }) => {
             *draft = config;
             *message = None;
@@ -61,6 +61,26 @@ fn edit(
             typed.clear();
         }
     }
+}
+
+fn edit(
+    draft: &mut Config,
+    message: &mut Option<String>,
+    typed: &mut Vec<Warning>,
+    key: &str,
+    value: &str,
+) {
+    let result = draft.with(key, value);
+    settle(draft, message, typed, result);
+}
+
+fn line(ui: &mut Ui, text: &mut String) -> bool {
+    ui.add(
+        TextEdit::singleline(text)
+            .font(TextStyle::Monospace)
+            .desired_width(FIELD_WIDTH),
+    )
+    .lost_focus()
 }
 
 fn note(ui: &mut Ui, text: &str) {
@@ -308,6 +328,42 @@ impl Settings {
     fn shell(&mut self, ui: &mut Ui, words: &Words) {
         ui.heading(words.shell);
         Grid::new("shell").num_columns(2).show(ui, |ui| {
+            ui.label(words.program);
+            if line(ui, &mut self.program) && self.program != self.draft.program {
+                edit(
+                    &mut self.draft,
+                    &mut self.message,
+                    &mut self.typed,
+                    "shell.program",
+                    &self.program,
+                );
+                self.program.clone_from(&self.draft.program);
+            }
+            ui.end_row();
+            ui.label("");
+            note(ui, words.program_note);
+            ui.end_row();
+            ui.label(words.arguments);
+            ui.vertical(|ui| self.arguments(ui, words));
+            ui.end_row();
+            ui.label(words.directory);
+            if line(ui, &mut self.directory) && self.directory != self.draft.directory {
+                edit(
+                    &mut self.draft,
+                    &mut self.message,
+                    &mut self.typed,
+                    "shell.directory",
+                    &self.directory,
+                );
+                self.directory.clone_from(&self.draft.directory);
+            }
+            ui.end_row();
+            ui.label("");
+            note(ui, words.directory_note);
+            ui.end_row();
+            ui.label("");
+            note(ui, words.new_tabs);
+            ui.end_row();
             ui.label(words.hold);
             ComboBox::from_id_salt("hold")
                 .selected_text(words.holds[self.draft.hold as usize])
@@ -322,6 +378,38 @@ impl Settings {
             ui.end_row();
         });
         ui.add_space(12.0);
+    }
+
+    fn arguments(&mut self, ui: &mut Ui, words: &Words) {
+        let mut changed = false;
+        let mut removed = None;
+        for (index, argument) in self.arguments.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                if ui.small_button(words.remove).clicked() {
+                    removed = Some(index);
+                }
+                changed |= line(ui, argument);
+            });
+        }
+        if let Some(index) = removed {
+            self.arguments.remove(index);
+            changed = true;
+        }
+        if ui
+            .add_enabled(
+                self.arguments.len() < ARGUMENTS,
+                egui::Button::new(words.add_argument),
+            )
+            .clicked()
+        {
+            self.arguments.push(String::new());
+            changed = true;
+        }
+        if changed && self.arguments != self.draft.arguments {
+            let result = self.draft.with_items("shell.arguments", &self.arguments);
+            settle(&mut self.draft, &mut self.message, &mut self.typed, result);
+            self.arguments.clone_from(&self.draft.arguments);
+        }
     }
 
     fn colors(&mut self, ui: &mut Ui, words: &Words) {

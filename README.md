@@ -15,6 +15,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - A tab whose shell fails stays open with the exit status, so an error that closed the shell can still be read
 - Settings in a settings window with font menus and color pickers, and in a TOML file that is loaded and saved on request, with a load or a change applied to every running Dartel at once
 - A load reports every error of the file at once with its line and the closest known name, and warns about low contrast, fonts that are not installed, and ignored alpha
+- A program other than the login shell for new tabs, with its arguments, and the directory they start in, in the settings
 - English and Japanese for the menu bar, the settings window, the prompts, and the notices
 - A block, bar, or underline cursor, steady or blinking, chosen in the settings and changed by programs with DECSCUSR, which blinks only in the window that has the focus
 - Scrollback with literal and regex search, and a bar on the right edge that shows the position while the view is scrolled back
@@ -71,7 +72,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 - [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, the iTerm2 inline image protocol, and `dartel icat`.
 - [Recording](docs/readme/recording.md) explains `dartel record` and `dartel replay`, their options and exit status, and what the asciicast v2 file holds.
 - [Clipboard](docs/readme/clipboard.md) explains `dartel clipboard copy` and `dartel clipboard paste`, their limits, messages, and exit status, and the setting that `paste` needs in Dartel.
-- [Settings](docs/readme/settings.md) explains saving and loading the settings, the settings window and its button that exports the Claude Code skill, every key with its range and default, the cursor, fonts, ligatures, emoji sequences, fallback, and the defaults outside the settings file.
+- [Settings](docs/readme/settings.md) explains saving and loading the settings, the settings window and its button that exports the Claude Code skill, every key with its range and default, the cursor, the program, arguments, and start directory of new tabs, fonts, ligatures, emoji sequences, fallback, and the defaults outside the settings file.
 - [Crash log](docs/readme/crash-log.md) says where panic reports are written.
 - [Architecture](docs/architecture.md) lists the crates and links to the design notes, one file per topic, which explain the threads, the data structures, and the rendering path with diagrams.
 - [Contributing](CONTRIBUTING.md)

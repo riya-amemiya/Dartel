@@ -67,6 +67,33 @@ flowchart LR
   before the setting, while a fresh install takes `Hold::NonZero`.
   `Session::spawn` and `View::apply` store it in the session, and the reader
   thread reads it once when the shell exits.
+- `Config::program`, `Config::arguments`, and `Config::directory` are
+  `[shell] program`, `arguments`, and `directory`, records 17, 18, and 19
+  after the record of the hold. The program and the directory are their
+  UTF-8 bytes, and the arguments are one byte for the count and then a length
+  byte and the UTF-8 bytes of each argument, the form of the fallback fonts,
+  with at most 32 arguments of 0 to 255 bytes. `from_toml` and `decode`
+  reject anything else. Their defaults and their upgrade values are all
+  empty, which start `$SHELL` as a login shell in the home directory as
+  earlier versions did. `Config::settings` shows the arguments joined by
+  commas, and the settings window applies them through
+  `Config::with_items`, which writes the array from the list of fields
+  as it is, so an argument may hold a comma or be empty.
+  `Config::start_directory` expands a leading `~` of the directory with the
+  home directory and gives `None` for an empty one.
+- `Session::spawn` builds the command in `launch`. The directory of the
+  active tab or of `dartel open --cwd` wins while it is a directory, then
+  `Config::start_directory`, and `dartel_pty` falls back to `HOME` when that
+  is not a directory either. An empty program gives
+  `dartel_pty::login_shell`, and any other program gives
+  `dartel_pty::program`, which sets the same environment without the dash
+  of a login name. The arguments follow in both cases. When `Pty::spawn`
+  fails, `Session::spawn` spawns `dartel_pty::failure` in the same PTY, a
+  `/bin/sh` that prints `dartel: cannot start PROGRAM: REASON` to standard
+  error and exits with 127 for a program that does not exist and 126
+  otherwise, so the tab ends through the reader thread as a tab whose shell
+  failed, which `Hold::NonZero` keeps open with the message, and the UI
+  thread never sees the error.
 
 - `parse` of `dartel-toml` is a single pass over the bytes of the input. Keys and
   unescaped strings borrow from the input. A table is a vector of entries in
@@ -137,7 +164,8 @@ flowchart LR
   most 16 names of 1 to 255 bytes each, so the count and each length fit in
   one byte of the state file.
 - `Config::encode` writes `DARTEL` and the byte 1, a record for each field of
-  `Config` in the order of their ids, and a record for each action. A record
+  `Config` in the order of their ids, a record for each action, and then the
+  records 16 to 19 of the shell settings. A record
   is a `u16` id and a `u32` length, both little-endian, and the value. Numbers
   are little-endian, a color is three bytes, the fallback fonts are one byte
   for the count and then a length byte and the UTF-8 bytes of each name, and
@@ -152,6 +180,8 @@ flowchart LR
     language --> more["ids 2 to 14, 21, 22, and 29, one for each other field"]
     more --> paste["id 15, length 7, modifiers, key, paste"]
     paste --> actions["id 15 for each other action"]
+    actions --> hold["id 16, length 1, hold"]
+    hold --> shell["ids 17 to 19, the program, the arguments, and the directory"]
 ```
 
 - `Config::decode` starts from `Config::upgraded`, the values that a kept
@@ -194,8 +224,8 @@ flowchart LR
   when they changed, and resizes every session. It
   replaces `View::config`, and the next key event reads the new shortcuts from
   it. `App` keeps the loaded `Config` too, so windows opened later use it.
-  The scrollback limit applies to tabs opened after the load, and the window
-  size in cells applies to windows opened after the load.
+  The scrollback limit and the shell settings apply to tabs opened after the
+  load, and the window size in cells applies to windows opened after the load.
 - A load, from `dartel config load` or from the prompt in a window, and a
   change in the settings window reach every running Dartel through its
   reload socket. `App::new` starts a `Reload`, which owns the socket file

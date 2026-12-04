@@ -7,8 +7,9 @@ use crate::keys::{Action, Fault, KEY_NAMES, MODIFIER_NAMES, Shortcut, chord};
 use crate::to_toml::quoted;
 use crate::toml::{self, Entry, Table, Value};
 use crate::{
-    COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LANGUAGE_CODES, LINES, Language,
-    Meta, NAME_BYTES, PADDING, Parsed, SCROLLBACK, SHADES, Warning,
+    ARGUMENT_BYTES, ARGUMENTS, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold,
+    LANGUAGE_CODES, LINES, Language, Meta, NAME_BYTES, PADDING, Parsed, SCROLLBACK, SHADES,
+    Warning,
 };
 
 #[derive(Default)]
@@ -144,6 +145,10 @@ fn text<'t>(section: &str, entry: &'t Entry<'_>) -> Result<&'t str, toml::Error>
     }
 }
 
+fn owned(section: &str, entry: &Entry<'_>) -> Result<String, toml::Error> {
+    text(section, entry).map(str::to_owned)
+}
+
 fn family(section: &str, entry: &Entry<'_>) -> Result<String, toml::Error> {
     match text(section, entry)? {
         "" => Err(invalid(
@@ -246,12 +251,17 @@ fn color(section: &str, entry: &Entry<'_>) -> Result<Rgb, toml::Error> {
     .ok_or_else(|| invalid(section, entry, "a color such as \"#212733\""))
 }
 
-fn names(section: &str, entry: &Entry<'_>) -> Result<Vec<String>, toml::Error> {
-    let names: Vec<String> = match &entry.value {
-        Value::Array(items) if items.len() <= FALLBACK_NAMES => items
+fn strings(
+    section: &str,
+    entry: &Entry<'_>,
+    most: usize,
+    bytes: &RangeInclusive<usize>,
+) -> Result<Vec<String>, toml::Error> {
+    match &entry.value {
+        Value::Array(items) if items.len() <= most => items
             .iter()
             .map(|item| match item {
-                Value::String(name) if NAME_BYTES.contains(&name.len()) => Some(name.to_string()),
+                Value::String(text) if bytes.contains(&text.len()) => Some(text.to_string()),
                 _ => None,
             })
             .collect(),
@@ -262,12 +272,16 @@ fn names(section: &str, entry: &Entry<'_>) -> Result<Vec<String>, toml::Error> {
             section,
             entry,
             &format!(
-                "an array of at most {FALLBACK_NAMES} strings of {} to {} bytes",
-                NAME_BYTES.start(),
-                NAME_BYTES.end()
+                "an array of at most {most} strings of {} to {} bytes",
+                bytes.start(),
+                bytes.end()
             ),
         )
-    })?;
+    })
+}
+
+fn names(section: &str, entry: &Entry<'_>) -> Result<Vec<String>, toml::Error> {
+    let names = strings(section, entry, FALLBACK_NAMES, &NAME_BYTES)?;
     match names
         .iter()
         .enumerate()
@@ -415,6 +429,12 @@ impl Config {
     fn shell(&mut self, table: &Table<'_>, report: &mut Report) {
         for entry in table.entries() {
             match &*entry.key {
+                "program" => report.set(&mut self.program, owned("shell.", entry)),
+                "arguments" => report.set(
+                    &mut self.arguments,
+                    strings("shell.", entry, ARGUMENTS, &ARGUMENT_BYTES),
+                ),
+                "directory" => report.set(&mut self.directory, owned("shell.", entry)),
                 "hold" => report.set(&mut self.hold, hold("shell.", entry)),
                 _ => report.fail(unknown("shell.", entry)),
             }

@@ -23,6 +23,9 @@ const FOREGROUND: u16 = 11;
 const ANSI: u16 = 14;
 const SHORTCUT: u16 = 15;
 const HOLD: u16 = 16;
+const PROGRAM: u16 = 17;
+const ARGUMENTS: u16 = 18;
+const DIRECTORY: u16 = 19;
 const CURSOR_SHAPE: u16 = 21;
 const CURSOR_BLINK: u16 = 22;
 const OPTION_AS_META: u16 = 29;
@@ -171,6 +174,9 @@ fn custom() -> Config {
         lines: 43,
         padding: 2.5,
         scrollback: 250_000,
+        program: String::new(),
+        arguments: Vec::new(),
+        directory: String::new(),
         hold: Hold::Never,
         foreground: Rgb::new(1, 2, 3),
         background: Rgb::new(4, 5, 6),
@@ -211,6 +217,15 @@ fn released(config: Config) -> Config {
 fn holding() -> Config {
     Config {
         hold: Hold::Always,
+        ..custom()
+    }
+}
+
+fn shelled() -> Config {
+    Config {
+        program: "/usr/bin/\u{30b7}\u{30a7}\u{30eb}".to_owned(),
+        arguments: vec!["-l".to_owned(), String::new(), "x".repeat(255)],
+        directory: "~/\u{4f5c}\u{696d}".to_owned(),
         ..custom()
     }
 }
@@ -347,6 +362,14 @@ fn edited_from(config: &Config, edit: impl FnOnce(&mut Records)) -> Config {
     Config::decode(&assembled(&records)).unwrap()
 }
 
+fn reshelled(id: u16, value: &[u8]) -> Config {
+    edited_from(&shelled(), |records| {
+        for record in records.iter_mut().filter(|record| record.0 == id) {
+            record.1 = value.to_vec();
+        }
+    })
+}
+
 fn replaced(id: u16, value: &[u8]) -> Config {
     edited(|records| {
         for record in records.iter_mut().filter(|record| record.0 == id) {
@@ -432,7 +455,7 @@ fn encode_writes_the_cursor_shape_and_blinking_as_one_byte_each() {
 #[test]
 fn encode_writes_the_hold_after_the_shortcuts() {
     let records = records(&holding().encode());
-    assert_eq!(records[17 + Action::ALL.len()..], [(HOLD, vec![2])]);
+    assert_eq!(records[17 + Action::ALL.len()], (HOLD, vec![2]));
 }
 
 #[test]
@@ -465,6 +488,101 @@ fn decode_takes_the_upgrade_hold_without_its_record() {
             .retain(|record| record.0 != HOLD)),
         custom()
     );
+}
+
+#[test]
+fn encode_writes_the_program_the_arguments_and_the_directory_after_the_hold() {
+    let records = records(&shelled().encode());
+    let mut arguments = vec![3, 2, b'-', b'l', 0, 255];
+    arguments.extend_from_slice(&[b'x'; 255]);
+    assert_eq!(
+        records[18 + Action::ALL.len()..],
+        [
+            (PROGRAM, shelled().program.into_bytes()),
+            (ARGUMENTS, arguments),
+            (DIRECTORY, shelled().directory.into_bytes()),
+        ]
+    );
+}
+
+#[test]
+fn encoded_program_arguments_and_directory_decode_to_the_same_values() {
+    assert_eq!(Config::decode(&shelled().encode()), Some(shelled()));
+}
+
+#[test]
+fn upgrade_values_of_the_program_the_arguments_and_the_directory_are_empty() {
+    let base = Config::upgraded();
+    assert_eq!(
+        (base.program, base.arguments, base.directory),
+        (String::new(), Vec::new(), String::new())
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_program_arguments_and_directory_without_their_records() {
+    assert_eq!(
+        edited_from(&shelled(), |records| records
+            .retain(
+                |record| ![PROGRAM, ARGUMENTS, DIRECTORY].contains(&record.0)
+            )),
+        custom()
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_program_for_bytes_that_are_not_utf8() {
+    assert_eq!(
+        reshelled(PROGRAM, &[b'/', 0xFF]),
+        Config {
+            program: Config::upgraded().program,
+            ..shelled()
+        }
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_directory_for_bytes_that_are_not_utf8() {
+    assert_eq!(
+        reshelled(DIRECTORY, &[b'~', 0xC3]),
+        Config {
+            directory: Config::upgraded().directory,
+            ..shelled()
+        }
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_arguments_for_a_list_it_cannot_read() {
+    let mut most = vec![33];
+    for _ in 0..33 {
+        most.extend_from_slice(&[1, b'a']);
+    }
+    for value in [
+        &[][..],
+        &most,
+        &[1, 9, b'x'],
+        &[1, 2, 0xFF, 0xFE],
+        &[0, 5],
+        &[1, 1, b'a', 1],
+    ] {
+        assert_eq!(
+            reshelled(ARGUMENTS, value),
+            Config {
+                arguments: Config::upgraded().arguments,
+                ..shelled()
+            }
+        );
+    }
+}
+
+#[test]
+fn decode_reads_thirty_two_arguments() {
+    let mut value = vec![32];
+    for _ in 0..32 {
+        value.extend_from_slice(&[1, b'a']);
+    }
+    assert_eq!(reshelled(ARGUMENTS, &value).arguments, vec!["a"; 32]);
 }
 
 #[test]

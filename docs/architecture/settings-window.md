@@ -31,6 +31,12 @@
   field in two frames, and a second check of the restored text would clear
   the message of the first. `Settings::colors` holds the text of each code
   field, and a change in the color picker writes the new code into it.
+- The program and the start directory under Shell are checked on focus loss
+  through `Config::with` the same way. `Settings::arguments` holds the text
+  of each argument field, and a focus loss, a Remove button, or Add an
+  argument hands the whole list to `Config::with_items`, so a comma in an
+  argument stays in it. Add an argument is disabled at 32 arguments, and a
+  refused list goes back to the arguments of the draft.
 - The bottom panel shows `Settings::message`, the error of the last check,
   in the error color of egui, and under it the warnings of the last check in
   `Settings::typed` and the warnings of the applied `Config` in

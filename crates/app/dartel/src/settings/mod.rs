@@ -27,6 +27,9 @@ pub struct Settings {
     draft: Config,
     keys: Vec<String>,
     colors: Vec<String>,
+    program: String,
+    arguments: Vec<String>,
+    directory: String,
     families: Vec<String>,
     fonts: Vec<String>,
     installed: Vec<String>,
@@ -110,6 +113,9 @@ impl Settings {
             keys: shortcut_texts(&config),
             colors: color_texts(&config),
             warnings: config.warnings(&installed),
+            program: config.program.clone(),
+            arguments: config.arguments.clone(),
+            directory: config.directory.clone(),
             draft: config.clone(),
             config,
             families: families
@@ -159,6 +165,9 @@ impl Settings {
         self.keys = shortcut_texts(config);
         self.colors = color_texts(config);
         self.warnings = config.warnings(&self.installed);
+        self.program.clone_from(&config.program);
+        self.arguments.clone_from(&config.arguments);
+        self.directory.clone_from(&config.directory);
         self.window.request_redraw();
     }
 
