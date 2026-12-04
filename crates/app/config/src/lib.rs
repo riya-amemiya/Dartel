@@ -30,6 +30,7 @@ pub const SHADES: [&str; 8] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 ];
 const LANGUAGE_CODES: [&str; 2] = ["en", "ja"];
+const LANGUAGE_LOCALES: [Option<&str>; 2] = [None, Some("ja_JP.UTF-8")];
 const ACTIONS: usize = 33;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -45,6 +46,11 @@ impl Language {
     #[must_use]
     pub fn code(self) -> &'static str {
         LANGUAGE_CODES[self as usize]
+    }
+
+    #[must_use]
+    pub fn locale(self) -> Option<&'static str> {
+        LANGUAGE_LOCALES[self as usize]
     }
 }
 

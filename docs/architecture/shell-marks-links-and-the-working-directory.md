@@ -43,7 +43,11 @@
   absolute and removes the variable otherwise, so the line in a startup file
   finds the executable inside `Dartel.app`. It also sets `DARTEL_SESSION` to
   the session id, and `DARTEL_SOCKET` to the path of the control socket
-  while it is open, and removes `DARTEL_SOCKET` otherwise.
+  while it is open, and removes `DARTEL_SOCKET` otherwise. `LANG` gets the
+  `Language::locale` of `interface.language`, which is `ja_JP.UTF-8` for
+  Japanese, whatever `LANG` Dartel itself has. English has no locale, so
+  the shell keeps the variables of Dartel, except that macOS sets
+  `en_US.UTF-8` when Dartel has none of `LC_ALL`, `LC_CTYPE`, and `LANG`.
 - Each script prints `A` from the hook that runs before the prompt and `C`
   from the hook that runs before a command: `precmd` and `preexec` in zsh,
   `PROMPT_COMMAND` and `PS0` in bash, and the `fish_prompt` and

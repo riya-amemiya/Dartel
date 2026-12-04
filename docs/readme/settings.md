@@ -22,7 +22,7 @@ Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so 
 
 A change reaches every open window as a load does, and it is kept for the next start. A change other than the font size keeps the size that a font size shortcut set in each window. The settings window never writes the TOML file, and a save writes the changed settings to it.
 
-`interface.language` chooses English or Japanese for the menu bar, the settings window, the prompts, and the notices. Error messages stay in English.
+`interface.language` chooses English or Japanese for the menu bar, the settings window, the prompts, and the notices. Error messages stay in English. With `"ja"`, every shell that Dartel starts afterwards gets `LANG=ja_JP.UTF-8`, so programs in it that choose their language from `LANG` show Japanese too.
 
 A file may leave out any key, and a missing key keeps its default. An unknown key, a wrong type, or a value outside its range stops the load with the line number, and the kept result stays as it was.
 
@@ -145,4 +145,4 @@ A character that the font family does not have is drawn from the first font in `
 | Start directory | `$HOME`, as `cd` without an argument |
 | `TERM` | `xterm-256color` |
 | `COLORTERM` | `truecolor` |
-| `LANG` | `en_US.UTF-8` on macOS when Dartel itself has none of `LC_ALL`, `LC_CTYPE`, and `LANG`, so `pbcopy`, `pbpaste`, and other programs in the shell read and write UTF-8. Otherwise the shell keeps the variables Dartel has |
+| `LANG` | `ja_JP.UTF-8` while `interface.language` is `"ja"`. Otherwise `en_US.UTF-8` on macOS when Dartel itself has none of `LC_ALL`, `LC_CTYPE`, and `LANG`, so `pbcopy`, `pbpaste`, and other programs in the shell read and write UTF-8. Otherwise the shell keeps the variables Dartel has |

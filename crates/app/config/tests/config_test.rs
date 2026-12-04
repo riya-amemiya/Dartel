@@ -316,6 +316,14 @@ fn language_codes_are_en_and_ja() {
 }
 
 #[test]
+fn japanese_has_a_japanese_locale_and_english_has_none() {
+    assert_eq!(
+        Language::ALL.map(Language::locale),
+        [None, Some("ja_JP.UTF-8")]
+    );
+}
+
+#[test]
 fn unknown_language_is_rejected() {
     assert_eq!(
         rejected("[interface]\nlanguage = \"fr\""),

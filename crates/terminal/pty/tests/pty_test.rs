@@ -142,7 +142,7 @@ fn spawn_fails_for_a_missing_program() {
 
 #[test]
 fn login_shell_sets_the_terminal_environment() {
-    let command = login_shell(None, None, 0, None);
+    let command = login_shell(None, None, 0, None, None);
     assert_eq!(
         variable(&command, "TERM").as_deref(),
         Some(OsStr::new("xterm-256color"))
@@ -157,7 +157,7 @@ fn login_shell_sets_the_terminal_environment() {
 fn login_shell_passes_the_executable_in_dartel_bin() {
     assert_eq!(
         variable(
-            &login_shell(None, Some("/opt/dartel/bin/dartel".into()), 0, None),
+            &login_shell(None, Some("/opt/dartel/bin/dartel".into()), 0, None, None),
             "DARTEL_BIN"
         )
         .as_deref(),
@@ -167,7 +167,7 @@ fn login_shell_passes_the_executable_in_dartel_bin() {
 
 #[test]
 fn login_shell_removes_dartel_bin_without_an_executable() {
-    let command = login_shell(None, None, 0, None);
+    let command = login_shell(None, None, 0, None, None);
     assert_eq!(
         command
             .get_envs()
@@ -178,7 +178,7 @@ fn login_shell_removes_dartel_bin_without_an_executable() {
 
 #[test]
 fn login_shell_removes_dartel_bin_for_a_relative_executable() {
-    let command = login_shell(None, Some("target/debug/dartel".into()), 0, None);
+    let command = login_shell(None, Some("target/debug/dartel".into()), 0, None, None);
     assert_eq!(
         command
             .get_envs()
@@ -190,7 +190,7 @@ fn login_shell_removes_dartel_bin_for_a_relative_executable() {
 #[test]
 fn login_shell_passes_the_session_id_in_dartel_session() {
     assert_eq!(
-        variable(&login_shell(None, None, 42, None), "DARTEL_SESSION").as_deref(),
+        variable(&login_shell(None, None, 42, None, None), "DARTEL_SESSION").as_deref(),
         Some(OsStr::new("42"))
     );
 }
@@ -203,7 +203,8 @@ fn login_shell_passes_the_socket_in_dartel_socket() {
                 None,
                 None,
                 0,
-                Some(Path::new("/home/u/.local/state/dartel/control-7.sock"))
+                Some(Path::new("/home/u/.local/state/dartel/control-7.sock")),
+                None
             ),
             "DARTEL_SOCKET"
         )
@@ -214,12 +215,24 @@ fn login_shell_passes_the_socket_in_dartel_socket() {
 
 #[test]
 fn login_shell_removes_dartel_socket_without_a_socket() {
-    let command = login_shell(None, None, 0, None);
+    let command = login_shell(None, None, 0, None, None);
     assert_eq!(
         command
             .get_envs()
             .find(|(key, _)| *key == OsStr::new("DARTEL_SOCKET")),
         Some((OsStr::new("DARTEL_SOCKET"), None))
+    );
+}
+
+#[test]
+fn login_shell_sets_the_given_lang() {
+    assert_eq!(
+        variable(
+            &login_shell(None, None, 0, None, Some("ja_JP.UTF-8")),
+            "LANG"
+        )
+        .as_deref(),
+        Some(OsStr::new("ja_JP.UTF-8"))
     );
 }
 
@@ -276,7 +289,7 @@ fn locale_is_present_when_lc_all_is_set() {
 #[test]
 fn login_shell_starts_in_the_home_directory() {
     assert_eq!(
-        login_shell(None, None, 0, None)
+        login_shell(None, None, 0, None, None)
             .get_current_dir()
             .map(Path::to_path_buf),
         start_directory(env::var_os("HOME"))
@@ -286,7 +299,7 @@ fn login_shell_starts_in_the_home_directory() {
 #[test]
 fn login_shell_starts_in_the_given_directory() {
     assert_eq!(
-        login_shell(Some(env::temp_dir()), None, 0, None)
+        login_shell(Some(env::temp_dir()), None, 0, None, None)
             .get_current_dir()
             .map(Path::to_path_buf),
         Some(env::temp_dir())
@@ -296,9 +309,15 @@ fn login_shell_starts_in_the_given_directory() {
 #[test]
 fn login_shell_falls_back_to_home_for_a_missing_directory() {
     assert_eq!(
-        login_shell(Some("/nonexistent/dartel-directory".into()), None, 0, None)
-            .get_current_dir()
-            .map(Path::to_path_buf),
+        login_shell(
+            Some("/nonexistent/dartel-directory".into()),
+            None,
+            0,
+            None,
+            None
+        )
+        .get_current_dir()
+        .map(Path::to_path_buf),
         start_directory(env::var_os("HOME"))
     );
 }
@@ -390,7 +409,7 @@ fn spawned_child_runs_in_the_command_directory() {
 
 #[test]
 fn login_shell_starts_with_a_dash_prefixed_name() {
-    let mut command = login_shell(None, None, 0, None);
+    let mut command = login_shell(None, None, 0, None, None);
     let name = Path::new(command.get_program())
         .file_name()
         .unwrap()
