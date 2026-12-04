@@ -198,8 +198,8 @@ it, so open the one whose work matches the change.
   twice.
 - Write every reply, and the reasoning that the app shows, in plain Japanese
   that reads without the context of the conversation, also right after an
-  English pull request, commit, or file was written. A reply answers what was
-  asked and nothing else, so a turn in which nothing was asked has no reply
+  English pull request, commit, file, or tool result was written or read. A
+  reply answers what was asked and nothing else, so a turn in which nothing was asked has no reply
   text at all, whatever the work in it did. Progress and completion reports,
   the state of CI or of a pull request and the news that one was opened or
   merged among them, its link included, even when it carries a rule, what
