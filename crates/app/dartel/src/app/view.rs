@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use dartel_config::{Config, Locations};
+use dartel_config::{Config, Locations, Meta};
 use dartel_render::{Gpu, Library, Scene};
 use dartel_term::Modes;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -18,16 +18,27 @@ use super::{Common, View};
 use crate::session::{Session, Signal};
 
 #[cfg(target_os = "macos")]
-fn attributes() -> WindowAttributes {
-    use winit::platform::macos::{OptionAsAlt, WindowAttributesExtMacOS};
+fn option_as_alt(meta: Meta) -> winit::platform::macos::OptionAsAlt {
+    use winit::platform::macos::OptionAsAlt;
+    match meta {
+        Meta::Left => OptionAsAlt::OnlyLeft,
+        Meta::Right => OptionAsAlt::OnlyRight,
+        Meta::Both => OptionAsAlt::Both,
+        Meta::Neither => OptionAsAlt::None,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn attributes(meta: Meta) -> WindowAttributes {
+    use winit::platform::macos::WindowAttributesExtMacOS;
     Window::default_attributes()
         .with_title("Dartel")
         .with_inner_size(LogicalSize::new(800.0, 520.0))
-        .with_option_as_alt(OptionAsAlt::OnlyLeft)
+        .with_option_as_alt(option_as_alt(meta))
 }
 
 #[cfg(not(target_os = "macos"))]
-fn attributes() -> WindowAttributes {
+fn attributes(_: Meta) -> WindowAttributes {
     Window::default_attributes()
         .with_title("Dartel")
         .with_inner_size(LogicalSize::new(800.0, 520.0))
@@ -53,7 +64,7 @@ impl View {
         common: Rc<Common>,
         directory: Option<PathBuf>,
     ) -> Result<View, Box<dyn Error>> {
-        let window = Arc::new(event_loop.create_window(attributes())?);
+        let window = Arc::new(event_loop.create_window(attributes(config.option_as_meta))?);
         window.set_ime_allowed(true);
         let scale = window.scale_factor();
         let scene = scene(
@@ -207,6 +218,12 @@ impl View {
             let mut term = tab.session.term();
             term.set_palette(config.palette());
             term.set_clipboard_read(config.clipboard_read);
+        }
+        #[cfg(target_os = "macos")]
+        if config.option_as_meta != self.config.option_as_meta {
+            use winit::platform::macos::WindowExtMacOS;
+            self.window
+                .set_option_as_alt(option_as_alt(config.option_as_meta));
         }
         self.config = config;
         self.caret = None;

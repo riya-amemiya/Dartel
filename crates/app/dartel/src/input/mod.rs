@@ -3,6 +3,7 @@ mod legacy;
 
 use std::path::Path;
 
+use dartel_config::Meta;
 use dartel_keys::{self as keys, Encoded};
 use dartel_term::Modes;
 use winit::event::{ElementState, KeyEvent, Modifiers};
@@ -14,23 +15,31 @@ use legacy::{character, named};
 const SHELL_SPECIAL: &str = " \t\\'\"`$&|;<>()[]{}*?!#~^";
 
 #[cfg(target_os = "macos")]
-fn meta(modifiers: Modifiers) -> bool {
-    modifiers.lalt_state() == winit::keyboard::ModifiersKeyState::Pressed
+fn held(modifiers: Modifiers, meta: Meta) -> bool {
+    use winit::keyboard::ModifiersKeyState::Pressed;
+    match meta {
+        Meta::Left => modifiers.lalt_state() == Pressed,
+        Meta::Right => modifiers.ralt_state() == Pressed,
+        Meta::Both => modifiers.state().alt_key(),
+        Meta::Neither => false,
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
-fn meta(modifiers: Modifiers) -> bool {
+fn held(modifiers: Modifiers, _: Meta) -> bool {
     modifiers.state().alt_key()
 }
 
 pub fn encode(
     event: &KeyEvent,
     modifiers: Modifiers,
+    meta: Meta,
     modes: Modes,
     keyboard: u8,
 ) -> Option<Vec<u8>> {
+    let alt = held(modifiers, meta);
     if keyboard != 0
-        && let Some(stroke) = stroke(event, modifiers)
+        && let Some(stroke) = stroke(event, modifiers, alt)
     {
         match keys::encode(&stroke, keyboard) {
             Encoded::Bytes(bytes) => return Some(bytes),
@@ -42,8 +51,10 @@ pub fn encode(
         return None;
     }
     match &event.logical_key {
-        Key::Named(key) => named(*key, modifiers, modes).or_else(|| character(event, modifiers)),
-        _ => character(event, modifiers),
+        Key::Named(key) => {
+            named(*key, modifiers, alt, modes).or_else(|| character(event, modifiers, alt))
+        }
+        _ => character(event, modifiers, alt),
     }
 }
 

@@ -2,7 +2,7 @@
 
 Dartel implements the kitty keyboard protocol. An application sets the enhancement flags 1, 2, 4, 8, and 16 with `CSI > flags u` and `CSI = flags ; mode u`, restores them with `CSI < number u`, and reads them with `CSI ? u`. The primary screen and the alternate screen each keep a stack of 16 entries. Caps Lock and Num Lock are not reported as modifiers, and media keys are not reported.
 
-On macOS, the left Option key is Meta.
+On macOS, the left Option key is Meta by default. `keyboard.option-as-meta` in the [settings](settings.md), or Option as Meta under General in the settings window, makes the left, the right, both, or neither Option key Meta. A key pressed with an Option key that is Meta sends ESC before the character that the key types without Option, so Option+B sends `\x1b` and `b`, and under the kitty keyboard protocol it is reported with the Alt modifier. An Option key that is not Meta types the characters of the keyboard layout, as it does in other macOS programs. A change applies to every open window at once. On Linux, Alt is always Meta, and the setting is kept in the file but changes nothing.
 
 ## Showing the bytes of a key
 

@@ -106,6 +106,23 @@ impl Settings {
             ui.label("");
             note(ui, words.clipboard_read_note);
             ui.end_row();
+            #[cfg(target_os = "macos")]
+            {
+                ui.label(words.option_as_meta);
+                ComboBox::from_id_salt("option-as-meta")
+                    .selected_text(words.option_keys[self.draft.option_as_meta as usize])
+                    .show_ui(ui, |ui| {
+                        for (meta, name) in
+                            dartel_config::Meta::ALL.into_iter().zip(words.option_keys)
+                        {
+                            ui.selectable_value(&mut self.draft.option_as_meta, meta, name);
+                        }
+                    });
+                ui.end_row();
+                ui.label("");
+                note(ui, words.option_as_meta_note);
+                ui.end_row();
+            }
             ui.label(words.skill);
             ui.vertical(|ui| {
                 if ui.button(words.export).clicked() {

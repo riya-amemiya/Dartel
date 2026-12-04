@@ -9,7 +9,7 @@ Dartel/
 │   ├── app/                  # Settings, the control socket protocol, the command palette, fonts, the GPU renderer, and the binary
 │   │   ├── config/               # dartel-config, the settings
 │   │   │   ├── src/
-│   │   │   │   ├── lib.rs        # Config and its defaults, the language, the limits of the settings
+│   │   │   │   ├── lib.rs        # Config and its defaults, the language, the Option keys that are Meta, the limits of the settings
 │   │   │   │   ├── edit.rs       # One-key edits and the list of settings for the settings window
 │   │   │   │   ├── files.rs      # File locations, save, load, the atomic write and start-up rewrite of the state file, and the error type
 │   │   │   │   ├── from_toml.rs  # Config from a TOML document, the checks of each entry
@@ -109,7 +109,7 @@ Dartel/
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log
 │   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, and clipboard
 │   │           ├── input/        # Key event to byte sequence encoding
-│   │           │   ├── mod.rs    # Choice of the encoding, escaped paths of dropped files
+│   │           │   ├── mod.rs    # Choice of the encoding, Meta of a key, escaped paths of dropped files
 │   │           │   ├── kitty.rs  # Stroke of the kitty keyboard protocol from a key event
 │   │           │   └── legacy.rs # Encoding without the protocol
 │   │           ├── menu.rs       # macOS menu bar, one item per action
