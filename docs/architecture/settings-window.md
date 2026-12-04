@@ -47,7 +47,12 @@
   installed family names from `Scene::names` of the window that asked, and
   `Settings::warnings` is computed from them again whenever the applied
   `Config` changes, in `Settings::adopt` and when `Settings::redraw` hands
-  the draft over. The warnings stay in English, as the error messages do.
+  the draft over. Each frame draws the warnings through `Words::issue` in the
+  language of the applied `Config`, so they follow a change of the language
+  at once, and the error message stays in English. The labels of the bottom
+  panel wrap at the width of the window, as egui wraps a label in a
+  vertical layout, so a long error or warning takes more lines instead of
+  being cut.
 - The Export button of Claude Code skill calls `skill::export` with the
   home directory of the window that opened the settings window, which writes
   the embedded `SKILL.md` on the UI thread. `Settings::exported` keeps the

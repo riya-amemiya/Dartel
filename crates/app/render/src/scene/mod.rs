@@ -65,7 +65,7 @@ pub struct Overlay<'a> {
     pub matches: &'a [Span],
     pub current: Option<Span>,
     pub link: Option<Span>,
-    pub banner: Option<&'a str>,
+    pub banner: Option<Banner<'a>>,
     pub tabs: &'a [String],
     pub states: &'a [TabState],
     pub progress: &'a [Option<Progress>],
@@ -75,6 +75,12 @@ pub struct Overlay<'a> {
     pub picker: Option<Picker<'a>>,
     pub sticky: Option<&'a str>,
     pub popup: Option<Popup<'a>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Banner<'a> {
+    pub text: &'a str,
+    pub wrap: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

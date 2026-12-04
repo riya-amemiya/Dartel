@@ -3,7 +3,6 @@ use std::sync::Arc;
 use dartel_term::{CursorShape, Picture, Rgb, Selection, Span, Term};
 
 use super::paint::{centering, look, solid, textured};
-use super::text::tail;
 use super::{Label, Overlay, Row, SELECTION, Scene};
 use crate::gpu::{Layer, Quad};
 
@@ -150,29 +149,9 @@ impl Scene {
         if overlay.caret && overlay.preedit.is_empty() {
             self.compose_cursor(term, overlay.focused);
         }
-        self.banner = overlay
-            .banner
-            .map(|_| self.top() + (term.lines() - 1) as i32 * self.fonts.metrics().height as i32);
-        if let (Some(text), Some(top)) = (overlay.banner, self.banner) {
-            self.quads.push(solid(
-                self.padding,
-                top,
-                term.cols() as i32 * self.fonts.metrics().width as i32,
-                self.fonts.metrics().height as i32,
-                term.palette().foreground,
-                u8::MAX,
-            ));
-            self.label(
-                term,
-                &Label {
-                    line: term.lines() - 1,
-                    column: 0,
-                    text: tail(text, term.cols()),
-                    ink: term.palette().background,
-                    paper: term.palette().foreground,
-                    underlined: false,
-                },
-            );
+        self.banner = None;
+        if let Some(banner) = &overlay.banner {
+            self.compose_banner(term, banner);
         } else if !overlay.preedit.is_empty() {
             self.label(
                 term,

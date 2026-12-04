@@ -97,7 +97,7 @@ impl Settings {
                     ui.colored_label(ui.visuals().error_fg_color, message);
                 }
                 for warning in self.typed.iter().chain(&self.warnings) {
-                    ui.colored_label(ui.visuals().warn_fg_color, &warning.message);
+                    ui.colored_label(ui.visuals().warn_fg_color, words.issue(&warning.issue));
                 }
                 ui.add_space(4.0);
             });

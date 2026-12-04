@@ -11,17 +11,63 @@ const TEXT_CONTRAST: f64 = 4.5;
 const CURSOR_CONTRAST: f64 = 3.0;
 const CLOSE_FAMILY: f64 = 0.6;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
+pub enum Issue {
+    Alpha {
+        key: String,
+    },
+    Contrast {
+        key: &'static str,
+        ratio: f64,
+        least: f64,
+    },
+    Missing {
+        key: &'static str,
+        name: String,
+        closest: Option<String>,
+    },
+}
+
+impl fmt::Display for Issue {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Issue::Alpha { key } => {
+                write!(formatter, "`{key}` has an alpha channel, which is ignored")
+            }
+            Issue::Contrast { key, ratio, least } => write!(
+                formatter,
+                "`{key}` on `colors.background` has a contrast ratio of {ratio:.2}:1, below {least}:1"
+            ),
+            Issue::Missing {
+                key,
+                name,
+                closest: Some(closest),
+            } => write!(
+                formatter,
+                "`{key}` {} is not installed, the closest installed family is {}",
+                quoted(name),
+                quoted(closest)
+            ),
+            Issue::Missing {
+                key,
+                name,
+                closest: None,
+            } => write!(formatter, "`{key}` {} is not installed", quoted(name)),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Warning {
     pub line: Option<usize>,
-    pub message: String,
+    pub issue: Issue,
 }
 
 impl fmt::Display for Warning {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.line {
-            Some(line) => write!(formatter, "line {line}: {}", self.message),
-            None => formatter.write_str(&self.message),
+            Some(line) => write!(formatter, "line {line}: {}", self.issue),
+            None => write!(formatter, "{}", self.issue),
         }
     }
 }
@@ -41,33 +87,33 @@ fn rgba(rgb: Rgb) -> RgbaInput {
     }
 }
 
-fn contrast(key: &str, ink: Rgb, paper: Rgb, least: f64) -> Option<Warning> {
+fn contrast(key: &'static str, ink: Rgb, paper: Rgb, least: f64) -> Option<Warning> {
     let ratio = umt_get_contrast_ratio(rgba(ink), rgba(paper)).ok()?;
     (ratio < least).then(|| Warning {
         line: None,
-        message: format!(
-            "`{key}` on `colors.background` has a contrast ratio of {:.2}:1, below {least}:1",
-            (ratio * 100.0).floor() / 100.0
-        ),
+        issue: Issue::Contrast {
+            key,
+            ratio: (ratio * 100.0).floor() / 100.0,
+            least,
+        },
     })
 }
 
-fn missing(key: &str, name: &str, installed: &[String]) -> Option<Warning> {
+fn missing(key: &'static str, name: &str, installed: &[String]) -> Option<Warning> {
     if installed.iter().any(|family| family == name) {
         return None;
     }
     let families: Vec<&str> = installed.iter().map(String::as_str).collect();
-    let message = match umt_fuzzy_search(name, &families, CLOSE_FAMILY).first() {
-        Some(found) => format!(
-            "`{key}` {} is not installed, the closest installed family is {}",
-            quoted(name),
-            quoted(&found.item)
-        ),
-        None => format!("`{key}` {} is not installed", quoted(name)),
-    };
     Some(Warning {
         line: None,
-        message,
+        issue: Issue::Missing {
+            key,
+            name: name.to_owned(),
+            closest: umt_fuzzy_search(name, &families, CLOSE_FAMILY)
+                .into_iter()
+                .next()
+                .map(|found| found.item),
+        },
     })
 }
 

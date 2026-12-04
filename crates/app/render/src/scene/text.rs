@@ -3,13 +3,13 @@ use dartel_term::Term;
 use unicode_width::UnicodeWidthChar;
 
 use super::paint::{blend, centering, solid, textured, tint};
-use super::{Label, Picker, SELECTION, Scene};
+use super::{Banner, Label, Picker, SELECTION, Scene};
 
 const RULE_ALPHA: u8 = 48;
 const PICKER_COLUMNS: usize = 64;
 const PICKER_ROWS: usize = 12;
 
-pub(super) fn tail(text: &str, cells: usize) -> &str {
+fn tail(text: &str, cells: usize) -> &str {
     let mut used = 0;
     text.char_indices()
         .rev()
@@ -37,6 +37,29 @@ pub(super) fn cells_of(text: &str) -> usize {
     text.chars().map(|c| c.width().unwrap_or(0)).sum()
 }
 
+fn line_end(text: &str, cells: usize) -> usize {
+    let line = head(text, cells);
+    match line.rfind(' ') {
+        _ if line.len() == text.len() => line.len(),
+        Some(space) if space > 0 => space,
+        _ if line.is_empty() => text.chars().next().map_or(0, char::len_utf8),
+        _ => line.len(),
+    }
+}
+
+fn wrap(text: &str, cells: usize) -> Vec<&str> {
+    let mut lines = Vec::new();
+    let mut rest = text;
+    loop {
+        let end = line_end(rest, cells);
+        lines.push(&rest[..end]);
+        rest = rest[end..].trim_start_matches(' ');
+        if rest.is_empty() {
+            return lines;
+        }
+    }
+}
+
 fn picker_columns(cols: usize) -> (usize, usize) {
     let span = cols.min(PICKER_COLUMNS);
     ((cols - span) / 2, span)
@@ -53,6 +76,41 @@ pub fn picker_caret(cols: usize, query: &str) -> usize {
 }
 
 impl Scene {
+    pub(super) fn compose_banner(&mut self, term: &Term, banner: &Banner<'_>) {
+        let lines = if banner.wrap {
+            wrap(banner.text, term.cols())
+        } else {
+            vec![tail(banner.text, term.cols())]
+        };
+        let shown = &lines[lines.len().saturating_sub(term.lines())..];
+        let first = term.lines() - shown.len();
+        let metrics = self.fonts.metrics();
+        let top = self.top() + first as i32 * metrics.height as i32;
+        self.banner = Some(top);
+        let palette = term.palette();
+        self.quads.push(solid(
+            self.padding,
+            top,
+            term.cols() as i32 * metrics.width as i32,
+            shown.len() as i32 * metrics.height as i32,
+            palette.foreground,
+            u8::MAX,
+        ));
+        for (offset, text) in shown.iter().enumerate() {
+            self.label(
+                term,
+                &Label {
+                    line: first + offset,
+                    column: 0,
+                    text,
+                    ink: palette.background,
+                    paper: palette.foreground,
+                    underlined: false,
+                },
+            );
+        }
+    }
+
     pub(super) fn compose_sticky(&mut self, term: &Term, text: &str) {
         let metrics = self.fonts.metrics();
         let (height, stroke) = (metrics.height as i32, metrics.stroke as i32);
@@ -225,7 +283,56 @@ impl Scene {
 
 #[cfg(test)]
 mod tests {
-    use super::{PICKER_COLUMNS, cells_of, first_shown, head, picker_caret, picker_columns};
+    use super::{PICKER_COLUMNS, cells_of, first_shown, head, picker_caret, picker_columns, wrap};
+
+    #[test]
+    fn wrap_keeps_a_short_text_on_one_line() {
+        assert_eq!(wrap("settings loaded", 20), ["settings loaded"]);
+    }
+
+    #[test]
+    fn wrap_breaks_a_long_text_at_the_last_space_that_fits() {
+        assert_eq!(
+            wrap("line 2: `colors.cursor` has an alpha channel", 20),
+            ["line 2:", "`colors.cursor` has", "an alpha channel"]
+        );
+    }
+
+    #[test]
+    fn wrap_breaks_at_a_space_right_after_a_full_line() {
+        assert_eq!(wrap("abcd efgh", 4), ["abcd", "efgh"]);
+    }
+
+    #[test]
+    fn wrap_cuts_a_word_longer_than_the_line() {
+        assert_eq!(
+            wrap("from /home/user/.config/dartel", 10),
+            ["from", "/home/user", "/.config/d", "artel"]
+        );
+    }
+
+    #[test]
+    fn wrap_moves_a_wide_character_that_does_not_fit_to_the_next_line() {
+        assert_eq!(
+            wrap("\u{8a2d}\u{5b9a}\u{3092}\u{8aad}\u{307f}", 5),
+            ["\u{8a2d}\u{5b9a}", "\u{3092}\u{8aad}", "\u{307f}"]
+        );
+    }
+
+    #[test]
+    fn wrap_gives_a_wide_character_its_own_line_in_one_cell() {
+        assert_eq!(wrap("\u{8a2d}\u{5b9a}", 1), ["\u{8a2d}", "\u{5b9a}"]);
+    }
+
+    #[test]
+    fn wrap_keeps_an_empty_text_as_one_empty_line() {
+        assert_eq!(wrap("", 10), [""]);
+    }
+
+    #[test]
+    fn wrap_drops_the_spaces_at_a_break() {
+        assert_eq!(wrap("abcd   efgh  ", 4), ["abcd", "efgh"]);
+    }
 
     #[test]
     fn head_keeps_the_text_that_fits() {

@@ -10,7 +10,8 @@ pub use dartel_toml as toml;
 pub use edit::Setting;
 pub use files::{Error, Locations, active, expand, keep, load, save};
 pub use keys::{Action, Key, Keys, Modifiers, Named, Shortcut};
-pub use warnings::{Parsed, Warning};
+pub use to_toml::quoted;
+pub use warnings::{Issue, Parsed, Warning};
 
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};

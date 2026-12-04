@@ -50,11 +50,11 @@ the file is printed with its line number, and a name close to a known one
 comes with the closest name. A TOML syntax error is printed alone.
 
 Warnings never stop the load. load prints one line after "warning:" for a
-color with an alpha channel, which is ignored, for colors.foreground below a
-contrast ratio of 4.5:1 or colors.cursor below 3:1 on colors.background, the
-thresholds of WCAG 2.2 success criteria 1.4.3 and 1.4.11, and for a font that
-is not installed, with the closest installed family. load scans the installed
-fonts for that check.
+color with an alpha channel other than FF, which is ignored, for
+colors.foreground below a contrast ratio of 4.5:1 or colors.cursor below 3:1
+on colors.background, the thresholds of WCAG 2.2 success criteria 1.4.3 and
+1.4.11, and for a font that is not installed, with the closest installed
+family. load scans the installed fonts for that check.
 
 FILE defaults to $XDG_CONFIG_HOME/dartel/dartel.toml, or
 ~/.config/dartel/dartel.toml when the variable is unset. The kept settings live
