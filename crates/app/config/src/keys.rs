@@ -7,6 +7,13 @@ use crate::ACTIONS;
 const PRIMARY: Modifiers = Modifiers::CMD;
 #[cfg(not(target_os = "macos"))]
 const PRIMARY: Modifiers = Modifiers(Modifiers::CTRL.0 | Modifiers::SHIFT.0);
+#[cfg(target_os = "macos")]
+const FULLSCREEN: Shortcut = Shortcut {
+    modifiers: Modifiers(Modifiers::CMD.0 | Modifiers::CTRL.0),
+    key: Key::Character('f'),
+};
+#[cfg(not(target_os = "macos"))]
+const FULLSCREEN: Shortcut = primary(Key::Named(Named::F11));
 
 const ACTION_NAMES: [&str; ACTIONS] = [
     "paste",
@@ -42,6 +49,7 @@ const ACTION_NAMES: [&str; ACTIONS] = [
     "filter-output",
     "rerun-command",
     "copy-mode",
+    "fullscreen",
 ];
 const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
     ("cmd", Modifiers::CMD),
@@ -125,6 +133,7 @@ const DEFAULT_KEYS: [Option<Shortcut>; ACTIONS] = [
         modifiers: Modifiers(PRIMARY.0 | Modifiers::SHIFT.0),
         key: Key::Character('x'),
     }),
+    Some(FULLSCREEN),
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -248,6 +257,7 @@ pub enum Action {
     FilterOutput,
     RerunCommand,
     CopyMode,
+    Fullscreen,
 }
 
 impl Action {
@@ -285,6 +295,7 @@ impl Action {
         Action::FilterOutput,
         Action::RerunCommand,
         Action::CopyMode,
+        Action::Fullscreen,
     ];
 
     #[must_use]

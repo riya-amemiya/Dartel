@@ -10,7 +10,7 @@ use dartel_config::{
 };
 
 #[cfg(target_os = "macos")]
-const DEFAULT_SHORTCUTS: [&str; 33] = [
+const DEFAULT_SHORTCUTS: [&str; 34] = [
     "cmd+v",
     "cmd+c",
     "cmd+o",
@@ -44,9 +44,10 @@ const DEFAULT_SHORTCUTS: [&str; 33] = [
     "",
     "",
     "cmd+shift+x",
+    "cmd+ctrl+f",
 ];
 #[cfg(not(target_os = "macos"))]
-const DEFAULT_SHORTCUTS: [&str; 33] = [
+const DEFAULT_SHORTCUTS: [&str; 34] = [
     "ctrl+shift+v",
     "ctrl+shift+c",
     "ctrl+shift+o",
@@ -80,6 +81,7 @@ const DEFAULT_SHORTCUTS: [&str; 33] = [
     "",
     "",
     "ctrl+shift+x",
+    "ctrl+shift+f11",
 ];
 
 const DOCUMENT: &str = "[interface]
@@ -166,6 +168,7 @@ command-palette = \"ctrl+shift+p\"
 filter-output = \"\"
 rerun-command = \"\"
 copy-mode = \"ctrl+shift+x\"
+fullscreen = \"ctrl+shift+f11\"
 ";
 
 fn portable() -> Keys {
@@ -181,6 +184,13 @@ fn portable() -> Keys {
         });
         keys.set(action, shortcut);
     }
+    keys.set(
+        Action::Fullscreen,
+        Some(Shortcut {
+            modifiers: Modifiers::CTRL | Modifiers::SHIFT,
+            key: Key::Named(Named::F11),
+        }),
+    );
     keys
 }
 
@@ -1002,7 +1012,45 @@ fn action_names_are_the_keys_of_the_keys_table() {
             "filter-output",
             "rerun-command",
             "copy-mode",
+            "fullscreen",
         ]
+    );
+}
+
+#[test]
+fn default_fullscreen_shortcut_is_held_by_no_other_action() {
+    let keys = Keys::default();
+    let fullscreen = keys.get(Action::Fullscreen);
+    assert!(fullscreen.is_some());
+    assert!(
+        Action::ALL
+            .into_iter()
+            .filter(|action| *action != Action::Fullscreen)
+            .all(|action| keys.get(action) != fullscreen)
+    );
+}
+
+#[test]
+fn fullscreen_reads_its_shortcut_from_the_keys_table() {
+    assert_eq!(
+        bound("[keys]\nfullscreen = \"f11\"", Action::Fullscreen),
+        Some(chord(Modifiers::NONE, Key::Named(Named::F11)))
+    );
+}
+
+#[test]
+fn fullscreen_without_a_shortcut_is_read_from_an_empty_value() {
+    assert_eq!(bound("[keys]\nfullscreen = \"\"", Action::Fullscreen), None);
+}
+
+#[test]
+fn default_fullscreen_shortcut_given_to_another_action_is_rejected() {
+    assert_eq!(
+        rejected(&format!("keys.copy-mode = \"{}\"", DEFAULT_SHORTCUTS[33])),
+        refusal(
+            1,
+            "`keys.copy-mode` must be a shortcut that `keys.fullscreen` does not use"
+        )
     );
 }
 

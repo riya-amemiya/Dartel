@@ -43,6 +43,12 @@ flowchart TD
 - A `View` cannot reach the event loop or the other windows. A shortcut or a
   prompt that needs them sets `View::request`, and `App` takes it after the
   key event.
+- `Action::Fullscreen` runs in `View::perform` on the window of the key or
+  the menu item. It gives the window `Fullscreen::Borderless` on the monitor
+  that `Window::current_monitor` reports, or `None` while the window already
+  has a fullscreen state. The resize that follows reaches the window as
+  `WindowEvent::Resized`, which resizes every tab, so the action keeps no
+  state and touches no `Term`.
 - The new-window shortcut requests a window that starts in the directory
   `View::directory` gives for the active tab, the rule a new tab uses. `App`
   builds the `View` from its own `Config`, so the window has the size in cells
