@@ -67,11 +67,14 @@ it, so open the one whose work matches the change.
   one level deeper, as `dartel-png` in `crates/image/codec/png`.
 - Express platform differences with `cfg`, and keep the macOS and Linux
   variants of a constant or function next to each other.
-- `unsafe` appears in six files: `scan/neon.rs` and `scan/sse2.rs` in
+- `unsafe` appears in seven files: `scan/neon.rs` and `scan/sse2.rs` in
   `dartel-vt`, `lib.rs` in `dartel-pty`, `gpu.rs` in `dartel-render`,
-  `lib.rs` in `dartel-font`, and `menu.rs` in the `dartel` crate, whose
-  context menu of macOS calls `show_context_menu_for_nsview` of `muda` with
-  the `NSView` of the window. Keep new code safe.
+  `lib.rs` in `dartel-font`, and `menu.rs` and `secure.rs` in the `dartel`
+  crate. The context menu of macOS in `menu.rs` calls
+  `show_context_menu_for_nsview` of `muda` with the `NSView` of the window,
+  and `secure.rs`, which is built only on macOS, declares the Secure Input
+  functions of Carbon as `safe fn` in an `unsafe extern` block. Keep new
+  code safe.
 - A library crate has no dependency on the window. `dartel-render` is the only
   library crate that depends on `wgpu` and `winit`.
 - Code, tests, commit messages, and documentation are written in English.

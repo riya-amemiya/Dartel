@@ -14,6 +14,10 @@ const FULLSCREEN: Shortcut = Shortcut {
 };
 #[cfg(not(target_os = "macos"))]
 const FULLSCREEN: Shortcut = primary(Key::Named(Named::F11));
+#[cfg(target_os = "macos")]
+const UNSUPPORTED: [Action; 0] = [];
+#[cfg(not(target_os = "macos"))]
+const UNSUPPORTED: [Action; 1] = [Action::SecureInput];
 
 const ACTION_NAMES: [&str; ACTIONS] = [
     "paste",
@@ -50,6 +54,7 @@ const ACTION_NAMES: [&str; ACTIONS] = [
     "rerun-command",
     "copy-mode",
     "fullscreen",
+    "secure-input",
 ];
 pub(crate) const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
     ("cmd", Modifiers::CMD),
@@ -143,6 +148,7 @@ const DEFAULT_KEYS: [Option<Shortcut>; ACTIONS] = [
         key: Key::Character('x'),
     }),
     Some(FULLSCREEN),
+    None,
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -267,6 +273,7 @@ pub enum Action {
     RerunCommand,
     CopyMode,
     Fullscreen,
+    SecureInput,
 }
 
 impl Action {
@@ -305,11 +312,17 @@ impl Action {
         Action::RerunCommand,
         Action::CopyMode,
         Action::Fullscreen,
+        Action::SecureInput,
     ];
 
     #[must_use]
     pub fn name(self) -> &'static str {
         ACTION_NAMES[self as usize]
+    }
+
+    #[must_use]
+    pub fn supported(self) -> bool {
+        !UNSUPPORTED.contains(&self)
     }
 }
 

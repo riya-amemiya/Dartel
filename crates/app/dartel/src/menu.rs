@@ -123,6 +123,8 @@ pub struct Bar {
     items: Vec<(Action, MenuItem)>,
     mouse: CheckMenuItem,
     checked: bool,
+    guard: CheckMenuItem,
+    guarded: bool,
 }
 
 impl Bar {
@@ -130,6 +132,7 @@ impl Bar {
         keys: &Keys,
         language: Language,
         checked: bool,
+        guarded: bool,
         proxy: EventLoopProxy<Signal>,
     ) -> muda::Result<Bar> {
         let words = words(language);
@@ -144,6 +147,13 @@ impl Bar {
             None,
         );
         let mut items = vec![(Action::Settings, settings.clone())];
+        let guard = CheckMenuItem::with_id(
+            Action::SecureInput.name(),
+            words.actions[Action::SecureInput as usize],
+            true,
+            guarded,
+            None,
+        );
         let quit = MenuItem::with_id(QUIT, titles.quit, true, None);
         quit.set_key_accelerator(Some(KeyAccelerator::new(
             Held::META,
@@ -156,6 +166,7 @@ impl Bar {
                 &PredefinedMenuItem::about(Some(titles.about), None),
                 &PredefinedMenuItem::separator(),
                 &settings,
+                &guard,
                 &PredefinedMenuItem::separator(),
                 &PredefinedMenuItem::services(Some(titles.services)),
                 &PredefinedMenuItem::separator(),
@@ -221,6 +232,8 @@ impl Bar {
             items,
             mouse,
             checked,
+            guard,
+            guarded,
         };
         bar.bind(keys);
         Ok(bar)
@@ -233,6 +246,9 @@ impl Bar {
         let _ = self
             .mouse
             .set_key_accelerator(keys.get(Action::MouseReporting).map(accelerator));
+        let _ = self
+            .guard
+            .set_key_accelerator(keys.get(Action::SecureInput).map(accelerator));
     }
 
     pub fn check(&mut self, allowed: bool) {
@@ -240,6 +256,17 @@ impl Bar {
             self.checked = allowed;
             self.mouse.set_checked(allowed);
         }
+    }
+
+    pub fn secure(&mut self, guarded: bool) {
+        if self.guarded != guarded {
+            self.mark(guarded);
+        }
+    }
+
+    pub fn mark(&mut self, guarded: bool) {
+        self.guarded = guarded;
+        self.guard.set_checked(guarded);
     }
 
     pub fn checked(&self) -> bool {

@@ -103,10 +103,13 @@ impl ApplicationHandler<Signal> for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         #[cfg(target_os = "macos")]
-        if let Some(menu) = &mut self.menu
-            && let Some(view) = self.views.iter().find(|view| view.focused)
-        {
-            menu.check(view.tabs[view.active].mouse);
+        self.guard();
+        #[cfg(target_os = "macos")]
+        if let Some(menu) = &mut self.menu {
+            if let Some(view) = self.views.iter().find(|view| view.focused) {
+                menu.check(view.tabs[view.active].mouse);
+            }
+            menu.secure(self.secure.wanted());
         }
         event_loop.set_control_flow(
             self.views
