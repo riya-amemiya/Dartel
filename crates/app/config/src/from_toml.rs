@@ -316,6 +316,7 @@ impl Config {
                 "interface" => Config::interface,
                 "control" => Config::control,
                 "clipboard" => Config::clipboard,
+                "paste" => Config::pasting,
                 "font" => Config::font,
                 "window" => Config::window,
                 "scrollback" => Config::history,
@@ -366,6 +367,15 @@ impl Config {
             match &*entry.key {
                 "read" => report.set(&mut self.clipboard_read, boolean("clipboard.", entry)),
                 _ => report.fail(unknown("clipboard.", entry)),
+            }
+        }
+    }
+
+    fn pasting(&mut self, table: &Table<'_>, report: &mut Report) {
+        for entry in table.entries() {
+            match &*entry.key {
+                "confirm" => report.set(&mut self.paste.confirm, boolean("paste.", entry)),
+                _ => report.fail(unknown("paste.", entry)),
             }
         }
     }

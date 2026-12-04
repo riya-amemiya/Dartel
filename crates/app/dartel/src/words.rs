@@ -12,6 +12,7 @@ pub struct Words {
     pub busy: &'static str,
     pub close_running: &'static str,
     pub close_window_running: &'static str,
+    pub paste_lines: [&'static str; 3],
     #[cfg(target_os = "macos")]
     pub quit_running: &'static str,
     pub no_output: &'static str,
@@ -35,6 +36,8 @@ pub struct Words {
     pub control_note: &'static str,
     pub clipboard_read: &'static str,
     pub clipboard_read_note: &'static str,
+    pub confirm_paste: &'static str,
+    pub confirm_paste_note: &'static str,
     #[cfg(target_os = "macos")]
     pub option_as_meta: &'static str,
     #[cfg(target_os = "macos")]
@@ -137,6 +140,11 @@ const ENGLISH: Words = Words {
     busy: "a command is running",
     close_running: "a command is running, Enter closes the tab and kills it, Escape cancels",
     close_window_running: "a command is running in this window, Enter closes the window and kills it, Escape cancels",
+    paste_lines: [
+        "the pasted text has ",
+        " line, Enter pastes it, Escape cancels",
+        " lines, Enter pastes them, Escape cancels",
+    ],
     #[cfg(target_os = "macos")]
     quit_running: "a command is running, Enter quits Dartel and kills it, Escape cancels",
     no_output: "this command printed nothing",
@@ -176,6 +184,8 @@ const ENGLISH: Words = Words {
     control_note: "While it is enabled, programs that run as your user can list, read, and type into tabs.",
     clipboard_read: "Clipboard reading",
     clipboard_read_note: "While it is enabled, programs that run in a tab can read the clipboard through OSC 52.",
+    confirm_paste: "Paste confirmation",
+    confirm_paste_note: "A paste with control characters asks first in a tab without bracketed paste.",
     #[cfg(target_os = "macos")]
     option_as_meta: "Option as Meta",
     #[cfg(target_os = "macos")]
@@ -284,6 +294,11 @@ const JAPANESE: Words = Words {
     busy: "\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{5b9f}\u{884c}\u{4e2d}\u{3067}\u{3059}",
     close_running: "\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{5b9f}\u{884c}\u{4e2d}\u{3067}\u{3059}\u{3002}Enter \u{3067}\u{30bf}\u{30d6}\u{3092}\u{9589}\u{3058}\u{3066}\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{3092}\u{7d42}\u{4e86}\u{3001}Esc \u{3067}\u{53d6}\u{308a}\u{6d88}\u{3057}",
     close_window_running: "\u{3053}\u{306e}\u{30a6}\u{30a4}\u{30f3}\u{30c9}\u{30a6}\u{3067}\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{5b9f}\u{884c}\u{4e2d}\u{3067}\u{3059}\u{3002}Enter \u{3067}\u{30a6}\u{30a4}\u{30f3}\u{30c9}\u{30a6}\u{3092}\u{9589}\u{3058}\u{3066}\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{3092}\u{7d42}\u{4e86}\u{3001}Esc \u{3067}\u{53d6}\u{308a}\u{6d88}\u{3057}",
+    paste_lines: [
+        "\u{8cbc}\u{308a}\u{4ed8}\u{3051}\u{308b}\u{30c6}\u{30ad}\u{30b9}\u{30c8}\u{306f} ",
+        " \u{884c}\u{3067}\u{3059}\u{3002}Enter \u{3067}\u{8cbc}\u{308a}\u{4ed8}\u{3051}\u{3001}Esc \u{3067}\u{53d6}\u{308a}\u{6d88}\u{3057}",
+        " \u{884c}\u{3067}\u{3059}\u{3002}Enter \u{3067}\u{8cbc}\u{308a}\u{4ed8}\u{3051}\u{3001}Esc \u{3067}\u{53d6}\u{308a}\u{6d88}\u{3057}",
+    ],
     #[cfg(target_os = "macos")]
     quit_running: "\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{5b9f}\u{884c}\u{4e2d}\u{3067}\u{3059}\u{3002}Enter \u{3067} Dartel \u{3068}\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{3092}\u{7d42}\u{4e86}\u{3001}Esc \u{3067}\u{53d6}\u{308a}\u{6d88}\u{3057}",
     no_output: "\u{3053}\u{306e}\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{51fa}\u{529b}\u{306f}\u{3042}\u{308a}\u{307e}\u{305b}\u{3093}",
@@ -336,6 +351,8 @@ const JAPANESE: Words = Words {
     control_note: "\u{6709}\u{52b9}\u{306a}\u{9593}\u{306f}\u{3001}\u{540c}\u{3058}\u{30e6}\u{30fc}\u{30b6}\u{30fc}\u{3067}\u{52d5}\u{304f}\u{30d7}\u{30ed}\u{30b0}\u{30e9}\u{30e0}\u{304c}\u{30bf}\u{30d6}\u{3092}\u{4e00}\u{89a7}\u{3057}\u{3001}\u{5185}\u{5bb9}\u{3092}\u{8aad}\u{307f}\u{3001}\u{5165}\u{529b}\u{3067}\u{304d}\u{307e}\u{3059}\u{3002}",
     clipboard_read: "\u{30af}\u{30ea}\u{30c3}\u{30d7}\u{30dc}\u{30fc}\u{30c9}\u{306e}\u{8aad}\u{307f}\u{53d6}\u{308a}",
     clipboard_read_note: "\u{6709}\u{52b9}\u{306a}\u{9593}\u{306f}\u{3001}\u{30bf}\u{30d6}\u{3067}\u{52d5}\u{304f}\u{30d7}\u{30ed}\u{30b0}\u{30e9}\u{30e0}\u{304c} OSC 52 \u{3067}\u{30af}\u{30ea}\u{30c3}\u{30d7}\u{30dc}\u{30fc}\u{30c9}\u{306e}\u{5185}\u{5bb9}\u{3092}\u{8aad}\u{307f}\u{53d6}\u{308c}\u{307e}\u{3059}\u{3002}",
+    confirm_paste: "\u{8cbc}\u{308a}\u{4ed8}\u{3051}\u{306e}\u{78ba}\u{8a8d}",
+    confirm_paste_note: "bracketed paste \u{3092}\u{4f7f}\u{308f}\u{306a}\u{3044}\u{30bf}\u{30d6}\u{3067}\u{306f}\u{3001}\u{6539}\u{884c}\u{306a}\u{3069}\u{306e}\u{5236}\u{5fa1}\u{6587}\u{5b57}\u{3092}\u{8cbc}\u{308a}\u{4ed8}\u{3051}\u{308b}\u{524d}\u{306b}\u{78ba}\u{8a8d}\u{3057}\u{307e}\u{3059}\u{3002}",
     #[cfg(target_os = "macos")]
     option_as_meta: "Meta \u{306b}\u{3059}\u{308b} Option \u{30ad}\u{30fc}",
     #[cfg(target_os = "macos")]

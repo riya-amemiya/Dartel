@@ -170,6 +170,24 @@ xdotool mousemove 300 200 click 2
 xdotool keydown shift mousedown 2 keyup shift mouseup 2
 ```
 
+The paste question was checked in that window with `SHELL=/bin/sh`, whose
+dash never turns on bracketed paste. A paste of two lines showed the question,
+Escape sent nothing, and Enter ran both lines. The Paste shortcut, Paste in the
+context menu and the command palette, and a middle click all asked. After
+`printf '\e[?2004h'; cat -v`, and in `bash --norc`, `zsh -f`, and `fish`, the
+paste went in at once between the markers and ran nothing. `fish --no-config`
+skips the configuration that turns on bracketed paste, so it got the question.
+With `confirm = false` under `[paste]` loaded, the paste in `sh` ran at once:
+
+```sh
+printf 'echo one\necho two\n' | xclip -selection clipboard
+SHELL=/bin/sh ./target/debug/dartel &
+xdotool key ctrl+shift+v
+xdotool key Escape
+xdotool key ctrl+shift+v
+xdotool key Return
+```
+
 Images were checked in that window with these programs:
 
 ```sh

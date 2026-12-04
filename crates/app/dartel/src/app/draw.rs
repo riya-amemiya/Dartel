@@ -54,6 +54,17 @@ impl View {
                 words(self.config.language).close_window_running.to_owned(),
                 true,
             )),
+            (Some(Ask::Paste { lines, .. }), _, _) => {
+                let words = words(self.config.language).paste_lines;
+                Some((
+                    format!(
+                        "{}{lines}{}",
+                        words[0],
+                        words[if *lines == 1 { 1 } else { 2 }]
+                    ),
+                    true,
+                ))
+            }
             #[cfg(target_os = "macos")]
             (Some(Ask::Quit), _, _) => {
                 Some((words(self.config.language).quit_running.to_owned(), true))

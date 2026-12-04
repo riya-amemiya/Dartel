@@ -116,6 +116,11 @@ enum Ask {
         text: String,
     },
     Window,
+    Paste {
+        id: u64,
+        text: String,
+        lines: usize,
+    },
     #[cfg(target_os = "macos")]
     Quit,
 }

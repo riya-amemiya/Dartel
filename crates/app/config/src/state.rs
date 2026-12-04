@@ -3,7 +3,7 @@ use dartel_color::Rgb;
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
     ACTIONS, ARGUMENTS, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES,
-    Language, Ligatures, Meta, Mouse, NAME_BYTES, PADDING, SCROLLBACK,
+    Language, Ligatures, Meta, Mouse, NAME_BYTES, PADDING, Paste, SCROLLBACK,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -90,6 +90,7 @@ mod id {
     pub(super) const PROGRAM: u16 = 17;
     pub(super) const ARGUMENTS: u16 = 18;
     pub(super) const DIRECTORY: u16 = 19;
+    pub(super) const PASTE_CONFIRM: u16 = 20;
     pub(super) const CURSOR_SHAPE: u16 = 21;
     pub(super) const CURSOR_BLINK: u16 = 22;
     pub(super) const CELL_HEIGHT: u16 = 25;
@@ -347,6 +348,10 @@ fn records(mut bytes: &[u8]) -> Config {
                 &mut config.ligatures,
                 fixed(value).and_then(|[byte]| pick(byte, &Ligatures::ALL)),
             ),
+            id::PASTE_CONFIRM => update(
+                &mut config.paste.confirm,
+                fixed(value).and_then(|[byte]| pick(byte, &[false, true])),
+            ),
             _ => {}
         }
     }
@@ -393,6 +398,7 @@ fn released(bytes: &[u8]) -> Option<Config> {
         clipboard_read: switches.get(2).map_or(Some(base.clipboard_read), |&byte| {
             pick(byte, &[false, true])
         })?,
+        paste: base.paste,
         option_as_meta: base.option_as_meta,
         font_family: match str::from_utf8(family).ok()? {
             "" => base.font_family,
@@ -442,6 +448,7 @@ impl Config {
             mouse: Mouse {
                 hide_while_typing: false,
             },
+            paste: Paste { confirm: false },
             ..Config::default()
         }
     }
@@ -539,6 +546,9 @@ impl Config {
         });
         record(&mut bytes, id::LIGATURES, |value| {
             value.push(self.ligatures as u8);
+        });
+        record(&mut bytes, id::PASTE_CONFIRM, |value| {
+            value.push(u8::from(self.paste.confirm));
         });
         bytes
     }

@@ -47,7 +47,8 @@ flowchart TD
   `Scene::compose_popup` draws last as [Context menu](context-menu.md)
   explains. The banner shows the search prompt, a
   settings prompt, the prompt with the title of a tab, the question before
-  closing a busy tab or window or before quitting, or a notice. A prompt,
+  closing a busy tab or window, before quitting, or before an unsafe paste,
+  or a notice. A prompt,
   whose `Banner::wrap` is false, takes the last line and keeps the end of a
   text that is wider than the window, where the typing goes. A question or
   a notice sets `Banner::wrap`, and `Scene::compose_banner` breaks it into

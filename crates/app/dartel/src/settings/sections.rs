@@ -144,6 +144,12 @@ impl Settings {
             ui.label("");
             note(ui, words.clipboard_read_note);
             ui.end_row();
+            ui.label(words.confirm_paste);
+            ui.checkbox(&mut self.draft.paste.confirm, words.enabled);
+            ui.end_row();
+            ui.label("");
+            note(ui, words.confirm_paste_note);
+            ui.end_row();
             #[cfg(target_os = "macos")]
             {
                 ui.label(words.option_as_meta);

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use dartel_color::Rgb;
 use dartel_config::{
     Action, Config, CursorShape, Hold, Key, Keys, Language, Ligatures, Meta, Modifiers, Mouse,
-    Named, Shortcut, active, keep,
+    Named, Paste, Shortcut, active, keep,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -26,6 +26,7 @@ const HOLD: u16 = 16;
 const PROGRAM: u16 = 17;
 const ARGUMENTS: u16 = 18;
 const DIRECTORY: u16 = 19;
+const PASTE_CONFIRM: u16 = 20;
 const CURSOR_SHAPE: u16 = 21;
 const CURSOR_BLINK: u16 = 22;
 const CELL_HEIGHT: u16 = 25;
@@ -170,6 +171,7 @@ fn custom() -> Config {
         language: Language::Japanese,
         control: true,
         clipboard_read: true,
+        paste: Paste { confirm: false },
         option_as_meta: Meta::Right,
         font_family: "\u{30e1}\u{30a4}\u{30ea}\u{30aa}".to_owned(),
         font_fallback: vec!["IPAGothic".to_owned(), "\u{6587}\u{6cc9}".to_owned()],
@@ -253,6 +255,13 @@ fn shelled() -> Config {
         program: "/usr/bin/\u{30b7}\u{30a7}\u{30eb}".to_owned(),
         arguments: vec!["-l".to_owned(), String::new(), "x".repeat(255)],
         directory: "~/\u{4f5c}\u{696d}".to_owned(),
+        ..custom()
+    }
+}
+
+fn confirming() -> Config {
+    Config {
+        paste: Paste { confirm: true },
         ..custom()
     }
 }
@@ -534,6 +543,15 @@ fn encode_writes_the_program_the_arguments_and_the_directory_after_the_hold() {
 }
 
 #[test]
+fn encode_writes_the_paste_confirmation_after_the_ligatures() {
+    let records = records(&confirming().encode());
+    assert_eq!(
+        records[23 + Action::ALL.len()..],
+        [(LIGATURES, vec![0]), (PASTE_CONFIRM, vec![1])]
+    );
+}
+
+#[test]
 fn encoded_program_arguments_and_directory_decode_to_the_same_values() {
     assert_eq!(Config::decode(&shelled().encode()), Some(shelled()));
 }
@@ -617,7 +635,7 @@ fn decode_reads_thirty_two_arguments() {
 fn encode_writes_the_cell_adjustments_and_ligatures_after_the_directory() {
     let records = records(&custom().encode());
     assert_eq!(
-        records[22 + Action::ALL.len()..],
+        records[22 + Action::ALL.len()..25 + Action::ALL.len()],
         [
             (CELL_HEIGHT, vec![0xFD]),
             (CELL_WIDTH, vec![2]),
@@ -714,6 +732,52 @@ fn encode_writes_hiding_the_pointer_while_typing_as_one_byte() {
         ..custom()
     };
     assert_eq!(records(&config.encode())[17], (HIDE_WHILE_TYPING, vec![0]));
+}
+
+#[test]
+fn encoded_paste_confirmation_decodes_to_the_same_setting() {
+    for confirm in [false, true] {
+        let config = Config {
+            paste: Paste { confirm },
+            ..custom()
+        };
+        assert_eq!(Config::decode(&config.encode()), Some(config));
+    }
+}
+
+#[test]
+fn decode_takes_the_upgrade_paste_confirmation_for_a_byte_other_than_zero_or_one() {
+    for value in [&[2][..], &[], &[1, 1]] {
+        assert_eq!(
+            edited_from(&confirming(), |records| {
+                for record in records
+                    .iter_mut()
+                    .filter(|record| record.0 == PASTE_CONFIRM)
+                {
+                    record.1 = value.to_vec();
+                }
+            })
+            .paste,
+            Config::upgraded().paste
+        );
+    }
+}
+
+#[test]
+fn decode_takes_the_upgrade_paste_confirmation_without_its_record() {
+    assert_eq!(
+        edited_from(&confirming(), |records| records
+            .retain(|record| record.0 != PASTE_CONFIRM)),
+        custom()
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_paste_confirmation_from_a_released_layout() {
+    assert_eq!(
+        Config::decode(&layout_of_0_7_2(&confirming())),
+        Some(released(custom()))
+    );
 }
 
 #[test]
