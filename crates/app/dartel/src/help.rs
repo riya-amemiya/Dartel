@@ -59,7 +59,9 @@ family. load scans the installed fonts for that check.
 Dartel keeps a record of the keys that the settings window changed since the
 last load or save, and both commands clear it. load also prints a warning for
 each such key that the load gives another value, with the value in use and the
-value after the load, and loads the file all the same.
+value after the load, and loads the file all the same. When save cannot keep
+the cleared record, it prints a warning, keeps the file it wrote and the
+record, and exits with success.
 
 FILE defaults to $XDG_CONFIG_HOME/dartel/dartel.toml, or
 ~/.config/dartel/dartel.toml when the variable is unset. The kept settings live
