@@ -44,9 +44,18 @@
   before they close a busy tab. The close request runs `View::close_window`,
   and Quit Dartel is a menu item of its own that sends `Signal::Quit` to
   `App::quit`, never the predefined item of `muda`, whose `terminate:` ends
-  the process without reaching `App`. Both call `Session::busy` for every tab
-  they would close, the inactive tabs included. `App::exit` empties
+  the process without reaching `App`. Both call `Session::running` for every
+  tab they would close, the inactive tabs included. `App::exit` empties
   `App::views`, so `App::finish` looks the window up with `get`.
+- The blue dot of a tab and the question before closing a tab, a window, or
+  Dartel use one predicate, `Session::running`, which is `Term::running` or
+  `Pty::busy`. `Tab::running` takes it in `redraw` for the active tab and in
+  `wake` for a background tab, and the close paths call it at the moment they
+  close. `Pty::busy` calls `tcgetpgrp`, so it runs only on the UI thread and
+  only after `Term::running` was found clear, never on the reader thread, in
+  the parser, or from a timer. A command that prints nothing therefore shows
+  its dot at the next frame or wake-up of its tab, and no timer wakes an idle
+  process to find it sooner.
 - `View::select` calls `View::wake` for the tab that leaves the foreground.
   A wake-up that arrived while that tab was active waits for a frame, the
   frame now draws another tab, and the reader thread sends no

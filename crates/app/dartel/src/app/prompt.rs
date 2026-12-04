@@ -27,7 +27,7 @@ impl View {
     }
 
     pub(super) fn close_active(&mut self) {
-        if self.session().busy() {
+        if self.session().running(&self.session().term()) {
             self.confirm(Ask::Close(self.session().id()));
         } else {
             self.close(self.active);
@@ -43,7 +43,9 @@ impl View {
     }
 
     pub(super) fn busy(&self) -> bool {
-        self.tabs.iter().any(|tab| tab.session.busy())
+        self.tabs
+            .iter()
+            .any(|tab| tab.session.running(&tab.session.term()))
     }
 
     pub(super) fn confirm(&mut self, ask: Ask) {

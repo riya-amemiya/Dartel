@@ -188,7 +188,7 @@ impl View {
                 self.labels[index] = label(index, tab.heading());
                 self.window.request_redraw();
             }
-            tab.running = term.running();
+            tab.running = tab.session.running(&term);
             take_progress(&mut tab.progress, &mut term);
             term.take_bell()
         };

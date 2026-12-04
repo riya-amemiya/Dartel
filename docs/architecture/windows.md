@@ -52,9 +52,9 @@ flowchart TD
   while the font size of the settings stays the same, so a color or a shortcut
   change leaves every zoom alone.
 - The close request of a window runs `View::close_window`, which calls
-  `Session::busy` for every tab of the window, so a command in a tab that is
-  not active counts. When one is busy, `Ask::Window` puts the question on the
-  banner, Enter calls `Session::close` for each tab, and Escape keeps the
+  `Session::running` for every tab of the window, so a command in a tab that
+  is not active counts. When one is busy, `Ask::Window` puts the question on
+  the banner, Enter calls `Session::close` for each tab, and Escape keeps the
   window. Otherwise every tab closes at once. A window whose last tab closed
   is removed, and the event loop exits after the last window.
 - Each `Gpu` creates its own wgpu instance, adapter, and device. `Gpu::new`
@@ -72,8 +72,8 @@ flowchart TD
 - Quit Dartel is a `MenuItem` with the id `quit` and Command+Q, not the
   predefined item of `muda`, which sends `terminate:` to the application and
   so never reaches `App`. Its handler sends `Signal::Quit`, and `App::quit`
-  calls `Session::busy` for every tab of every window. When one is busy, the
-  focused window, or the last one when none has focus, comes to the front
+  calls `Session::running` for every tab of every window. When one is busy,
+  the focused window, or the last one when none has focus, comes to the front
   with `Ask::Quit` on its banner, and Enter sets `Request::Quit`. Otherwise
   `App::exit` runs at once. It closes every tab, drops the windows, the
   settings window, and the control socket, and exits the event loop, so

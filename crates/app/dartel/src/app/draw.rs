@@ -80,7 +80,7 @@ impl View {
                 self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
                 self.animation = term.animate(Instant::now());
                 let bell = term.take_bell();
-                tab.running = term.running();
+                tab.running = tab.session.running(&term);
                 tab.attention |= bell && !self.focused;
                 take_progress(&mut tab.progress, &mut term);
                 self.states[self.active] = tab.state();
