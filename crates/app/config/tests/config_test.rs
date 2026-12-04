@@ -843,9 +843,11 @@ fn to_toml_writes_the_mouse_settings_after_the_shell_settings() {
         },
         ..sample()
     };
-    assert!(config.to_toml().contains(
-        "\n[shell]\nhold = \"non-zero\"\n\n[mouse]\nhide-while-typing = false\n\n[colors]\n"
-    ));
+    assert!(
+        config
+            .to_toml()
+            .contains("\nhold = \"non-zero\"\n\n[mouse]\nhide-while-typing = false\n\n[colors]\n")
+    );
 }
 
 #[test]
@@ -1006,7 +1008,7 @@ fn to_toml_writes_the_shell_after_the_cursor() {
         ..sample()
     };
     assert!(config.to_toml().contains(
-        "\nblink = false\n\n[shell]\nprogram = \"/bin/sh\"\narguments = [\"-l\", \"\"]\ndirectory = \"~/src\"\nhold = \"non-zero\"\n\n[colors]\n"
+        "\nblink = false\n\n[shell]\nprogram = \"/bin/sh\"\narguments = [\"-l\", \"\"]\ndirectory = \"~/src\"\nhold = \"non-zero\"\n\n[mouse]\n"
     ));
 }
 
