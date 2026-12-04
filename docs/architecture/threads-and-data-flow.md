@@ -124,9 +124,10 @@ sequenceDiagram
 
 `App` keeps the handle of that thread for the first window. A later window
 starts the thread again before it creates its window. A settings load that
-changes `font.family` or `font.fallback` scans on the UI thread, where
-`View::apply` builds the new `Scene`. Any other change keeps the `Scene`, and a
-new font size or padding goes through `Scene::rescale`, so a color or a
+changes `font.family`, `font.fallback`, or `font.ligatures` scans on the UI
+thread, where `View::apply` builds the new `Scene`. Any other change keeps the
+`Scene`, and a new font size, padding, or cell adjustment goes through
+`Scene::rescale`, so a color or a
 shortcut changed in the settings window costs no scan.
 
 One `dartel-reload` thread per process blocks in accept on the reload socket,

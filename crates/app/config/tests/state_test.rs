@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use dartel_color::Rgb;
 use dartel_config::{
-    Action, Config, CursorShape, Hold, Key, Keys, Language, Meta, Modifiers, Named, Shortcut,
-    active, keep,
+    Action, Config, CursorShape, Hold, Key, Keys, Language, Ligatures, Meta, Modifiers, Named,
+    Shortcut, active, keep,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -28,6 +28,9 @@ const ARGUMENTS: u16 = 18;
 const DIRECTORY: u16 = 19;
 const CURSOR_SHAPE: u16 = 21;
 const CURSOR_BLINK: u16 = 22;
+const CELL_HEIGHT: u16 = 25;
+const CELL_WIDTH: u16 = 26;
+const LIGATURES: u16 = 27;
 const OPTION_AS_META: u16 = 29;
 const MODIFIER_BITS: [(Modifiers, u8); 4] = [
     (Modifiers::CMD, 1),
@@ -170,6 +173,9 @@ fn custom() -> Config {
         font_family: "\u{30e1}\u{30a4}\u{30ea}\u{30aa}".to_owned(),
         font_fallback: vec!["IPAGothic".to_owned(), "\u{6587}\u{6cc9}".to_owned()],
         font_size: 15.5,
+        cell_height: -3,
+        cell_width: 2,
+        ligatures: Ligatures::Off,
         columns: 132,
         lines: 43,
         padding: 2.5,
@@ -197,6 +203,16 @@ fn steady(config: Config) -> Config {
     }
 }
 
+fn natural(config: Config) -> Config {
+    let base = Config::upgraded();
+    Config {
+        cell_height: base.cell_height,
+        cell_width: base.cell_width,
+        ligatures: base.ligatures,
+        ..config
+    }
+}
+
 fn released(config: Config) -> Config {
     let mut keys = config.keys;
     keys.set(
@@ -210,7 +226,7 @@ fn released(config: Config) -> Config {
     Config {
         option_as_meta: Config::upgraded().option_as_meta,
         keys,
-        ..steady(config)
+        ..steady(natural(config))
     }
 }
 
@@ -496,7 +512,7 @@ fn encode_writes_the_program_the_arguments_and_the_directory_after_the_hold() {
     let mut arguments = vec![3, 2, b'-', b'l', 0, 255];
     arguments.extend_from_slice(&[b'x'; 255]);
     assert_eq!(
-        records[18 + Action::ALL.len()..],
+        records[18 + Action::ALL.len()..21 + Action::ALL.len()],
         [
             (PROGRAM, shelled().program.into_bytes()),
             (ARGUMENTS, arguments),
@@ -583,6 +599,94 @@ fn decode_reads_thirty_two_arguments() {
         value.extend_from_slice(&[1, b'a']);
     }
     assert_eq!(reshelled(ARGUMENTS, &value).arguments, vec!["a"; 32]);
+}
+
+#[test]
+fn encode_writes_the_cell_adjustments_and_ligatures_after_the_directory() {
+    let records = records(&custom().encode());
+    assert_eq!(
+        records[21 + Action::ALL.len()..],
+        [
+            (CELL_HEIGHT, vec![0xFD]),
+            (CELL_WIDTH, vec![2]),
+            (LIGATURES, vec![0])
+        ]
+    );
+}
+
+#[test]
+fn encoded_cell_settings_at_the_ends_of_their_range_decode_to_the_same_config() {
+    for (cell_height, cell_width, ligatures) in [(-8, 32, Ligatures::On), (32, -8, Ligatures::Off)]
+    {
+        let config = Config {
+            cell_height,
+            cell_width,
+            ligatures,
+            ..custom()
+        };
+        assert_eq!(Config::decode(&config.encode()), Some(config));
+    }
+}
+
+#[test]
+fn decode_takes_the_upgrade_cell_settings_of_a_file_without_their_records() {
+    assert_eq!(
+        edited(|records| records
+            .retain(|record| ![CELL_HEIGHT, CELL_WIDTH, LIGATURES].contains(&record.0))),
+        natural(custom())
+    );
+}
+
+#[test]
+fn upgrade_cell_is_the_size_of_the_font_with_ligatures() {
+    let base = Config::upgraded();
+    assert_eq!(
+        (base.cell_height, base.cell_width, base.ligatures),
+        (0, 0, Ligatures::On)
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_value_of_a_cell_adjustment_outside_its_range() {
+    for (id, byte) in [
+        (CELL_HEIGHT, 0xF7),
+        (CELL_HEIGHT, 33),
+        (CELL_WIDTH, 0xF7),
+        (CELL_WIDTH, 33),
+    ] {
+        let decoded = replaced(id, &[byte]);
+        assert_eq!(
+            (decoded.cell_height, decoded.cell_width),
+            if id == CELL_HEIGHT {
+                (Config::upgraded().cell_height, custom().cell_width)
+            } else {
+                (custom().cell_height, Config::upgraded().cell_width)
+            }
+        );
+    }
+}
+
+#[test]
+fn decode_takes_the_upgrade_value_of_a_ligatures_byte_other_than_zero_or_one() {
+    assert_eq!(
+        replaced(LIGATURES, &[2]).ligatures,
+        Config::upgraded().ligatures
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_cell_settings_of_records_of_another_length() {
+    for value in [&[][..], &[1, 1]] {
+        let decoded = edited(|records| {
+            for record in records
+                .iter_mut()
+                .filter(|record| [CELL_HEIGHT, CELL_WIDTH, LIGATURES].contains(&record.0))
+            {
+                record.1 = value.to_vec();
+            }
+        });
+        assert_eq!(decoded, natural(custom()));
+    }
 }
 
 #[test]

@@ -2,8 +2,8 @@ use dartel_color::Rgb;
 
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
-    ACTIONS, ARGUMENTS, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES,
-    Language, Meta, NAME_BYTES, PADDING, SCROLLBACK,
+    ACTIONS, ARGUMENTS, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES,
+    Language, Ligatures, Meta, NAME_BYTES, PADDING, SCROLLBACK,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -92,6 +92,9 @@ mod id {
     pub(super) const DIRECTORY: u16 = 19;
     pub(super) const CURSOR_SHAPE: u16 = 21;
     pub(super) const CURSOR_BLINK: u16 = 22;
+    pub(super) const CELL_HEIGHT: u16 = 25;
+    pub(super) const CELL_WIDTH: u16 = 26;
+    pub(super) const LIGATURES: u16 = 27;
     pub(super) const OPTION_AS_META: u16 = 29;
 }
 
@@ -153,6 +156,12 @@ fn fixed<const N: usize>(value: &[u8]) -> Option<[u8; N]> {
 
 fn pick<T: Copy>(byte: u8, values: &[T]) -> Option<T> {
     values.get(usize::from(byte)).copied()
+}
+
+fn adjustment(value: &[u8]) -> Option<i8> {
+    fixed(value)
+        .map(i8::from_le_bytes)
+        .filter(|pixels| CELL.contains(&i64::from(*pixels)))
 }
 
 fn update<T>(field: &mut T, value: Option<T>) {
@@ -327,6 +336,12 @@ fn records(mut bytes: &[u8]) -> Config {
                 &mut config.hold,
                 fixed(value).and_then(|[byte]| pick(byte, &Hold::ALL)),
             ),
+            id::CELL_HEIGHT => update(&mut config.cell_height, adjustment(value)),
+            id::CELL_WIDTH => update(&mut config.cell_width, adjustment(value)),
+            id::LIGATURES => update(
+                &mut config.ligatures,
+                fixed(value).and_then(|[byte]| pick(byte, &Ligatures::ALL)),
+            ),
             _ => {}
         }
     }
@@ -387,6 +402,9 @@ fn released(bytes: &[u8]) -> Option<Config> {
         program: base.program,
         arguments: base.arguments,
         directory: base.directory,
+        cell_height: base.cell_height,
+        cell_width: base.cell_width,
+        ligatures: base.ligatures,
         hold: base.hold,
         foreground,
         background,
@@ -500,6 +518,15 @@ impl Config {
         });
         record(&mut bytes, id::DIRECTORY, |value| {
             value.extend_from_slice(self.directory.as_bytes());
+        });
+        record(&mut bytes, id::CELL_HEIGHT, |value| {
+            value.extend_from_slice(&self.cell_height.to_le_bytes());
+        });
+        record(&mut bytes, id::CELL_WIDTH, |value| {
+            value.extend_from_slice(&self.cell_width.to_le_bytes());
+        });
+        record(&mut bytes, id::LIGATURES, |value| {
+            value.push(self.ligatures as u8);
         });
         bytes
     }

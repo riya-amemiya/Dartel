@@ -11,14 +11,14 @@ dartel config load [FILE]
 
 `dartel config load` also reaches every Dartel that is running, whether it runs in one of their tabs or in another terminal, and each of them applies the kept result to all of its windows at once, as a load in a window does. A load from the prompt in a window and a change in the settings window reach every other running Dartel the same way. Each running Dartel listens on a socket of its own, `reload-PID.sock` in the directory of the kept result, where `PID` is its process id. Only the user can read and write the socket and the directory, which Dartel creates when it is missing. The command, or the Dartel that kept a load or a change, connects to every such socket other than its own after the result is kept. A connection carries no data and only tells that Dartel to read the kept result again, and Dartel changes nothing when it is the same as the settings in use. A Dartel that applies a result this way neither keeps it again nor connects to any socket, so nothing goes back and forth between two of them. The file of a socket whose Dartel is gone is removed, and a socket that cannot be reached never fails the load or the change. When a Dartel cannot open its socket, for example because the path is longer than a Unix socket path can be, it prints the reason to standard error at start and keeps its settings until a load or a change in one of its own windows or the next start. Dartel removes its socket file when it exits.
 
-In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the cursor, the colors, the shortcuts, clipboard reading, the Option keys that are Meta, and what a tab does when its shell exits to every open window at once. The scrollback limit and the program, the arguments, and the start directory of the shell apply to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
+In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the size of the cell, the ligatures, the padding, the cursor, the colors, the shortcuts, clipboard reading, the Option keys that are Meta, and what a tab does when its shell exits to every open window at once. The scrollback limit and the program, the arguments, and the start directory of the shell apply to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
 
 Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so does Settings… in the Dartel menu. It shows every key below as a control, except `keyboard.option-as-meta` and `keys.secure-input`, which it shows only on macOS.
 
 - The language, Option as Meta, the font family, the cursor shape, and When the shell exits under Shell are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button.
-- The control socket, clipboard reading, and the blinking of the cursor are checkboxes.
+- The control socket, clipboard reading, the ligatures, and the blinking of the cursor are checkboxes.
 - Claude Code skill under General has an Export button. It writes a Claude Code skill that describes the `dartel` subcommands to `.claude/skills/dartel/SKILL.md` in the directory named by `HOME`, creates the directories that are missing, and replaces the file when it exists, so pressing the button again puts back the text of the running Dartel. Under the button, the window shows the path it wrote, or the error in English. The button changes no setting.
-- The sizes and the scrollback limit are number fields that change by dragging or by typing.
+- The sizes, the cell height and width, and the scrollback limit are number fields that change by dragging or by typing.
 - The program and the start directory under Shell are text fields, applied when Enter is pressed or the field loses focus. Each argument has a text field of its own, applied the same way, with a Remove button beside it, and Add an argument adds an empty one until there are 32. A value that a load would refuse is put back, and the bottom of the window shows the reason in English.
 - Each color is a swatch that opens a color picker, with a field beside it that holds its hex code. A code typed into the field, such as `#212733`, applies when Enter is pressed or the field loses focus. A code that a load would refuse shows the same message at the bottom of the window, and the field goes back to the color in use. A code with an alpha channel applies without it, and the bottom of the window says that the alpha is ignored.
 - Each shortcut is a text field in the form described in [Shortcuts](shortcuts.md), applied with Enter. A shortcut that a load would reject is put back, and the bottom of the window shows the reason in English.
@@ -53,6 +53,9 @@ read = false
 family = "Menlo"
 fallback = []
 size = 13.0
+cell-height = 0
+cell-width = 0
+ligatures = true
 
 [window]
 columns = 80
@@ -146,6 +149,9 @@ secure-input = ""
 | `font.family` | A font family name that is not empty | `Menlo` on macOS, `DejaVu Sans Mono` on Linux |
 | `font.fallback` | An array of at most 16 different font family names, each 1 to 255 bytes of UTF-8 | `[]` |
 | `font.size` | 4 to 96 | 13 |
+| `font.cell-height` | An integer from -8 to 32, the pixels added to the height of the cell that the font gives | 0 |
+| `font.cell-width` | An integer from -8 to 32, the pixels added to the width of the cell that the font gives | 0 |
+| `font.ligatures` | `true` draws the ligatures of the font, `false` draws every character on its own | `true` |
 | `window.columns` | 2 to 1000 | 80 |
 | `window.lines` | 1 to 1000 | 24 |
 | `window.padding` | 0 to 64 | 8 |
@@ -168,11 +174,13 @@ A new tab takes the directory of the active tab when its shell reported one with
 
 `shell.hold` decides what a tab does when its shell exits. The shell fails when it exits with a status other than 0 or is ended by a signal, such as after `exit 3` or `kill -9 $$`, and a shell that stops at start with an error fails too. A tab that stays open prints a line with the exit status or the signal at the bottom of its text, and [Tabs and windows](tabs-and-windows.md) describes how it looks and closes. A change applies at once to every open tab whose shell still runs.
 
+`font.cell-height` and `font.cell-width` make the cell taller or shorter and wider or narrower than the font gives, by whole pixels at a scale of 1, so a display with a scale of 2 adds twice as many, as it does for `window.padding`. A taller cell adds half of the extra height above the text and the rest below it, so the text stays in the middle of the line, and a wider cell centers each character. Underlines and strikethrough move with the text. Box drawing characters, block elements, and the Powerline arrows fill the whole cell, so lines still join between cells and rows. The tab bar, the command palette, and the context menu use the same line height. A cell is at least one pixel in each direction. A change applies to every open window at once, and each window changes its size to keep the columns and lines it has, unless it is full screen or maximized, where it keeps its size and the number of columns and lines changes instead. A new window opens with `window.columns` and `window.lines` of the new cell.
+
 `window.padding` is the space between the grid and every edge of the window. When the height of the window is not a whole number of lines, half of the height left over goes above the grid and the rest below it.
 
 When the font family is not installed, Dartel uses the first available of Menlo and Monaco on macOS or DejaVu Sans Mono and Liberation Mono on Linux.
 
-When the regular face of the font family has the `calt`, `liga`, or `clig` feature for the default or Latin script, Dartel shapes text with it and draws the ligatures that the font produces. A ligature takes the cells of the characters it replaces, so the columns of the text around it stay where they are. Only characters of one style in one row join, and a wide character, a character with a combining mark, a box drawing character, a block element, or a Powerline arrow ends the sequence. Selection, search, copy, and the cursor keep working on the cells. There is no setting for this.
+When the regular face of the font family has the `calt`, `liga`, or `clig` feature for the default or Latin script, Dartel shapes text with it and draws the ligatures that the font produces. A ligature takes the cells of the characters it replaces, so the columns of the text around it stay where they are. Only characters of one style in one row join, and a wide character, a character with a combining mark, a box drawing character, a block element, or a Powerline arrow ends the sequence. Selection, search, copy, and the cursor keep working on the cells. `font.ligatures = false` turns this off, and every character is drawn on its own.
 
 Dartel draws an emoji sequence as one emoji when the first color emoji font that has its first character, or the font that draws that character when no color emoji font has it, shapes the whole sequence into one glyph. A sequence is characters joined by the zero width joiner U+200D, an emoji followed by a skin tone modifier from U+1F3FB to U+1F3FF, two regional indicators that form a flag, paired from the left, or a character followed by the emoji presentation selector U+FE0F, such as U+26A0 U+FE0F and the keycaps. The emoji is drawn from the first cell of the sequence, and the other cells of the sequence stay empty. The cells do not change, so the cursor, selection, search, copy, and the columns of the text after the sequence stay where they are. A sequence that the font does not join, and a joined glyph wider than the cells of the sequence, are drawn one character at a time, except that the emoji of a character in one cell with U+FE0F after it may reach into the next cell. There is no setting for this.
 

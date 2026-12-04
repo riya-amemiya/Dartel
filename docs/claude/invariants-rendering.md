@@ -37,7 +37,13 @@
   `dartel-fonts` thread before it builds the event loop, and `View::new` joins
   the thread after the window exists. Keep the scan off the UI thread between
   the start of the process and the first frame.
-- `Fonts::ligatures` is decided once in `Fonts::new`. Ligatures are applied by
+- The cell adjustments of the settings live in `Metrics`, which
+  `Fonts::measure` computes with half of the height adjustment added to the
+  ascent, the underline, and the strikeout. `Scene::compose_row` reads no
+  setting for them, so keep the adjustments in `Fonts::measure`.
+- `Fonts::ligatures` is decided once in `Fonts::new`, from `font.ligatures`
+  and the features of the regular face, so a change of `font.ligatures`
+  builds a new `Scene`. Ligatures are applied by
   `Scene::ligate_rows` after `Scene::compose_rows`, on the same rebuilt lines,
   by swapping glyph quads that `Scene::compose_row` built, so
   `Scene::compose_row` carries no ligature code. Keep it that way, and compare
