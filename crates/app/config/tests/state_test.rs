@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use dartel_color::Rgb;
 use dartel_config::{
-    Action, Config, Key, Keys, Language, Modifiers, Named, Shortcut, active, keep,
+    Action, Config, Key, Keys, Language, Meta, Modifiers, Named, Shortcut, active, keep,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -21,6 +21,7 @@ const SCROLLBACK: u16 = 10;
 const FOREGROUND: u16 = 11;
 const ANSI: u16 = 14;
 const SHORTCUT: u16 = 15;
+const OPTION_AS_META: u16 = 29;
 const MODIFIER_BITS: [(Modifiers, u8); 4] = [
     (Modifiers::CMD, 1),
     (Modifiers::CTRL, 2),
@@ -158,6 +159,7 @@ fn custom() -> Config {
         language: Language::Japanese,
         control: true,
         clipboard_read: true,
+        option_as_meta: Meta::Right,
         font_family: "\u{30e1}\u{30a4}\u{30ea}\u{30aa}".to_owned(),
         font_fallback: vec!["IPAGothic".to_owned(), "\u{6587}\u{6cc9}".to_owned()],
         font_size: 15.5,
@@ -194,6 +196,13 @@ fn sample() -> Config {
         font_family: "Test Mono".to_owned(),
         keys: portable(),
         ..Config::default()
+    }
+}
+
+fn released(config: Config) -> Config {
+    Config {
+        option_as_meta: Config::upgraded().option_as_meta,
+        ..config
     }
 }
 
@@ -341,20 +350,53 @@ fn encode_writes_the_settings_under_their_ids_and_then_one_record_for_each_actio
         .into_iter()
         .map(|record| record.0)
         .collect();
-    assert_eq!(ids[..14], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
-    assert_eq!(ids[14..], [SHORTCUT; Action::ALL.len()]);
+    assert_eq!(
+        ids[..15],
+        [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            OPTION_AS_META
+        ]
+    );
+    assert_eq!(ids[15..], [SHORTCUT; Action::ALL.len()]);
 }
 
 #[test]
 fn encode_writes_the_two_bytes_of_a_shortcut_before_the_name_of_its_action() {
     let records = records(&custom().encode());
-    assert_eq!(records[14], (SHORTCUT, b"\x08apaste".to_vec()));
-    assert_eq!(records[15], (SHORTCUT, b"\x0a\x93copy".to_vec()));
+    assert_eq!(records[15], (SHORTCUT, b"\x08apaste".to_vec()));
+    assert_eq!(records[16], (SHORTCUT, b"\x0a\x93copy".to_vec()));
 }
 
 #[test]
 fn encode_writes_two_zero_bytes_for_an_action_without_a_shortcut() {
-    assert_eq!(records(&custom().encode())[17].1, b"\x00\x00search");
+    assert_eq!(records(&custom().encode())[18].1, b"\x00\x00search");
+}
+
+#[test]
+fn encode_writes_option_as_meta_as_the_index_of_its_value() {
+    for (index, meta) in Meta::ALL.into_iter().enumerate() {
+        let config = Config {
+            option_as_meta: meta,
+            ..custom()
+        };
+        assert_eq!(
+            records(&config.encode())[14],
+            (OPTION_AS_META, vec![index as u8])
+        );
+    }
 }
 
 #[test]
@@ -380,7 +422,7 @@ fn decode_skips_the_shortcut_of_an_unknown_action() {
 
 #[test]
 fn decode_reads_the_shortcuts_in_any_order() {
-    assert_eq!(edited(|records| records[14..].reverse()), custom());
+    assert_eq!(edited(|records| records[15..].reverse()), custom());
 }
 
 #[test]
@@ -416,6 +458,45 @@ fn decode_takes_the_upgrade_value_of_an_unknown_language() {
         replaced(LANGUAGE, &[2]).language,
         Config::upgraded().language
     );
+}
+
+#[test]
+fn decode_takes_the_upgrade_value_of_option_as_meta_without_its_record() {
+    assert_eq!(
+        edited(|records| records.retain(|record| record.0 != OPTION_AS_META)),
+        Config {
+            option_as_meta: Config::upgraded().option_as_meta,
+            ..custom()
+        }
+    );
+}
+
+#[test]
+fn upgrade_value_of_option_as_meta_is_the_left_option_key() {
+    assert_eq!(Config::upgraded().option_as_meta, Meta::Left);
+}
+
+#[test]
+fn decode_takes_the_upgrade_value_of_option_as_meta_past_the_four_values() {
+    for byte in [4, 0xFF] {
+        assert_eq!(
+            replaced(OPTION_AS_META, &[byte]),
+            Config {
+                option_as_meta: Config::upgraded().option_as_meta,
+                ..custom()
+            }
+        );
+    }
+}
+
+#[test]
+fn decode_takes_the_upgrade_value_of_option_as_meta_of_another_length() {
+    for value in [&[][..], &[1, 1]] {
+        assert_eq!(
+            replaced(OPTION_AS_META, value).option_as_meta,
+            Config::upgraded().option_as_meta
+        );
+    }
 }
 
 #[test]
@@ -557,7 +638,7 @@ fn decode_drops_the_shortcut_of_the_later_of_two_actions_with_one_shortcut() {
 fn decode_leaves_an_action_without_a_record_unbound_when_another_holds_its_upgrade_shortcut() {
     let mut records = unbound("copy-mode");
     let taken = pair(Config::upgraded().keys.get(Action::CopyMode));
-    records[14].1[..2].copy_from_slice(&taken);
+    records[15].1[..2].copy_from_slice(&taken);
     let keys = Config::decode(&assembled(&records)).unwrap().keys;
     assert_eq!(
         keys.get(Action::Paste),
@@ -568,7 +649,10 @@ fn decode_leaves_an_action_without_a_record_unbound_when_another_holds_its_upgra
 
 #[test]
 fn decode_reads_the_layout_of_0_6_0_to_0_7_2() {
-    assert_eq!(Config::decode(&layout_of_0_7_2(&custom())), Some(custom()));
+    assert_eq!(
+        Config::decode(&layout_of_0_7_2(&custom())),
+        Some(released(custom()))
+    );
 }
 
 #[test]
@@ -581,7 +665,7 @@ fn decode_reads_the_layout_of_0_3_0_to_0_5_0() {
         Some(Config {
             clipboard_read: base.clipboard_read,
             keys,
-            ..custom()
+            ..released(custom())
         })
     );
 }
@@ -600,7 +684,7 @@ fn decode_reads_the_layout_of_0_2_0_and_0_2_1() {
             control: base.control,
             clipboard_read: base.clipboard_read,
             keys,
-            ..custom()
+            ..released(custom())
         })
     );
 }
@@ -759,8 +843,8 @@ fn active_rewrites_a_released_layout_as_records() {
     let directory = scratch("rewrite");
     let state = directory.join("settings.bin");
     fs::write(&state, layout_of_0_7_2(&custom())).unwrap();
-    assert_eq!(active(&state), custom());
-    assert_eq!(fs::read(&state).unwrap(), custom().encode());
+    assert_eq!(active(&state), released(custom()));
+    assert_eq!(fs::read(&state).unwrap(), released(custom()).encode());
     fs::remove_dir_all(directory).unwrap();
 }
 

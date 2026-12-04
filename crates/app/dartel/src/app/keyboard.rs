@@ -77,7 +77,13 @@ impl View {
             let term = self.session().term();
             (term.modes(), term.keyboard(), term.display_offset() > 0)
         };
-        if let Some(bytes) = input::encode(event, self.modifiers, modes, keyboard) {
+        if let Some(bytes) = input::encode(
+            event,
+            self.modifiers,
+            self.config.option_as_meta,
+            modes,
+            keyboard,
+        ) {
             if pressed {
                 let hidden = self.blinking
                     && !(self.blink.elapsed().as_millis() / BLINK.as_millis()).is_multiple_of(2);

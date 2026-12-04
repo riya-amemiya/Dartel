@@ -19,6 +19,10 @@
   `Settings::redraw` returns the draft as soon as it differs from the applied
   `Config` and no control is being dragged, so dragging a number or a color
   applies once, at the release.
+- The Option as Meta menu under General is built only on macOS, where
+  `Config::option_as_meta` is read, and so are its strings in `Words`. On
+  Linux the draft keeps the value it was given, so the window never changes
+  it there.
 - A shortcut field and the code field of a color are checked on focus loss
   through `Config::with`, so the window accepts the shortcuts and colors a
   load accepts, with the same message, and a refused text goes back to the

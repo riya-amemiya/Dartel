@@ -28,6 +28,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - `dartel grep` searches files recursively and links each match to its file, so a click opens it
 - `dartel --help` lists the subcommands, `--help` after a subcommand prints its arguments, options, and exit status, and `dartel --version` prints the version
 - The kitty keyboard protocol
+- The left, the right, both, or neither Option key as Meta on macOS
 - Shell integration through OSC 133 and OSC 7, with completion of the `dartel` subcommands, their options, and the ids of the open tabs in zsh, bash, and fish
 - `dartel` subcommands that list, read, type into, open, and wait on tabs through a Unix socket, for agents and scripts, off by default
 - A button in the settings window that writes a Claude Code skill on the `dartel` subcommands to `~/.claude/skills/dartel/SKILL.md`

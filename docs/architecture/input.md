@@ -4,6 +4,20 @@
   set it asks `dartel_keys::encode` first, and otherwise it uses the terminal
   modes for application cursor keys. A key release is encoded only for that
   protocol.
+- Meta is decided once per key by `input::held`, from the modifiers and
+  `Config::option_as_meta`. On macOS, `Meta::Left` and `Meta::Right` read
+  `Modifiers::lalt_state` and `Modifiers::ralt_state`, which winit fills from
+  the device bits of the event, `Meta::Both` reads the Alt state, and
+  `Meta::Neither` is never Meta. On Linux, the Alt state is Meta and the
+  setting is not read. The legacy encoding puts ESC before the bytes of a key
+  with Meta, and the kitty encoding sets its Alt bit.
+- winit replaces the characters of a macOS key event that carries an Option
+  key named by `OptionAsAlt` with the characters without modifiers, so a key
+  with Meta sends `b` rather than the character that Option types.
+  `view::attributes` gives a new window the `OptionAsAlt` of
+  `Config::option_as_meta`, and `View::apply` sets it again through
+  `WindowExtMacOS::set_option_as_alt` when a load changes the setting, so
+  winit and `input::held` always name the same keys.
 - Shortcuts are handled before encoding. `View::action` tries the shortcut of
   every `Action` in `Config::keys`. A shortcut applies when the held modifiers
   contain its modifiers. A letter is compared with the logical key, ignoring

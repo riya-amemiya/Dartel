@@ -10,7 +10,7 @@
 | Default shortcut modifier | Command | Ctrl+Shift |
 | Link click modifier | Command | Ctrl+Shift |
 | Opener for links | `open` | `xdg-open` |
-| Meta key | Left Option | Alt |
+| Meta key | The Option keys that `keyboard.option-as-meta` names, the left one by default | Alt, whatever `keyboard.option-as-meta` names |
 | Rectangle selection modifier | Option | Alt |
 | Default shell without `SHELL` | `/bin/zsh` | `/bin/sh` |
 | Search workers | At most 6 | All available cores |
