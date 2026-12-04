@@ -108,11 +108,20 @@ flowchart LR
   `Config::with_items`, which writes the array from the list of fields
   as it is, so an argument may hold a comma or be empty.
   `Config::start_directory` expands a leading `~` of the directory with the
-  home directory and gives `None` for an empty one.
+  home directory and gives `None` for an empty one, and
+  `Config::missing_directory` is true when the path it gives is not a
+  directory.
 - `Session::spawn` builds the command in `launch`. The directory of the
   active tab or of `dartel open --cwd` wins while it is a directory, then
   `Config::start_directory`, and `dartel_pty` falls back to `HOME` when that
-  is not a directory either. An empty program gives
+  is not a directory either. When no directory of a tab won and
+  `Config::missing_directory` holds, `launch` reports it and
+  `Session::spawn` returns it with the session. `View::open` then shows
+  `Words::missing_directory` around the setting as written through
+  `View::notify`, after the new tab is selected, so every tab that falls back
+  shows the notice and a tab that could not be opened shows none.
+  The check is one `stat` of the configured path on the UI thread for each
+  tab that opens, outside the lock of the `Term`. An empty program gives
   `dartel_pty::login_shell`, and any other program gives
   `dartel_pty::program`, which sets the same environment without the dash
   of a login name. The arguments follow in both cases. When `Pty::spawn`
