@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
-    Action, Config, Error, Key, Keys, Language, Locations, Modifiers, Named, Shortcut, active,
-    expand, keep, load, save, toml,
+    Action, Config, Error, Key, Keys, Language, Locations, Meta, Modifiers, Named, Shortcut,
+    active, expand, keep, load, save, toml,
 };
 
 #[cfg(target_os = "macos")]
@@ -103,6 +103,9 @@ padding = 8.0
 
 [scrollback]
 lines = 10000
+
+[keyboard]
+option-as-meta = \"left\"
 
 [colors]
 foreground = \"#E0E0E0\"
@@ -495,6 +498,94 @@ fn with_rejects_text_for_the_clipboard_read_setting() {
     assert_eq!(
         refused("clipboard.read", "yes"),
         "`clipboard.read` must be true or false"
+    );
+}
+
+#[test]
+fn default_config_makes_the_left_option_key_meta() {
+    assert_eq!(Config::default().option_as_meta, Meta::Left);
+}
+
+#[test]
+fn option_as_meta_codes_are_left_right_both_and_none() {
+    assert_eq!(Meta::ALL.map(Meta::code), ["left", "right", "both", "none"]);
+}
+
+#[test]
+fn option_as_meta_is_read_for_every_code() {
+    for meta in Meta::ALL {
+        assert_eq!(
+            Config::from_toml(&format!("[keyboard]\noption-as-meta = \"{}\"", meta.code()))
+                .unwrap()
+                .option_as_meta,
+            meta
+        );
+    }
+}
+
+#[test]
+fn unknown_option_as_meta_is_rejected() {
+    for value in ["\"Left\"", "\"alt\"", "\"\"", "1", "true", "[\"left\"]"] {
+        assert_eq!(
+            rejected(&format!("[keyboard]\noption-as-meta = {value}")),
+            refusal(
+                2,
+                "`keyboard.option-as-meta` must be \"left\", \"right\", \"both\", or \"none\""
+            )
+        );
+    }
+}
+
+#[test]
+fn unknown_keyboard_key_is_rejected() {
+    assert_eq!(
+        rejected("[keyboard]\noption_as_meta = \"left\""),
+        refusal(2, "unknown key `keyboard.option_as_meta`")
+    );
+}
+
+#[test]
+fn to_toml_writes_option_as_meta_after_the_scrollback() {
+    let config = Config {
+        option_as_meta: Meta::Neither,
+        ..sample()
+    };
+    assert!(
+        config
+            .to_toml()
+            .contains("\n[scrollback]\nlines = 10000\n\n[keyboard]\noption-as-meta = \"none\"\n")
+    );
+}
+
+#[test]
+fn written_option_as_meta_reads_back_as_the_same_config() {
+    for meta in Meta::ALL {
+        let config = Config {
+            option_as_meta: meta,
+            ..sample()
+        };
+        assert_eq!(Config::from_toml(&config.to_toml()), Ok(config));
+    }
+}
+
+#[test]
+fn settings_show_option_as_meta_as_its_code() {
+    assert_eq!(value(&sample(), "keyboard.option-as-meta"), "left");
+}
+
+#[test]
+fn with_reads_option_as_meta() {
+    assert_eq!(
+        changed("keyboard.option-as-meta", "both").option_as_meta,
+        Meta::Both
+    );
+}
+
+#[test]
+fn with_rejects_an_unknown_option_as_meta() {
+    assert_eq!(
+        refused("keyboard.option-as-meta", "middle"),
+        "`keyboard.option-as-meta` must be \"left\", \"right\", \"both\", or \"none\""
     );
 }
 
@@ -1247,6 +1338,7 @@ fn encoded_config_decodes_to_the_same_config() {
         language: Language::Japanese,
         control: true,
         clipboard_read: true,
+        option_as_meta: Meta::Both,
         font_family: "\u{30e1}\u{30a4}\u{30ea}\u{30aa}".to_owned(),
         font_fallback: vec!["IPAGothic".to_owned(), "\u{6587}\u{6cc9}".to_owned()],
         font_size: 15.5,
@@ -1310,6 +1402,17 @@ fn encoded_clipboard_read_setting_decodes_to_the_same_config() {
         ..sample()
     };
     assert_eq!(Config::decode(&config.encode()), Some(config));
+}
+
+#[test]
+fn encoded_option_as_meta_decodes_to_the_same_config() {
+    for meta in Meta::ALL {
+        let config = Config {
+            option_as_meta: meta,
+            ..sample()
+        };
+        assert_eq!(Config::decode(&config.encode()), Some(config));
+    }
 }
 
 #[test]
@@ -1566,6 +1669,7 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
         "window.lines",
         "window.padding",
         "scrollback.lines",
+        "keyboard.option-as-meta",
         "colors.foreground",
         "colors.background",
         "colors.cursor",

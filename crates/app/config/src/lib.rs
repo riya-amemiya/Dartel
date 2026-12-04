@@ -31,6 +31,7 @@ pub const SHADES: [&str; 8] = [
 ];
 const LANGUAGE_CODES: [&str; 2] = ["en", "ja"];
 const LANGUAGE_LOCALES: [Option<&str>; 2] = [None, Some("ja_JP.UTF-8")];
+const META_CODES: [&str; 4] = ["left", "right", "both", "none"];
 const ACTIONS: usize = 33;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -54,11 +55,30 @@ impl Language {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Meta {
+    #[default]
+    Left,
+    Right,
+    Both,
+    Neither,
+}
+
+impl Meta {
+    pub const ALL: [Meta; 4] = [Meta::Left, Meta::Right, Meta::Both, Meta::Neither];
+
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        META_CODES[self as usize]
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub language: Language,
     pub control: bool,
     pub clipboard_read: bool,
+    pub option_as_meta: Meta,
     pub font_family: String,
     pub font_fallback: Vec<String>,
     pub font_size: f64,
@@ -80,6 +100,7 @@ impl Default for Config {
             language: Language::English,
             control: false,
             clipboard_read: false,
+            option_as_meta: Meta::Left,
             font_family: FONT_FAMILY.into(),
             font_fallback: Vec::new(),
             font_size: 13.0,
