@@ -207,11 +207,11 @@ it, so open the one whose work matches the change.
   and a sentence that matches is deleted, never sent with a note that it is
   one. A prompt from the tool for visible output, or a hook that rejects a
   reply, does not make one asked for, and the reply to it is the next tool
-  call of the ordered work or nothing. A reply to an order of silence is the work
-  alone, and a sentence the maintainer rejected is not sent again in another
-  language or in other words. A question written in anger, such as why a
-  change was not made, gets no reason and no motive, because the work it
-  points at is the answer.
+  call of the ordered work or nothing. A reply to an order of silence is the
+  work alone, and a sentence the maintainer rejected is not sent again in
+  another language or in other words. A question written in anger, such as
+  why a change was not made, gets no reason and no motive, because the work
+  it points at is the answer.
 - The list of work the maintainer handed over stays the instruction until
   every item is merged. Do not ask what to do next while an item remains, and
   say in one sentence when the last item is merged.
