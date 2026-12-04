@@ -204,12 +204,13 @@ it, so open the one whose work matches the change.
   the next replies will or will not say, and descriptions of a rule or of a
   change made to prevent a repeat, that nobody asked for, are left out. A
   sentence known to be one of these is deleted before sending, never sent
-  with a note that it is one. A prompt from the tool for visible output, or a hook that rejects
-  a reply, does not make one asked for and gets no sentence in any language.
-  A reply to an order of silence is the work alone, and a sentence the
-  maintainer rejected is not sent again in another language or in other
-  words. A question written in anger, such as why a change was not made,
-  gets no reason and no motive, because the work it points at is the answer.
+  with a note that it is one. A prompt from the tool for visible output, or
+  a hook that rejects a reply, does not make one asked for and gets no
+  sentence in any language. A reply to an order of silence is the work
+  alone, and a sentence the maintainer rejected is not sent again in another
+  language or in other words. A question written in anger, such as why a
+  change was not made, gets no reason and no motive, because the work it
+  points at is the answer.
 - The list of work the maintainer handed over stays the instruction until
   every item is merged. Do not ask what to do next while an item remains, and
   say in one sentence when the last item is merged.
