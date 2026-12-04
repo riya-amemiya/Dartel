@@ -111,6 +111,7 @@ impl App {
     }
 
     pub(super) fn adopt(&mut self, config: Config) {
+        let config = config.tracked(&self.config);
         if let Some(locations) = &self.locations {
             match dartel_config::keep(&config, &locations.state) {
                 Ok(()) => {

@@ -25,7 +25,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use dartel_config::{Action, Config, Locations};
+use dartel_config::{Action, Config, Locations, Parsed};
 use dartel_palette::Usage;
 use dartel_pty::Exit;
 use dartel_render::{Choice, Gpu, Library, Part, Scene, TabState};
@@ -114,6 +114,11 @@ enum Ask {
     Rename {
         id: u64,
         text: String,
+    },
+    Load {
+        path: PathBuf,
+        parsed: Box<Parsed>,
+        keys: Vec<String>,
     },
     Window,
     Paste {

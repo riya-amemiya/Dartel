@@ -15,6 +15,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - A tab whose shell fails stays open with the exit status, so an error that closed the shell can still be read
 - Settings in a settings window with font menus and color pickers, and in a TOML file that is loaded and saved on request, with a load or a change applied to every running Dartel at once
 - A load reports every error of the file at once with its line and the closest known name, and warns about low contrast, fonts that are not installed, and an ignored alpha other than `FF`
+- A load that would replace settings changed in the settings window since the last load or save names them, and the window asks before it applies such a load
 - A program other than the login shell for new tabs, with its arguments, and the directory they start in, in the settings
 - English and Japanese for the menu bar, the settings window, the prompts, the notices, and the warnings, with notices wider than the window wrapped onto more lines
 - A block, bar, or underline cursor, steady or blinking, chosen in the settings and changed by programs with DECSCUSR, which blinks only in the window that has the focus

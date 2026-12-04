@@ -1,7 +1,32 @@
+use std::fmt;
+
 use crate::from_toml::unknown_key;
 use crate::to_toml::{listed, quoted};
 use crate::toml::{self, Table, Value};
 use crate::{Config, Parsed};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub key: String,
+    pub before: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dropped {
+    pub key: String,
+    pub current: String,
+    pub loaded: String,
+}
+
+impl fmt::Display for Dropped {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "the load replaces `{}` = {}, changed in the settings window, with {}",
+            self.key, self.current, self.loaded
+        )
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Form {
@@ -81,6 +106,52 @@ impl Config {
             &mut settings,
         );
         settings
+    }
+
+    #[must_use]
+    pub fn tracked(mut self, previous: &Config) -> Config {
+        let before = previous.settings();
+        let mut changes = previous.changes.clone();
+        for after in self.settings() {
+            let Some(old) = before.iter().find(|setting| setting.key == after.key) else {
+                continue;
+            };
+            if old.value == after.value {
+                continue;
+            }
+            match changes.iter().position(|change| change.key == after.key) {
+                Some(index) if changes[index].before == after.value => {
+                    changes.remove(index);
+                }
+                Some(_) => {}
+                None => changes.push(Change {
+                    key: after.key,
+                    before: old.value.clone(),
+                }),
+            }
+        }
+        self.changes = changes;
+        self
+    }
+
+    #[must_use]
+    pub fn dropped(&self, loaded: &Config) -> Vec<Dropped> {
+        if self.changes.is_empty() {
+            return Vec::new();
+        }
+        let next = loaded.settings();
+        self.settings()
+            .into_iter()
+            .filter(|setting| self.changes.iter().any(|change| change.key == setting.key))
+            .filter_map(|current| {
+                let after = next.iter().find(|setting| setting.key == current.key)?;
+                (after.value != current.value).then(|| Dropped {
+                    current: literal(current.form, &current.value),
+                    loaded: literal(after.form, &after.value),
+                    key: current.key,
+                })
+            })
+            .collect()
     }
 
     pub fn with(&self, key: &str, value: &str) -> Result<Parsed, toml::Error> {

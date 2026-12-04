@@ -2,8 +2,8 @@ use dartel_color::Rgb;
 
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
-    ACTIONS, ARGUMENTS, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES,
-    Language, Ligatures, Meta, Mouse, NAME_BYTES, PADDING, Paste, SCROLLBACK,
+    ACTIONS, ARGUMENTS, CELL, COLUMNS, Change, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE,
+    Hold, LINES, Language, Ligatures, Meta, Mouse, NAME_BYTES, PADDING, Paste, SCROLLBACK,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -98,6 +98,7 @@ mod id {
     pub(super) const LIGATURES: u16 = 27;
     pub(super) const OPTION_AS_META: u16 = 29;
     pub(super) const HIDE_WHILE_TYPING: u16 = 30;
+    pub(super) const CHANGE: u16 = 64;
 }
 
 fn fallback(bytes: &[u8]) -> Option<(Vec<String>, &[u8])> {
@@ -134,6 +135,18 @@ fn arguments(bytes: &[u8]) -> Option<Vec<String>> {
         rest = tail;
     }
     rest.is_empty().then_some(arguments)
+}
+
+fn change(value: &[u8]) -> Option<Change> {
+    let (&length, rest) = value.split_first()?;
+    let (key, before) = rest.split_at_checked(usize::from(length))?;
+    Some(Change {
+        key: str::from_utf8(key)
+            .ok()
+            .filter(|key| !key.is_empty())?
+            .to_owned(),
+        before: str::from_utf8(before).ok()?.to_owned(),
+    })
 }
 
 fn record(bytes: &mut Vec<u8>, id: u16, write: impl FnOnce(&mut Vec<u8>)) {
@@ -352,6 +365,13 @@ fn records(mut bytes: &[u8]) -> Config {
                 &mut config.paste.confirm,
                 fixed(value).and_then(|[byte]| pick(byte, &[false, true])),
             ),
+            id::CHANGE => {
+                if let Some(change) = change(value)
+                    && !config.changes.iter().any(|kept| kept.key == change.key)
+                {
+                    config.changes.push(change);
+                }
+            }
             _ => {}
         }
     }
@@ -425,6 +445,7 @@ fn released(bytes: &[u8]) -> Option<Config> {
         cursor_blink: base.cursor_blink,
         mouse: base.mouse,
         keys: stored.settle(),
+        changes: Vec::new(),
     };
     (FONT_SIZE.contains(&config.font_size)
         && PADDING.contains(&config.padding)
@@ -550,6 +571,15 @@ impl Config {
         record(&mut bytes, id::PASTE_CONFIRM, |value| {
             value.push(u8::from(self.paste.confirm));
         });
+        for change in &self.changes {
+            if let Ok(length) = u8::try_from(change.key.len()) {
+                record(&mut bytes, id::CHANGE, |value| {
+                    value.push(length);
+                    value.extend_from_slice(change.key.as_bytes());
+                    value.extend_from_slice(change.before.as_bytes());
+                });
+            }
+        }
         bytes
     }
 

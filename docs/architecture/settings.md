@@ -129,6 +129,47 @@ flowchart LR
   pointer. `View` reads it as [Input](input.md) describes. `Config` keeps it
   in `Mouse` because clippy pedantic allows a struct at most three `bool`
   fields, and `Config` already has three.
+- `Config::changes` is the record of the settings window, a `Change` for
+  each key that the window changed since the last load or save, with the
+  `Setting::value` it had before its first change, in the order of the first
+  changes. It has no TOML key. `App::adopt` runs `Config::tracked` against
+  `App::config` before it keeps a change of the window, so the record comes
+  from the config in use and not from `Settings::draft`. `tracked` compares
+  `Config::settings` of the two, adds a key whose value changed and that is
+  not on the record, removes a key whose new value equals its value on the
+  record, and keeps the rest. The font size shortcuts set only
+  `Common::font_size`, so they never reach `Config` or the record.
+- `Config::dropped` gives a `Dropped` for each key on the record whose value
+  in a loaded `Config` differs from the value in use, in the order of
+  `Config::settings`, with both values written as TOML literals by
+  `edit::literal`. It compares values, so a file that sets the value in use,
+  or leaves the key at a default equal to it, drops nothing.
+- `dartel_config::read` parses a TOML file into `Parsed` without keeping it,
+  and `dartel_config::load` is `read` and then `keep`. The load prompt calls
+  `read` and `Config::dropped` against `View::config`. With no key, it keeps
+  and applies the `Parsed` at once through `View::apply_load`. Otherwise it
+  holds the `Parsed` and the keys in `Ask::Load` and shows the question of
+  `Words::load_drops`. Enter passes the held `Parsed` to `View::apply_load`
+  without reading the file again, and Escape drops it, so neither the
+  settings nor the state file change. `dartel config load` decodes the
+  state file with `active` before it loads, never asks, and prints a
+  warning for each `Dropped` after the other warnings, with the exit status
+  of a load.
+- A load clears the record, because the `Config` of a file has none. A save,
+  from the subcommand or from the prompt, writes the TOML file and then,
+  when the record is not empty, keeps the config in use with an empty
+  record and notifies the reload sockets, so every running Dartel drops it
+  too. When that keep fails, the subcommand fails after the TOML file was
+  written, and the prompt adds `settings were not kept` to its notices.
+- The state file holds one record with id 64 for each change, after the
+  record of the paste confirmation. Its value is one byte for the length of the key,
+  the key, and then the value before the change, all UTF-8. Id 64 leaves the ids below it to
+  settings. `Config::decode` skips a record whose length byte runs past it,
+  whose key is empty or not UTF-8, or whose value is not UTF-8, and keeps
+  the first record of a key. A file without such a record, including every
+  file that 0.7.2 or an earlier version kept, decodes with an empty record,
+  and a version that reads records but not id 64 skips them as it skips any
+  unknown id.
 
 - `parse` of `dartel-toml` is a single pass over the bytes of the input. Keys and
   unescaped strings borrow from the input. A table is a vector of entries in
@@ -216,9 +257,10 @@ flowchart LR
   most 16 names of 1 to 255 bytes each, so the count and each length fit in
   one byte of the state file.
 - `Config::encode` writes `DARTEL` and the byte 1, a record for each field of
-  `Config` in the order of their ids, a record for each action, and then the
-  records 16 to 19 of the shell settings, 25 to 27 of the cell and the
-  ligatures, and 20 of the paste confirmation. A record
+  `Config` in the order of their ids, a record for each action, the records
+  16 to 19 of the shell settings, the records 25 to 27 of the cell and the
+  ligatures, the record 20 of the paste confirmation, and then a record 64 for
+  each change of the settings window. A record
   is a `u16` id and a `u32` length, both little-endian, and the value. Numbers
   are little-endian, a color is three bytes, the fallback fonts are one byte
   for the count and then a length byte and the UTF-8 bytes of each name, and
@@ -237,6 +279,7 @@ flowchart LR
     hold --> shell["ids 17 to 19, the program, the arguments, and the directory"]
     shell --> cell["ids 25 to 27, the cell height, the cell width, and the ligatures"]
     cell --> confirm["id 20, length 1, paste confirm"]
+    confirm --> change["id 64 for each change of the settings window"]
 ```
 
 - `Config::decode` starts from `Config::upgraded`, the values that a kept
@@ -268,9 +311,10 @@ flowchart LR
 - `Locations::resolve` places the TOML file under `XDG_CONFIG_HOME` and the
   state file under `XDG_STATE_HOME`, with `~/.config` and `~/.local/state` as
   fallbacks on both platforms.
-- `save` and `load` are the only writers. The `dartel config save` and
-  `dartel config load` subcommands and the two prompts in the window call the
-  same functions.
+- `save` is the only writer of the TOML file. The `dartel config save`
+  subcommand and the save prompt call it, `dartel config load` calls `load`,
+  and the load prompt calls `read` and `keep`, the two halves of `load`, so
+  that it can ask between them.
 - A load in a window is applied to every window. Each one rebuilds its
   `Scene` for the font, the fallback fonts, and the padding, sets the palette,
   clipboard reading, and the cursor of every `Term` through

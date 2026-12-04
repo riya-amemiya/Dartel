@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
-    Action, Config, CursorShape, Error, Hold, Issue, Key, Keys, Language, Ligatures, Locations,
-    Meta, Modifiers, Mouse, Named, Parsed, Paste, Shortcut, Warning, active, expand, keep, load,
-    save, toml,
+    Action, Change, Config, CursorShape, Dropped, Error, Hold, Issue, Key, Keys, Language,
+    Ligatures, Locations, Meta, Modifiers, Mouse, Named, Parsed, Paste, Shortcut, Warning, active,
+    expand, keep, load, save, toml,
 };
 
 const MACOS_SHORTCUTS: [&str; 35] = [
@@ -324,6 +324,17 @@ fn changed(key: &str, value: &str) -> Config {
 
 fn refused(key: &str, value: &str) -> String {
     sample().with(key, value).unwrap_err().message
+}
+
+fn change(key: &str, before: &str) -> Change {
+    Change {
+        key: key.to_owned(),
+        before: before.to_owned(),
+    }
+}
+
+fn edit(config: &Config, key: &str, value: &str) -> Config {
+    config.with(key, value).unwrap().config.tracked(config)
 }
 
 #[test]
@@ -2852,6 +2863,10 @@ fn encoded_config_decodes_to_the_same_config() {
             hide_while_typing: false,
         },
         keys: sample().keys,
+        changes: vec![Change {
+            key: "font.size".to_owned(),
+            before: "13".to_owned(),
+        }],
     };
     assert_eq!(Config::decode(&config.encode()), Some(config));
 }
@@ -3530,4 +3545,210 @@ fn error_display_shows_the_cause() {
         Error::from(io::Error::other("disk is full")).to_string(),
         "disk is full"
     );
+}
+
+#[test]
+fn default_config_has_no_changes() {
+    assert_eq!(Config::default().changes, []);
+}
+
+#[test]
+fn from_toml_gives_no_changes() {
+    assert_eq!(parse("[font]\nsize = 14").unwrap().changes, []);
+}
+
+#[test]
+fn tracked_records_a_changed_key_with_its_value_before_the_change() {
+    assert_eq!(
+        edit(&sample(), "font.size", "14").changes,
+        [change("font.size", "13")]
+    );
+}
+
+#[test]
+fn tracked_records_nothing_for_an_unchanged_config() {
+    assert_eq!(sample().tracked(&sample()).changes, []);
+}
+
+#[test]
+fn tracked_keeps_the_first_value_of_a_key_changed_twice() {
+    let once = edit(&sample(), "font.size", "14");
+    assert_eq!(
+        edit(&once, "font.size", "15").changes,
+        [change("font.size", "13")]
+    );
+}
+
+#[test]
+fn tracked_forgets_a_key_changed_back_to_its_first_value() {
+    let once = edit(&sample(), "font.size", "14");
+    assert_eq!(edit(&once, "font.size", "13").changes, []);
+}
+
+#[test]
+fn tracked_adds_a_second_key_after_the_first() {
+    let once = edit(&sample(), "font.size", "14");
+    assert_eq!(
+        edit(&once, "window.columns", "100").changes,
+        [change("font.size", "13"), change("window.columns", "80")]
+    );
+}
+
+#[test]
+fn tracked_starts_from_the_changes_of_the_previous_config() {
+    let previous = Config {
+        changes: vec![change("window.columns", "100")],
+        ..sample()
+    };
+    let draft = sample().with("font.size", "14").unwrap().config;
+    assert_eq!(
+        draft.tracked(&previous).changes,
+        [change("window.columns", "100"), change("font.size", "13")]
+    );
+}
+
+#[test]
+fn tracked_records_a_shortcut_by_its_key() {
+    assert_eq!(
+        edit(&sample(), "keys.paste", "").changes,
+        [change("keys.paste", "ctrl+shift+v")]
+    );
+}
+
+#[test]
+fn dropped_is_empty_without_changes() {
+    let current = Config {
+        columns: 100,
+        ..sample()
+    };
+    assert_eq!(current.dropped(&parse("").unwrap()), []);
+}
+
+#[test]
+fn dropped_lists_a_changed_key_that_the_load_sets_to_another_value() {
+    let current = edit(&sample(), "font.size", "14");
+    assert_eq!(
+        current.dropped(&parse("[font]\nsize = 12").unwrap()),
+        [Dropped {
+            key: "font.size".to_owned(),
+            current: "14".to_owned(),
+            loaded: "12".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn dropped_skips_a_changed_key_that_the_load_sets_to_the_same_value() {
+    let current = edit(&sample(), "font.size", "14");
+    assert_eq!(current.dropped(&parse("[font]\nsize = 14").unwrap()), []);
+}
+
+#[test]
+fn dropped_skips_a_changed_key_that_the_file_leaves_at_the_same_value() {
+    let loaded = Config {
+        columns: 100,
+        ..sample()
+    };
+    let current = edit(&loaded, "window.columns", "80");
+    assert_eq!(current.dropped(&parse("").unwrap()), []);
+}
+
+#[test]
+fn dropped_lists_a_changed_key_that_the_file_leaves_at_another_value() {
+    let current = edit(&sample(), "window.columns", "100");
+    assert_eq!(
+        current.dropped(&parse("").unwrap()),
+        [Dropped {
+            key: "window.columns".to_owned(),
+            current: "100".to_owned(),
+            loaded: "80".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn dropped_skips_a_key_that_the_window_did_not_change() {
+    let current = edit(
+        &Config {
+            columns: 100,
+            ..sample()
+        },
+        "font.size",
+        "14",
+    );
+    assert_eq!(current.dropped(&parse("[font]\nsize = 14").unwrap()), []);
+}
+
+#[test]
+fn dropped_lists_the_keys_in_the_order_of_the_settings() {
+    let current = edit(&edit(&sample(), "window.columns", "100"), "font.size", "14");
+    let keys: Vec<String> = current
+        .dropped(&parse("").unwrap())
+        .into_iter()
+        .map(|dropped| dropped.key)
+        .collect();
+    assert_eq!(keys, ["font.size", "window.columns"]);
+}
+
+#[test]
+fn dropped_writes_text_as_a_toml_string() {
+    let current = edit(&sample(), "font.family", "Window Mono");
+    assert_eq!(
+        current.dropped(&parse("[font]\nfamily = \"Loaded Mono\"").unwrap()),
+        [Dropped {
+            key: "font.family".to_owned(),
+            current: "\"Window Mono\"".to_owned(),
+            loaded: "\"Loaded Mono\"".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn dropped_writes_fallback_fonts_as_a_toml_array() {
+    let current = edit(&sample(), "font.fallback", "IPAGothic, Noto Emoji");
+    assert_eq!(
+        current.dropped(&parse("").unwrap()),
+        [Dropped {
+            key: "font.fallback".to_owned(),
+            current: "[\"IPAGothic\", \"Noto Emoji\"]".to_owned(),
+            loaded: "[]".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn dropped_display_names_the_key_and_both_values() {
+    assert_eq!(
+        Dropped {
+            key: "font.size".to_owned(),
+            current: "14".to_owned(),
+            loaded: "12".to_owned()
+        }
+        .to_string(),
+        "the load replaces `font.size` = 14, changed in the settings window, with 12"
+    );
+}
+
+#[test]
+fn read_returns_the_settings_of_the_file_and_keeps_nothing() {
+    let directory = scratch("read");
+    let file = directory.join("dartel.toml");
+    fs::write(&file, "[window]\ncolumns = 100").unwrap();
+    assert_eq!(dartel_config::read(&file).unwrap().config.columns, 100);
+    assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn load_clears_the_changes_of_the_state_file() {
+    let directory = scratch("load-changes");
+    let (file, state) = (
+        directory.join("dartel.toml"),
+        directory.join("settings.bin"),
+    );
+    keep(&edit(&sample(), "font.size", "14"), &state).unwrap();
+    fs::write(&file, "[font]\nsize = 12").unwrap();
+    load(&file, &state).unwrap();
+    assert_eq!(active(&state).changes, []);
+    fs::remove_dir_all(directory).unwrap();
 }

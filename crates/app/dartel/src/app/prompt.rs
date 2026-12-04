@@ -1,4 +1,5 @@
 use std::iter;
+use std::path::Path;
 
 use dartel_config::{Config, Parsed};
 use winit::event::KeyEvent;
@@ -93,6 +94,10 @@ impl View {
                         self.rename(index, named(&text));
                     }
                 }
+                Some(Ask::Load { path, parsed, .. }) => {
+                    let messages = self.apply_load(&path, *parsed);
+                    self.notify_each(messages);
+                }
                 Some(Ask::Window) => self.close_tabs(),
                 Some(Ask::Paste { id, text, .. }) => {
                     if let Some(index) = self.position(id) {
@@ -118,7 +123,10 @@ impl View {
                     line.push_str(text);
                 }
             }
-            (_, Some(Ask::Close(_) | Ask::Window | Ask::Paste { .. }) | None) => {}
+            (
+                _,
+                Some(Ask::Close(_) | Ask::Load { .. } | Ask::Window | Ask::Paste { .. }) | None,
+            ) => {}
             #[cfg(target_os = "macos")]
             (_, Some(Ask::Quit)) => {}
         }
@@ -127,49 +135,100 @@ impl View {
 
     fn transfer(&mut self, transfer: Transfer, path: &str) {
         let path = dartel_config::expand(path, self.home.as_deref());
-        let words = words(self.config.language);
-        let messages = match (transfer, &self.locations) {
-            (Transfer::Save, _) => vec![match dartel_config::save(&self.config, &path) {
-                Ok(()) => format!("{}{}{}", words.saved[0], path.display(), words.saved[1]),
-                Err(error) => format!("settings were not saved: {error}"),
-            }],
-            (Transfer::Load, Some(locations)) => {
-                match dartel_config::load(&path, &locations.state) {
-                    Ok(Parsed { config, warnings }) => {
-                        if let Some(directory) = locations.state.parent() {
-                            reload::announce(directory);
-                        }
-                        let messages = iter::once(format!(
-                            "{}{}{}",
-                            words.loaded[0],
-                            path.display(),
-                            words.loaded[1]
-                        ))
-                        .chain(
-                            warnings
-                                .iter()
-                                .chain(&config.warnings(&self.scene.names()))
-                                .map(|warning| words.warning(warning)),
-                        )
-                        .collect();
-                        self.request = Some(Request::Apply(Box::new(config)));
-                        messages
-                    }
-                    Err(dartel_config::Error::Toml(errors)) => errors
-                        .iter()
-                        .enumerate()
-                        .map(|(index, error)| match index {
-                            0 => format!("settings were not loaded: {error}"),
-                            _ => error.to_string(),
-                        })
-                        .collect(),
-                    Err(error) => vec![format!("settings were not loaded: {error}")],
-                }
-            }
-            (Transfer::Load, None) => {
+        let messages = match transfer {
+            Transfer::Save => self.save(&path),
+            Transfer::Load if self.locations.is_none() => {
                 vec!["settings were not loaded: the home directory is unknown".to_owned()]
             }
+            Transfer::Load => match dartel_config::read(&path) {
+                Ok(parsed) => {
+                    let keys: Vec<String> = self
+                        .config
+                        .dropped(&parsed.config)
+                        .into_iter()
+                        .map(|dropped| dropped.key)
+                        .collect();
+                    if !keys.is_empty() {
+                        self.confirm(Ask::Load {
+                            path,
+                            parsed: Box::new(parsed),
+                            keys,
+                        });
+                        return;
+                    }
+                    self.apply_load(&path, parsed)
+                }
+                Err(dartel_config::Error::Toml(errors)) => errors
+                    .iter()
+                    .enumerate()
+                    .map(|(index, error)| match index {
+                        0 => format!("settings were not loaded: {error}"),
+                        _ => error.to_string(),
+                    })
+                    .collect(),
+                Err(error) => vec![format!("settings were not loaded: {error}")],
+            },
         };
         self.notify_each(messages);
+    }
+
+    fn save(&mut self, path: &Path) -> Vec<String> {
+        let words = words(self.config.language);
+        if let Err(error) = dartel_config::save(&self.config, path) {
+            return vec![format!("settings were not saved: {error}")];
+        }
+        let mut messages = vec![format!(
+            "{}{}{}",
+            words.saved[0],
+            path.display(),
+            words.saved[1]
+        )];
+        if let Some(locations) = &self.locations
+            && !self.config.changes.is_empty()
+        {
+            let config = Config {
+                changes: Vec::new(),
+                ..self.config.clone()
+            };
+            match dartel_config::keep(&config, &locations.state) {
+                Ok(()) => {
+                    if let Some(directory) = locations.state.parent() {
+                        reload::announce(directory);
+                    }
+                    self.request = Some(Request::Apply(Box::new(config)));
+                }
+                Err(error) => messages.push(format!("settings were not kept: {error}")),
+            }
+        }
+        messages
+    }
+
+    fn apply_load(&mut self, path: &Path, parsed: Parsed) -> Vec<String> {
+        let Some(locations) = &self.locations else {
+            return vec!["settings were not loaded: the home directory is unknown".to_owned()];
+        };
+        if let Err(error) = dartel_config::keep(&parsed.config, &locations.state) {
+            return vec![format!("settings were not loaded: {error}")];
+        }
+        if let Some(directory) = locations.state.parent() {
+            reload::announce(directory);
+        }
+        let words = words(self.config.language);
+        let Parsed { config, warnings } = parsed;
+        let messages = iter::once(format!(
+            "{}{}{}",
+            words.loaded[0],
+            path.display(),
+            words.loaded[1]
+        ))
+        .chain(
+            warnings
+                .iter()
+                .chain(&config.warnings(&self.scene.names()))
+                .map(|warning| words.warning(warning)),
+        )
+        .collect();
+        self.request = Some(Request::Apply(Box::new(config)));
+        messages
     }
 }

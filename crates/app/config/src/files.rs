@@ -137,8 +137,12 @@ pub fn keep(config: &Config, state: &Path) -> io::Result<()> {
     replace(state, &config.encode())
 }
 
+pub fn read(file: &Path) -> Result<Parsed, Error> {
+    Ok(Config::from_toml(&fs::read_to_string(file)?)?)
+}
+
 pub fn load(file: &Path, state: &Path) -> Result<Parsed, Error> {
-    let parsed = Config::from_toml(&fs::read_to_string(file)?)?;
+    let parsed = read(file)?;
     keep(&parsed.config, state)?;
     Ok(parsed)
 }

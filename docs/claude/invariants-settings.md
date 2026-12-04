@@ -1,15 +1,18 @@
 # Invariants of Settings, Shortcuts, and the Menu
 
-- The TOML file is parsed only by `dartel_config::load`. Start-up reads the
+- The TOML file is parsed only by `dartel_config::read`, which
+  `dartel_config::load` calls before it keeps the result. Start-up reads the
   state file through `Config::decode`. The settings window checks a shortcut
   and a typed color code through `Config::with`, which runs a one-key TOML
   document through the section functions of `from_toml`, so the window and a
   load reject the same shortcuts and colors with the same message.
 - The state file is `DARTEL` and the byte 1, followed by one record for each
-  field of `Config` and one for each action. A record is a little-endian
-  `u16` id, a little-endian `u32` length, and that many bytes. A new field of
-  `Config` takes the next unused id in the `id` module of `state.rs`, and an
-  id is never given to another field, even after its own field is removed.
+  setting of `Config`, one for each action, and one for each change of the
+  settings window. A record is a little-endian `u16` id, a little-endian
+  `u32` length, and that many bytes. A new setting takes the next unused id
+  below 64 in the `id` module of `state.rs`, ids from 64 on hold what is not
+  a setting, such as `CHANGE`, and an id is never given to another field,
+  even after its own field is removed.
   `Config::decode` skips a record with an unknown id and the shortcut of an
   unknown action, so a file that a later Dartel kept still reads. A shortcut
   record holds the two bytes of the shortcut and the name of its action from
@@ -84,6 +87,18 @@
   stay in English, and the titles of the macOS menus, which live in
   `menu.rs`. `Form::draw` drains the texture deltas of egui on every path,
   because egui panics on a dropped delta that still holds entries.
+- `Config::changes` records the keys that the settings window changed since
+  the last load or save. Only `App::adopt` adds to it, through
+  `Config::tracked` against `App::config`, so every other path that applies
+  a `Config`, `App::apply`, `App::follow`, and the font size shortcuts, adds
+  nothing. A load keeps the `Config` of the file, which has no changes, and a
+  save keeps the config in use with none, so both clear the record in every
+  running Dartel. `Config::tracked` and `Config::dropped` compare the values
+  of `Config::settings`, so a new setting is tracked without other changes.
+  The load prompt reads the file with `dartel_config::read`, asks through
+  `Ask::Load` while `Config::dropped` is not empty, and keeps nothing until
+  Enter, and `dartel config load` never asks and prints a warning for each
+  `Dropped` without changing its exit status.
 - `App` holds a `Reload` from `App::new` until `App::finish`, or `App::exit`
   on macOS, drops it before the event loop exits. It owns
   `reload-PID.sock` in the directory of the state file, with mode 0600 in a
@@ -94,10 +109,10 @@
   `App::follow` decodes the state file with `dartel_config::active` and runs
   `App::apply` only when the result differs from `App::config`. It writes the
   state file only when `active` rewrites a layout of an earlier version,
-  which no writer that connects leaves. Three writers connect, each after the state file is
-  kept, so a Dartel reads a complete file. `dartel config load` calls
-  `reload::notify`, and `App::adopt` and a load from the prompt in
-  `View::transfer` call `reload::announce`, which runs `notify` on a
+  which no writer that connects leaves. Every writer connects after the state file is
+  kept, so a Dartel reads a complete file. `dartel config load` and
+  `dartel config save` call `reload::notify`, and `App::adopt` and a load or
+  a save from the prompt in `View::transfer` call `reload::announce`, which runs `notify` on a
   `dartel-notify` thread, because a blocking connect waits on Linux while the
   backlog of a live socket is full and the UI thread never waits.
   `App::follow` and `App::apply` never connect, so a change that arrives
