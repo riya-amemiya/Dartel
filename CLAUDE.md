@@ -149,7 +149,8 @@ it, so open the one whose work matches the change.
   caret, the selection it builds, and how it follows rows that arrive while
   it is open, `app/context_menu.rs` the groups of the context menu with and
   without a link and the moves of its highlight past separators and around
-  the ends, `reload.rs` the names of reload sockets and the connections of
+  the ends, `app/keyboard.rs` the line count and the control characters that
+  make a paste ask first, `reload.rs` the names of reload sockets and the connections of
   `notify` and `announce`, which skip the socket of their own process, remove
   a reload socket that refuses, and keep any other file, `words.rs` the text
   of each warning in both languages, whose English matches the line of
