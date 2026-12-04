@@ -202,11 +202,12 @@ it, so open the one whose work matches the change.
   CI or of a pull request among them, causes, motives, excuses, apologies,
   admissions of a mistake, agreement with a complaint, announcements of what
   the next replies will or will not say, and descriptions of a rule or of a
-  change made to prevent a repeat, that nobody asked for, are left out. A
-  sentence known to be one of these is deleted before sending, never sent
-  with a note that it is one. A prompt from the tool for visible output, or
-  a hook that rejects a reply, does not make one asked for and gets no
-  sentence in any language. A reply to an order of silence is the work
+  change made to prevent a repeat, that nobody asked for, are left out.
+  Before sending, every sentence of the reply is checked against this list,
+  and a sentence that matches is deleted, never sent with a note that it is
+  one. A prompt from the tool for visible output, or a hook that rejects a
+  reply, does not make one asked for, and the reply to it is the next tool
+  call of the ordered work or nothing. A reply to an order of silence is the work
   alone, and a sentence the maintainer rejected is not sent again in another
   language or in other words. A question written in anger, such as why a
   change was not made, gets no reason and no motive, because the work it
