@@ -2,7 +2,7 @@ use dartel_color::Rgb;
 
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
-    ACTIONS, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, LINES, Language, Meta,
+    ACTIONS, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES, Language, Meta,
     NAME_BYTES, PADDING, SCROLLBACK,
 };
 
@@ -86,6 +86,7 @@ mod id {
     pub(super) const CURSOR: u16 = 13;
     pub(super) const ANSI: u16 = 14;
     pub(super) const SHORTCUT: u16 = 15;
+    pub(super) const HOLD: u16 = 16;
     pub(super) const CURSOR_SHAPE: u16 = 21;
     pub(super) const CURSOR_BLINK: u16 = 22;
     pub(super) const OPTION_AS_META: u16 = 29;
@@ -295,6 +296,10 @@ fn records(mut bytes: &[u8]) -> Config {
                     stored.take(action, *pair);
                 }
             }
+            id::HOLD => update(
+                &mut config.hold,
+                fixed(value).and_then(|[byte]| pick(byte, &Hold::ALL)),
+            ),
             _ => {}
         }
     }
@@ -352,6 +357,7 @@ fn released(bytes: &[u8]) -> Option<Config> {
         lines: u16::from_le_bytes(*lines),
         padding: f64::from_le_bytes(*padding),
         scrollback: u32::from_le_bytes(*scrollback),
+        hold: base.hold,
         foreground,
         background,
         cursor,
@@ -378,6 +384,7 @@ impl Config {
         Config {
             cursor_shape: CursorShape::Block,
             cursor_blink: false,
+            hold: Hold::Never,
             ..Config::default()
         }
     }
@@ -448,6 +455,9 @@ impl Config {
                 value.extend_from_slice(action.name().as_bytes());
             });
         }
+        record(&mut bytes, id::HOLD, |value| {
+            value.push(self.hold as u8);
+        });
         bytes
     }
 

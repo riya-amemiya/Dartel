@@ -227,6 +227,7 @@ impl View {
             );
         }
         for tab in &self.tabs {
+            tab.session.set_hold(config.hold);
             let mut term = tab.session.term();
             term.set_palette(config.palette());
             term.set_clipboard_read(config.clipboard_read);
@@ -241,5 +242,6 @@ impl View {
         self.config = config;
         self.caret = None;
         self.arrange();
+        self.retitle(self.active);
     }
 }

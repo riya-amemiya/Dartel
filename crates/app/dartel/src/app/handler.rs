@@ -52,7 +52,7 @@ impl ApplicationHandler<Signal> for App {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, signal: Signal) {
         match signal {
             Signal::Wake(id) => self.signal(event_loop, id, View::wake),
-            Signal::Exit(id) => self.signal(event_loop, id, View::close),
+            Signal::Exit(id) => self.signal(event_loop, id, View::end),
             Signal::Control => self.answer(event_loop),
             Signal::Reload => self.follow(),
             #[cfg(target_os = "macos")]

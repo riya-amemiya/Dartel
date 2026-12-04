@@ -7,8 +7,8 @@ use crate::keys::{Action, Fault, KEY_NAMES, MODIFIER_NAMES, Shortcut, chord};
 use crate::to_toml::quoted;
 use crate::toml::{self, Entry, Table, Value};
 use crate::{
-    COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, LANGUAGE_CODES, LINES, Language, Meta,
-    NAME_BYTES, PADDING, Parsed, SCROLLBACK, SHADES, Warning,
+    COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LANGUAGE_CODES, LINES, Language,
+    Meta, NAME_BYTES, PADDING, Parsed, SCROLLBACK, SHADES, Warning,
 };
 
 #[derive(Default)]
@@ -215,6 +215,14 @@ fn shape(section: &str, entry: &Entry<'_>) -> Result<CursorShape, toml::Error> {
     .ok_or_else(|| invalid(section, entry, "\"block\", \"bar\", or \"underline\""))
 }
 
+fn hold(section: &str, entry: &Entry<'_>) -> Result<Hold, toml::Error> {
+    match &entry.value {
+        Value::String(text) => Hold::ALL.into_iter().find(|hold| hold.name() == text),
+        _ => None,
+    }
+    .ok_or_else(|| invalid(section, entry, "\"never\", \"non-zero\", or \"always\""))
+}
+
 fn integer(
     section: &str,
     entry: &Entry<'_>,
@@ -297,6 +305,7 @@ impl Config {
                 "scrollback" => Config::history,
                 "keyboard" => Config::keyboard,
                 "cursor" => Config::cursor,
+                "shell" => Config::shell,
                 "colors" => Config::colors,
                 "keys" => Config::keys,
                 _ => {
@@ -399,6 +408,15 @@ impl Config {
                 "shape" => report.set(&mut self.cursor_shape, shape("cursor.", entry)),
                 "blink" => report.set(&mut self.cursor_blink, boolean("cursor.", entry)),
                 _ => report.fail(unknown("cursor.", entry)),
+            }
+        }
+    }
+
+    fn shell(&mut self, table: &Table<'_>, report: &mut Report) {
+        for entry in table.entries() {
+            match &*entry.key {
+                "hold" => report.set(&mut self.hold, hold("shell.", entry)),
+                _ => report.fail(unknown("shell.", entry)),
             }
         }
     }

@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use dartel_color::Rgb;
 use dartel_config::{
-    Action, Config, CursorShape, Key, Keys, Language, Meta, Modifiers, Named, Shortcut, active,
-    keep,
+    Action, Config, CursorShape, Hold, Key, Keys, Language, Meta, Modifiers, Named, Shortcut,
+    active, keep,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -22,6 +22,7 @@ const SCROLLBACK: u16 = 10;
 const FOREGROUND: u16 = 11;
 const ANSI: u16 = 14;
 const SHORTCUT: u16 = 15;
+const HOLD: u16 = 16;
 const CURSOR_SHAPE: u16 = 21;
 const CURSOR_BLINK: u16 = 22;
 const OPTION_AS_META: u16 = 29;
@@ -170,6 +171,7 @@ fn custom() -> Config {
         lines: 43,
         padding: 2.5,
         scrollback: 250_000,
+        hold: Hold::Never,
         foreground: Rgb::new(1, 2, 3),
         background: Rgb::new(4, 5, 6),
         cursor: Rgb::new(7, 8, 9),
@@ -199,6 +201,13 @@ fn released(config: Config) -> Config {
         option_as_meta: Config::upgraded().option_as_meta,
         keys,
         ..steady(config)
+    }
+}
+
+fn holding() -> Config {
+    Config {
+        hold: Hold::Always,
+        ..custom()
     }
 }
 
@@ -325,7 +334,11 @@ fn assembled(records: &[(u16, Vec<u8>)]) -> Vec<u8> {
 }
 
 fn edited(edit: impl FnOnce(&mut Records)) -> Config {
-    let mut records = records(&custom().encode());
+    edited_from(&custom(), edit)
+}
+
+fn edited_from(config: &Config, edit: impl FnOnce(&mut Records)) -> Config {
+    let mut records = records(&config.encode());
     edit(&mut records);
     Config::decode(&assembled(&records)).unwrap()
 }
@@ -399,7 +412,10 @@ fn encode_writes_the_settings_under_their_ids_and_then_one_record_for_each_actio
             CURSOR_BLINK
         ]
     );
-    assert_eq!(ids[17..], [SHORTCUT; Action::ALL.len()]);
+    assert_eq!(
+        ids[17..17 + Action::ALL.len()],
+        [SHORTCUT; Action::ALL.len()]
+    );
 }
 
 #[test]
@@ -407,6 +423,44 @@ fn encode_writes_the_cursor_shape_and_blinking_as_one_byte_each() {
     let records = records(&custom().encode());
     assert_eq!(records[15], (CURSOR_SHAPE, vec![1]));
     assert_eq!(records[16], (CURSOR_BLINK, vec![1]));
+}
+
+#[test]
+fn encode_writes_the_hold_after_the_shortcuts() {
+    let records = records(&holding().encode());
+    assert_eq!(records[17 + Action::ALL.len()..], [(HOLD, vec![2])]);
+}
+
+#[test]
+fn encoded_hold_decodes_to_the_same_hold() {
+    for hold in Hold::ALL {
+        let config = Config { hold, ..custom() };
+        assert_eq!(Config::decode(&config.encode()), Some(config));
+    }
+}
+
+#[test]
+fn decode_takes_the_upgrade_hold_for_a_byte_that_names_no_hold() {
+    for value in [&[3][..], &[], &[1, 1]] {
+        assert_eq!(
+            edited_from(&holding(), |records| {
+                for record in records.iter_mut().filter(|record| record.0 == HOLD) {
+                    record.1 = value.to_vec();
+                }
+            })
+            .hold,
+            Config::upgraded().hold
+        );
+    }
+}
+
+#[test]
+fn decode_takes_the_upgrade_hold_without_its_record() {
+    assert_eq!(
+        edited_from(&holding(), |records| records
+            .retain(|record| record.0 != HOLD)),
+        custom()
+    );
 }
 
 #[test]
@@ -757,9 +811,11 @@ fn decode_leaves_an_action_without_a_record_unbound_when_another_holds_its_upgra
 }
 
 #[test]
-fn encode_writes_the_fullscreen_shortcut_in_the_last_record() {
+fn encode_writes_the_fullscreen_shortcut_in_the_last_shortcut_record() {
     assert_eq!(
-        records(&custom().encode()).last(),
+        records(&custom().encode())
+            .iter()
+            .rfind(|(id, _)| *id == SHORTCUT),
         Some(&(SHORTCUT, b"\x087fullscreen".to_vec()))
     );
 }

@@ -44,6 +44,15 @@ sequenceDiagram
 - `ended` is set by the reader thread when the PTY closes, before it sends
   `Signal::Exit`, so the threads of the control socket can tell a tab whose
   shell is gone from a live one before the UI thread has removed it.
+- `hold` is the `shell.hold` setting as a byte, which `View::apply` stores in
+  every session after a load, and `held` is a `OnceLock<Exit>`. When the read
+  loop ends, the reader thread calls `Leader::wait`, which blocks in `waitid`
+  with `WEXITED | WNOWAIT` until the shell has exited and returns its status
+  without reaping it, so `Session::close` still reaps it with `try_wait`. When
+  `Hold::keeps` accepts that status, the thread fills `held` before it sets
+  `ended`, so a request thread that sees `ended` also sees the decision.
+  `Session::closing` is `ended` without `held`, and the control socket treats
+  only such a tab as closed.
 
 The parser records an OSC 52 write and an OSC 52 query in `Term`, and
 `Outbox` keeps the last of each for one read, without their order inside

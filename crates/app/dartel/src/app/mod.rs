@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 
 use dartel_config::{Action, Config, Locations};
 use dartel_palette::Usage;
+use dartel_pty::Exit;
 use dartel_render::{Choice, Gpu, Library, Part, Scene, TabState};
 use dartel_term::{Point, Progress, Selection, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
@@ -184,6 +185,7 @@ struct Tab {
     running: bool,
     attention: bool,
     progress: Option<(Progress, Instant)>,
+    exit: Option<Exit>,
 }
 
 struct View {

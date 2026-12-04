@@ -147,6 +147,8 @@ impl Scene {
                     let mark = match overlay.states.get(index) {
                         Some(TabState::Running) => Some(palette.indexed(4)),
                         Some(TabState::Attention) => Some(palette.indexed(3)),
+                        Some(TabState::Exited) => Some(blend(palette.foreground, strip)),
+                        Some(TabState::Failed) => Some(palette.indexed(1)),
                         Some(TabState::Idle) | None => None,
                     };
                     if let Some(color) = mark {

@@ -43,7 +43,7 @@ impl View {
         let tab = &self.tabs[self.active];
         self.confirm(Ask::Rename {
             id: tab.session.id(),
-            text: tab.heading().to_owned(),
+            text: tab.name().to_owned(),
         });
     }
 

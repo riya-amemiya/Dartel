@@ -68,6 +68,16 @@ impl View {
             }
             return;
         }
+        if self.tabs[self.active].exit.is_some() {
+            let modes = self.session().term().modes();
+            if pressed
+                && input::encode(event, self.modifiers, self.config.option_as_meta, modes, 0)
+                    .is_some()
+            {
+                self.close(self.active);
+            }
+            return;
+        }
         if !pressed
             && (self.commanding()
                 || self.action(event).is_some()
@@ -136,7 +146,11 @@ impl View {
             Ime::Commit(text) => {
                 self.preedit.clear();
                 if !self.enter(&text) {
-                    self.session().send(text.into_bytes());
+                    if self.tabs[self.active].exit.is_some() {
+                        self.close(self.active);
+                    } else {
+                        self.session().send(text.into_bytes());
+                    }
                 }
             }
             Ime::Enabled | Ime::Disabled => self.preedit.clear(),

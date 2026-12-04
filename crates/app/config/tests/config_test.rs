@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
-    Action, Config, CursorShape, Error, Key, Keys, Language, Locations, Meta, Modifiers, Named,
-    Parsed, Shortcut, Warning, active, expand, keep, load, save, toml,
+    Action, Config, CursorShape, Error, Hold, Key, Keys, Language, Locations, Meta, Modifiers,
+    Named, Parsed, Shortcut, Warning, active, expand, keep, load, save, toml,
 };
 
 const MACOS_SHORTCUTS: [&str; 34] = [
@@ -114,6 +114,9 @@ option-as-meta = \"left\"
 [cursor]
 shape = \"block\"
 blink = false
+
+[shell]
+hold = \"non-zero\"
 
 [colors]
 foreground = \"#E0E0E0\"
@@ -726,7 +729,7 @@ fn to_toml_writes_the_cursor_settings_after_the_keyboard_settings() {
         ..sample()
     };
     assert!(config.to_toml().contains(
-        "\n[keyboard]\noption-as-meta = \"left\"\n\n[cursor]\nshape = \"bar\"\nblink = true\n\n[colors]\n"
+        "\n[keyboard]\noption-as-meta = \"left\"\n\n[cursor]\nshape = \"bar\"\nblink = true\n\n[shell]\n"
     ));
 }
 
@@ -998,6 +1001,49 @@ fn window_settings_are_read() {
 #[test]
 fn scrollback_lines_are_read() {
     assert_eq!(parse("scrollback.lines = 0").unwrap().scrollback, 0);
+}
+
+#[test]
+fn default_hold_keeps_a_tab_open_after_a_failure() {
+    assert_eq!(Config::default().hold, Hold::NonZero);
+}
+
+#[test]
+fn upgraded_hold_closes_the_tab() {
+    assert_eq!(Config::upgraded().hold, Hold::Never);
+}
+
+#[test]
+fn shell_hold_is_read() {
+    for (text, hold) in [
+        ("never", Hold::Never),
+        ("non-zero", Hold::NonZero),
+        ("always", Hold::Always),
+    ] {
+        assert_eq!(
+            parse(&format!("[shell]\nhold = \"{text}\"")).unwrap().hold,
+            hold
+        );
+    }
+}
+
+#[test]
+fn shell_hold_survives_a_round_trip() {
+    for hold in Hold::ALL {
+        let config = Config {
+            hold,
+            ..Config::default()
+        };
+        assert_eq!(parse(&config.to_toml()), Ok(config));
+    }
+}
+
+#[test]
+fn hold_keeps_the_tab_by_its_value_and_the_success_of_the_shell() {
+    assert_eq!(
+        Hold::ALL.map(|hold| (hold.keeps(true), hold.keeps(false))),
+        [(false, false), (false, true), (true, true)]
+    );
 }
 
 #[test]
@@ -1314,6 +1360,14 @@ fn unknown_scrollback_key_is_rejected() {
 }
 
 #[test]
+fn unknown_shell_key_is_rejected() {
+    assert_eq!(
+        rejected("[shell]\nprogram = \"/bin/sh\""),
+        refusal(2, "unknown key `shell.program`")
+    );
+}
+
+#[test]
 fn unknown_colors_key_is_rejected() {
     assert_eq!(
         rejected("[colors]\nselection = \"#000000\""),
@@ -1434,6 +1488,7 @@ fn section_that_is_not_a_table_is_rejected() {
         "font",
         "window",
         "scrollback",
+        "shell",
         "colors",
         "keys",
     ] {
@@ -1508,6 +1563,19 @@ fn scrollback_lines_outside_the_range_are_rejected() {
         assert_eq!(
             rejected(&format!("scrollback.lines = {lines}")),
             refusal(1, "`scrollback.lines` must be an integer from 0 to 1000000")
+        );
+    }
+}
+
+#[test]
+fn shell_hold_other_than_the_three_values_is_rejected() {
+    for hold in ["\"sometimes\"", "\"Never\"", "\"\"", "1", "true"] {
+        assert_eq!(
+            rejected(&format!("shell.hold = {hold}")),
+            refusal(
+                1,
+                "`shell.hold` must be \"never\", \"non-zero\", or \"always\""
+            )
         );
     }
 }
@@ -2137,6 +2205,7 @@ fn encoded_config_decodes_to_the_same_config() {
         lines: 43,
         padding: 2.5,
         scrollback: 250_000,
+        hold: Hold::Always,
         foreground: Rgb::new(1, 2, 3),
         background: Rgb::new(4, 5, 6),
         cursor: Rgb::new(7, 8, 9),
@@ -2509,6 +2578,7 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
         "keyboard.option-as-meta",
         "cursor.shape",
         "cursor.blink",
+        "shell.hold",
         "colors.foreground",
         "colors.background",
         "colors.cursor",
@@ -2653,6 +2723,24 @@ fn with_reads_a_color() {
         changed("colors.normal.red", "#112233").ansi[1],
         Rgb::new(0x11, 0x22, 0x33)
     );
+}
+
+#[test]
+fn with_reads_a_hold() {
+    assert_eq!(changed("shell.hold", "always").hold, Hold::Always);
+}
+
+#[test]
+fn with_rejects_an_unknown_hold() {
+    assert_eq!(
+        refused("shell.hold", "sometimes"),
+        "`shell.hold` must be \"never\", \"non-zero\", or \"always\""
+    );
+}
+
+#[test]
+fn settings_show_the_hold_without_quotes() {
+    assert_eq!(value(&sample(), "shell.hold"), "non-zero");
 }
 
 #[test]

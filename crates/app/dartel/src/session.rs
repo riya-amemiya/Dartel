@@ -2,15 +2,15 @@ use std::env;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 
 #[cfg(target_os = "macos")]
 use dartel_config::Action;
-use dartel_config::{Config, CursorShape};
-use dartel_pty::{Foreground, Pty, Size, login_shell};
+use dartel_config::{Config, CursorShape, Hold};
+use dartel_pty::{Exit, Foreground, Leader, Pty, Size, login_shell};
 use dartel_term::Term;
 use dartel_vt::Parser;
 use winit::event_loop::EventLoopProxy;
@@ -40,6 +40,8 @@ struct Shared {
     frame_waiting: AtomicBool,
     wake_pending: AtomicBool,
     ended: AtomicBool,
+    hold: AtomicU8,
+    held: OnceLock<Exit>,
     baseline: AtomicU64,
 }
 
@@ -80,18 +82,21 @@ impl Shared {
             frame_waiting: AtomicBool::new(false),
             wake_pending: AtomicBool::new(false),
             ended: AtomicBool::new(false),
+            hold: AtomicU8::new(Hold::Never as u8),
+            held: OnceLock::new(),
             baseline: AtomicU64::new(UNSENT),
         }
     }
 
     fn running(&self, term: &Term) -> bool {
-        term.running() || self.foreground.busy()
+        !self.ended.load(Ordering::Acquire) && (term.running() || self.foreground.busy())
     }
 }
 
 fn pump(
     id: u64,
     mut reader: File,
+    leader: Leader,
     shared: &Shared,
     input: &Sender<Vec<u8>>,
     proxy: &EventLoopProxy<Signal>,
@@ -130,6 +135,11 @@ fn pump(
             let _ = proxy.send_event(Signal::Wake(id));
         }
     }
+    if let Some(exit) = leader.wait()
+        && Hold::ALL[usize::from(shared.hold.load(Ordering::Acquire))].keeps(exit.success())
+    {
+        let _ = shared.held.set(exit);
+    }
     shared.ended.store(true, Ordering::Release);
     let _ = proxy.send_event(Signal::Exit(id));
 }
@@ -163,7 +173,10 @@ impl Session {
         term.set_cell_size(cell[0], cell[1]);
         term.set_clipboard_read(config.clipboard_read);
         style_cursor(&mut term, config);
-        let shared = Arc::new(Shared::new(term, pty.foreground()?));
+        let shared = Arc::new(Shared {
+            hold: AtomicU8::new(config.hold as u8),
+            ..Shared::new(term, pty.foreground()?)
+        });
         let (input, pending) = mpsc::channel::<Vec<u8>>();
         let mut writer = pty.writer()?;
         thread::Builder::new()
@@ -176,10 +189,11 @@ impl Session {
                 }
             })?;
         let reader = pty.reader()?;
+        let leader = pty.leader();
         thread::Builder::new().name("dartel-read".into()).spawn({
             let shared = Arc::clone(&shared);
             let input = input.clone();
-            move || pump(id, reader, &shared, &input, &proxy)
+            move || pump(id, reader, leader, &shared, &input, &proxy)
         })?;
         Ok(Session {
             id,
@@ -199,6 +213,27 @@ impl Session {
 
     pub fn ended(&self) -> bool {
         self.shared.ended.load(Ordering::Acquire)
+    }
+
+    pub fn closing(&self) -> bool {
+        self.ended() && self.held().is_none()
+    }
+
+    pub fn held(&self) -> Option<Exit> {
+        self.shared.held.get().copied()
+    }
+
+    pub fn set_hold(&self, hold: Hold) {
+        self.shared.hold.store(hold as u8, Ordering::Release);
+    }
+
+    pub fn report(&self, text: &str) {
+        let mut term = self.term();
+        let start = if term.cursor().column > 0 { "\r\n" } else { "" };
+        Parser::new().advance(
+            &mut *term,
+            format!("\x1b(B\x0f\x1b[0m{start}\x1b[7m {text} \x1b[0m\x1b[?25l").as_bytes(),
+        );
     }
 
     pub fn handle(&self) -> Handle {
@@ -276,6 +311,14 @@ impl Handle {
 
     pub fn ended(&self) -> bool {
         self.shared.ended.load(Ordering::Acquire)
+    }
+
+    pub fn closing(&self) -> bool {
+        self.ended() && self.held().is_none()
+    }
+
+    pub fn held(&self) -> Option<Exit> {
+        self.shared.held.get().copied()
     }
 }
 
