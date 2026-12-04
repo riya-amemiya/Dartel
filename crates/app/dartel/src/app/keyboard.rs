@@ -11,17 +11,28 @@ use crate::input;
 impl View {
     pub(super) fn paste(&mut self) {
         if let Some(text) = clipboard::read() {
-            if self.palette.is_none()
-                && self.ask.is_none()
-                && let Some(Mode::Search(search)) = &mut self.tabs[self.active].mode
-            {
-                search
-                    .query
-                    .extend(text.chars().filter(|character| !character.is_control()));
-                self.find();
-            } else {
-                self.type_text(&text);
-            }
+            self.paste_text(&text);
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub(super) fn paste_primary(&mut self) {
+        if let Some(text) = clipboard::read_primary() {
+            self.paste_text(&text);
+        }
+    }
+
+    fn paste_text(&mut self, text: &str) {
+        if self.palette.is_none()
+            && self.ask.is_none()
+            && let Some(Mode::Search(search)) = &mut self.tabs[self.active].mode
+        {
+            search
+                .query
+                .extend(text.chars().filter(|character| !character.is_control()));
+            self.find();
+        } else {
+            self.type_text(text);
         }
     }
 

@@ -96,16 +96,16 @@ Dartel/
 │   │           │   ├── copy_mode.rs # Copy mode, its caret, keys, and selection
 │   │           │   ├── draw.rs   # Redraw of a window and the time of its next frame
 │   │           │   ├── handler.rs # ApplicationHandler of winit
-│   │           │   ├── keyboard.rs # Key events, IME, paste, dropped files
-│   │           │   ├── mouse.rs  # Pointer and its shape, link hover, mouse reports, wheel, clicks on the tab bar, long press on a tab
+│   │           │   ├── keyboard.rs # Key events, IME, paste of the clipboard and of the primary selection, dropped files
+│   │           │   ├── mouse.rs  # Pointer and its shape, link hover, mouse reports, wheel, clicks on the tab bar, long press on a tab, middle click paste
 │   │           │   ├── prompt.rs # Prompts that save and load the settings with a notice for each error or warning of a load, rename a tab, and ask before closing
 │   │           │   ├── search.rs # Search prompt
-│   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy
+│   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy, the primary selection on Linux
 │   │           │   ├── shortcuts.rs # Match of a key event with the shortcut of an action
 │   │           │   ├── tabs.rs   # Tabs of a window, their order, labels, and states
 │   │           │   ├── view.rs   # Creation of a window, resize, zoom, focus
 │   │           │   └── windows.rs # App, its windows, the menu bar, the context menu of macOS, the settings window
-│   │           ├── clipboard.rs  # Clipboard through the platform commands, the thread that runs OSC 52 writes and queries in order
+│   │           ├── clipboard.rs  # Clipboard and the primary selection of Linux through the platform commands, the thread that runs OSC 52 writes and queries and primary selection writes in order
 │   │           ├── control/      # Control socket
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   └── link.rs   # Listener and request threads, the lines of list

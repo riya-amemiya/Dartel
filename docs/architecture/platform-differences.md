@@ -6,6 +6,7 @@
 | wgpu backend | Metal | Vulkan or GLES |
 | Default font family | Menlo, then Monaco | DejaVu Sans Mono, then Liberation Mono |
 | Clipboard | `pbpaste`, `pbcopy`, both with `LC_ALL=en_US.UTF-8` | `wl-paste` and `wl-copy`, then `xclip` |
+| Primary selection | None | Set when a selection ends, through `wl-copy --primary`, then `xclip -selection primary`, and pasted with the middle button |
 | `LANG` of the shell without any locale variable, in English | `en_US.UTF-8` | Left unset |
 | Default shortcut modifier | Command | Ctrl+Shift |
 | Default full screen shortcut | Control+Command+F | Ctrl+Shift+F11 |

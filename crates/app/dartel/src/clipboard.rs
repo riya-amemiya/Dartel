@@ -14,10 +14,22 @@ const READERS: &[&[&str]] = &[
     &["xclip", "-selection", "clipboard", "-out"],
 ];
 
+#[cfg(not(target_os = "macos"))]
+const PRIMARY_READERS: &[&[&str]] = &[
+    &["wl-paste", "--primary", "--no-newline"],
+    &["xclip", "-selection", "primary", "-out"],
+];
+
 #[cfg(target_os = "macos")]
 const WRITERS: &[&[&str]] = &[&["pbcopy"]];
 #[cfg(not(target_os = "macos"))]
 const WRITERS: &[&[&str]] = &[&["wl-copy"], &["xclip", "-selection", "clipboard", "-in"]];
+
+#[cfg(not(target_os = "macos"))]
+const PRIMARY_WRITERS: &[&[&str]] = &[
+    &["wl-copy", "--primary"],
+    &["xclip", "-selection", "primary", "-in"],
+];
 
 #[cfg(target_os = "macos")]
 const ENVIRONMENT: &[(&str, &str)] = &[("LC_ALL", "en_US.UTF-8")];
@@ -26,6 +38,8 @@ const ENVIRONMENT: &[(&str, &str)] = &[];
 
 pub enum Job {
     Write(String),
+    #[cfg(not(target_os = "macos"))]
+    Select(String),
     Query(ClipboardQuery, Sender<Vec<u8>>),
 }
 
@@ -36,17 +50,30 @@ pub fn submit(job: Job) {
         let (sender, receiver) = mpsc::channel();
         let _ = thread::Builder::new()
             .name("dartel-clipboard".into())
-            .spawn(move || work(&receiver, read, write));
+            .spawn(move || work(&receiver, read, put));
         sender
     });
     let _ = jobs.send(job);
 }
 
-fn work(jobs: &Receiver<Job>, read: impl Fn() -> Option<String>, write: impl Fn(&str) -> bool) {
+#[cfg(not(target_os = "macos"))]
+pub fn select(text: String) {
+    submit(Job::Select(text));
+}
+
+fn work(
+    jobs: &Receiver<Job>,
+    read: impl Fn() -> Option<String>,
+    write: impl Fn(&[&[&str]], &str) -> bool,
+) {
     for job in jobs {
         match job {
             Job::Write(text) => {
-                write(&text);
+                write(WRITERS, &text);
+            }
+            #[cfg(not(target_os = "macos"))]
+            Job::Select(text) => {
+                write(PRIMARY_WRITERS, &text);
             }
             Job::Query(query, input) => {
                 let _ = input.send(query.reply(&read().unwrap_or_default()));
@@ -56,7 +83,16 @@ fn work(jobs: &Receiver<Job>, read: impl Fn() -> Option<String>, write: impl Fn(
 }
 
 pub fn read() -> Option<String> {
-    READERS.iter().find_map(|command| {
+    take(READERS)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn read_primary() -> Option<String> {
+    take(PRIMARY_READERS)
+}
+
+fn take(commands: &[&[&str]]) -> Option<String> {
+    commands.iter().find_map(|command| {
         Command::new(command[0])
             .args(&command[1..])
             .envs(ENVIRONMENT.iter().copied())
@@ -70,7 +106,11 @@ pub fn read() -> Option<String> {
 }
 
 pub fn write(text: &str) -> bool {
-    WRITERS.iter().any(|command| {
+    put(WRITERS, text)
+}
+
+fn put(commands: &[&[&str]], text: &str) -> bool {
+    commands.iter().any(|command| {
         Command::new(command[0])
             .args(&command[1..])
             .envs(ENVIRONMENT.iter().copied())
@@ -96,7 +136,7 @@ mod tests {
     use dartel_term::{ClipboardQuery, Term};
     use dartel_vt::Parser;
 
-    use super::{Job, work};
+    use super::{Job, WRITERS, work};
 
     fn query(input: &str) -> ClipboardQuery {
         let mut term = Term::new(1, 5, 100);
@@ -118,8 +158,12 @@ mod tests {
                 calls.borrow_mut().push("read".to_owned());
                 clipboard.map(str::to_owned)
             },
-            |text| {
-                calls.borrow_mut().push(format!("write {text}"));
+            |commands, text| {
+                calls.borrow_mut().push(if commands == WRITERS {
+                    format!("write {text}")
+                } else {
+                    format!("select {text}")
+                });
                 true
             },
         );
@@ -129,6 +173,12 @@ mod tests {
     #[test]
     fn write_job_writes_its_text() {
         assert_eq!(run(vec![Job::Write("hi".to_owned())], None), ["write hi"]);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn select_job_writes_its_text_to_the_primary_selection_only() {
+        assert_eq!(run(vec![Job::Select("hi".to_owned())], None), ["select hi"]);
     }
 
     #[test]

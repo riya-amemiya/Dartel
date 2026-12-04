@@ -3,8 +3,9 @@
 Each tab owns one session, and one session runs three threads. The reader
 thread parses output straight into the shared `Term`, so no byte is copied into
 a channel between the PTY and the parser. One `dartel-clipboard` thread,
-started at the first OSC 52 write or query and shared by every session, runs
-the clipboard work of all of them.
+started at the first OSC 52 write or query, or on Linux at the first
+selection, and shared by every session, runs the clipboard work of all of
+them and the writes of the primary selection.
 
 ```mermaid
 sequenceDiagram
@@ -22,6 +23,7 @@ sequenceDiagram
     UI->>Term: lock, compose the scene, reset damage
     UI->>UI: draw
     Read->>Clip: OSC 52 write and query jobs, in that order
+    UI->>Clip: primary selection jobs, Linux only
     Clip->>Write: the clipboard as an OSC 52 reply
     UI->>Write: key, mouse, and paste bytes
     Write->>Shell: input bytes to the PTY
@@ -61,6 +63,16 @@ reader thread nor the UI thread waits for the platform command. The UI
 thread has no part in OSC 52, so neither a write nor a reply waits for a
 frame. The reply is written whenever the clipboard thread sends it, so a
 reply to a later query in the same output can reach the shell first.
+
+On Linux, the end of a selection in a window submits a `Job::Select` with
+its text through `clipboard::select`, and the clipboard thread writes it with
+the commands of `PRIMARY_WRITERS`, `wl-copy --primary` and then
+`xclip -selection primary`. The UI thread therefore never waits for those
+commands while the user selects, and a selection made after an OSC 52 write
+reaches the primary selection after that write ran. The Paste shortcut and a
+middle click read with `clipboard::read` and `clipboard::read_primary` on
+the UI thread, because the text goes to the shell or the search prompt of
+that key or click.
 
 The UI thread sleeps in `ControlFlow::Wait`. It switches to
 `ControlFlow::WaitUntil` only while a cursor blink, a synchronized-update
