@@ -46,6 +46,15 @@ flowchart LR
   value are both `Meta::Left`, the Option key that earlier versions made
   Meta. Every platform parses, keeps, and writes it, and only macOS reads it,
   as [Input](input.md) describes.
+- `Config::cursor_shape` is `[cursor] shape`, `"block"`, `"bar"`, or
+  `"underline"`, and a record of one byte, the index in `CursorShape::ALL`.
+  `Config::cursor_blink` is `[cursor] blink`, a boolean, and a record of one
+  byte, `0` or `1`. Both are a steady block for a fresh install and as the
+  upgrade value, the cursor of earlier versions. `Session::spawn` and
+  `View::apply` pass them to `Term::set_default_cursor` through
+  `session::style_cursor`, which maps the `CursorShape` of `dartel-config` to
+  the one of `dartel-term`, because `dartel-config` does not depend on
+  `dartel-term`.
 
 - `parse` of `dartel-toml` is a single pass over the bytes of the input. Keys and
   unescaped strings borrow from the input. A table is a vector of entries in
@@ -87,7 +96,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     header["DARTEL 01"] --> language["id 1, length 1, language"]
-    language --> more["ids 2 to 14 and 29, one for each other field"]
+    language --> more["ids 2 to 14, 21, 22, and 29, one for each other field"]
     more --> paste["id 15, length 7, modifiers, key, paste"]
     paste --> actions["id 15 for each other action"]
 ```
@@ -119,9 +128,10 @@ flowchart LR
   `dartel config load` subcommands and the two prompts in the window call the
   same functions.
 - A load in a window is applied to every window. Each one rebuilds its
-  `Scene` for the font, the fallback fonts, and the padding, sets the palette
-  and clipboard reading of every `Term` through `Term::set_palette` and
-  `Term::set_clipboard_read`, on macOS sets the Option keys that are Meta
+  `Scene` for the font, the fallback fonts, and the padding, sets the palette,
+  clipboard reading, and the cursor of every `Term` through
+  `Term::set_palette`, `Term::set_clipboard_read`, and
+  `Term::set_default_cursor`, on macOS sets the Option keys that are Meta
   when they changed, and resizes every session. It
   replaces `View::config`, and the next key event reads the new shortcuts from
   it. `App` keeps the loaded `Config` too, so windows opened later use it.

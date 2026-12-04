@@ -51,6 +51,10 @@ fn cursor(term: &Term) -> (usize, usize) {
     (term.cursor().line, term.cursor().column)
 }
 
+fn styled(term: &Term) -> (CursorShape, bool) {
+    (term.cursor().shape, term.cursor().blinking)
+}
+
 fn style_at(term: &Term, line: usize, column: usize) -> Style {
     term.style(term.grid().row(line).cells()[column].style())
 }
@@ -1231,6 +1235,61 @@ fn cursor_style_sets_shape_and_blinking() {
     feed(&mut term, "\x1b[2 q\x1b[9 q");
     assert_eq!(term.cursor().shape, CursorShape::Block);
     assert!(!term.cursor().blinking);
+}
+
+#[test]
+fn default_cursor_is_a_steady_block() {
+    assert_eq!(styled(&term(1, 5)), (CursorShape::Block, false));
+}
+
+#[test]
+fn cursor_style_zero_without_a_default_cursor_is_a_steady_block() {
+    assert_eq!(
+        styled(&fed(1, 5, "\x1b[5 q\x1b[0 q")),
+        (CursorShape::Block, false)
+    );
+}
+
+#[test]
+fn default_cursor_applies_at_once_to_a_cursor_that_has_the_earlier_default() {
+    let mut term = term(1, 5);
+    term.set_default_cursor(CursorShape::Bar, true);
+    assert_eq!(styled(&term), (CursorShape::Bar, true));
+}
+
+#[test]
+fn default_cursor_keeps_a_cursor_that_a_program_set() {
+    let mut term = fed(1, 5, "\x1b[4 q");
+    term.set_default_cursor(CursorShape::Bar, true);
+    assert_eq!(styled(&term), (CursorShape::Underline, false));
+}
+
+#[test]
+fn cursor_style_zero_returns_to_the_default_cursor() {
+    let mut term = term(1, 5);
+    term.set_default_cursor(CursorShape::Underline, true);
+    feed(&mut term, "\x1b[2 q");
+    assert_eq!(styled(&term), (CursorShape::Block, false));
+    feed(&mut term, "\x1b[ q");
+    assert_eq!(styled(&term), (CursorShape::Underline, true));
+}
+
+#[test]
+fn full_reset_returns_to_the_default_cursor() {
+    let mut term = term(1, 5);
+    term.set_default_cursor(CursorShape::Bar, false);
+    feed(&mut term, "\x1b[3 q\x1bc");
+    assert_eq!(styled(&term), (CursorShape::Bar, false));
+    feed(&mut term, "\x1b[0 q");
+    assert_eq!(styled(&term), (CursorShape::Bar, false));
+}
+
+#[test]
+fn blink_mode_reports_the_blinking_of_the_default_cursor() {
+    let mut term = term(1, 5);
+    term.set_default_cursor(CursorShape::Block, true);
+    feed(&mut term, "\x1b[?12$p");
+    assert_eq!(reply(&mut term), "\x1b[?12;1$y");
 }
 
 #[test]

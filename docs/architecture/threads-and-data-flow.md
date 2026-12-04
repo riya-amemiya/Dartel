@@ -68,6 +68,16 @@ timeout, a notice, the next frame of a running animation on the screen, or the
 next scroll of a selecting drag past the text is pending. A frame is skipped
 while the application holds synchronized update mode, for at most 150 ms.
 
+The blink of the cursor is timed in `View`, because `Term` has no clock.
+Each frame sets `View::blinking` only while the window has the focus and the
+cursor of the active tab is visible and blinking, from `cursor.blink` or from
+the program in the tab, and `View::deadline` asks for the next half period of
+500 ms only while it is set. A frame at that deadline rebuilds no line of the
+`Scene`, because the cursor is an overlay drawn over the cached lines, so it
+only appends the cursor quad or leaves it out. A steady cursor, a hidden
+cursor, and a window without the focus ask for no frame, and an idle window
+sleeps.
+
 A key press that is sent to the shell requests no frame by itself. The echo
 comes back through the reader thread, and its `Signal::Wake` draws the one
 frame that shows it. The key press requests a frame only when it changes

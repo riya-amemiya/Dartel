@@ -51,6 +51,7 @@ impl Term {
     }
 
     pub(crate) fn reset(&mut self) {
+        let (shape, blinking) = (self.base_shape, self.base_blink);
         *self = Term {
             outbox: Outbox {
                 title_changed: !self.title.is_empty(),
@@ -65,5 +66,6 @@ impl Term {
                 self.base_palette.clone(),
             )
         };
+        self.set_default_cursor(shape, blinking);
     }
 }

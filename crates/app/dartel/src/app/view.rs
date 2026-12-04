@@ -15,7 +15,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::{CursorIcon, UserAttentionType, Window, WindowAttributes};
 
 use super::{Common, View};
-use crate::session::{Session, Signal};
+use crate::session::{Session, Signal, style_cursor};
 
 #[cfg(target_os = "macos")]
 fn option_as_alt(meta: Meta) -> winit::platform::macos::OptionAsAlt {
@@ -218,6 +218,7 @@ impl View {
             let mut term = tab.session.term();
             term.set_palette(config.palette());
             term.set_clipboard_read(config.clipboard_read);
+            style_cursor(&mut term, &config);
         }
         #[cfg(target_os = "macos")]
         if config.option_as_meta != self.config.option_as_meta {

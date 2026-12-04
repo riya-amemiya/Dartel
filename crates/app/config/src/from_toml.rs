@@ -5,8 +5,8 @@ use dartel_color::Rgb;
 use crate::keys::{Action, Fault, Shortcut, chord};
 use crate::toml::{self, Entry, Table, Value};
 use crate::{
-    COLUMNS, Config, FALLBACK_NAMES, FONT_SIZE, LINES, Language, Meta, NAME_BYTES, PADDING,
-    SCROLLBACK, SHADES,
+    COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, LINES, Language, Meta, NAME_BYTES,
+    PADDING, SCROLLBACK, SHADES,
 };
 
 fn shortcut(section: &str, entry: &Entry<'_>) -> Result<Option<Shortcut>, toml::Error> {
@@ -98,6 +98,16 @@ fn meta(section: &str, entry: &Entry<'_>) -> Result<Meta, toml::Error> {
     .ok_or_else(|| invalid(section, entry, "\"left\", \"right\", \"both\", or \"none\""))
 }
 
+fn shape(section: &str, entry: &Entry<'_>) -> Result<CursorShape, toml::Error> {
+    match &entry.value {
+        Value::String(text) => CursorShape::ALL
+            .into_iter()
+            .find(|shape| shape.name() == text),
+        _ => None,
+    }
+    .ok_or_else(|| invalid(section, entry, "\"block\", \"bar\", or \"underline\""))
+}
+
 fn integer(
     section: &str,
     entry: &Entry<'_>,
@@ -162,6 +172,7 @@ impl Config {
                 "window" => self.window(table("", entry)?)?,
                 "scrollback" => self.history(table("", entry)?)?,
                 "keyboard" => self.keyboard(table("", entry)?)?,
+                "cursor" => self.cursor(table("", entry)?)?,
                 "colors" => self.colors(table("", entry)?)?,
                 "keys" => self.keys(table("", entry)?)?,
                 _ => return Err(unknown("", entry)),
@@ -239,6 +250,17 @@ impl Config {
             match &*entry.key {
                 "option-as-meta" => self.option_as_meta = meta("keyboard.", entry)?,
                 _ => return Err(unknown("keyboard.", entry)),
+            }
+        }
+        Ok(())
+    }
+
+    fn cursor(&mut self, table: &Table<'_>) -> Result<(), toml::Error> {
+        for entry in table.entries() {
+            match &*entry.key {
+                "shape" => self.cursor_shape = shape("cursor.", entry)?,
+                "blink" => self.cursor_blink = boolean("cursor.", entry)?,
+                _ => return Err(unknown("cursor.", entry)),
             }
         }
         Ok(())

@@ -37,3 +37,8 @@
   sorts after the table, and not an `Option<i64>`.
 - The NEON and SSE2 implementations of `scan::printable_run` return the same
   value as the scalar one for every input.
+- `Term::base_shape` and `Term::base_blink` hold the cursor of the settings.
+  DECSCUSR 0 and `Term::reset` return to them, and `Term::reset` carries them
+  over the new `Term` it builds. `Term::set_default_cursor` moves the cursor
+  to the new values only while it still has the earlier ones, so a cursor
+  that a program set survives a change of the settings.

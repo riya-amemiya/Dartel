@@ -38,6 +38,13 @@
   on the UI thread.
 - Every tab is resized with the window, and `Scene::invalidate` runs when the
   active tab changes, because `Scene` caches the rows of one `Term`.
+- The blink of the cursor lives in `View`, because `Term` has no clock.
+  `View::redraw` sets `View::blinking` only while the window has the focus
+  and the cursor of the active tab is visible and blinking, and
+  `View::deadline` asks for the next blink only while it is set, so a steady
+  cursor or a window without the focus draws no frame for the cursor. A blink
+  marks no damage and rebuilds no line, because the cursor is an overlay over
+  the cached lines of `Scene`.
 - `View::labels`, `View::states`, and `View::progress` hold one entry per
   tab, `View::arrange` rebuilds them after a tab opens or closes, and
   `View::shift` rotates them with `View::tabs` when a tab moves, because

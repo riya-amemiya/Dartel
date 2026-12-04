@@ -11,12 +11,12 @@ dartel config load [FILE]
 
 `dartel config load` also reaches every Dartel that is running, whether it runs in one of their tabs or in another terminal, and each of them applies the kept result to all of its windows at once, as a load in a window does. A load from the prompt in a window and a change in the settings window reach every other running Dartel the same way. Each running Dartel listens on a socket of its own, `reload-PID.sock` in the directory of the kept result, where `PID` is its process id. Only the user can read and write the socket and the directory, which Dartel creates when it is missing. The command, or the Dartel that kept a load or a change, connects to every such socket other than its own after the result is kept. A connection carries no data and only tells that Dartel to read the kept result again, and Dartel changes nothing when it is the same as the settings in use. A Dartel that applies a result this way neither keeps it again nor connects to any socket, so nothing goes back and forth between two of them. The file of a socket whose Dartel is gone is removed, and a socket that cannot be reached never fails the load or the change. When a Dartel cannot open its socket, for example because the path is longer than a Unix socket path can be, it prints the reason to standard error at start and keeps its settings until a load or a change in one of its own windows or the next start. Dartel removes its socket file when it exits.
 
-In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the colors, the shortcuts, clipboard reading, and the Option keys that are Meta to every open window at once. The scrollback limit applies to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
+In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+L on Linux, open a prompt with the default path. Enter confirms and Escape cancels. A load in a window applies the font, the fallback fonts, the padding, the cursor, the colors, the shortcuts, clipboard reading, and the Option keys that are Meta to every open window at once. The scrollback limit applies to tabs opened after the load, and the window size applies to windows opened after the load. Windows opened after the load use the loaded settings.
 
 Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so does Settings… in the Dartel menu. It shows every key below as a control, except `keyboard.option-as-meta`, which it shows only on macOS.
 
-- The language, Option as Meta, and the font family are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button.
-- The control socket and clipboard reading are checkboxes.
+- The language, Option as Meta, the font family, and the cursor shape are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button.
+- The control socket, clipboard reading, and the blinking of the cursor are checkboxes.
 - Claude Code skill under General has an Export button. It writes a Claude Code skill that describes the `dartel` subcommands to `.claude/skills/dartel/SKILL.md` in the directory named by `HOME`, creates the directories that are missing, and replaces the file when it exists, so pressing the button again puts back the text of the running Dartel. Under the button, the window shows the path it wrote, or the error in English. The button changes no setting.
 - The sizes and the scrollback limit are number fields that change by dragging or by typing.
 - Each color is a swatch that opens a color picker, with a field beside it that holds its hex code. A code typed into the field, such as `#212733`, applies when Enter is pressed or the field loses focus. A code that a load would refuse shows the same message at the bottom of the window, and the field goes back to the color in use.
@@ -53,6 +53,10 @@ lines = 10000
 
 [keyboard]
 option-as-meta = "left"
+
+[cursor]
+shape = "block"
+blink = false
 
 [colors]
 foreground = "#E0E0E0"
@@ -129,10 +133,14 @@ fullscreen = "cmd+ctrl+f"
 | `window.padding` | 0 to 64 | 8 |
 | `scrollback.lines` | 0 to 1000000 | 10000 |
 | `keyboard.option-as-meta` | `"left"`, `"right"`, `"both"`, or `"none"`, the Option keys that are Meta on macOS, as described in [Keyboard](keyboard.md). Linux keeps it and ignores it | `"left"` |
+| `cursor.shape` | `"block"`, `"bar"`, or `"underline"` | `"block"` |
+| `cursor.blink` | `true` blinks the cursor, `false` keeps it steady | `false` |
 | `colors.*` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored | The values above |
 | `keys.*` | A shortcut as described in [Shortcuts](shortcuts.md), or `""` for none | The values above on macOS, with `ctrl+shift` in place of `cmd` on Linux, except `fullscreen`, which is `ctrl+shift+f11` there |
 
 A program in a tab copies text to the clipboard with `OSC 52 ; c ; base64 ST`, whatever the setting. A program asks for the clipboard with `OSC 52 ; c ; ? ST`. While `clipboard.read` is `true`, Dartel answers from the system clipboard with `OSC 52 ; c ; base64 ST`, whatever selection the query names, where the base64 holds the clipboard text in UTF-8 and the answer ends with BEL when the query ended with BEL. The base64 is empty when the clipboard is empty or cannot be read. While the setting is `false`, a query gets no answer. It is `false` by default because any program that runs in a tab, including one on a remote host reached over ssh, can read what the user copied while it is `true`.
+
+`cursor.shape` and `cursor.blink` give the cursor of a tab when it starts. A program in the tab can change both with `CSI Ps SP q`, where 1 and 2 ask for a block, 3 and 4 for an underline, and 5 and 6 for a bar, an odd number blinking and an even one steady, and can start and stop the blinking with `CSI ? 12 h` and `CSI ? 12 l`. `CSI 0 SP q` and a full reset with `ESC c` return to the settings. A change of the settings reaches at once every open tab whose cursor still has the earlier settings, and a tab whose program set another cursor keeps it until the program sets one again. The cursor blinks every 500 ms only while the window has the focus, and a key press shows it again and restarts the blinking. A window without the focus draws a steady hollow block.
 
 `window.padding` is the space between the grid and every edge of the window. When the height of the window is not a whole number of lines, half of the height left over goes above the grid and the rest below it.
 
