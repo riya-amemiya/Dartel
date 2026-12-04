@@ -42,6 +42,16 @@ run, so the settings files stay out of the real home directory. Running on
 macOS itself, with Metal, the system fonts, `pbcopy`, and the IME, cannot be
 checked this way.
 
+`xdotool click --repeat 2 --delay 120 1` over a tab opens the prompt with its
+title, and `xdotool mousemove` onto the right end of a tab or of the bar
+shows the close button or the new tab button for a click. `import` leaves
+the pointer out of a capture, so its shape was checked with
+`ffmpeg -f x11grab -draw_mouse 1 -grab_x X -grab_y Y -video_size 80x60 -i :99 -frames:v 1 pointer.png`,
+which draws it. Giving the offset as `:99+X,Y` failed there. Running with
+`WINIT_X11_SCALE_FACTOR=2` doubles the size of the window and its cells, so
+shrink the window with `xdotool windowsize` when it is wider than the
+virtual screen.
+
 The control subcommands were checked against that window from a shell outside
 it. A Unix socket path holds at most 108 bytes on Linux, so when `HOME` is a
 long scratch path, set `XDG_STATE_HOME` to a short scratch directory instead

@@ -12,7 +12,7 @@ use dartel_term::Modes;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::Modifiers;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
-use winit::window::{UserAttentionType, Window, WindowAttributes};
+use winit::window::{CursorIcon, UserAttentionType, Window, WindowAttributes};
 
 use super::{Common, View};
 use crate::session::{Session, Signal};
@@ -100,6 +100,10 @@ impl View {
             seen: Instant::now(),
             pointer: PhysicalPosition::new(0.0, 0.0),
             present: false,
+            spot: None,
+            hover: None,
+            icon: CursorIcon::Default,
+            tapped: None,
             wheel: 0.0,
             pressed: None,
             swallowed: 0,

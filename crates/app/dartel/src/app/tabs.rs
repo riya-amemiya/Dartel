@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use dartel_pty::Size;
-use dartel_render::{Scene, TabState, tab_at};
+use dartel_render::{Part, Scene, TabState};
 use dartel_term::{Modes, Progress, Term};
 use winit::dpi::PhysicalSize;
 
@@ -173,6 +173,7 @@ impl View {
         self.states = self.tabs.iter().map(Tab::state).collect();
         self.progress = self.tabs.iter().map(Tab::shown).collect();
         self.find();
+        self.skim();
     }
 
     pub(super) fn wake(&mut self, index: usize) {
@@ -214,7 +215,10 @@ impl View {
     pub(super) fn shift(&mut self) {
         let count = self.tabs.len();
         let from = self.active;
-        let to = tab_at(self.pointer.x, count, self.size.width).unwrap_or(count - 1);
+        let to = match self.scene.part_at(self.pointer.x, count, self.size.width) {
+            Some(Part::Tab(index) | Part::Close(index)) => index,
+            Some(Part::New) | None => count - 1,
+        };
         if to == from {
             return;
         }
@@ -238,7 +242,7 @@ impl View {
 
     pub(super) fn close(&mut self, index: usize) {
         let session = self.tabs.remove(index).session;
-        if matches!(self.ask, Some(Ask::Close(id)) if id == session.id()) {
+        if matches!(self.ask, Some(Ask::Close(id) | Ask::Rename { id, .. }) if id == session.id()) {
             self.ask = None;
         }
         session.close();

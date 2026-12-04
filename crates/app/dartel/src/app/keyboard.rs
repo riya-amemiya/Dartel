@@ -100,7 +100,9 @@ impl View {
             return true;
         }
         match (&mut self.ask, &mut self.tabs[self.active].mode) {
-            (Some(Ask::Path { path, .. }), _) => path.push_str(text),
+            (Some(Ask::Path { path: line, .. } | Ask::Rename { text: line, .. }), _) => {
+                line.push_str(text);
+            }
             (None, Some(Mode::Search(search))) => {
                 search.query.push_str(text);
                 self.find();

@@ -65,11 +65,11 @@ Dartel/
 │   │   │       │   ├── drawn.rs  # Masks of box drawing characters, block elements, and Powerline arrows
 │   │   │       │   ├── emoji.rs  # Emoji sequences
 │   │   │       │   ├── frame.rs  # Scene::compose, pictures, selection, search matches, links, cursor, scroll thumb
-│   │   │       │   ├── glyphs.rs # Glyph cache, atlas placement, underline masks, tab state dot
+│   │   │       │   ├── glyphs.rs # Glyph cache, atlas placement, underline masks, tab state dot, cross and rounded square of the tab bar buttons
 │   │   │       │   ├── ligature.rs # Ligatures
 │   │   │       │   ├── paint.rs  # Colors of a style, quads
 │   │   │       │   ├── rows.rs   # Scene::compose_rows and Scene::compose_row
-│   │   │       │   ├── tabs.rs   # Tab bar and progress lines
+│   │   │       │   ├── tabs.rs   # Tab bar, its close and new tab buttons, the part under a pixel, progress lines
 │   │   │       │   └── text.rs   # Labels, sticky line, command palette
 │   │   │       └── shader.wgsl   # Vertex and fragment shader
 │   │   └── dartel/               # dartel, the binary crate
@@ -94,8 +94,8 @@ Dartel/
 │   │           │   ├── draw.rs   # Redraw of a window and the time of its next frame
 │   │           │   ├── handler.rs # ApplicationHandler of winit
 │   │           │   ├── keyboard.rs # Key events, IME, paste, dropped files
-│   │           │   ├── mouse.rs  # Pointer, link hover, mouse reports, wheel, long press on a tab
-│   │           │   ├── prompt.rs # Prompts that save and load the settings
+│   │           │   ├── mouse.rs  # Pointer and its shape, link hover, mouse reports, wheel, clicks on the tab bar, long press on a tab
+│   │           │   ├── prompt.rs # Prompts that save and load the settings, rename a tab, and ask before closing
 │   │           │   ├── search.rs # Search prompt
 │   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy
 │   │           │   ├── shortcuts.rs # Match of a key event with the shortcut of an action

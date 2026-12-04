@@ -24,15 +24,23 @@ impl View {
             tab.expire();
             *shown = tab.shown();
         }
-        let link = (self.present && self.commanding())
-            .then(|| self.hovered())
-            .flatten();
+        let link = (self.present
+            && self.commanding()
+            && self.scene.over_text(self.pointer.x, self.pointer.y))
+        .then(|| self.hovered())
+        .flatten();
         let tab = &mut self.tabs[self.active];
         let banner = match (&self.ask, &tab.mode, &self.notice) {
             (Some(Ask::Path { transfer, path }), _, _) => Some(format!(
                 "{}{}{}",
                 transfer.prompt(&self.config),
                 path,
+                self.preedit
+            )),
+            (Some(Ask::Rename { text, .. }), _, _) => Some(format!(
+                "{}{}{}",
+                words(self.config.language).tab_title,
+                text,
                 self.preedit
             )),
             (Some(Ask::Close(_)), _, _) => {
@@ -58,7 +66,7 @@ impl View {
             .palette
             .as_ref()
             .map(|palette| format!("{}{}", palette.query, self.preedit));
-        let (clear, bell, caret) =
+        let (clear, bell, caret, modes) =
             {
                 let mut term = tab.session.frame();
                 if term.modes().contains(Modes::SYNC_UPDATE)
@@ -117,6 +125,7 @@ impl View {
                         states: &self.states,
                         progress: &self.progress,
                         active: self.active,
+                        hover: self.hover,
                         width: self.size.width,
                         picker: self.palette.as_ref().zip(query.as_deref()).map(
                             |(palette, query)| Picker {
@@ -137,9 +146,11 @@ impl View {
                         .map_or((term.cursor().line, term.cursor().column), |query| {
                             (0, picker_caret(term.cols(), query))
                         }),
+                    term.modes(),
                 )
             };
         self.deliver(bell);
+        self.aim(link.is_some(), self.reports(modes));
         if self.caret != Some(caret) {
             self.caret = Some(caret);
             let origin = self.scene.cell_origin(caret.0, caret.1);

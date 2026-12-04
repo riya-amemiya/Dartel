@@ -8,7 +8,7 @@ Text printed inside an OSC 8 link is underlined. A click with Command on macOS, 
 
 A `file://` link or URL whose host is empty, `localhost`, or the host name of this machine opens as a path. Dartel decodes the percent-encoded bytes of the path and opens the file or directory only when it exists. A `file://` URL with another host, and a URL with any other scheme, goes to `open` or `xdg-open` as it is.
 
-While Command on macOS, or Ctrl+Shift on Linux, is held, the cells of what a click would open under the pointer are shaded and underlined in the bright blue of the palette, so the extent of a link, a URL, or a path shows before the click. Nothing is shaded where a click would open nothing.
+While Command on macOS, or Ctrl+Shift on Linux, is held, the cells of what a click would open under the pointer are shaded and underlined in the bright blue of the palette, so the extent of a link, a URL, or a path shows before the click, and the pointer turns into a pointing hand. Nothing is shaded where a click would open nothing, and the pointer stays the text cursor there.
 
 ## dartel grep
 

@@ -74,6 +74,48 @@ fn disc(diameter: u32) -> Vec<u8> {
         .collect()
 }
 
+fn rounded(side: u32, radius: f32) -> Vec<u8> {
+    let inner = side as f32 / 2.0 - radius;
+    (0..side)
+        .flat_map(|y| {
+            (0..side).map(move |x| {
+                let reach = |at: u32| (at as f32 + 0.5 - side as f32 / 2.0).abs() - inner;
+                let (u, v) = (reach(x), reach(y));
+                let distance = u.max(0.0).hypot(v.max(0.0)) + u.max(v).min(0.0) - radius;
+                ((0.5 - distance).clamp(0.0, 1.0) * f32::from(u8::MAX)).round() as u8
+            })
+        })
+        .collect()
+}
+
+pub(super) fn matched(size: u32, stroke: u32) -> u32 {
+    size.saturating_sub((size ^ stroke) & 1)
+}
+
+pub(super) fn weight(metrics: Metrics) -> u32 {
+    ((metrics.height + 8) / 16).max(metrics.stroke).max(1)
+}
+
+fn cross(side: u32, thickness: f32) -> Vec<u8> {
+    let (length, half) = (side as f32, thickness / 2.0);
+    let reach = (length - 2.0 * half).max(0.0);
+    (0..side)
+        .flat_map(|y| {
+            (0..side).map(move |x| {
+                let (u, v) = (x as f32 + 0.5 - half, y as f32 + 0.5 - half);
+                let distance = [(u, v), (u, reach - v)]
+                    .map(|(u, v)| {
+                        let along = f32::midpoint(u, v).clamp(0.0, reach);
+                        (u - along).hypot(v - along)
+                    })
+                    .into_iter()
+                    .fold(f32::INFINITY, f32::min);
+                ((half + 0.5 - distance).clamp(0.0, 1.0) * f32::from(u8::MAX)).round() as u8
+            })
+        })
+        .collect()
+}
+
 fn mask(pattern: Pattern, size: [u32; 2], thickness: u32) -> Vec<u8> {
     (0..size[1])
         .flat_map(|y| (0..size[0]).map(move |x| coverage(pattern, x, y, size, thickness)))
@@ -92,6 +134,8 @@ impl Scene {
         self.seen = Seen::default();
         self.patterns = [None; 3];
         self.dot = None;
+        self.cross = None;
+        self.pad = None;
         self.pen = [0; 2];
         self.shelf = 0;
         self.patches.clear();
@@ -231,12 +275,43 @@ impl Scene {
         self.dot = Some(glyph);
         Some(glyph)
     }
+
+    pub(super) fn cross(&mut self) -> Option<Glyph> {
+        if let Some(cached) = self.cross {
+            return Some(cached);
+        }
+        let metrics = self.fonts.metrics();
+        let stroke = weight(metrics);
+        let side = matched(metrics.height / 2, stroke).clamp(3, ATLAS_SIZE);
+        let glyph = Glyph {
+            origin: self.place([side; 2], rgba(cross(side, (stroke as f32).max(1.5))))?,
+            size: [side as u16; 2],
+            ..Glyph::default()
+        };
+        self.cross = Some(glyph);
+        Some(glyph)
+    }
+
+    pub(super) fn pad(&mut self) -> Option<Glyph> {
+        if let Some(cached) = self.pad {
+            return Some(cached);
+        }
+        let metrics = self.fonts.metrics();
+        let side = matched(metrics.height * 15 / 16, weight(metrics)).clamp(3, ATLAS_SIZE);
+        let glyph = Glyph {
+            origin: self.place([side; 2], rgba(rounded(side, side as f32 / 4.0)))?,
+            size: [side as u16; 2],
+            ..Glyph::default()
+        };
+        self.pad = Some(glyph);
+        Some(glyph)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::tests::column;
-    use super::{Metrics, Pattern, band, disc, mask};
+    use super::{Metrics, Pattern, band, cross, disc, mask, matched, rounded, weight};
 
     fn metrics(width: u32, height: u32, underline: i32, stroke: u32) -> Metrics {
         Metrics {
@@ -317,5 +392,103 @@ mod tests {
     fn disc_fades_at_its_edge() {
         let pixels = disc(9);
         assert!(pixels[2 * 9] > 0 && pixels[2 * 9] < 255);
+    }
+
+    #[test]
+    fn cross_is_opaque_on_both_diagonals() {
+        let pixels = cross(9, 1.0);
+        assert!((0..9).all(|i| pixels[i * 9 + i] == 255 && pixels[i * 9 + 8 - i] == 255));
+    }
+
+    #[test]
+    fn cross_is_empty_at_the_middle_of_each_edge() {
+        let pixels = cross(9, 1.0);
+        assert_eq!(
+            [
+                pixels[4],
+                pixels[4 * 9],
+                pixels[4 * 9 + 8],
+                pixels[8 * 9 + 4]
+            ],
+            [0, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn cross_is_symmetric_across_both_axes() {
+        let pixels = cross(10, 3.0);
+        let at = |x: usize, y: usize| pixels[y * 10 + x];
+        assert!(
+            (0..10).all(|y| (0..10).all(|x| at(x, y) == at(9 - x, y) && at(x, y) == at(x, 9 - y)))
+        );
+    }
+
+    #[test]
+    fn cross_of_a_thicker_stroke_covers_more() {
+        let coverage = |pixels: Vec<u8>| pixels.iter().map(|&alpha| u32::from(alpha)).sum::<u32>();
+        assert!(coverage(cross(16, 1.5)) > coverage(cross(16, 1.0)));
+    }
+
+    #[test]
+    fn rounded_square_is_opaque_along_the_middle_of_each_edge() {
+        let pixels = rounded(15, 4.0);
+        assert_eq!(
+            [
+                pixels[7],
+                pixels[7 * 15],
+                pixels[7 * 15 + 14],
+                pixels[14 * 15 + 7]
+            ],
+            [255, 255, 255, 255]
+        );
+    }
+
+    #[test]
+    fn rounded_square_is_empty_at_the_corners() {
+        let pixels = rounded(15, 4.0);
+        assert_eq!(
+            [pixels[0], pixels[14], pixels[14 * 15], pixels[14 * 15 + 14]],
+            [0, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn rounded_square_is_symmetric_across_both_axes() {
+        let pixels = rounded(16, 4.0);
+        let at = |x: usize, y: usize| pixels[y * 16 + x];
+        assert!(
+            (0..16)
+                .all(|y| (0..16).all(|x| at(x, y) == at(15 - x, y) && at(x, y) == at(x, 15 - y)))
+        );
+    }
+
+    #[test]
+    fn rounded_square_fades_on_its_corner_curve() {
+        let pixels = rounded(15, 4.0);
+        assert!(pixels[15 + 1] > 0 && pixels[15 + 1] < 255);
+    }
+
+    #[test]
+    fn control_weight_grows_with_the_cell_height() {
+        assert_eq!(
+            (
+                weight(metrics(8, 16, 13, 1)),
+                weight(metrics(15, 30, 24, 1))
+            ),
+            (1, 2)
+        );
+    }
+
+    #[test]
+    fn control_weight_is_at_least_the_stroke_of_the_font() {
+        assert_eq!(weight(metrics(8, 16, 13, 3)), 3);
+    }
+
+    #[test]
+    fn size_takes_the_parity_of_the_stroke() {
+        assert_eq!(
+            (matched(8, 1), matched(9, 1), matched(8, 2), matched(9, 2)),
+            (7, 9, 8, 8)
+        );
     }
 }
