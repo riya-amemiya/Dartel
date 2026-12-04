@@ -16,6 +16,7 @@ pub struct Words {
     #[cfg(target_os = "macos")]
     pub quit_running: &'static str,
     pub no_output: &'static str,
+    pub missing_directory: [&'static str; 2],
     pub open_link: &'static str,
     pub copy_link: &'static str,
     pub exit_code: [&'static str; 2],
@@ -152,6 +153,10 @@ const ENGLISH: Words = Words {
     #[cfg(target_os = "macos")]
     quit_running: "a command is running, Enter quits Dartel and kills it, Escape cancels",
     no_output: "this command printed nothing",
+    missing_directory: [
+        "`shell.directory` ",
+        " does not exist, the tab started in the home directory",
+    ],
     open_link: "Open Link",
     copy_link: "Copy Link",
     exit_code: [
@@ -314,6 +319,10 @@ const JAPANESE: Words = Words {
     #[cfg(target_os = "macos")]
     quit_running: "\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{5b9f}\u{884c}\u{4e2d}\u{3067}\u{3059}\u{3002}Enter \u{3067} Dartel \u{3068}\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{3092}\u{7d42}\u{4e86}\u{3001}Esc \u{3067}\u{53d6}\u{308a}\u{6d88}\u{3057}",
     no_output: "\u{3053}\u{306e}\u{30b3}\u{30de}\u{30f3}\u{30c9}\u{306e}\u{51fa}\u{529b}\u{306f}\u{3042}\u{308a}\u{307e}\u{305b}\u{3093}",
+    missing_directory: [
+        "`shell.directory` \u{306e} ",
+        " \u{306f}\u{5b58}\u{5728}\u{3057}\u{307e}\u{305b}\u{3093}\u{3002}\u{30db}\u{30fc}\u{30e0}\u{30c7}\u{30a3}\u{30ec}\u{30af}\u{30c8}\u{30ea}\u{3067}\u{30bf}\u{30d6}\u{3092}\u{958b}\u{304d}\u{307e}\u{3057}\u{305f}",
+    ],
     open_link: "\u{30ea}\u{30f3}\u{30af}\u{3092}\u{958b}\u{304f}",
     copy_link: "\u{30ea}\u{30f3}\u{30af}\u{3092}\u{30b3}\u{30d4}\u{30fc}",
     exit_code: [

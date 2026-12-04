@@ -146,10 +146,16 @@ fn pump(
     let _ = proxy.send_event(Signal::Exit(id));
 }
 
-fn launch(directory: Option<PathBuf>, id: u64, socket: Option<&Path>, config: &Config) -> Command {
-    let directory = directory
-        .filter(|directory| directory.is_dir())
-        .or_else(|| config.start_directory(env::var_os("HOME").map(PathBuf::from).as_deref()));
+fn launch(
+    directory: Option<PathBuf>,
+    id: u64,
+    socket: Option<&Path>,
+    config: &Config,
+) -> (Command, bool) {
+    let home = env::var_os("HOME").map(PathBuf::from);
+    let directory = directory.filter(|directory| directory.is_dir());
+    let missing = directory.is_none() && config.missing_directory(home.as_deref());
+    let directory = directory.or_else(|| config.start_directory(home.as_deref()));
     let executable = env::current_exe().ok();
     let lang = config.language.locale();
     let mut command = if config.program.is_empty() {
@@ -165,7 +171,7 @@ fn launch(directory: Option<PathBuf>, id: u64, socket: Option<&Path>, config: &C
         )
     };
     command.args(&config.arguments);
-    command
+    (command, missing)
 }
 
 impl Session {
@@ -177,8 +183,8 @@ impl Session {
         socket: Option<&Path>,
         config: &Config,
         proxy: EventLoopProxy<Signal>,
-    ) -> io::Result<Session> {
-        let command = launch(directory, id, socket, config);
+    ) -> io::Result<(Session, bool)> {
+        let (command, missing) = launch(directory, id, socket, config);
         let name = command.get_program().to_owned();
         let pty = match Pty::spawn(command, size) {
             Ok(pty) => pty,
@@ -215,12 +221,15 @@ impl Session {
             let input = input.clone();
             move || pump(id, reader, leader, &shared, &input, &proxy)
         })?;
-        Ok(Session {
-            id,
-            shared,
-            pty,
-            input,
-        })
+        Ok((
+            Session {
+                id,
+                shared,
+                pty,
+                input,
+            },
+            missing,
+        ))
     }
 
     pub fn id(&self) -> u64 {
