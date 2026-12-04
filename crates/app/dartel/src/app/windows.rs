@@ -7,7 +7,7 @@ use std::thread::JoinHandle;
 
 #[cfg(target_os = "macos")]
 use dartel_config::Action;
-use dartel_config::{Config, Locations};
+use dartel_config::{Config, FONT_SIZE, Locations};
 use dartel_render::Library;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 
@@ -27,13 +27,14 @@ impl App {
         let (caller, calls) = mpsc::channel();
         let mut app = App {
             proxy,
-            config,
-            locations,
-            library: Some(library),
             common: Rc::new(Common {
                 spawned: Cell::new(0),
                 socket: RefCell::new(None),
+                font_size: Cell::new(config.font_size),
             }),
+            config,
+            locations,
+            library: Some(library),
             views: Vec::new(),
             settings: None,
             calls,
@@ -63,6 +64,9 @@ impl App {
     }
 
     fn apply(&mut self, config: Config) {
+        if config.font_size.to_bits() != self.config.font_size.to_bits() {
+            self.common.font_size.set(config.font_size);
+        }
         for view in &mut self.views {
             view.apply(config.clone());
         }
@@ -117,6 +121,15 @@ impl App {
         }
     }
 
+    fn zoom(&mut self, size: f64) {
+        self.common
+            .font_size
+            .set(size.clamp(*FONT_SIZE.start(), *FONT_SIZE.end()));
+        for view in &mut self.views {
+            view.zoom();
+        }
+    }
+
     pub(super) fn view(
         &mut self,
         event_loop: &ActiveEventLoop,
@@ -151,6 +164,7 @@ impl App {
                 }
             },
             Request::Apply(config) => self.apply(*config),
+            Request::Zoom(size) => self.zoom(size),
             Request::Settings => self.open_settings(event_loop, index),
             #[cfg(target_os = "macos")]
             Request::Quit => self.exit(event_loop),

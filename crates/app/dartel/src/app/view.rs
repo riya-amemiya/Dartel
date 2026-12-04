@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use dartel_config::{Config, FONT_SIZE, Locations};
+use dartel_config::{Config, Locations};
 use dartel_render::{Gpu, Library, Scene};
 use dartel_term::Modes;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -33,12 +33,12 @@ fn attributes() -> WindowAttributes {
         .with_inner_size(LogicalSize::new(800.0, 520.0))
 }
 
-fn scene(library: Library, config: &Config, scale: f64) -> Option<Scene> {
+fn scene(library: Library, config: &Config, size: f64, scale: f64) -> Option<Scene> {
     Scene::new(
         library,
         &config.font_family,
         &config.font_fallback,
-        (config.font_size * scale) as f32,
+        (size * scale) as f32,
         (config.padding * scale).round() as i32,
     )
 }
@@ -61,6 +61,7 @@ impl View {
                 .join()
                 .map_err(|_| "the system fonts could not be read")?,
             &config,
+            common.font_size.get(),
             scale,
         )
         .ok_or("no usable font was found")?;
@@ -78,7 +79,6 @@ impl View {
             gpu,
             scene,
             proxy,
-            base_size: config.font_size,
             config,
             locations,
             home: env::var_os("HOME").map(PathBuf::from),
@@ -129,8 +129,7 @@ impl View {
             .map(|(_, path)| PathBuf::from(path))
     }
 
-    pub(super) fn zoom(&mut self, size: f64) {
-        self.config.font_size = size.clamp(*FONT_SIZE.start(), *FONT_SIZE.end());
+    pub(super) fn zoom(&mut self) {
         self.caret = None;
         self.rescale(self.window.scale_factor());
     }
@@ -146,7 +145,7 @@ impl View {
 
     pub(super) fn rescale(&mut self, scale: f64) {
         self.scene.rescale(
-            (self.config.font_size * scale) as f32,
+            (self.common.font_size.get() * scale) as f32,
             (self.config.padding * scale).round() as i32,
         );
         self.resize(self.window.inner_size());
@@ -183,23 +182,20 @@ impl View {
         self.window.request_redraw();
     }
 
-    pub(super) fn apply(&mut self, mut config: Config) {
-        let size = config.font_size;
-        if size.to_bits() == self.base_size.to_bits() {
-            config.font_size = self.config.font_size;
-        }
+    pub(super) fn apply(&mut self, config: Config) {
+        let size = self.common.font_size.get();
         let scale = self.window.scale_factor();
         if config.font_family != self.config.font_family
             || config.font_fallback != self.config.font_fallback
         {
-            if let Some(scene) = scene(Library::load(), &config, scale) {
+            if let Some(scene) = scene(Library::load(), &config, size, scale) {
                 self.scene = scene;
             }
         } else if config.font_size.to_bits() != self.config.font_size.to_bits()
             || config.padding.to_bits() != self.config.padding.to_bits()
         {
             self.scene.rescale(
-                (config.font_size * scale) as f32,
+                (size * scale) as f32,
                 (config.padding * scale).round() as i32,
             );
         }
@@ -208,7 +204,6 @@ impl View {
             term.set_palette(config.palette());
             term.set_clipboard_read(config.clipboard_read);
         }
-        self.base_size = size;
         self.config = config;
         self.caret = None;
         self.arrange();

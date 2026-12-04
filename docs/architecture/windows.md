@@ -2,7 +2,8 @@
 
 `App` holds a list of `View`s, one per window. A `View` owns its window, its
 `Gpu`, its `Scene`, its tabs, and the state of its prompts, notices, IME
-preedit, pointer, and font size, so nothing of one window changes another.
+preedit, and pointer, so nothing of one window changes another. The font size
+is the one value that every window shares.
 
 ```mermaid
 flowchart TD
@@ -15,6 +16,7 @@ flowchart TD
     handle --> request{"View request set"}
     request -- "Window" --> create["App creates a View from App config"]
     request -- "Apply" --> apply["App applies the config to every View and keeps it"]
+    request -- "Zoom" --> zoom["App sets the shared font size and rescales every View"]
     request -- "Settings" --> open["App opens or focuses the settings window"]
     request -- "Quit" --> exit["App::exit closes every tab and exits the event loop"]
     leave["Signal Quit from Quit Dartel, macOS only"] --> any{"A busy tab in any View"}
@@ -32,7 +34,9 @@ flowchart TD
 - Session ids come from one counter in the `Rc<Common>` that `App` hands to
   every `View`, so an id names one session in the whole process, and `App`
   finds the tab of a signal by its id across all windows. `Common` also holds
-  the path of the open control socket for the shells of new tabs.
+  the path of the open control socket for the shells of new tabs, and the font
+  size in use, which a `View` reads whenever it builds or rescales its
+  `Scene`.
 - `View::seen` is the time the window was created or last gained the focus,
   and `dartel open` without a known session picks the window where it is
   latest.
@@ -42,15 +46,21 @@ flowchart TD
 - The new-window shortcut requests a window that starts in the directory
   `View::directory` gives for the active tab, the rule a new tab uses. `App`
   builds the `View` from its own `Config`, so the window has the size in cells
-  of the settings and the font size of the settings.
+  of the settings, and its `Scene` takes the font size in use from `Common`.
 - A settings load requests `Apply` with the loaded `Config`, and a change in
   the settings window returns its `Config` to `App`, which first writes it to
   the state file through `dartel_config::keep`. Both end in `App::apply`, which
   runs `View::apply` on every window, gives the `Config` to the settings
   window, and replaces its own `Config`, which later windows start from.
-- `View::apply` keeps the font size that a zoom shortcut set in the window
-  while the font size of the settings stays the same, so a color or a shortcut
-  change leaves every zoom alone.
+- A font size shortcut requests `Zoom` with the new size. `App::zoom` clamps
+  it to the range of `font.size`, puts it in `Common::font_size`, and runs
+  `View::zoom` on every window, which rescales its `Scene` and resizes its
+  sessions. `View::config` keeps `font.size` of the settings, which
+  `Action::ZoomReset` requests, so the zoomed size never reaches the state
+  file, a save, or the settings window.
+- `App::apply` replaces `Common::font_size` only when the `font.size` of the
+  new `Config` differs from its own, so a color or a shortcut change leaves
+  the zoom alone, and a new `font.size` sets every window to it.
 - The close request of a window runs `View::close_window`, which calls
   `Session::running` for every tab of the window, so a command in a tab that
   is not active counts. When one is busy, `Ask::Window` puts the question on
