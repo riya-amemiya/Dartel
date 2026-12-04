@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use dartel_color::Rgb;
 use dartel_config::{
-    Action, Change, Config, CursorShape, Hold, Key, Keys, Language, Ligatures, Meta, Modifiers,
-    Mouse, Named, Paste, Shortcut, active, keep,
+    Action, Ambiguous, Change, Config, CursorShape, Hold, Key, Keys, Language, Ligatures, Meta,
+    Modifiers, Mouse, Named, Paste, Shortcut, active, keep,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -34,6 +34,7 @@ const SELECTION_FOREGROUND: u16 = 24;
 const CELL_HEIGHT: u16 = 25;
 const CELL_WIDTH: u16 = 26;
 const LIGATURES: u16 = 27;
+const AMBIGUOUS: u16 = 28;
 const OPTION_AS_META: u16 = 29;
 const HIDE_WHILE_TYPING: u16 = 30;
 const CHANGE: u16 = 64;
@@ -182,6 +183,7 @@ fn custom() -> Config {
         cell_height: -3,
         cell_width: 2,
         ligatures: Ligatures::Off,
+        ambiguous: Ambiguous::Wide,
         columns: 132,
         lines: 43,
         padding: 2.5,
@@ -253,6 +255,7 @@ fn released(config: Config) -> Config {
     );
     Config {
         option_as_meta: Config::upgraded().option_as_meta,
+        ambiguous: Config::upgraded().ambiguous,
         keys,
         ..steady(unselected(natural(shown(config))))
     }
@@ -606,7 +609,7 @@ fn encode_writes_the_program_the_arguments_and_the_directory_after_the_hold() {
 fn encode_writes_the_paste_confirmation_after_the_ligatures() {
     let records = records(&confirming().encode());
     assert_eq!(
-        records[26 + Action::ALL.len()..],
+        records[26 + Action::ALL.len()..28 + Action::ALL.len()],
         [(LIGATURES, vec![0]), (PASTE_CONFIRM, vec![1])]
     );
 }
@@ -837,6 +840,75 @@ fn decode_takes_the_upgrade_paste_confirmation_from_a_released_layout() {
     assert_eq!(
         Config::decode(&layout_of_0_7_2(&confirming())),
         Some(released(custom()))
+    );
+}
+
+#[test]
+fn encode_writes_the_ambiguous_width_after_the_paste_confirmation_as_one_byte() {
+    assert_eq!(
+        records(&custom().encode())[28 + Action::ALL.len()..],
+        [(AMBIGUOUS, vec![1])]
+    );
+    let config = Config {
+        ambiguous: Ambiguous::Narrow,
+        ..custom()
+    };
+    assert_eq!(
+        records(&config.encode())[28 + Action::ALL.len()..],
+        [(AMBIGUOUS, vec![0])]
+    );
+}
+
+#[test]
+fn encoded_ambiguous_width_decodes_to_the_same_setting() {
+    for ambiguous in Ambiguous::ALL {
+        let config = Config {
+            ambiguous,
+            ..custom()
+        };
+        assert_eq!(Config::decode(&config.encode()), Some(config));
+    }
+}
+
+#[test]
+fn upgrade_value_counts_ambiguous_characters_as_one_cell() {
+    assert_eq!(Config::upgraded().ambiguous, Ambiguous::Narrow);
+}
+
+#[test]
+fn decode_takes_the_upgrade_ambiguous_width_without_its_record() {
+    assert_eq!(
+        edited(|records| records.retain(|record| record.0 != AMBIGUOUS)),
+        Config {
+            ambiguous: Config::upgraded().ambiguous,
+            ..custom()
+        }
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_ambiguous_width_for_a_byte_other_than_zero_or_one() {
+    assert_eq!(
+        replaced(AMBIGUOUS, &[2]).ambiguous,
+        Config::upgraded().ambiguous
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_ambiguous_width_for_a_record_of_another_length() {
+    for value in [&[][..], &[1, 1]] {
+        assert_eq!(
+            replaced(AMBIGUOUS, value).ambiguous,
+            Config::upgraded().ambiguous
+        );
+    }
+}
+
+#[test]
+fn decode_takes_the_upgrade_ambiguous_width_from_a_released_layout() {
+    assert_eq!(
+        Config::decode(&layout_of_0_7_2(&custom())).map(|config| config.ambiguous),
+        Some(Config::upgraded().ambiguous)
     );
 }
 
@@ -1664,12 +1736,12 @@ fn encode_writes_no_change_record_without_changes() {
 }
 
 #[test]
-fn encode_writes_one_change_record_for_each_change_after_the_paste_confirmation() {
+fn encode_writes_one_change_record_for_each_change_after_the_ambiguous_width() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[27 + Action::ALL.len()..],
+        records[28 + Action::ALL.len()..],
         [
-            (PASTE_CONFIRM, vec![0]),
+            (AMBIGUOUS, vec![1]),
             change_record("font.size", "13"),
             change_record("font.family", "\u{30e1}\u{30a4}\u{30ea}\u{30aa}"),
         ]
@@ -1680,7 +1752,7 @@ fn encode_writes_one_change_record_for_each_change_after_the_paste_confirmation(
 fn encode_writes_a_change_as_the_length_of_its_key_its_key_and_its_value_before() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[28 + Action::ALL.len()],
+        records[29 + Action::ALL.len()],
         (CHANGE, b"\x09font.size13".to_vec())
     );
 }

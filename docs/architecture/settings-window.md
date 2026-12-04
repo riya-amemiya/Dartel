@@ -20,8 +20,9 @@
   `Config` and no control is being dragged, so dragging a number or a color
   applies once, at the release.
 - The cell height and the cell width under Font are number fields bounded
-  by `CELL`, and Ligatures is a checkbox that sets `Ligatures::On` or
-  `Ligatures::Off` in the draft.
+  by `CELL`, Ligatures is a checkbox that sets `Ligatures::On` or
+  `Ligatures::Off` in the draft, and Wide ambiguous characters is a checkbox
+  that sets `Ambiguous::Wide` or `Ambiguous::Narrow`.
 - The Option as Meta menu under General is built only on macOS, where
   `Config::option_as_meta` is read, and so are its strings in `Words`. On
   Linux the draft keeps the value it was given, so the window never changes

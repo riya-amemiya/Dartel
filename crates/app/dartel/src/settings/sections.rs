@@ -1,7 +1,7 @@
 use dartel_config::toml::Error;
 use dartel_config::{
-    ARGUMENTS, Action, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold, LINES,
-    Language, Ligatures, PADDING, Parsed, SCROLLBACK, SHADES, Warning,
+    ARGUMENTS, Action, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE,
+    Hold, LINES, Language, Ligatures, PADDING, Parsed, SCROLLBACK, SHADES, Warning,
 };
 use dartel_term::Rgb;
 use egui::{ComboBox, DragValue, Grid, RichText, ScrollArea, TextEdit, TextStyle, Ui};
@@ -229,6 +229,15 @@ impl Settings {
             if ui.checkbox(&mut on, words.enabled).changed() {
                 self.draft.ligatures = Ligatures::ALL[usize::from(on)];
             }
+            ui.end_row();
+            ui.label(words.ambiguous);
+            let mut wide = self.draft.ambiguous == Ambiguous::Wide;
+            if ui.checkbox(&mut wide, words.enabled).changed() {
+                self.draft.ambiguous = Ambiguous::ALL[usize::from(wide)];
+            }
+            ui.end_row();
+            ui.label("");
+            note(ui, words.ambiguous_note);
             ui.end_row();
             ui.label(words.fallback);
             ui.vertical(|ui| self.fallback(ui, words));
