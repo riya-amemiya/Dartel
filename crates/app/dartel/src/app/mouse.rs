@@ -18,6 +18,16 @@ enum Opening {
     File(PathBuf),
 }
 
+fn shape(link: bool, hover: Option<Part>, reporting: bool, text: bool) -> CursorIcon {
+    if link || matches!(hover, Some(Part::Close(_) | Part::New)) {
+        CursorIcon::Pointer
+    } else if reporting || !text {
+        CursorIcon::Default
+    } else {
+        CursorIcon::Text
+    }
+}
+
 impl View {
     fn aimed(&self) -> Option<(Opening, Span)> {
         let point = self.pointed();
@@ -81,13 +91,12 @@ impl View {
         if self.grip == Some(Grip::Holding) {
             return;
         }
-        self.show(if link {
-            CursorIcon::Pointer
-        } else if reporting || !self.scene.over_text(self.pointer.x, self.pointer.y) {
-            CursorIcon::Default
-        } else {
-            CursorIcon::Text
-        });
+        self.show(shape(
+            link,
+            self.hover,
+            reporting,
+            self.scene.over_text(self.pointer.x, self.pointer.y),
+        ));
     }
 
     fn refresh(&mut self) {
@@ -341,5 +350,60 @@ impl View {
             }
             None => self.scroll(lines),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dartel_render::Part;
+    use winit::window::CursorIcon;
+
+    use super::shape;
+
+    #[test]
+    fn close_button_shows_a_pointing_hand() {
+        assert_eq!(
+            shape(false, Some(Part::Close(1)), false, false),
+            CursorIcon::Pointer
+        );
+    }
+
+    #[test]
+    fn new_tab_button_shows_a_pointing_hand() {
+        assert_eq!(
+            shape(false, Some(Part::New), false, false),
+            CursorIcon::Pointer
+        );
+    }
+
+    #[test]
+    fn rest_of_a_tab_shows_an_arrow() {
+        assert_eq!(
+            shape(false, Some(Part::Tab(0)), false, false),
+            CursorIcon::Default
+        );
+    }
+
+    #[test]
+    fn link_shows_a_pointing_hand() {
+        assert_eq!(shape(true, None, false, true), CursorIcon::Pointer);
+    }
+
+    #[test]
+    fn text_shows_a_text_cursor() {
+        assert_eq!(shape(false, None, false, true), CursorIcon::Text);
+    }
+
+    #[test]
+    fn text_under_mouse_reporting_shows_an_arrow() {
+        assert_eq!(shape(false, None, true, true), CursorIcon::Default);
+    }
+
+    #[test]
+    fn button_under_mouse_reporting_shows_a_pointing_hand() {
+        assert_eq!(
+            shape(false, Some(Part::New), true, false),
+            CursorIcon::Pointer
+        );
     }
 }

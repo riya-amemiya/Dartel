@@ -134,8 +134,10 @@ it, so open the one whose work matches the change.
   of `list` and the message for an id that names no open tab, `app/calls.rs`
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
   paths, `app/selection.rs` the rows that a selecting drag past the text
-  scrolls, `app/tabs.rs` the tab that leaves the foreground when another is
-  selected and the order of the tabs after one moves, `app/copy_mode.rs` the
+  scrolls, `app/mouse.rs` the shape of the pointer over a link, the text,
+  and the parts of the tab bar, `app/tabs.rs` the tab that leaves the
+  foreground when another is selected and the order of the tabs after one
+  moves, `app/copy_mode.rs` the
   keys of copy mode, the moves of its caret, the offset that shows the
   caret, the selection it builds, and how it follows rows that arrive while
   it is open, `reload.rs` the names of reload sockets and the connections of

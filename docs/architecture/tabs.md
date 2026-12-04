@@ -138,8 +138,10 @@ flowchart TD
 - `View::hover` holds the part under the pointer, and `View::skim` sets it
   from `Scene::part_at` on a pointer move over the bar, after
   `View::arrange`, after a grip ends, and when the pointer leaves the window,
-  and asks for a frame only when it changes. A pointer move inside one part
-  draws nothing. `View::grab` clears it, so a moving tab shows no button.
+  and asks for a frame only when it changes. `View::aim` reads it, so the
+  pointer is a pointing hand over `Part::Close` and `Part::New` and an arrow
+  over `Part::Tab`. A pointer move inside one part draws nothing.
+  `View::grab` clears it, so a moving tab shows no button.
 - `View::arrange` calls `Scene::balance` with the window height after
   `Scene::show_tabs`. The height that the padding, the tab bar, and the whole
   lines leave over is split by `slack`, half of it above the grid in
