@@ -111,10 +111,13 @@
   through `View::paste`, and the middle click on Linux through
   `View::paste_primary`. While `Config::paste` has `confirm` set, it puts
   `Ask::Paste` with the text and its line count in `View::ask` instead of
-  sending text that `unsafe_lines` finds a control character in, unless the
-  active tab has `Modes::BRACKETED_PASTE`. Enter sends the text to that tab
-  through `send_text`, which reads the mode again, and Escape drops it. A
-  new way to paste calls `View::paste_text`. `View::type_text` and
+  sending text that `unsafe_lines` finds a control character other than `\t`
+  in, unless the active tab has `Modes::BRACKETED_PASTE`. Enter sends the
+  text to that tab through `send_text`, which reads the mode again, and
+  Escape drops it. While `View::ask` holds `Ask::Paste`, `View::paste_text`
+  returns at its start, so a second paste never replaces the question and
+  never reaches a tab before Enter or Escape. A new way to paste calls
+  `View::paste_text`. `View::type_text` and
   `send_text` never ask, because Run Command Again, a dropped file, and
   `dartel send` are not pastes.
 - The close request of a window and Quit Dartel on macOS ask on the banner

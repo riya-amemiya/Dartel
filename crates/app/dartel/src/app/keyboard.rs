@@ -10,11 +10,13 @@ use crate::input;
 use crate::session::Session;
 
 fn unsafe_lines(text: &str) -> Option<usize> {
-    text.chars().any(char::is_control).then(|| {
-        text.replace("\r\n", "\n")
-            .split_terminator(['\n', '\r'])
-            .count()
-    })
+    text.chars()
+        .any(|character| character.is_control() && character != '\t')
+        .then(|| {
+            text.replace("\r\n", "\n")
+                .split_terminator(['\n', '\r'])
+                .count()
+        })
 }
 
 pub(super) fn send_text(session: &Session, text: &str) {
@@ -43,6 +45,9 @@ impl View {
     }
 
     fn paste_text(&mut self, text: &str) {
+        if matches!(self.ask, Some(Ask::Paste { .. })) {
+            return;
+        }
         if self.palette.is_none()
             && self.ask.is_none()
             && let Some(Mode::Search(search)) = &mut self.tabs[self.active].mode
@@ -236,8 +241,13 @@ mod tests {
     }
 
     #[test]
-    fn tab_makes_text_of_one_line_unsafe() {
-        assert_eq!(unsafe_lines("a\tb"), Some(1));
+    fn tab_leaves_text_of_one_line_safe() {
+        assert_eq!(unsafe_lines("a\tb"), None);
+    }
+
+    #[test]
+    fn text_with_a_tab_and_a_newline_counts_its_lines() {
+        assert_eq!(unsafe_lines("a\tb\nc"), Some(2));
     }
 
     #[test]
