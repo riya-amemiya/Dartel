@@ -26,6 +26,10 @@ fn reloader(name: &OsStr) -> bool {
     name.as_bytes().starts_with(b"reload-") && name.as_bytes().ends_with(b".sock")
 }
 
+fn own() -> String {
+    format!("reload-{}.sock", process::id())
+}
+
 fn listen(listener: &UnixListener, stopped: &AtomicBool, proxy: &EventLoopProxy<Signal>) {
     for stream in listener.incoming() {
         if stopped.load(Ordering::Acquire) {
@@ -50,7 +54,7 @@ impl Reload {
             .mode(0o700)
             .create(directory)?;
         fs::set_permissions(directory, Permissions::from_mode(0o700))?;
-        let path = directory.join(format!("reload-{}.sock", process::id()));
+        let path = directory.join(own());
         if let Err(error) = fs::remove_file(&path)
             && error.kind() != ErrorKind::NotFound
         {
@@ -84,14 +88,24 @@ pub fn notify(directory: &Path) {
     let Ok(entries) = fs::read_dir(directory) else {
         return;
     };
+    let own = own();
     for entry in entries.flatten() {
-        if reloader(&entry.file_name())
+        let name = entry.file_name();
+        if reloader(&name)
+            && name.as_bytes() != own.as_bytes()
             && let Err(error) = UnixStream::connect(entry.path())
             && error.kind() == ErrorKind::ConnectionRefused
         {
             let _ = fs::remove_file(entry.path());
         }
     }
+}
+
+pub fn announce(directory: &Path) {
+    let directory = directory.to_path_buf();
+    let _ = thread::Builder::new()
+        .name("dartel-notify".into())
+        .spawn(move || notify(&directory));
 }
 
 #[cfg(test)]
@@ -133,6 +147,29 @@ mod tests {
         notify(&directory);
         assert!(first.accept().is_ok());
         assert!(second.accept().is_ok());
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn notify_skips_the_reload_socket_of_its_own_process() {
+        let directory = scratch("own");
+        let mine = listener(&directory.join(own()));
+        let other = listener(&directory.join("reload-1.sock"));
+        notify(&directory);
+        assert!(other.accept().is_ok());
+        assert_eq!(
+            mine.accept().map(|_| ()).map_err(|error| error.kind()),
+            Err(ErrorKind::WouldBlock)
+        );
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn announce_connects_to_every_reload_socket_on_another_thread() {
+        let directory = scratch("announce");
+        let socket = UnixListener::bind(directory.join("reload-1.sock")).unwrap();
+        announce(&directory);
+        assert!(socket.accept().is_ok());
         fs::remove_dir_all(&directory).unwrap();
     }
 

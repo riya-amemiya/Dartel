@@ -14,7 +14,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 #[cfg(target_os = "macos")]
 use super::Ask;
 use super::{App, Common, Request, View, scan};
-use crate::reload::Reload;
+use crate::reload::{self, Reload};
 use crate::session::Signal;
 use crate::settings::Settings;
 
@@ -106,11 +106,19 @@ impl App {
     }
 
     pub(super) fn adopt(&mut self, config: Config) {
-        if let Some(locations) = &self.locations
-            && let Err(error) = dartel_config::keep(&config, &locations.state)
-            && let Some(settings) = &mut self.settings
-        {
-            settings.notify(format!("settings were not kept: {error}"));
+        if let Some(locations) = &self.locations {
+            match dartel_config::keep(&config, &locations.state) {
+                Ok(()) => {
+                    if let Some(directory) = locations.state.parent() {
+                        reload::announce(directory);
+                    }
+                }
+                Err(error) => {
+                    if let Some(settings) = &mut self.settings {
+                        settings.notify(format!("settings were not kept: {error}"));
+                    }
+                }
+            }
         }
         self.apply(config);
     }
