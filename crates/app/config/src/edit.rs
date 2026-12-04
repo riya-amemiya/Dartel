@@ -83,6 +83,18 @@ impl Config {
     }
 
     pub fn with(&self, key: &str, value: &str) -> Result<Parsed, toml::Error> {
+        self.assign(key, |form| literal(form, value))
+    }
+
+    pub fn with_items(&self, key: &str, items: &[String]) -> Result<Parsed, toml::Error> {
+        self.assign(key, |_| listed(items))
+    }
+
+    fn assign(
+        &self,
+        key: &str,
+        literal: impl FnOnce(Form) -> String,
+    ) -> Result<Parsed, toml::Error> {
         let settings = self.settings();
         let (Some(setting), Some((section, name))) = (
             settings.iter().find(|setting| setting.key == key),
@@ -97,7 +109,7 @@ impl Config {
         let warnings = config
             .merge(&format!(
                 "[{section}]\n{name} = {}\n",
-                literal(setting.form, value)
+                literal(setting.form)
             ))
             .map_err(|mut errors| errors.remove(0))?;
         Ok(Parsed { config, warnings })
