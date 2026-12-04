@@ -111,6 +111,16 @@ impl Ligatures {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Ambiguous {
+    Narrow,
+    Wide,
+}
+
+impl Ambiguous {
+    pub const ALL: [Ambiguous; 2] = [Ambiguous::Narrow, Ambiguous::Wide];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Hold {
     Never,
     NonZero,
@@ -158,6 +168,7 @@ pub struct Config {
     pub cell_height: i8,
     pub cell_width: i8,
     pub ligatures: Ligatures,
+    pub ambiguous: Ambiguous,
     pub columns: u16,
     pub lines: u16,
     pub padding: f64,
@@ -194,6 +205,7 @@ impl Default for Config {
             cell_height: 0,
             cell_width: 0,
             ligatures: Ligatures::On,
+            ambiguous: Ambiguous::Narrow,
             columns: 80,
             lines: 24,
             padding: 8.0,

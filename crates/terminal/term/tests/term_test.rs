@@ -1,6 +1,6 @@
 use dartel_term::{
-    Attrs, Cell, Color, CursorShape, Modes, Palette, Point, Progress, ProgressState, Rgb, Row,
-    Scrolled, Span, Style, Term,
+    Ambiguous, Attrs, Cell, Color, CursorShape, Modes, Palette, Point, Progress, ProgressState,
+    Rgb, Row, Scrolled, Span, Style, Term,
 };
 use dartel_vt::Parser;
 
@@ -23,6 +23,13 @@ fn feed(term: &mut Term, input: &str) {
 
 fn fed(lines: usize, cols: usize, input: &str) -> Term {
     let mut term = term(lines, cols);
+    feed(&mut term, input);
+    term
+}
+
+fn widened(lines: usize, cols: usize, input: &str) -> Term {
+    let mut term = term(lines, cols);
+    term.set_ambiguous(Ambiguous::Wide);
     feed(&mut term, input);
     term
 }
@@ -2093,6 +2100,107 @@ fn wide_characters_after_narrow_text_keep_their_columns() {
     assert!(term.grid().row(0).cells()[1].is_wide());
     assert!(term.grid().row(0).cells()[2].is_spacer());
     assert!(term.grid().row(0).cells()[4].is_wide());
+}
+
+#[test]
+fn ambiguous_characters_take_one_cell_by_default() {
+    let term = fed(1, 6, "\u{25CB}\u{2605}b");
+    assert!(!term.grid().row(0).cells()[0].is_wide());
+    assert_eq!(cursor(&term), (0, 3));
+    assert_eq!(screen(&term), ["\u{25CB}\u{2605}b"]);
+}
+
+#[test]
+fn ambiguous_characters_take_two_cells_while_they_count_as_wide() {
+    let term = widened(1, 8, "\u{25CB}\u{2605}b");
+    let cells = term.grid().row(0).cells();
+    assert!(cells[0].is_wide());
+    assert!(cells[1].is_spacer());
+    assert!(cells[2].is_wide());
+    assert!(cells[3].is_spacer());
+    assert_eq!(cells[4].ch(), Some('b'));
+    assert_eq!(cursor(&term), (0, 5));
+    assert_eq!(screen(&term), ["\u{25CB}\u{2605}b"]);
+}
+
+#[test]
+fn ascii_takes_one_cell_while_ambiguous_characters_count_as_wide() {
+    let term = widened(1, 6, "ab");
+    assert_eq!(cursor(&term), (0, 2));
+    assert_eq!(screen(&term), ["ab"]);
+}
+
+#[test]
+fn letters_and_drawn_characters_stay_one_cell_while_ambiguous_characters_count_as_wide() {
+    let term = widened(1, 10, "\u{3B1}\u{E9}\u{416}\u{2500}\u{2588}\u{E0B0}x");
+    assert_eq!(cursor(&term), (0, 7));
+    assert!(
+        term.grid().row(0).cells()[..7]
+            .iter()
+            .all(|cell| !cell.is_wide())
+    );
+}
+
+#[test]
+fn special_graphics_stay_one_cell_while_ambiguous_characters_count_as_wide() {
+    let term = widened(1, 10, "\x1b(0`fg\x1b[2b");
+    assert_eq!(cursor(&term), (0, 5));
+    assert_eq!(screen(&term), ["\u{25C6}\u{B0}\u{B1}\u{B1}\u{B1}"]);
+}
+
+#[test]
+fn every_special_graphics_character_takes_one_cell_while_ambiguous_characters_count_as_wide() {
+    let term = widened(1, 40, "\x1b(0_`abcdefghijklmnopqrstuvwxyz{|}~");
+    assert_eq!(cursor(&term), (0, 32));
+}
+
+#[test]
+fn ambiguous_character_split_across_two_reads_counts_as_wide() {
+    let mut term = term(1, 6);
+    term.set_ambiguous(Ambiguous::Wide);
+    let bytes = "\u{25CB}".as_bytes();
+    let mut parser = Parser::new();
+    parser.advance(&mut term, &bytes[..1]);
+    parser.advance(&mut term, &bytes[1..]);
+    assert!(term.grid().row(0).cells()[0].is_wide());
+    assert_eq!(cursor(&term), (0, 2));
+}
+
+#[test]
+fn repeat_of_an_ambiguous_character_counts_as_wide() {
+    let term = widened(1, 8, "\u{25CB}\x1b[2b");
+    assert_eq!(cursor(&term), (0, 6));
+    assert_eq!(screen(&term), ["\u{25CB}\u{25CB}\u{25CB}"]);
+}
+
+#[test]
+fn insert_mode_shifts_text_by_two_cells_for_a_wide_ambiguous_character() {
+    let term = widened(1, 10, "abc\x1b[1;1H\x1b[4h\u{25CB}");
+    assert_eq!(screen(&term), ["\u{25CB}abc"]);
+    assert_eq!(cursor(&term), (0, 2));
+}
+
+#[test]
+fn wide_ambiguous_character_that_does_not_fit_wraps_early() {
+    let term = widened(2, 5, "abcd\u{25CB}");
+    assert_eq!(screen(&term), ["abcd", "\u{25CB}"]);
+    assert!(term.grid().row(0).is_wrapped());
+}
+
+#[test]
+fn full_reset_keeps_ambiguous_characters_wide() {
+    let term = widened(1, 6, "\x1bc\u{25CB}");
+    assert_eq!(cursor(&term), (0, 2));
+}
+
+#[test]
+fn counting_ambiguous_characters_as_one_cell_again_keeps_the_width_of_written_ones() {
+    let mut term = widened(1, 8, "\u{25CB}");
+    term.set_ambiguous(Ambiguous::Narrow);
+    feed(&mut term, "\u{25CB}");
+    assert!(term.grid().row(0).cells()[0].is_wide());
+    assert!(!term.grid().row(0).cells()[2].is_wide());
+    assert_eq!(cursor(&term), (0, 3));
 }
 
 #[test]

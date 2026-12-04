@@ -2,8 +2,9 @@ use dartel_color::{Rgb, SELECTION};
 
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
-    ACTIONS, ARGUMENTS, CELL, COLUMNS, Change, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE,
-    Hold, LINES, Language, Ligatures, Meta, Mouse, NAME_BYTES, PADDING, Paste, SCROLLBACK,
+    ACTIONS, ARGUMENTS, Ambiguous, CELL, COLUMNS, Change, Config, CursorShape, FALLBACK_NAMES,
+    FONT_SIZE, Hold, LINES, Language, Ligatures, Meta, Mouse, NAME_BYTES, PADDING, Paste,
+    SCROLLBACK,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -98,6 +99,7 @@ mod id {
     pub(super) const CELL_HEIGHT: u16 = 25;
     pub(super) const CELL_WIDTH: u16 = 26;
     pub(super) const LIGATURES: u16 = 27;
+    pub(super) const AMBIGUOUS: u16 = 28;
     pub(super) const OPTION_AS_META: u16 = 29;
     pub(super) const HIDE_WHILE_TYPING: u16 = 30;
     pub(super) const CHANGE: u16 = 64;
@@ -379,6 +381,10 @@ fn records(mut bytes: &[u8]) -> Config {
                 &mut config.paste.confirm,
                 fixed(value).and_then(|[byte]| pick(byte, &[false, true])),
             ),
+            id::AMBIGUOUS => update(
+                &mut config.ambiguous,
+                fixed(value).and_then(|[byte]| pick(byte, &Ambiguous::ALL)),
+            ),
             id::CHANGE => {
                 if let Some(change) = change(value)
                     && !config.changes.iter().any(|kept| kept.key == change.key)
@@ -450,6 +456,7 @@ fn released(bytes: &[u8]) -> Option<Config> {
         cell_height: base.cell_height,
         cell_width: base.cell_width,
         ligatures: base.ligatures,
+        ambiguous: base.ambiguous,
         hold: base.hold,
         foreground,
         background,
@@ -600,6 +607,9 @@ impl Config {
         });
         record(&mut bytes, id::PASTE_CONFIRM, |value| {
             value.push(u8::from(self.paste.confirm));
+        });
+        record(&mut bytes, id::AMBIGUOUS, |value| {
+            value.push(self.ambiguous as u8);
         });
         for change in &self.changes {
             if let Ok(length) = u8::try_from(change.key.len()) {

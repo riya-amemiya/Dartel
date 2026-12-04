@@ -44,6 +44,13 @@ pub enum CursorShape {
     Bar,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ambiguous {
+    #[default]
+    Narrow,
+    Wide,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProgressState {
     Normal,
@@ -198,6 +205,7 @@ pub struct Term {
     charsets: [Charset; 4],
     shift: usize,
     fast_print: bool,
+    ambiguous: Ambiguous,
     last_char: Option<char>,
     cursor_shape: CursorShape,
     base_shape: CursorShape,
@@ -249,6 +257,7 @@ impl Term {
             charsets: [Charset::default(); 4],
             shift: 0,
             fast_print: true,
+            ambiguous: Ambiguous::Narrow,
             last_char: None,
             cursor_shape: CursorShape::default(),
             base_shape: CursorShape::default(),
@@ -368,6 +377,10 @@ impl Term {
         }
         self.base_shape = shape;
         self.base_blink = blinking;
+    }
+
+    pub fn set_ambiguous(&mut self, ambiguous: Ambiguous) {
+        self.ambiguous = ambiguous;
     }
 
     #[must_use]

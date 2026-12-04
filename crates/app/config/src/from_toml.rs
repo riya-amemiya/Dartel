@@ -7,9 +7,9 @@ use crate::keys::{Action, Fault, KEY_NAMES, MODIFIER_NAMES, Shortcut, chord};
 use crate::to_toml::quoted;
 use crate::toml::{self, Entry, Table, Value};
 use crate::{
-    ARGUMENT_BYTES, ARGUMENTS, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE, Hold,
-    Issue, LANGUAGE_CODES, LINES, Language, Ligatures, Meta, NAME_BYTES, PADDING, Parsed,
-    SCROLLBACK, SHADES, Warning,
+    ARGUMENT_BYTES, ARGUMENTS, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES,
+    FONT_SIZE, Hold, Issue, LANGUAGE_CODES, LINES, Language, Ligatures, Meta, NAME_BYTES, PADDING,
+    Parsed, SCROLLBACK, SHADES, Warning,
 };
 
 #[derive(Default)]
@@ -425,6 +425,10 @@ impl Config {
                 "ligatures" => report.set(
                     &mut self.ligatures,
                     boolean("font.", entry).map(|on| Ligatures::ALL[usize::from(on)]),
+                ),
+                "ambiguous-wide" => report.set(
+                    &mut self.ambiguous,
+                    boolean("font.", entry).map(|on| Ambiguous::ALL[usize::from(on)]),
                 ),
                 _ => report.fail(unknown("font.", entry)),
             }

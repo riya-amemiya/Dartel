@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use std::hint::black_box;
 use std::time::Instant;
 
-use dartel_term::Term;
+use dartel_term::{Ambiguous, Term};
 use dartel_vt::Parser;
 
 const CHUNK: usize = 64 << 10;
@@ -19,6 +19,7 @@ struct Setup {
     piece: usize,
     runs: usize,
     only: String,
+    ambiguous: Ambiguous,
 }
 
 struct Load {
@@ -35,6 +36,7 @@ fn setup() -> Setup {
         piece: CHUNK,
         runs: 7,
         only: String::new(),
+        ambiguous: Ambiguous::Narrow,
     };
     for argument in env::args().skip(1) {
         let Some((key, value)) = argument.split_once('=') else {
@@ -47,6 +49,7 @@ fn setup() -> Setup {
             ("piece", Ok(number)) => setup.piece = number.max(1),
             ("runs", Ok(number)) => setup.runs = number.max(1),
             ("only", _) => value.clone_into(&mut setup.only),
+            ("ambiguous", _) if value == "wide" => setup.ambiguous = Ambiguous::Wide,
             _ => {}
         }
     }
@@ -128,6 +131,13 @@ fn loads(lines: usize, cols: usize) -> Vec<Load> {
                 index % 70 + 1
             );
         }),
+        plain("ambiguous", |index, out| {
+            let _ = write!(
+                out,
+                "{index:06} \u{25CB} \u{672A}\u{5B8C}\u{4E86} \u{2605} \u{91CD}\u{8981} \u{203B}\u{6CE8}\u{610F} \u{2460}\u{2461}\u{2462}\u{2463} \u{25CF}\u{25CB}\u{25CF}\u{25CB} \u{2192} \u{B1}0.5 \u{D7}3 \u{A7}{} \u{2026}\r\n",
+                index % 90 + 1
+            );
+        }),
         plain("cursor", |index, out| {
             let _ = write!(
                 out,
@@ -169,6 +179,7 @@ fn loads(lines: usize, cols: usize) -> Vec<Load> {
 
 fn run(load: &Load, setup: &Setup) -> f64 {
     let mut term = Term::new(setup.lines, setup.cols, HISTORY);
+    term.set_ambiguous(setup.ambiguous);
     let mut parser = Parser::new();
     parser.advance(&mut term, load.prelude.as_bytes());
     let rounds = ((setup.size << 20) / load.chunk.len()).max(1);
@@ -186,8 +197,13 @@ fn run(load: &Load, setup: &Setup) -> f64 {
 fn main() {
     let setup = setup();
     println!(
-        "{} MiB of each input, {} lines, {} columns, pieces of {} bytes, {} runs, MiB/s",
-        setup.size, setup.lines, setup.cols, setup.piece, setup.runs
+        "{} MiB of each input, {} lines, {} columns, pieces of {} bytes, {} runs, ambiguous characters in {} cells, MiB/s",
+        setup.size,
+        setup.lines,
+        setup.cols,
+        setup.piece,
+        setup.runs,
+        1 + usize::from(setup.ambiguous == Ambiguous::Wide)
     );
     for load in loads(setup.lines, setup.cols)
         .iter()

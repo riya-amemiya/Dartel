@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
-    Action, Change, Config, CursorShape, Dropped, Error, Hold, Issue, Key, Keys, Language,
-    Ligatures, Locations, Meta, Modifiers, Mouse, Named, Parsed, Paste, Shortcut, Warning, active,
-    expand, keep, load, save, toml,
+    Action, Ambiguous, Change, Config, CursorShape, Dropped, Error, Hold, Issue, Key, Keys,
+    Language, Ligatures, Locations, Meta, Modifiers, Mouse, Named, Parsed, Paste, Shortcut,
+    Warning, active, expand, keep, load, save, toml,
 };
 
 const MACOS_SHORTCUTS: [&str; 35] = [
@@ -108,6 +108,7 @@ size = 13.0
 cell-height = 0
 cell-width = 0
 ligatures = true
+ambiguous-wide = false
 
 [window]
 columns = 80
@@ -1511,7 +1512,7 @@ fn to_toml_writes_the_cell_settings_after_the_font_size() {
         ..sample()
     };
     assert!(config.to_toml().contains(
-        "\nsize = 13.0\ncell-height = -2\ncell-width = 3\nligatures = false\n\n[window]\n"
+        "\nsize = 13.0\ncell-height = -2\ncell-width = 3\nligatures = false\nambiguous-wide = false\n\n[window]\n"
     ));
 }
 
@@ -1576,6 +1577,65 @@ fn with_rejects_a_lone_minus_sign_as_a_number() {
 #[test]
 fn with_turns_off_ligatures() {
     assert_eq!(changed("font.ligatures", "false").ligatures, Ligatures::Off);
+}
+
+#[test]
+fn default_counts_ambiguous_characters_as_one_cell() {
+    assert_eq!(Config::default().ambiguous, Ambiguous::Narrow);
+}
+
+#[test]
+fn ambiguous_wide_is_read() {
+    for (text, ambiguous) in [("true", Ambiguous::Wide), ("false", Ambiguous::Narrow)] {
+        assert_eq!(
+            parse(&format!("[font]\nambiguous-wide = {text}"))
+                .unwrap()
+                .ambiguous,
+            ambiguous
+        );
+    }
+}
+
+#[test]
+fn ambiguous_wide_that_is_not_a_boolean_is_rejected() {
+    for value in ["2", "\"wide\""] {
+        assert_eq!(
+            rejected(&format!("[font]\nambiguous-wide = {value}")),
+            refusal(2, "`font.ambiguous-wide` must be true or false")
+        );
+    }
+}
+
+#[test]
+fn to_toml_writes_the_ambiguous_width_after_the_ligatures() {
+    let config = Config {
+        ambiguous: Ambiguous::Wide,
+        ..sample()
+    };
+    assert!(
+        config
+            .to_toml()
+            .contains("\nligatures = true\nambiguous-wide = true\n\n[window]\n")
+    );
+}
+
+#[test]
+fn written_ambiguous_width_reads_back_as_the_same_config() {
+    for ambiguous in Ambiguous::ALL {
+        let config = Config {
+            ambiguous,
+            ..sample()
+        };
+        assert_eq!(parse(&config.to_toml()), Ok(config));
+    }
+}
+
+#[test]
+fn with_counts_ambiguous_characters_as_two_cells() {
+    assert_eq!(
+        changed("font.ambiguous-wide", "true").ambiguous,
+        Ambiguous::Wide
+    );
 }
 
 #[test]
@@ -2999,6 +3059,7 @@ fn encoded_config_decodes_to_the_same_config() {
         cell_height: -8,
         cell_width: 32,
         ligatures: Ligatures::Off,
+        ambiguous: Ambiguous::Wide,
         columns: 132,
         lines: 43,
         padding: 2.5,
@@ -3402,6 +3463,7 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
         "font.cell-height",
         "font.cell-width",
         "font.ligatures",
+        "font.ambiguous-wide",
         "window.columns",
         "window.lines",
         "window.padding",
