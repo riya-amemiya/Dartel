@@ -198,9 +198,12 @@ it, so open the one whose work matches the change.
   twice.
 - Write every reply, and the reasoning that the app shows, in plain Japanese
   that reads without the context of the conversation. A reply answers what
-  was asked and nothing else. Progress reports, causes, motives, excuses, and
-  apologies that nobody asked for are left out, and a reply to an order of
-  silence is the work alone. A question written in anger, such as why a
+  was asked and nothing else. Progress reports, the state of CI or of a pull
+  request among them, causes, motives, excuses, and apologies that nobody
+  asked for are left out, and a prompt from the tool for visible output does
+  not make one asked for. A reply to an order of silence is the work alone,
+  and a sentence the maintainer rejected is not sent again in another
+  language or in other words. A question written in anger, such as why a
   change was not made, gets no reason and no motive, because the work it
   points at is the answer.
 - The list of work the maintainer handed over stays the instruction until
