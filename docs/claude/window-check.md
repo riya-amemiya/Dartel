@@ -188,6 +188,24 @@ xdotool key ctrl+shift+v
 xdotool key Return
 ```
 
+While the question of two lines showed, a second Paste shortcut with
+`echo three` on the clipboard and a middle click with `echo four` in the
+primary selection left the banner at `2 lines`, and `dartel read` printed
+only the prompt. Enter then ran `echo one` and `echo two` and nothing else.
+A second paste followed by Escape sent nothing, and the next paste asked
+again with `1 line`. A paste of `echo a`, a tab, and `b` without a newline
+went in at once without the question:
+
+```sh
+printf 'echo three\n' | xclip -selection clipboard
+xdotool key ctrl+shift+v
+printf 'echo four\n' | xclip -selection primary
+xdotool mousemove 300 200 click 2
+./target/debug/dartel read 0
+printf 'echo a\tb' | xclip -selection clipboard
+xdotool key ctrl+shift+v
+```
+
 Images were checked in that window with these programs:
 
 ```sh

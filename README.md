@@ -46,7 +46,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - IME input
 - Files dropped on the window typed as their paths, with spaces and shell metacharacters escaped
 - Selection by drag, rectangle, word, or line, in a background color and a text color chosen in the settings, and copy and paste through the system clipboard, and on Linux the primary selection with a middle click paste
-- A question before a paste of several lines or control characters into a shell without bracketed paste, which would run them as commands
+- A question before a paste of several lines or of control characters other than tabs into a shell without bracketed paste, which would run them as commands, and no other paste until it is answered
 - A menu on the right button with copy and paste, the link under the pointer, the commands on the last output, tabs, search, the settings, and the command palette
 - OSC 52 copy, and OSC 52 clipboard reading, off by default
 

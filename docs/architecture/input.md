@@ -134,19 +134,23 @@
   action, whether it comes from the shortcut, the menu bar, the context
   menu, or the command palette, reads the clipboard in `View::paste`, and the
   middle click on Linux reads the primary selection in `View::paste_primary`.
+  While `View::ask` holds `Ask::Paste`, `View::paste_text` returns before it
+  looks at the text, so every paste is dropped, nothing reaches a tab, and
+  the question keeps its text until Enter or Escape. Under the other
+  questions a paste takes the paths below.
   Outside the search prompt, while `paste.confirm` is on and the active tab
   has not enabled bracketed paste, text in which `unsafe_lines` finds a
-  control character, a newline, a carriage return, a tab, an escape, or a C1
-  control among them, becomes `Ask::Paste` with the session id of the tab,
-  the text, and its number of lines, where `\r\n`, `\n`, and a lone `\r` each
-  end a line and a line break at the end starts no new line. The banner
-  shows the count, Enter sends the text to the tab with that id through
-  `send_text`, and Escape drops it, so a tab switch in between never pastes
-  into another tab. Another unsafe paste while the question shows replaces
-  it. Text
-  without control characters, a tab with bracketed paste, and the setting
-  off go to `View::type_text` at once. `dartel send`, Run Command Again, and
-  a dropped file do not pass `View::paste_text` and never ask.
+  control character other than the tab character, a newline, a carriage
+  return, an escape, or a C1 control among them, becomes `Ask::Paste` with
+  the session id of the tab, the text, and its number of lines, where
+  `\r\n`, `\n`, and a lone `\r` each end a line and a line break at the end
+  starts no new line. The banner shows the count, Enter sends the text to
+  the tab with that id through `send_text`, and Escape drops it, so a tab
+  switch in between never pastes into another tab. Text whose only control
+  characters are tab characters, text without control characters, a tab
+  with bracketed paste, and the setting off go to `View::type_text` at once.
+  `dartel send`, Run Command Again, and a dropped file do not pass
+  `View::paste_text` and never ask.
 - While the search prompt is open and neither the command palette nor a
   settings prompt covers it, `View::paste_text` adds the pasted text to the
   query without its control characters and runs `View::find`, as a typed
