@@ -56,6 +56,7 @@ end
 
 complete -c dartel -f
 complete -c dartel -n '__dartel_count 1' -l help -d 'Print the help'
+complete -c dartel -n '__dartel_count 1' -l version -d 'Print the version'
 complete -c dartel -n '__dartel_count 1' -a config -d 'Save the settings to a TOML file, or load one'
 complete -c dartel -n '__dartel_count 1' -a shell -d 'Print the shell integration script'
 complete -c dartel -n '__dartel_count 1' -a icat -d 'Show image files'

@@ -65,7 +65,7 @@ __dartel_complete() {
   )
   help=('--help[Print the help]')
   socket=($help '--socket[Talk to the control socket at PATH]:socket:_files')
-  _arguments -C $help '1: :->command' '*:: :->argument' && return
+  _arguments -C $help '--version[Print the version]' '1: :->command' '*:: :->argument' && return
   case $state in
     command) _describe -t commands 'dartel command' commands ;;
     argument)

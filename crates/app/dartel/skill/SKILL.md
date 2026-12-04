@@ -17,7 +17,7 @@ Dartel puts no `dartel` command on `PATH`. A shell that Dartel starts has these 
 
 On macOS the executable is `Dartel.app/Contents/MacOS/dartel`.
 
-A subcommand that fails prints one line that starts with `dartel:` on standard error and exits with status 1, unless its section below says otherwise. A subcommand this executable does not know prints the usage and exits with status 2. `"$DARTEL_BIN" --help` prints every subcommand, and `--help` among the options of a subcommand prints its arguments, options, and exit status on standard output and exits with status 0.
+A subcommand that fails prints one line that starts with `dartel:` on standard error and exits with status 1, unless its section below says otherwise. A subcommand this executable does not know prints the usage and exits with status 2. `"$DARTEL_BIN" --help` prints every subcommand, and `--help` among the options of a subcommand prints its arguments, options, and exit status on standard output and exits with status 0. `"$DARTEL_BIN" --version` prints `dartel` and the version of the executable on one line on standard output and exits with status 0.
 
 ## Tabs through the control socket
 

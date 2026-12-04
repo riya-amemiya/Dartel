@@ -106,7 +106,7 @@ Dartel/
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   └── link.rs   # Listener and request threads, the lines of list
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log
-│   │           ├── help.rs       # Overview and the help of config, shell, icat, show-key, record, and clipboard
+│   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, and clipboard
 │   │           ├── input/        # Key event to byte sequence encoding
 │   │           │   ├── mod.rs    # Choice of the encoding, escaped paths of dropped files
 │   │           │   ├── kitty.rs  # Stroke of the kitty keyboard protocol from a key event

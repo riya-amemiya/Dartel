@@ -56,7 +56,7 @@ __dartel_complete() {
     --socket|--cwd|--lines|--timeout|--speed|--idle) return ;;
   esac
   if (( COMP_CWORD == 1 )); then
-    words='config shell icat show-key record replay clipboard grep list read send open wait focus close title --help'
+    words='config shell icat show-key record replay clipboard grep list read send open wait focus close title --help --version'
   elif [[ $current == -* ]]; then
     case ${COMP_WORDS[1]} in
       config|shell|icat|clipboard) words='--help' ;;
