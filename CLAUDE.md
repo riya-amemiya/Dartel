@@ -91,6 +91,10 @@ it, so open the one whose work matches the change.
   packs Huffman codes there for the cases ImageMagick does not write.
   `webp_test.rs` writes lossless streams bit by bit there, and compares the
   frames of an animation with digests of the frames that libwebp decodes.
+- `state_test.rs` of `dartel-config` builds the state files of 0.2.0 to 0.7.2
+  with an encoder of each released layout in the test file, which writes the
+  same bytes as the `encode` of that release, and builds the cases of the
+  records format by editing the records of an encoded `Config`.
 - `lib.rs` of `dartel-icat` unit-tests the frame limit of `animate` with a
   small quota, because `render` reaches that limit only with frames of
   256 MiB.
@@ -178,9 +182,10 @@ it, so open the one whose work matches the change.
   UTF-8 string, so binary payloads go through `dartel-base64`.
 - The settings file has no parser dependency outside the workspace.
   `dartel-toml` parses TOML for `dartel-config`, and a new setting needs a
-  field in `Config`, its key in `from_toml` and `to_toml`, its bytes in
-  `encode` and `decode`, and a row in the table of
-  `docs/readme/settings.md`.
+  field in `Config`, its key in `from_toml` and `to_toml`, a record with the
+  next unused id of the `id` module in `state.rs`, which no other field ever
+  takes, its default in `Config::default` and its upgrade value in
+  `Config::upgraded`, and a row in the table of `docs/readme/settings.md`.
 - A new dependency needs the maintainer's approval, an exact version pin, and
   a stated purpose.
 - Keep `CLAUDE.md`, the files under `docs/claude/`, `docs/architecture.md`,

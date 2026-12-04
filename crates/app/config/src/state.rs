@@ -1,12 +1,92 @@
 use dartel_color::Rgb;
 
-use crate::keys::{Action, Keys, code, decoded};
+use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
     ACTIONS, COLUMNS, Config, FALLBACK_NAMES, FONT_SIZE, LINES, Language, NAME_BYTES, PADDING,
     SCROLLBACK,
 };
 
-const MAGIC: &[u8; 8] = b"DARTEL\x00\x0d";
+const HEADER: &[u8; 7] = b"DARTEL\x01";
+const RELEASED_ACTIONS: [&str; 33] = [
+    "paste",
+    "copy",
+    "copy-output",
+    "search",
+    "previous-prompt",
+    "next-prompt",
+    "new-tab",
+    "close-tab",
+    "new-window",
+    "previous-tab",
+    "next-tab",
+    "tab-1",
+    "tab-2",
+    "tab-3",
+    "tab-4",
+    "tab-5",
+    "tab-6",
+    "tab-7",
+    "tab-8",
+    "tab-9",
+    "zoom-in",
+    "zoom-out",
+    "zoom-reset",
+    "save-settings",
+    "load-settings",
+    "page-up",
+    "page-down",
+    "mouse-reporting",
+    "settings",
+    "command-palette",
+    "filter-output",
+    "rerun-command",
+    "copy-mode",
+];
+const FIRST_ACTIONS: [&str; 25] = [
+    "paste",
+    "copy",
+    "copy-output",
+    "search",
+    "previous-prompt",
+    "next-prompt",
+    "new-tab",
+    "close-tab",
+    "new-window",
+    "tab-1",
+    "tab-2",
+    "tab-3",
+    "tab-4",
+    "tab-5",
+    "tab-6",
+    "tab-7",
+    "tab-8",
+    "tab-9",
+    "zoom-in",
+    "zoom-out",
+    "zoom-reset",
+    "save-settings",
+    "load-settings",
+    "page-up",
+    "page-down",
+];
+
+mod id {
+    pub(super) const LANGUAGE: u16 = 1;
+    pub(super) const CONTROL: u16 = 2;
+    pub(super) const CLIPBOARD_READ: u16 = 3;
+    pub(super) const FONT_FAMILY: u16 = 4;
+    pub(super) const FONT_FALLBACK: u16 = 5;
+    pub(super) const FONT_SIZE: u16 = 6;
+    pub(super) const COLUMNS: u16 = 7;
+    pub(super) const LINES: u16 = 8;
+    pub(super) const PADDING: u16 = 9;
+    pub(super) const SCROLLBACK: u16 = 10;
+    pub(super) const FOREGROUND: u16 = 11;
+    pub(super) const BACKGROUND: u16 = 12;
+    pub(super) const CURSOR: u16 = 13;
+    pub(super) const ANSI: u16 = 14;
+    pub(super) const SHORTCUT: u16 = 15;
+}
 
 fn fallback(bytes: &[u8]) -> Option<(Vec<String>, &[u8])> {
     let (&count, mut rest) = bytes.split_first()?;
@@ -26,103 +106,316 @@ fn fallback(bytes: &[u8]) -> Option<(Vec<String>, &[u8])> {
     Some((names, rest))
 }
 
-impl Config {
-    #[must_use]
-    pub fn encode(&self) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(
-            93 + 2 * ACTIONS
-                + self
-                    .font_fallback
-                    .iter()
-                    .map(|name| 1 + name.len())
-                    .sum::<usize>()
-                + self.font_family.len(),
-        );
-        bytes.extend_from_slice(MAGIC);
-        bytes.extend_from_slice(&self.font_size.to_le_bytes());
-        bytes.extend_from_slice(&self.padding.to_le_bytes());
-        bytes.extend_from_slice(&self.columns.to_le_bytes());
-        bytes.extend_from_slice(&self.lines.to_le_bytes());
-        bytes.extend_from_slice(&self.scrollback.to_le_bytes());
-        for rgb in [self.foreground, self.background, self.cursor]
-            .iter()
-            .chain(&self.ansi)
-        {
-            bytes.extend_from_slice(&[rgb.r, rgb.g, rgb.b]);
+fn record(bytes: &mut Vec<u8>, id: u16, write: impl FnOnce(&mut Vec<u8>)) {
+    bytes.extend_from_slice(&id.to_le_bytes());
+    let start = bytes.len() + 4;
+    bytes.extend_from_slice(&[0; 4]);
+    write(bytes);
+    let length = (bytes.len() - start) as u32;
+    bytes[start - 4..start].copy_from_slice(&length.to_le_bytes());
+}
+
+fn next(bytes: &[u8]) -> Option<(u16, &[u8], &[u8])> {
+    let (id, rest) = bytes.split_first_chunk::<2>()?;
+    let (length, rest) = rest.split_first_chunk::<4>()?;
+    let (value, rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize)?;
+    Some((u16::from_le_bytes(*id), value, rest))
+}
+
+fn fixed<const N: usize>(value: &[u8]) -> Option<[u8; N]> {
+    value.try_into().ok()
+}
+
+fn pick<T: Copy>(byte: u8, values: &[T]) -> Option<T> {
+    values.get(usize::from(byte)).copied()
+}
+
+fn update<T>(field: &mut T, value: Option<T>) {
+    if let Some(value) = value {
+        *field = value;
+    }
+}
+
+fn rgbs<const N: usize>(bytes: &[u8]) -> [Rgb; N] {
+    let chunks = bytes.as_chunks::<3>().0;
+    std::array::from_fn(|index| {
+        let [r, g, b] = chunks[index];
+        Rgb::new(r, g, b)
+    })
+}
+
+fn named(name: &[u8]) -> Option<Action> {
+    Action::ALL
+        .into_iter()
+        .find(|action| action.name().as_bytes() == name)
+}
+
+fn claim(keys: &mut Keys, action: Action, shortcut: Option<Shortcut>) {
+    keys.set(action, shortcut);
+    if keys.holder(action).is_some() {
+        keys.set(action, None);
+    }
+}
+
+struct Stored {
+    shortcuts: Keys,
+    read: [bool; ACTIONS],
+}
+
+impl Stored {
+    fn new() -> Stored {
+        Stored {
+            shortcuts: Keys([None; ACTIONS]),
+            read: [false; ACTIONS],
+        }
+    }
+
+    fn take(&mut self, action: Action, pair: [u8; 2]) {
+        let shortcut = decoded(pair);
+        if shortcut.is_some() || pair == [0, 0] {
+            self.shortcuts.set(action, shortcut);
+            self.read[action as usize] = true;
+        }
+    }
+
+    fn settle(&self) -> Keys {
+        let base = Config::upgraded().keys;
+        let mut keys = Keys([None; ACTIONS]);
+        for action in Action::ALL {
+            if self.read[action as usize] {
+                claim(&mut keys, action, self.shortcuts.get(action));
+            }
         }
         for action in Action::ALL {
-            bytes.extend_from_slice(&code(self.keys.get(action)));
+            if !self.read[action as usize] {
+                claim(&mut keys, action, base.get(action));
+            }
         }
-        bytes.push(self.language as u8);
-        bytes.push(u8::from(self.control));
-        bytes.push(u8::from(self.clipboard_read));
-        bytes.push(self.font_fallback.len() as u8);
-        for name in &self.font_fallback {
-            bytes.push(name.len() as u8);
-            bytes.extend_from_slice(name.as_bytes());
+        keys
+    }
+}
+
+fn records(mut bytes: &[u8]) -> Config {
+    let mut config = Config::upgraded();
+    let mut stored = Stored::new();
+    while let Some((id, value, rest)) = next(bytes) {
+        bytes = rest;
+        match id {
+            id::LANGUAGE => update(
+                &mut config.language,
+                fixed(value).and_then(|[byte]| pick(byte, &Language::ALL)),
+            ),
+            id::CONTROL => update(
+                &mut config.control,
+                fixed(value).and_then(|[byte]| pick(byte, &[false, true])),
+            ),
+            id::CLIPBOARD_READ => update(
+                &mut config.clipboard_read,
+                fixed(value).and_then(|[byte]| pick(byte, &[false, true])),
+            ),
+            id::FONT_FAMILY => update(
+                &mut config.font_family,
+                str::from_utf8(value).ok().map(str::to_owned),
+            ),
+            id::FONT_FALLBACK => update(
+                &mut config.font_fallback,
+                fallback(value).and_then(|(names, rest)| rest.is_empty().then_some(names)),
+            ),
+            id::FONT_SIZE => update(
+                &mut config.font_size,
+                fixed(value)
+                    .map(f64::from_le_bytes)
+                    .filter(|size| FONT_SIZE.contains(size)),
+            ),
+            id::COLUMNS => update(
+                &mut config.columns,
+                fixed(value)
+                    .map(u16::from_le_bytes)
+                    .filter(|columns| COLUMNS.contains(&i64::from(*columns))),
+            ),
+            id::LINES => update(
+                &mut config.lines,
+                fixed(value)
+                    .map(u16::from_le_bytes)
+                    .filter(|lines| LINES.contains(&i64::from(*lines))),
+            ),
+            id::PADDING => update(
+                &mut config.padding,
+                fixed(value)
+                    .map(f64::from_le_bytes)
+                    .filter(|padding| PADDING.contains(padding)),
+            ),
+            id::SCROLLBACK => update(
+                &mut config.scrollback,
+                fixed(value)
+                    .map(u32::from_le_bytes)
+                    .filter(|lines| SCROLLBACK.contains(&i64::from(*lines))),
+            ),
+            id::FOREGROUND => update(
+                &mut config.foreground,
+                fixed(value).map(|[r, g, b]| Rgb::new(r, g, b)),
+            ),
+            id::BACKGROUND => update(
+                &mut config.background,
+                fixed(value).map(|[r, g, b]| Rgb::new(r, g, b)),
+            ),
+            id::CURSOR => update(
+                &mut config.cursor,
+                fixed(value).map(|[r, g, b]| Rgb::new(r, g, b)),
+            ),
+            id::ANSI => update(
+                &mut config.ansi,
+                fixed::<48>(value).map(|bytes| rgbs(&bytes)),
+            ),
+            id::SHORTCUT => {
+                if let Some((pair, name)) = value.split_first_chunk::<2>()
+                    && let Some(action) = named(name)
+                {
+                    stored.take(action, *pair);
+                }
+            }
+            _ => {}
         }
-        bytes.extend_from_slice(self.font_family.as_bytes());
+    }
+    config.keys = stored.settle();
+    config
+}
+
+fn released(bytes: &[u8]) -> Option<Config> {
+    let (magic, rest) = bytes.split_first_chunk::<8>()?;
+    let (names, switches): (&[&str], usize) = match magic {
+        b"DARTEL\x00\x04" => (&FIRST_ACTIONS, 0),
+        b"DARTEL\x00\x0b" => (&RELEASED_ACTIONS[..32], 2),
+        b"DARTEL\x00\x0d" => (&RELEASED_ACTIONS, 3),
+        _ => return None,
+    };
+    let (font_size, rest) = rest.split_first_chunk::<8>()?;
+    let (padding, rest) = rest.split_first_chunk::<8>()?;
+    let (columns, rest) = rest.split_first_chunk::<2>()?;
+    let (lines, rest) = rest.split_first_chunk::<2>()?;
+    let (scrollback, rest) = rest.split_first_chunk::<4>()?;
+    let (colors, rest) = rest.split_first_chunk::<57>()?;
+    let (codes, rest) = rest.split_at_checked(2 * names.len())?;
+    let (switches, rest) = rest.split_at_checked(switches)?;
+    let (font_fallback, family) = fallback(rest)?;
+    let pairs = codes.as_chunks::<2>().0;
+    let mut stored = Stored::new();
+    for (index, (name, pair)) in names.iter().zip(pairs).enumerate() {
+        if *pair != [0, 0] && (pairs[..index].contains(pair) || decoded(*pair).is_none()) {
+            return None;
+        }
+        if let Some(action) = named(name.as_bytes()) {
+            stored.take(action, *pair);
+        }
+    }
+    let base = Config::upgraded();
+    let [foreground, background, cursor, ansi @ ..] = rgbs::<19>(colors);
+    let config = Config {
+        language: switches
+            .first()
+            .map_or(Some(base.language), |&byte| pick(byte, &Language::ALL))?,
+        control: switches
+            .get(1)
+            .map_or(Some(base.control), |&byte| pick(byte, &[false, true]))?,
+        clipboard_read: switches.get(2).map_or(Some(base.clipboard_read), |&byte| {
+            pick(byte, &[false, true])
+        })?,
+        font_family: str::from_utf8(family).ok()?.to_owned(),
+        font_fallback,
+        font_size: f64::from_le_bytes(*font_size),
+        columns: u16::from_le_bytes(*columns),
+        lines: u16::from_le_bytes(*lines),
+        padding: f64::from_le_bytes(*padding),
+        scrollback: u32::from_le_bytes(*scrollback),
+        foreground,
+        background,
+        cursor,
+        ansi,
+        keys: stored.settle(),
+    };
+    (FONT_SIZE.contains(&config.font_size)
+        && PADDING.contains(&config.padding)
+        && COLUMNS.contains(&i64::from(config.columns))
+        && LINES.contains(&i64::from(config.lines))
+        && SCROLLBACK.contains(&i64::from(config.scrollback)))
+    .then_some(config)
+}
+
+pub(crate) fn outdated(bytes: &[u8]) -> bool {
+    !bytes.starts_with(HEADER)
+}
+
+impl Config {
+    #[must_use]
+    pub fn upgraded() -> Config {
+        Config::default()
+    }
+
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut bytes = HEADER.to_vec();
+        record(&mut bytes, id::LANGUAGE, |value| {
+            value.push(self.language as u8);
+        });
+        record(&mut bytes, id::CONTROL, |value| {
+            value.push(u8::from(self.control));
+        });
+        record(&mut bytes, id::CLIPBOARD_READ, |value| {
+            value.push(u8::from(self.clipboard_read));
+        });
+        record(&mut bytes, id::FONT_FAMILY, |value| {
+            value.extend_from_slice(self.font_family.as_bytes());
+        });
+        record(&mut bytes, id::FONT_FALLBACK, |value| {
+            value.push(self.font_fallback.len() as u8);
+            for name in &self.font_fallback {
+                value.push(name.len() as u8);
+                value.extend_from_slice(name.as_bytes());
+            }
+        });
+        record(&mut bytes, id::FONT_SIZE, |value| {
+            value.extend_from_slice(&self.font_size.to_le_bytes());
+        });
+        record(&mut bytes, id::COLUMNS, |value| {
+            value.extend_from_slice(&self.columns.to_le_bytes());
+        });
+        record(&mut bytes, id::LINES, |value| {
+            value.extend_from_slice(&self.lines.to_le_bytes());
+        });
+        record(&mut bytes, id::PADDING, |value| {
+            value.extend_from_slice(&self.padding.to_le_bytes());
+        });
+        record(&mut bytes, id::SCROLLBACK, |value| {
+            value.extend_from_slice(&self.scrollback.to_le_bytes());
+        });
+        for (number, rgb) in [
+            (id::FOREGROUND, self.foreground),
+            (id::BACKGROUND, self.background),
+            (id::CURSOR, self.cursor),
+        ] {
+            record(&mut bytes, number, |value| {
+                value.extend_from_slice(&[rgb.r, rgb.g, rgb.b]);
+            });
+        }
+        record(&mut bytes, id::ANSI, |value| {
+            for rgb in &self.ansi {
+                value.extend_from_slice(&[rgb.r, rgb.g, rgb.b]);
+            }
+        });
+        for action in Action::ALL {
+            record(&mut bytes, id::SHORTCUT, |value| {
+                value.extend_from_slice(&code(self.keys.get(action)));
+                value.extend_from_slice(action.name().as_bytes());
+            });
+        }
         bytes
     }
 
     #[must_use]
     pub fn decode(bytes: &[u8]) -> Option<Config> {
-        let (magic, rest) = bytes.split_first_chunk::<8>()?;
-        let (font_size, rest) = rest.split_first_chunk::<8>()?;
-        let (padding, rest) = rest.split_first_chunk::<8>()?;
-        let (columns, rest) = rest.split_first_chunk::<2>()?;
-        let (lines, rest) = rest.split_first_chunk::<2>()?;
-        let (scrollback, rest) = rest.split_first_chunk::<4>()?;
-        let (colors, rest) = rest.split_first_chunk::<57>()?;
-        let (codes, rest) = rest.split_first_chunk::<{ 2 * ACTIONS }>()?;
-        let (&language, rest) = rest.split_first()?;
-        let (&control, rest) = rest.split_first()?;
-        let (&clipboard_read, rest) = rest.split_first()?;
-        let (font_fallback, family) = fallback(rest)?;
-        let mut keys = Keys([None; ACTIONS]);
-        for (action, pair) in Action::ALL.into_iter().zip(codes.as_chunks::<2>().0) {
-            keys.set(
-                action,
-                if *pair == [0, 0] {
-                    None
-                } else {
-                    Some(decoded(*pair)?)
-                },
-            );
+        match bytes.strip_prefix(HEADER) {
+            Some(rest) => Some(records(rest)),
+            None => released(bytes),
         }
-        let color = |index: usize| {
-            Rgb::new(
-                colors[3 * index],
-                colors[3 * index + 1],
-                colors[3 * index + 2],
-            )
-        };
-        let config = Config {
-            language: *Language::ALL.get(usize::from(language))?,
-            control: *[false, true].get(usize::from(control))?,
-            clipboard_read: *[false, true].get(usize::from(clipboard_read))?,
-            font_family: str::from_utf8(family).ok()?.to_owned(),
-            font_fallback,
-            font_size: f64::from_le_bytes(*font_size),
-            columns: u16::from_le_bytes(*columns),
-            lines: u16::from_le_bytes(*lines),
-            padding: f64::from_le_bytes(*padding),
-            scrollback: u32::from_le_bytes(*scrollback),
-            foreground: color(0),
-            background: color(1),
-            cursor: color(2),
-            ansi: std::array::from_fn(|index| color(index + 3)),
-            keys,
-        };
-        (magic == MAGIC
-            && Action::ALL
-                .into_iter()
-                .all(|action| keys.holder(action).is_none())
-            && FONT_SIZE.contains(&config.font_size)
-            && PADDING.contains(&config.padding)
-            && COLUMNS.contains(&i64::from(config.columns))
-            && LINES.contains(&i64::from(config.lines))
-            && SCROLLBACK.contains(&i64::from(config.scrollback)))
-        .then_some(config)
     }
 }

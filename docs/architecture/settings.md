@@ -24,18 +24,19 @@ flowchart LR
   from a typed value, in the form the key had in that output, and applies it
   to a copy of the `Config` through the same section functions that
   `Config::from_toml` uses. The settings window checks shortcuts with it.
-- `dartel_config::keep` writes the state file, and both `load` and the
-  settings window go through it. The settings window never writes the TOML
-  file.
-- `Config::language` is `[interface] language`, `"en"` or `"ja"`, and one byte
-  of the state file after the shortcuts. `words::words` gives the strings of
+- `dartel_config::keep` writes the state file to a temporary file in the same
+  directory, syncs it, and renames it over the old one, so a crash never
+  leaves part of a file. Both `load` and the settings window go through it.
+  The settings window never writes the TOML file.
+- `Config::language` is `[interface] language`, `"en"` or `"ja"`, and a
+  record of one byte in the state file. `words::words` gives the strings of
   the settings window, the prompts, and the notices for it, and error
   messages stay in English.
-- `Config::control` is `[control] enabled`, a boolean, and one byte of the
-  state file after the language, `0` or `1`. `Config::settings` shows it as
+- `Config::control` is `[control] enabled`, a boolean, and a record of one
+  byte in the state file, `0` or `1`. `Config::settings` shows it as
   `true` or `false`, and `Config::with` accepts only those two words for it.
-- `Config::clipboard_read` is `[clipboard] read`, a boolean, and one byte of
-  the state file after the control byte, `0` or `1`. `Session::spawn` and
+- `Config::clipboard_read` is `[clipboard] read`, a boolean, and a record of
+  one byte in the state file, `0` or `1`. `Session::spawn` and
   `View::apply` pass it to `Term::set_clipboard_read`, so an OSC 52 query is
   recorded only while it is on.
 
@@ -66,17 +67,44 @@ flowchart LR
 - `Config::font_fallback` holds the names of `font.fallback` in file order, at
   most 16 names of 1 to 255 bytes each, so the count and each length fit in
   one byte of the state file.
-- `Config::encode` writes a magic that includes a format number, the fixed
-  width fields in little-endian order, two bytes for each action, the fallback
-  fonts, and the font family. The two bytes are the modifier bits and the key,
-  which is the ASCII byte of a character or `0x80` plus the index of a named
-  key, and two zero bytes mean no shortcut. The fallback fonts are one byte for
-  the count, then a length byte and the UTF-8 bytes of each name. The font
-  family takes the rest of the file. `Config::decode` returns `None` for
-  another magic, a short input, a value outside its range, a byte that names
-  no key, two actions with one shortcut, more than 16 fallback fonts, an empty
-  fallback name, or a name that is not UTF-8, and start-up then uses the
-  defaults.
+- `Config::encode` writes `DARTEL` and the byte 1, a record for each field of
+  `Config` in the order of their ids, and a record for each action. A record
+  is a `u16` id and a `u32` length, both little-endian, and the value. Numbers
+  are little-endian, a color is three bytes, the fallback fonts are one byte
+  for the count and then a length byte and the UTF-8 bytes of each name, and
+  the font family is its UTF-8 bytes. The record of an action holds the
+  modifier bits and the key, which is the ASCII byte of a character or `0x80`
+  plus the index of a named key, with two zero bytes for no shortcut, and then
+  the name of the action.
+
+```mermaid
+flowchart LR
+    header["DARTEL 01"] --> language["id 1, length 1, language"]
+    language --> more["ids 2 to 14, one for each other field"]
+    more --> paste["id 15, length 7, modifiers, key, paste"]
+    paste --> actions["id 15 for each other action"]
+```
+
+- `Config::decode` starts from `Config::upgraded`, the values that a kept
+  file without a record gets, which differ from `Config::default` only for a
+  setting that turns on a behavior that earlier versions did not have. It
+  skips a record with an unknown id and the shortcut of an unknown action. It
+  keeps the upgrade value for a record of another length, a value outside its
+  range, a byte that names no key, more than 16 fallback fonts, an empty
+  fallback name, or a name that is not UTF-8. A file cut inside a record keeps
+  the records before the cut. Every shortcut record is read before an action
+  without one gets its upgrade shortcut, and an action whose shortcut another
+  action already holds gets none.
+- 0.2.0 and 0.2.1, 0.3.0 to 0.5.0, and 0.6.0 to 0.7.2 wrote a fixed layout
+  that starts with `DARTEL`, the byte 0, and the byte `0x04`, `0x0b`, or
+  `0x0d`. It holds the fixed width fields, two bytes for each action of that
+  version, the language, control, and clipboard bytes that the version had,
+  the fallback fonts, and the font family. `Config::decode` reads the three
+  layouts, finds the actions of the shortcuts by the names those versions
+  gave them, and returns `None` for such a file with a value outside its
+  range, as those versions did. `active` rewrites a file of those layouts as
+  records at once. For any other start, `Config::decode` returns `None`, and
+  start-up uses `Config::default` and leaves the file as it is.
 - `Locations::resolve` places the TOML file under `XDG_CONFIG_HOME` and the
   state file under `XDG_STATE_HOME`, with `~/.config` and `~/.local/state` as
   fallbacks on both platforms.
