@@ -194,7 +194,7 @@ const ENGLISH: Words = Words {
     clipboard_read: "Clipboard reading",
     clipboard_read_note: "While it is enabled, programs that run in a tab can read the clipboard through OSC 52.",
     confirm_paste: "Paste confirmation",
-    confirm_paste_note: "A paste with control characters asks first in a tab without bracketed paste.",
+    confirm_paste_note: "A paste with a newline or another control character other than the tab character asks first in a tab without bracketed paste.",
     #[cfg(target_os = "macos")]
     option_as_meta: "Option as Meta",
     #[cfg(target_os = "macos")]
@@ -369,7 +369,7 @@ const JAPANESE: Words = Words {
     clipboard_read: "\u{30af}\u{30ea}\u{30c3}\u{30d7}\u{30dc}\u{30fc}\u{30c9}\u{306e}\u{8aad}\u{307f}\u{53d6}\u{308a}",
     clipboard_read_note: "\u{6709}\u{52b9}\u{306a}\u{9593}\u{306f}\u{3001}\u{30bf}\u{30d6}\u{3067}\u{52d5}\u{304f}\u{30d7}\u{30ed}\u{30b0}\u{30e9}\u{30e0}\u{304c} OSC 52 \u{3067}\u{30af}\u{30ea}\u{30c3}\u{30d7}\u{30dc}\u{30fc}\u{30c9}\u{306e}\u{5185}\u{5bb9}\u{3092}\u{8aad}\u{307f}\u{53d6}\u{308c}\u{307e}\u{3059}\u{3002}",
     confirm_paste: "\u{8cbc}\u{308a}\u{4ed8}\u{3051}\u{306e}\u{78ba}\u{8a8d}",
-    confirm_paste_note: "bracketed paste \u{3092}\u{4f7f}\u{308f}\u{306a}\u{3044}\u{30bf}\u{30d6}\u{3067}\u{306f}\u{3001}\u{6539}\u{884c}\u{306a}\u{3069}\u{306e}\u{5236}\u{5fa1}\u{6587}\u{5b57}\u{3092}\u{8cbc}\u{308a}\u{4ed8}\u{3051}\u{308b}\u{524d}\u{306b}\u{78ba}\u{8a8d}\u{3057}\u{307e}\u{3059}\u{3002}",
+    confirm_paste_note: "bracketed paste \u{3092}\u{4f7f}\u{308f}\u{306a}\u{3044}\u{30bf}\u{30d6}\u{3067}\u{306f}\u{3001}\u{6539}\u{884c}\u{306a}\u{3069}\u{3001}\u{30bf}\u{30d6}\u{6587}\u{5b57}\u{4ee5}\u{5916}\u{306e}\u{5236}\u{5fa1}\u{6587}\u{5b57}\u{3092}\u{8cbc}\u{308a}\u{4ed8}\u{3051}\u{308b}\u{524d}\u{306b}\u{78ba}\u{8a8d}\u{3057}\u{307e}\u{3059}\u{3002}",
     #[cfg(target_os = "macos")]
     option_as_meta: "Meta \u{306b}\u{3059}\u{308b} Option \u{30ad}\u{30fc}",
     #[cfg(target_os = "macos")]
