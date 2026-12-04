@@ -52,8 +52,8 @@ cargo run -p dartel -- grep --help
 cargo run -p dartel -- --version
 ```
 
-Write the settings in use to a TOML file, or load a TOML file and keep it for
-later starts:
+Write the settings in use to a TOML file, or load a TOML file, keep it for
+later starts, and apply it to every running Dartel through its reload socket:
 
 ```sh
 cargo run -p dartel -- config save [FILE]

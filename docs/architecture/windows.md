@@ -76,7 +76,8 @@ flowchart TD
   focused window, or the last one when none has focus, comes to the front
   with `Ask::Quit` on its banner, and Enter sets `Request::Quit`. Otherwise
   `App::exit` runs at once. It closes every tab, drops the windows, the
-  settings window, and the control socket, and exits the event loop, so
+  settings window, the control socket, and the reload socket, and exits the
+  event loop, so
   `App::finish` after the key event looks its window up with `get`.
 - `Bar::bind` turns each `Shortcut` of `Config::keys` into the key equivalent
   of its item, at start and after every settings load. AppKit matches key

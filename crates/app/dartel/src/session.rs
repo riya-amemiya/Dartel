@@ -25,6 +25,7 @@ pub enum Signal {
     Wake(u64),
     Exit(u64),
     Control,
+    Reload,
     #[cfg(target_os = "macos")]
     Menu(Action),
     #[cfg(target_os = "macos")]

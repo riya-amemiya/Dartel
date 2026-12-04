@@ -34,6 +34,7 @@ use winit::window::Window;
 
 use self::copy_mode::CopyMode;
 use crate::control::{Call, Control};
+use crate::reload::Reload;
 use crate::session::{Session, Signal};
 use crate::settings::Settings;
 
@@ -52,6 +53,7 @@ pub struct App {
     calls: Receiver<Call>,
     caller: Sender<Call>,
     control: Option<Control>,
+    reload: Option<Reload>,
     #[cfg(target_os = "macos")]
     menu: Option<crate::menu::Bar>,
 }

@@ -54,6 +54,7 @@ impl ApplicationHandler<Signal> for App {
             Signal::Wake(id) => self.signal(event_loop, id, View::wake),
             Signal::Exit(id) => self.signal(event_loop, id, View::close),
             Signal::Control => self.answer(event_loop),
+            Signal::Reload => self.follow(),
             #[cfg(target_os = "macos")]
             Signal::Menu(action) => self.command(event_loop, action),
             #[cfg(target_os = "macos")]
