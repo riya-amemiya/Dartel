@@ -204,10 +204,11 @@ it, so open the one whose work matches the change.
   the state of CI or of a pull request and the news that one was opened or
   merged among them, its link included, even when it carries a rule, what
   was stopped, deleted, or left undone, causes, motives, excuses, apologies,
-  admissions of a mistake, agreement with a complaint, running commentary on
-  work in progress, plans for the next steps, announcements of what the next
-  replies will or will not say, and descriptions of a rule or of a change
-  made to prevent a repeat, that nobody asked for, are left out. Before
+  admissions of a mistake, agreement with a complaint and the complaint said
+  back in other words, running commentary on work in progress, plans for the
+  next steps, announcements of what the next replies will or will not say,
+  and descriptions of a rule or of a change made to prevent a repeat, that
+  nobody asked for, are left out. Before
   sending, every sentence of the reply is checked against this list, and a
   sentence that matches is deleted, never sent with a note that it is one. A
   prompt from the tool for visible output, or a hook that rejects a reply,
