@@ -56,13 +56,19 @@
   carries no data. The `dartel-reload` thread closes it without reading and
   sends `Signal::Reload`, a variant without data, so `Signal` stays `Copy`.
   `App::follow` decodes the state file with `dartel_config::active` and runs
-  `App::apply` only when the result differs from `App::config`, and it never
-  writes the state file. Only `dartel config load` connects, after
-  `dartel_config::load` has kept the file, so a Dartel reads a complete file.
-  `App::adopt` and a load in a window set `App::config` to what they keep, so
-  a connection that arrives later applies nothing again and nothing loops.
-  The subcommand removes a `reload-*.sock` whose connection is refused and
-  ignores every other failure, so a load never fails on a socket.
+  `App::apply` only when the result differs from `App::config`. It writes the
+  state file only when `active` rewrites a layout of an earlier version,
+  which no writer that connects leaves. Three writers connect, each after the state file is
+  kept, so a Dartel reads a complete file. `dartel config load` calls
+  `reload::notify`, and `App::adopt` and a load from the prompt in
+  `View::transfer` call `reload::announce`, which runs `notify` on a
+  `dartel-notify` thread, because a blocking connect waits on Linux while the
+  backlog of a live socket is full and the UI thread never waits.
+  `App::follow` and `App::apply` never connect, so a change that arrives
+  through the socket goes no further and nothing passes back and forth
+  between two Dartels. `notify` skips the socket of its own process, removes
+  a `reload-*.sock` whose connection is refused, and ignores every other
+  failure, so a load or a change never fails on a socket.
 - `crates/app/dartel/skill/SKILL.md` is the Claude Code skill that the
   Export button of the settings window writes, embedded with `include_str!`.
   It has a line `"$DARTEL_BIN" NAME` for every subcommand that `USAGE` in

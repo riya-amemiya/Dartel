@@ -4,6 +4,7 @@ use winit::keyboard::{Key, NamedKey};
 
 use super::calls::named;
 use super::{Ask, Request, Transfer, View};
+use crate::reload;
 use crate::words::words;
 
 impl Transfer {
@@ -127,6 +128,9 @@ impl View {
             (Transfer::Load, Some(locations)) => {
                 match dartel_config::load(&path, &locations.state) {
                     Ok(config) => {
+                        if let Some(directory) = locations.state.parent() {
+                            reload::announce(directory);
+                        }
                         self.request = Some(Request::Apply(Box::new(config)));
                         format!("{}{}{}", words.loaded[0], path.display(), words.loaded[1])
                     }
