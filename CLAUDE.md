@@ -202,7 +202,9 @@ it, so open the one whose work matches the change.
   Name a technical thing by the katakana or English word that engineers use
   for it, such as key pair, window, daemon, frame, snapshot, attach, or enum,
   and never by a literal translation into native Japanese words, which no
-  reader recognizes. A
+  reader recognizes. A design that leaves an item out of its scope states,
+  for each item, why it is left out and what including it would take, so
+  the maintainer can decide on it. A
   reply answers what was asked and nothing else, so a turn in which nothing
   was asked has no reply text at all, whatever the work in it did. Progress
   and completion reports,
