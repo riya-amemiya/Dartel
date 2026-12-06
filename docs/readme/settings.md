@@ -67,8 +67,8 @@ ligatures = true
 ambiguous-wide = false
 
 [window]
-columns = 80
-lines = 24
+columns = 120
+lines = 30
 padding = 8.0
 
 [scrollback]
@@ -170,8 +170,8 @@ secure-input = ""
 | `font.cell-width` | An integer from -8 to 32, the pixels added to the width of the cell that the font gives | 0 |
 | `font.ligatures` | `true` draws the ligatures of the font, `false` draws every character on its own | `true` |
 | `font.ambiguous-wide` | `true` counts characters whose East Asian Width is ambiguous, such as U+25CB, U+2605, and U+203B, as two cells, `false` as one | `false` |
-| `window.columns` | 2 to 1000 | 80 |
-| `window.lines` | 1 to 1000 | 24 |
+| `window.columns` | 2 to 1000 | 120 |
+| `window.lines` | 1 to 1000 | 30 |
 | `window.padding` | 0 to 64 | 8 |
 | `scrollback.lines` | 0 to 1000000 | 10000 |
 | `keyboard.option-as-meta` | `"left"`, `"right"`, `"both"`, or `"none"`, the Option keys that are Meta on macOS, as described in [Keyboard](keyboard.md). Linux keeps it and ignores it | `"left"` |

@@ -111,8 +111,8 @@ ligatures = true
 ambiguous-wide = false
 
 [window]
-columns = 80
-lines = 24
+columns = 120
+lines = 30
 padding = 8.0
 
 [scrollback]
@@ -358,7 +358,7 @@ fn default_config_uses_the_documented_sizes() {
             config.padding,
             config.scrollback
         ),
-        (13.0, 80, 24, 8.0, 10_000)
+        (13.0, 120, 30, 8.0, 10_000)
     );
 }
 
@@ -3507,7 +3507,7 @@ fn settings_show_whole_numbers_without_a_fraction() {
     let config = sample();
     assert_eq!(value(&config, "font.size"), "13");
     assert_eq!(value(&config, "window.padding"), "8");
-    assert_eq!(value(&config, "window.columns"), "80");
+    assert_eq!(value(&config, "window.columns"), "120");
 }
 
 #[test]
@@ -3858,7 +3858,7 @@ fn tracked_adds_a_second_key_after_the_first() {
     let once = edit(&sample(), "font.size", "14");
     assert_eq!(
         edit(&once, "window.columns", "100").changes,
-        [change("font.size", "13"), change("window.columns", "80")]
+        [change("font.size", "13"), change("window.columns", "120")]
     );
 }
 
@@ -3917,7 +3917,7 @@ fn dropped_skips_a_changed_key_that_the_file_leaves_at_the_same_value() {
         columns: 100,
         ..sample()
     };
-    let current = edit(&loaded, "window.columns", "80");
+    let current = edit(&loaded, "window.columns", "120");
     assert_eq!(current.dropped(&parse("").unwrap()), []);
 }
 
@@ -3929,7 +3929,7 @@ fn dropped_lists_a_changed_key_that_the_file_leaves_at_another_value() {
         [Dropped {
             key: "window.columns".to_owned(),
             current: "100".to_owned(),
-            loaded: "80".to_owned()
+            loaded: "120".to_owned()
         }]
     );
 }
