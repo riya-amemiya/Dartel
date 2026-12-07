@@ -16,5 +16,6 @@
 - `.mergify.yml` protects `main` and queues squash merges. Both wait for the
   four `static-check.yml` jobs and the two CodeQL `Analyze` jobs. A CI job
   that should gate merging needs its check name added there. A pull request
-  that someone other than `riya-amemiya` opened also waits for an approving
-  review from `riya-amemiya`.
+  that someone other than `riya-amemiya` or Dependabot opened also waits for
+  an approving review from `riya-amemiya`. A Dependabot pull request needs no
+  review and enters the merge queue once the checks pass.
