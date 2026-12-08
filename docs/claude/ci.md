@@ -18,4 +18,7 @@
   that should gate merging needs its check name added there. A pull request
   that someone other than `riya-amemiya` or Dependabot opened also waits for
   an approving review from `riya-amemiya`. A Dependabot pull request needs no
-  review and enters the merge queue once the checks pass.
+  review and enters the merge queue once the checks pass, as long as every
+  commit is verified, authored by Dependabot or Mergify, and committed by
+  `noreply@github.com`. A commit pushed by anyone else puts it back under the
+  review rule.
