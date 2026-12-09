@@ -10,7 +10,7 @@ Dartel/
 │   └── hooks/
 │       ├── reply-words.sh    # Stop hook that blocks a reply holding a word of reply-words.jq, and any reply text when reply-asked.jq finds nothing asked
 │       ├── reply-words.jq    # The words that CLAUDE.md keeps out of a reply, found outside code blocks
-│       └── reply-asked.jq    # Whether the last message of the maintainer in the transcript holds a question mark that stands alone or a word that orders an explanation, since a run of question marks is a complaint
+│       └── reply-asked.jq    # Whether the last message of the maintainer in the transcript holds a question mark or a word that orders an explanation
 ├── crates/
 │   ├── app/                  # Settings, the control socket protocol, the command palette, the remote mode, fonts, the GPU renderer, and the binary
 │   │   ├── config/               # dartel-config, the settings
