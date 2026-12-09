@@ -169,6 +169,11 @@ it, so open the one whose work matches the change.
   scratch directories under the temporary directory and a `Vec<u8>` writer.
   Only the test without a path searches the crate directory, the current
   directory of the test.
+- `keys_test.rs` of `dartel-remote` passes scratch directories under the
+  temporary directory to the functions of the key files, never the directory
+  of the state file, and reads the modes of the files and directories they
+  create. `frame_test.rs` builds the refused frames byte by byte in the test
+  file.
 - `dartel-color` has no test file. `term_test.rs` checks the palette and the
   color specifications of OSC sequences through `Term`, and `config_test.rs`
   the colors of the settings.

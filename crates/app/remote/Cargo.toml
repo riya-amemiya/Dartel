@@ -1,0 +1,11 @@
+[package]
+name = "dartel-remote"
+edition.workspace = true
+version.workspace = true
+repository.workspace = true
+
+[dependencies]
+dartel-base64.workspace = true
+
+[lints]
+workspace = true
