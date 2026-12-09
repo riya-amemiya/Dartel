@@ -10,6 +10,7 @@ mod placeholder;
 mod row;
 mod screen;
 mod sgr;
+mod snapshot;
 mod style;
 
 pub use cell::Cell;

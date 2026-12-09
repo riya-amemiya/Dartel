@@ -161,3 +161,47 @@ Resizing rewraps the primary screen when the column count changes. Rows joined
 by `wrapped` are merged into logical lines and split again at the new width,
 and the cursor follows its cell. The alternate screen is truncated or padded
 instead, because full-screen applications redraw it themselves.
+
+## Snapshot
+
+`Term::snapshot` in `snapshot.rs` writes the state of a terminal as bytes.
+Fed through `Parser::advance` into a new `Term` with the same lines, columns,
+and history limit, they rebuild the scrollback and the visible rows with
+their text, wide characters, combining marks, styles, links, wrap flags, and
+OSC 133 tags, the primary screen and the alternate screen, the cursor with
+its pending wrap, the pen, the saved cursor of each screen, the modes, the
+scroll region, the tab stops, the character sets, the kitty keyboard stacks,
+the palette changes, the title, the OSC 7 directory, the progress, and the
+running command and the last status. The bytes sit between `?2026h` and
+`?2026l`, so synchronized update ends off, and they hold no query and no
+OSC 52, so the receiver sends no reply and the clipboard stays untouched.
+
+A wrap flag comes only from a write that wraps, so each wrapped row is
+written, wrapped by one more character, and the next row is written again.
+A blank cell that keeps a full style, the half of a split wide character,
+comes from writing a wide character over it and then overwriting its other
+half. Scrollback rows are written on the top line and scrolled up with `SU`.
+
+The snapshot leaves out what no sequence sets or what belongs to the window.
+
+- Images, their placements, and their tiles are out of scope.
+- The scroll position of the view, the damage, and the pending replies are
+  state of the window, not of the screen.
+- The last printed character that `REP` repeats is not kept.
+- The count of finished commands grows with each `D` mark the snapshot sends.
+- Link ids and style ids are numbered again, and the URIs and styles stay.
+- The receiver keeps its own ambiguous width, base palette, base cursor,
+  and clipboard setting, and measures each character by its own width rules.
+- The cursor outside the scroll region in origin mode, or a pending wrap
+  with autowrap off, comes only from `DECRC`, so the cursor keeps its place
+  but loses that state.
+- A pending wrap on a row whose last cell is blank is lost.
+- On a screen of one or two lines, the wrap flag of the bottom row, and on a
+  screen of one line, a styled blank in the last cell of a wrapped row, are
+  lost.
+- A row of styled blanks only keeps a plain last cell.
+- The running command and the last status are set by marks on rows where
+  they change nothing else, or on a visible row without marks that is
+  deleted again, and when neither exists they can differ.
+- Combining marks on blank cells are dropped, and the marks of a row are
+  kept in column order.
