@@ -130,7 +130,8 @@
 - The blue dot of a tab, the question before closing a tab, a window, or
   Dartel, Run Command Again, the running field of `dartel list`, and
   `dartel wait` use one predicate, `Shared::running`, which is false once
-  `ended` is set and otherwise `Term::running` or `Foreground::busy`.
+  `ended` is set and otherwise `Term::running` or `Foreground::busy`. A
+  remote session has no `Foreground`, so it rests on `Term::running` alone.
   `Session::running` and
   `Handle::running` call it and add nothing. `Tab::running` takes it in
   `redraw` for the active tab and in `wake` for a background tab, the close
@@ -154,6 +155,15 @@
   `Session::close` reaps it with `try_wait`. The control socket and
   `App::find` use `Session::closing`, which is `ended` without `held`, and
   `wait` answers a held tab with its exit code before it reads the `Term`.
+  A remote session fills `held` through `Shared::finish` in the same order,
+  from the `Exit` of the host on its reader thread, or with `Exit::Code(1)`
+  through `Shared::fail` on the thread that met a failure.
+- A remote session connects on its `dartel-remote` thread, never on the UI
+  thread, and `Session::connect` returns before the first byte is sent. The
+  key of the host is checked against `known-hosts.txt` before any frame is
+  written, and no error, `Debug` form, or text in the tab holds a secret
+  key. Closing its tab sends `Detach` and shuts the writer down, and never
+  `Kill`, so the shell stays on the host.
 - `View::select` calls `View::wake` for the tab that leaves the foreground.
   A wake-up that arrived while that tab was active waits for a frame, the
   frame now draws another tab, and the reader thread sends no

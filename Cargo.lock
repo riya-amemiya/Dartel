@@ -612,6 +612,7 @@ dependencies = [
  "dartel-palette",
  "dartel-pty",
  "dartel-record",
+ "dartel-remote",
  "dartel-render",
  "dartel-search",
  "dartel-showkey",

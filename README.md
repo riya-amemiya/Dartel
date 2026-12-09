@@ -71,7 +71,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 - [Selection](docs/readme/selection.md) explains selecting text and rectangles with the mouse or in copy mode, and stopping mouse reporting for a tab.
 - [Shell integration](docs/readme/shell-integration.md) lists the OSC 133 and OSC 7 sequences and the startup lines for zsh, bash, and fish, and explains the completion of the `dartel` subcommands.
 - [Commands](docs/readme/commands.md) explains Copy Output, Filter Output, and Run Command Again.
-- [Control socket](docs/readme/control-socket.md) explains the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, and `title` subcommands and the socket they use.
+- [Control socket](docs/readme/control-socket.md) explains the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, `title`, and `connect` subcommands and the socket they use, and how `connect` opens a tab on a shell of another machine.
 - [Links](docs/readme/links.md) explains what a click on a link, a URL, or a path opens, and `dartel grep`, its options, output, and exit status.
 - [Keyboard](docs/readme/keyboard.md) covers the kitty keyboard protocol, the Option key, and Secure Keyboard Entry on macOS.
 - [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, the iTerm2 inline image protocol, and `dartel icat`.

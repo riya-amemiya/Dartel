@@ -30,6 +30,7 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 "$DARTEL_BIN" focus ID [--socket PATH]
 "$DARTEL_BIN" close ID [--socket PATH]
 "$DARTEL_BIN" title ID [--socket PATH] [TEXT...]
+"$DARTEL_BIN" connect [--socket PATH] HOST[:PORT]
 ```
 
 These talk to the running Dartel through a Unix domain socket, which is closed by default. The user opens it with Control socket under General in the settings window, or with `enabled = true` under `[control]` in a settings file loaded with `config load`. While it is open, any program of the user can read every tab and type into it, so ask the user before turning it on.
@@ -49,6 +50,8 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 `wait ID` waits until no command runs in the tab and prints the exit code the shell reported for the last command, or nothing when it reported none. It exits with status 0 when the command ended and with 2 when `--timeout SECONDS` passed first. A command runs by the same rule as in `list`, so without shell integration it waits for a program such as `vim` to exit and prints nothing. A program that keeps the terminal, such as a shell started inside the tab or `ssh`, holds such a `wait` until that program exits. A `wait` that starts after a `send` or an `open` with a command, before a command ended after that input, waits instead for a command to end after that input, which only shell integration reports, and returns when it ends, even inside a shell started in the tab. Without shell integration, or after input that ends no command, such as text without `--enter`, such a `wait` lasts until its timeout, so give it a `--timeout`. For a tab whose shell has exited and that stays open, it returns at once with the exit status of the shell, or 128 plus the signal that ended it.
 
 `focus ID` makes the tab the active tab of its window and brings the window to the front. `close ID` closes the tab, and the window closes with its last tab. `title ID TEXT...` sets the title that the tab bar shows for the tab, and `title ID` without text clears it. These three print nothing.
+
+`connect HOST` opens a tab on a shell of another machine that runs `dartel serve`, in the window that `open` would choose, and prints its id at once, before the connection is made. Write an IPv6 address as `[ADDR]` or `[ADDR]:PORT`, and without a port the tab uses `remote.port` of the settings, 7422 by default. When the host has detached sessions, the tab lists them and waits for a number key, so read the tab and send the number. A failure, such as a refused key or a host key that changed, shows in the tab, which then ends as a shell that exited with status 1. Closing the tab detaches the session and leaves its shell running on the host.
 
 ## Other subcommands
 

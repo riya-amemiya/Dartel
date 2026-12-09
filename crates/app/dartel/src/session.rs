@@ -5,7 +5,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 
@@ -13,6 +13,9 @@ use std::thread;
 use dartel_config::Action;
 use dartel_config::{Ambiguous, Config, CursorShape, Hold};
 use dartel_pty::{Exit, Foreground, Leader, Pty, Size, failure, login_shell, program};
+use dartel_remote::client::{self, Choice, Event, Target};
+use dartel_remote::frame::{self, Entry, Frame};
+use dartel_remote::transport::{Reader, Writer};
 use dartel_term::Term;
 use dartel_vt::Parser;
 use winit::event_loop::EventLoopProxy;
@@ -21,6 +24,9 @@ use crate::clipboard::{self, Job};
 
 const READ_BUFFER: usize = 1 << 20;
 const UNSENT: u64 = u64::MAX;
+const FAILURE: Exit = Exit::Code(1);
+const CLEAR: &str = "\x1b[H\x1b[2J\x1b[3J";
+const HOMELESS: &str = "the home directory is unknown, so the key files have no place";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Signal {
@@ -38,7 +44,7 @@ pub enum Signal {
 
 struct Shared {
     term: Mutex<Term>,
-    foreground: Foreground,
+    foreground: Option<Foreground>,
     frame_waiting: AtomicBool,
     wake_pending: AtomicBool,
     ended: AtomicBool,
@@ -47,10 +53,21 @@ struct Shared {
     baseline: AtomicU64,
 }
 
+enum Out {
+    Input(Vec<u8>),
+    Resize([u16; 2]),
+    Detach,
+}
+
+enum Link {
+    Local(Pty),
+    Remote(Sender<Out>),
+}
+
 pub struct Session {
     id: u64,
     shared: Arc<Shared>,
-    pty: Pty,
+    link: Link,
     input: Sender<Vec<u8>>,
 }
 
@@ -83,8 +100,30 @@ pub fn ambiguous(config: &Config) -> dartel_term::Ambiguous {
     }
 }
 
+fn report(term: &mut Term, text: &str) {
+    let start = if term.cursor().column > 0 { "\r\n" } else { "" };
+    Parser::new().advance(
+        term,
+        format!("\x1b(B\x0f\x1b[0m{start}\x1b[7m {text} \x1b[0m\x1b[?25l").as_bytes(),
+    );
+}
+
+fn terminal(size: Size, cell: [u16; 2], config: &Config) -> Term {
+    let mut term = Term::with_palette(
+        usize::from(size.lines),
+        usize::from(size.cols),
+        config.scrollback as usize,
+        config.palette(),
+    );
+    term.set_cell_size(cell[0], cell[1]);
+    term.set_clipboard_read(config.clipboard_read);
+    term.set_ambiguous(ambiguous(config));
+    style_cursor(&mut term, config);
+    term
+}
+
 impl Shared {
-    fn new(term: Term, foreground: Foreground) -> Shared {
+    fn new(term: Term, foreground: Option<Foreground>) -> Shared {
         Shared {
             term: Mutex::new(term),
             foreground,
@@ -98,7 +137,60 @@ impl Shared {
     }
 
     fn running(&self, term: &Term) -> bool {
-        !self.ended.load(Ordering::Acquire) && (term.running() || self.foreground.busy())
+        !self.ended.load(Ordering::Acquire)
+            && (term.running() || self.foreground.as_ref().is_some_and(Foreground::busy))
+    }
+
+    fn feed(
+        &self,
+        id: u64,
+        parser: &mut Parser,
+        bytes: &[u8],
+        input: &Sender<Vec<u8>>,
+        proxy: &EventLoopProxy<Signal>,
+    ) {
+        while self.frame_waiting.load(Ordering::Acquire) {
+            thread::yield_now();
+        }
+        let (reply, copied, query) = {
+            let mut term = lock(&self.term);
+            parser.advance(&mut *term, bytes);
+            (
+                term.take_reply(),
+                term.take_clipboard(),
+                term.take_clipboard_query(),
+            )
+        };
+        if !reply.is_empty() {
+            let _ = input.send(reply);
+        }
+        if let Some(text) = copied {
+            clipboard::submit(Job::Write(text));
+        }
+        if let Some(query) = query {
+            clipboard::submit(Job::Query(query, input.clone()));
+        }
+        if !self.wake_pending.swap(true, Ordering::AcqRel) {
+            let _ = proxy.send_event(Signal::Wake(id));
+        }
+    }
+
+    fn finish(&self, id: u64, exit: Option<Exit>, proxy: &EventLoopProxy<Signal>) {
+        if let Some(exit) = exit
+            && Hold::ALL[usize::from(self.hold.load(Ordering::Acquire))].keeps(exit.success())
+        {
+            let _ = self.held.set(exit);
+        }
+        self.ended.store(true, Ordering::Release);
+        let _ = proxy.send_event(Signal::Exit(id));
+    }
+
+    fn fail(&self, id: u64, text: &str, proxy: &EventLoopProxy<Signal>) {
+        while self.frame_waiting.load(Ordering::Acquire) {
+            thread::yield_now();
+        }
+        report(&mut lock(&self.term), text);
+        self.finish(id, Some(FAILURE), proxy);
     }
 }
 
@@ -119,38 +211,143 @@ fn pump(
             Err(error) if error.kind() == ErrorKind::Interrupted => continue,
             Err(_) => break,
         };
-        while shared.frame_waiting.load(Ordering::Acquire) {
-            thread::yield_now();
+        shared.feed(id, &mut parser, &buffer[..count], input, proxy);
+    }
+    shared.finish(id, leader.wait(), proxy);
+}
+
+struct Remote {
+    id: u64,
+    target: Target,
+    size: [u16; 2],
+    shared: Arc<Shared>,
+    input: Sender<Vec<u8>>,
+    outgoing: Receiver<Out>,
+    proxy: EventLoopProxy<Signal>,
+}
+
+fn pressed(entries: &[Entry], bytes: &[u8]) -> Option<Choice> {
+    match bytes {
+        [key] => client::choice(entries, *key),
+        _ => None,
+    }
+}
+
+impl Remote {
+    fn show(&self, text: &str) {
+        self.shared.feed(
+            self.id,
+            &mut Parser::new(),
+            text.as_bytes(),
+            &self.input,
+            &self.proxy,
+        );
+    }
+
+    fn pick(&mut self, entries: &[Entry]) -> Option<Choice> {
+        if entries.is_empty() {
+            return Some(Choice::Open);
         }
-        let (reply, copied, query) = {
-            let mut term = lock(&shared.term);
-            parser.advance(&mut *term, &buffer[..count]);
-            (
-                term.take_reply(),
-                term.take_clipboard(),
-                term.take_clipboard_query(),
-            )
+        self.show(&client::menu(&self.target, entries));
+        loop {
+            match self.outgoing.recv() {
+                Ok(Out::Input(bytes)) => {
+                    if let Some(choice) = pressed(entries, &bytes) {
+                        self.show(CLEAR);
+                        return Some(choice);
+                    }
+                }
+                Ok(Out::Resize(size)) => self.size = size,
+                Ok(Out::Detach) | Err(_) => return None,
+            }
+        }
+    }
+
+    fn kept(&mut self) -> bool {
+        while let Ok(out) = self.outgoing.try_recv() {
+            match out {
+                Out::Input(_) => {}
+                Out::Resize(size) => self.size = size,
+                Out::Detach => return false,
+            }
+        }
+        true
+    }
+
+    fn attach(&mut self, directory: &Path) -> Result<Option<(Reader, Writer)>, client::Error> {
+        let (mut reader, mut writer) = client::dial(&self.target, directory)?;
+        let entries = client::sessions(&mut reader, &mut writer)?;
+        let Some(choice) = self.pick(&entries).filter(|_| self.kept()) else {
+            return Ok(None);
         };
-        if !reply.is_empty() {
-            let _ = input.send(reply);
-        }
-        if let Some(text) = copied {
-            clipboard::submit(Job::Write(text));
-        }
-        if let Some(query) = query {
-            clipboard::submit(Job::Query(query, input.clone()));
-        }
-        if !shared.wake_pending.swap(true, Ordering::AcqRel) {
-            let _ = proxy.send_event(Signal::Wake(id));
+        let [cols, rows] = self.size;
+        client::start(&mut reader, &mut writer, choice, cols, rows)?;
+        Ok(Some((reader, writer)))
+    }
+
+    fn send(&mut self, mut writer: Writer) {
+        for out in &self.outgoing {
+            let sent = match out {
+                Out::Input(bytes) => frame::write(&mut writer, &Frame::Input(bytes)),
+                Out::Resize(size) if size == self.size => Ok(()),
+                Out::Resize(size) => {
+                    self.size = size;
+                    let [cols, rows] = size;
+                    frame::write(&mut writer, &Frame::Resize { cols, rows })
+                }
+                Out::Detach => {
+                    let _ = frame::write(&mut writer, &Frame::Detach);
+                    let _ = writer.shutdown();
+                    return;
+                }
+            };
+            if sent.is_err() {
+                return;
+            }
         }
     }
-    if let Some(exit) = leader.wait()
-        && Hold::ALL[usize::from(shared.hold.load(Ordering::Acquire))].keeps(exit.success())
-    {
-        let _ = shared.held.set(exit);
+
+    fn run(mut self, directory: Option<&Path>) {
+        let Some(directory) = directory else {
+            return self.shared.fail(self.id, HOMELESS, &self.proxy);
+        };
+        match self.attach(directory) {
+            Ok(Some((reader, writer))) => {
+                let spawned = thread::Builder::new().name("dartel-read".into()).spawn({
+                    let (id, shared, input, proxy) = (
+                        self.id,
+                        Arc::clone(&self.shared),
+                        self.input.clone(),
+                        self.proxy.clone(),
+                    );
+                    move || receive(id, reader, &shared, &input, &proxy)
+                });
+                match spawned {
+                    Ok(_) => self.send(writer),
+                    Err(error) => self.shared.fail(self.id, &error.to_string(), &self.proxy),
+                }
+            }
+            Ok(None) => self.shared.ended.store(true, Ordering::Release),
+            Err(error) => self.shared.fail(self.id, &error.to_string(), &self.proxy),
+        }
     }
-    shared.ended.store(true, Ordering::Release);
-    let _ = proxy.send_event(Signal::Exit(id));
+}
+
+fn receive(
+    id: u64,
+    mut reader: Reader,
+    shared: &Shared,
+    input: &Sender<Vec<u8>>,
+    proxy: &EventLoopProxy<Signal>,
+) {
+    let mut parser = Parser::new();
+    loop {
+        match client::next(&mut reader) {
+            Ok(Event::Output(bytes)) => shared.feed(id, &mut parser, &bytes, input, proxy),
+            Ok(Event::Exit(status)) => return shared.finish(id, Some(Exit::Code(status)), proxy),
+            Err(error) => return shared.fail(id, &error.to_string(), proxy),
+        }
+    }
 }
 
 fn launch(
@@ -197,19 +394,9 @@ impl Session {
             Ok(pty) => pty,
             Err(error) => Pty::spawn(failure(&name, &error), size)?,
         };
-        let mut term = Term::with_palette(
-            usize::from(size.lines),
-            usize::from(size.cols),
-            config.scrollback as usize,
-            config.palette(),
-        );
-        term.set_cell_size(cell[0], cell[1]);
-        term.set_clipboard_read(config.clipboard_read);
-        term.set_ambiguous(ambiguous(config));
-        style_cursor(&mut term, config);
         let shared = Arc::new(Shared {
             hold: AtomicU8::new(config.hold as u8),
-            ..Shared::new(term, pty.foreground()?)
+            ..Shared::new(terminal(size, cell, config), Some(pty.foreground()?))
         });
         let (input, pending) = mpsc::channel::<Vec<u8>>();
         let mut writer = pty.writer()?;
@@ -233,11 +420,56 @@ impl Session {
             Session {
                 id,
                 shared,
-                pty,
+                link: Link::Local(pty),
                 input,
             },
             missing,
         ))
+    }
+
+    pub fn connect(
+        id: u64,
+        size: Size,
+        cell: [u16; 2],
+        target: Target,
+        directory: Option<PathBuf>,
+        config: &Config,
+        proxy: EventLoopProxy<Signal>,
+    ) -> io::Result<Session> {
+        let shared = Arc::new(Shared {
+            hold: AtomicU8::new(config.hold as u8),
+            ..Shared::new(terminal(size, cell, config), None)
+        });
+        let (input, pending) = mpsc::channel::<Vec<u8>>();
+        let (out, outgoing) = mpsc::channel();
+        thread::Builder::new().name("dartel-write".into()).spawn({
+            let out = out.clone();
+            move || {
+                for bytes in pending {
+                    if out.send(Out::Input(bytes)).is_err() {
+                        break;
+                    }
+                }
+            }
+        })?;
+        let remote = Remote {
+            id,
+            target,
+            size: [size.cols, size.lines],
+            shared: Arc::clone(&shared),
+            input: input.clone(),
+            outgoing,
+            proxy,
+        };
+        thread::Builder::new()
+            .name("dartel-remote".into())
+            .spawn(move || remote.run(directory.as_deref()))?;
+        Ok(Session {
+            id,
+            shared,
+            link: Link::Remote(out),
+            input,
+        })
     }
 
     pub fn id(&self) -> u64 {
@@ -265,12 +497,7 @@ impl Session {
     }
 
     pub fn report(&self, text: &str) {
-        let mut term = self.term();
-        let start = if term.cursor().column > 0 { "\r\n" } else { "" };
-        Parser::new().advance(
-            &mut *term,
-            format!("\x1b(B\x0f\x1b[0m{start}\x1b[7m {text} \x1b[0m\x1b[?25l").as_bytes(),
-        );
+        report(&mut self.term(), text);
     }
 
     pub fn handle(&self) -> Handle {
@@ -299,20 +526,34 @@ impl Session {
             term.set_cell_size(cell[0], cell[1]);
             term.resize(usize::from(size.lines), usize::from(size.cols));
         }
-        let _ = self.pty.resize(size);
+        match &self.link {
+            Link::Local(pty) => {
+                let _ = pty.resize(size);
+            }
+            Link::Remote(out) => {
+                let _ = out.send(Out::Resize([size.cols, size.lines]));
+            }
+        }
     }
 
     pub fn running(&self, term: &Term) -> bool {
         self.shared.running(term)
     }
 
-    pub fn close(mut self) {
-        if !matches!(self.pty.try_wait(), Ok(Some(_))) {
-            let _ = self.pty.kill_job();
-            let _ = self.pty.hangup();
-            let _ = thread::Builder::new()
-                .name("dartel-reap".into())
-                .spawn(move || self.pty.wait());
+    pub fn close(self) {
+        match self.link {
+            Link::Local(mut pty) => {
+                if !matches!(pty.try_wait(), Ok(Some(_))) {
+                    let _ = pty.kill_job();
+                    let _ = pty.hangup();
+                    let _ = thread::Builder::new()
+                        .name("dartel-reap".into())
+                        .spawn(move || pty.wait());
+                }
+            }
+            Link::Remote(out) => {
+                let _ = out.send(Out::Detach);
+            }
         }
     }
 }
@@ -363,14 +604,17 @@ impl Handle {
 mod tests {
     use std::io::Write;
     use std::process::Command;
+    use std::sync::atomic::Ordering;
     use std::thread;
     use std::time::{Duration, Instant};
 
     use dartel_pty::{Pty, Size};
+    use dartel_remote::client::Choice;
+    use dartel_remote::frame::Entry;
     use dartel_term::Term;
     use dartel_vt::Parser;
 
-    use super::{Shared, lock};
+    use super::{Shared, lock, pressed, report};
 
     const SIZE: Size = Size {
         lines: 24,
@@ -383,8 +627,67 @@ mod tests {
         let mut command = Command::new("/bin/sh");
         command.args(arguments);
         let pty = Pty::spawn(command, SIZE).unwrap();
-        let shared = Shared::new(Term::new(24, 80, 0), pty.foreground().unwrap());
+        let shared = Shared::new(Term::new(24, 80, 0), Some(pty.foreground().unwrap()));
         (pty, shared)
+    }
+
+    fn remote() -> Shared {
+        Shared::new(Term::new(24, 80, 0), None)
+    }
+
+    fn entry(id: u64) -> Entry {
+        Entry {
+            id,
+            title: String::new(),
+            attached: false,
+            running: false,
+        }
+    }
+
+    #[test]
+    fn session_without_a_foreground_runs_no_command_without_marks() {
+        assert!(!running(&remote()));
+    }
+
+    #[test]
+    fn marks_of_a_command_count_for_a_session_without_a_foreground() {
+        let shared = remote();
+        Parser::new().advance(&mut *lock(&shared.term), b"\x1b]133;C\x07");
+        assert!(running(&shared));
+    }
+
+    #[test]
+    fn ended_session_without_a_foreground_runs_no_command() {
+        let shared = remote();
+        Parser::new().advance(&mut *lock(&shared.term), b"\x1b]133;C\x07");
+        shared.ended.store(true, Ordering::Release);
+        assert!(!running(&shared));
+    }
+
+    #[test]
+    fn number_key_chooses_the_session_on_its_line() {
+        assert_eq!(
+            pressed(&[entry(4), entry(9)], b"2"),
+            Some(Choice::Attach(9))
+        );
+    }
+
+    #[test]
+    fn sequence_of_a_key_with_a_digit_chooses_nothing() {
+        assert_eq!(pressed(&[entry(4)], b"\x1b[1~"), None);
+    }
+
+    #[test]
+    fn several_typed_digits_choose_nothing() {
+        assert_eq!(pressed(&[entry(4)], b"11"), None);
+    }
+
+    #[test]
+    fn report_starts_a_new_line_after_text() {
+        let mut term = Term::new(24, 80, 0);
+        Parser::new().advance(&mut term, b"$ ");
+        report(&mut term, "gone");
+        assert_eq!(term.cursor().line, 1);
     }
 
     fn running(shared: &Shared) -> bool {

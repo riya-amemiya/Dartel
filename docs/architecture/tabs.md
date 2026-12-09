@@ -177,6 +177,8 @@ flowchart TD
   exited. Otherwise `Pty::kill_job` sends `SIGKILL` to the foreground process
   group of the terminal when that group is not the shell, the process group
   of the shell gets `SIGHUP`, and a `dartel-reap` thread waits for the shell.
+  A tab on a shell of another machine sends `Detach` instead, and the shell
+  keeps running on the host.
 - The Close Tab action runs `View::close_tab` with the active index, and the
   close button with the index of its tab. `View::close_tab` locks the `Term`
   of that tab and calls `Session::running` at that moment, so it asks for a

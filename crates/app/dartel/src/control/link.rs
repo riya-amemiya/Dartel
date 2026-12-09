@@ -190,6 +190,10 @@ impl Link {
                 let id = self.ask(|reply| Call::Open(opening, reply))??;
                 Ok(Reply::Success(format!("{id}\n").into_bytes()))
             }
+            Request::Connect(connecting) => {
+                let id = self.ask(|reply| Call::Connect(connecting, reply))??;
+                Ok(Reply::Success(format!("{id}\n").into_bytes()))
+            }
             Request::Wait { id, timeout } => self.wait(&self.tab(id)?, timeout),
             Request::Focus { id } => self.change(id, |reply| Call::Focus(id, reply)),
             Request::Close { id } => self.change(id, |reply| Call::Close(id, reply)),

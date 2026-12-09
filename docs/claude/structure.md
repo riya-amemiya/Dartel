@@ -34,11 +34,11 @@ Dartel/
 │   │   ├── control/              # dartel-control, the protocol and the clients of the control socket, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Requests and replies
-│   │   │   │   ├── remote/       # list, read, send, open, wait, focus, close, and title subcommands
+│   │   │   │   ├── remote/       # list, read, send, open, wait, focus, close, title, and connect subcommands
 │   │   │   │   │   ├── mod.rs    # Run of a subcommand and its output
 │   │   │   │   │   ├── connection.rs # Socket discovery and the exchange with the socket
 │   │   │   │   │   ├── help.rs   # Help of each subcommand
-│   │   │   │   │   └── parse.rs  # Argument parsing, --help in the options
+│   │   │   │   │   └── parse.rs  # Argument parsing, the host and port of connect, --help in the options
 │   │   │   │   └── wire.rs       # Wire format of requests and replies
 │   │   │   └── tests/
 │   │   │       └── wire_test.rs
@@ -47,13 +47,15 @@ Dartel/
 │   │   │   │   └── lib.rs        # Record of use, filtering, and ranking, output line filter
 │   │   │   └── tests/
 │   │   │       └── palette_test.rs
-│   │   ├── remote/               # dartel-remote, the frames, the key files, and the encrypted transport of the remote mode, depends on dartel-base64 and snow, Unix only
+│   │   ├── remote/               # dartel-remote, the frames, the key files, the encrypted transport, and the guest steps of the remote mode, depends on dartel-base64 and snow, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Modules
+│   │   │   │   ├── client.rs     # Guest steps, the connect with its deadline, the identity and the key check of the host, the list, the menu and the key of a choice, Open or Attach, and the frames of a running session
 │   │   │   │   ├── frame.rs      # Frames, their wire format and limit, the errors of a read
 │   │   │   │   ├── keys.rs       # Public and secret keys, identity, authorized-keys, and known-hosts files, the atomic write with modes 0700 and 0600
 │   │   │   │   └── transport.rs  # Generation of an identity, the Noise XX handshake with its deadline and verdict, the encrypted Channel and its Reader and Writer
 │   │   │   └── tests/
+│   │   │       ├── client_test.rs
 │   │   │       ├── frame_test.rs
 │   │   │       ├── keys_test.rs
 │   │   │       └── transport_test.rs
@@ -129,7 +131,7 @@ Dartel/
 │   │           ├── opener.rs     # Links and paths through the platform opener, local paths of file URLs
 │   │           ├── reload.rs     # Reload socket and its listener thread, the connections after a load or a settings change
 │   │           ├── secure.rs     # Secure Input of macOS through Carbon, held while Dartel is active, macOS only
-│   │           ├── session.rs    # Reader and writer threads around the PTY, handles for the control socket, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read
+│   │           ├── session.rs    # Reader and writer threads around the PTY or the connection of a remote session, the choice of a remote session, handles for the control socket, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read
 │   │           ├── settings/     # Settings window built with egui
 │   │           │   ├── mod.rs    # Window, events, redraw
 │   │           │   └── sections.rs # Controls of each section, the error and warnings at the bottom
