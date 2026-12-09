@@ -21,12 +21,15 @@ use std::ffi::OsString;
 use std::fmt::Display;
 use std::fs;
 use std::io::{self, Write};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 use dartel_config::{Config, Locations, Parsed};
 use dartel_control::remote;
 use dartel_icat::Window;
+use dartel_remote::autostart;
+use dartel_remote::serve::{self, Action, Refusal};
 use winit::event_loop::EventLoop;
 
 use app::App;
@@ -43,6 +46,9 @@ const USAGE: &str = "usage: dartel
        dartel clipboard copy | paste
        dartel grep [-i] [-F] [--] PATTERN [PATH...]
        dartel key
+       dartel serve [--foreground]
+       dartel serve stop | install
+       dartel serve allow KEY [NAME]
        dartel list [--socket PATH]
        dartel read ID [--lines N | --output] [--socket PATH]
        dartel send ID [--enter] [--socket PATH] TEXT...
@@ -207,6 +213,71 @@ fn key() -> Result<(), Box<dyn Error>> {
     )?)
 }
 
+fn directory() -> Result<PathBuf, Box<dyn Error>> {
+    Ok(locations()?
+        .state
+        .parent()
+        .ok_or("the home directory is unknown")?
+        .to_path_buf())
+}
+
+fn host(action: Action) -> Result<(), Box<dyn Error>> {
+    match action {
+        Action::Start => {
+            let mut command = Command::new(env::current_exe()?);
+            command.args(["serve", "--foreground"]);
+            serve::start(&directory()?, command, io::stdout())?;
+        }
+        Action::Foreground => {
+            let locations = locations()?;
+            let directory = directory()?;
+            let config = dartel_config::active(&locations.state);
+            serve::foreground(
+                &directory,
+                SocketAddr::new(config.remote.bind, config.remote.port),
+                serve::settings(&directory, config.scrollback as usize),
+                io::stdout(),
+            )?;
+        }
+        Action::Stop => serve::stop(&directory()?, io::stdout())?,
+        Action::Allow { key, name } => serve::allow(&directory()?, &key, &name, io::stdout())?,
+        Action::Install => {
+            let home = env::var_os("HOME")
+                .filter(|home| !home.is_empty())
+                .ok_or("the home directory is unknown")?;
+            let plan = autostart::plan(
+                Path::new(&home),
+                env::var_os("XDG_CONFIG_HOME").as_deref(),
+                &env::current_exe()?,
+            );
+            autostart::install(
+                &plan,
+                |step| Command::new(step.program).args(&step.arguments).status(),
+                io::stdout(),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn hosting(words: &[&str]) -> ExitCode {
+    let outcome = match serve::parse(words) {
+        Ok(action) => host(action),
+        Err(Refusal::Usage) => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+        Err(Refusal::Key(reason)) => Err(reason.to_string().into()),
+    };
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            let _ = writeln!(io::stderr(), "dartel: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
     let words: Vec<&str> = arguments
@@ -229,6 +300,7 @@ fn main() -> ExitCode {
         ["clipboard", "paste"] => clipboard(false),
         ["grep", ..] => return grep(&arguments[1..]),
         ["key"] => key(),
+        ["serve", rest @ ..] => return hosting(rest),
         [command, ..] if remote::COMMANDS.contains(command) => return remote::run(&arguments),
         _ => {
             eprintln!("{USAGE}");

@@ -124,6 +124,20 @@ Print the public key of this machine for the remote mode, and create
 cargo run -p dartel -- key
 ```
 
+Host the shells of this machine for the remote mode. `serve` starts the host
+in the background on `remote.bind` and `remote.port` and returns once it
+listens, `--foreground` runs it in the terminal, `stop` stops it, `allow` adds
+a guest key to `authorized-keys.txt`, and `install` starts it at every login.
+Stop every host that a check starts, and never run `install` on a development
+machine, because it writes and loads a LaunchAgent or a systemd user unit:
+
+```sh
+cargo run -p dartel -- serve [--foreground]
+cargo run -p dartel -- serve stop
+cargo run -p dartel -- serve allow KEY [NAME]
+cargo run -p dartel -- serve install
+```
+
 Drive the tabs of a running Dartel through its control socket, which opens
 only while `control.enabled` is on. A shell that Dartel starts has
 `DARTEL_SESSION` set to its tab id and, while the socket is open,

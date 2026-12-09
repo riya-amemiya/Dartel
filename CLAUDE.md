@@ -186,7 +186,16 @@ it, so open the one whose work matches the change.
   loopback listener on port 0 with `/bin/sh` as the shell and a scratch
   authorized-keys file, drives it with guests of `transport::connect`, and
   gates the shell with FIFOs that `mkfifo` makes, so a query or an exit
-  happens only after the guest has detached.
+  happens only after the guest has detached. `serve_test.rs` runs
+  `serve::foreground` on a thread with `127.0.0.1` port 0, `/bin/sh` as the
+  shell, and a scratch directory, collects its line through a writer in the
+  test file, and stops it with `serve::stop`. It drives `serve::start` with
+  `/bin/sh -c` scripts in place of the `dartel` executable, which print a
+  line, fail, or stay silent, and checks the process group of the script with
+  `ps`. `autostart_test.rs` checks the plist and unit texts, their paths, and
+  the chosen `launchctl` and `systemctl` commands, and drives `install` with a
+  runner in the test file that records each step and returns a chosen exit
+  status, so no test runs `launchctl` or `systemctl`.
 - `dartel-color` has no test file. `term_test.rs` checks the palette and the
   color specifications of OSC sequences through `Term`, and `config_test.rs`
   the colors of the settings.
