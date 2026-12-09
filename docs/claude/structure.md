@@ -6,7 +6,7 @@ Dartel/
 ├── rustfmt.toml              # Formatting options that stable rustfmt accepts
 ├── .mergify.yml              # Merge protection and merge queue rules
 ├── crates/
-│   ├── app/                  # Settings, the control socket protocol, the command palette, fonts, the GPU renderer, and the binary
+│   ├── app/                  # Settings, the control socket protocol, the command palette, the remote mode, fonts, the GPU renderer, and the binary
 │   │   ├── config/               # dartel-config, the settings
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Config and its defaults, the language, the Option keys that are Meta, the limits of the settings
@@ -47,6 +47,14 @@ Dartel/
 │   │   │   │   └── lib.rs        # Record of use, filtering, and ranking, output line filter
 │   │   │   └── tests/
 │   │   │       └── palette_test.rs
+│   │   ├── remote/               # dartel-remote, the frames and the key files of the remote mode, depends on dartel-base64, Unix only
+│   │   │   ├── src/
+│   │   │   │   ├── lib.rs        # Modules
+│   │   │   │   ├── frame.rs      # Frames, their wire format and limit, the errors of a read
+│   │   │   │   └── keys.rs       # Public and secret keys, identity, authorized-keys, and known-hosts files, the atomic write with modes 0700 and 0600
+│   │   │   └── tests/
+│   │   │       ├── frame_test.rs
+│   │   │       └── keys_test.rs
 │   │   ├── font/                 # dartel-font, system fonts, fallback, shaping, and rasterization
 │   │   │   └── src/
 │   │   │       ├── lib.rs        # Library and its system font scan, Fonts, metrics

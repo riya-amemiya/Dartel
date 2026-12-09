@@ -5,6 +5,7 @@ members = [
     "crates/app/dartel",
     "crates/app/font",
     "crates/app/palette",
+    "crates/app/remote",
     "crates/app/render",
     "crates/app/toml",
     "crates/image/base64",
