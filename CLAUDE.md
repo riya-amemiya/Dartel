@@ -78,7 +78,11 @@ it, so open the one whose work matches the change.
 - A library crate has no dependency on the window. `dartel-render` is the only
   library crate that depends on `wgpu` and `winit`.
 - Code, tests, commit messages, and documentation are written in English.
-- Commit messages follow Conventional Commits and are a single title line.
+- Commit messages and pull request titles follow Conventional Commits and
+  are a single title line. The line names the file or the part that changes
+  and what it does or says after the change, in words that read without the
+  diff, the pull request body, or the conversation, and holds no phrase that
+  the assistant coined.
 
 ## Testing Conventions
 
