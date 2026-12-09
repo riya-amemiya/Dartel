@@ -6,6 +6,7 @@ repository.workspace = true
 
 [dependencies]
 dartel-base64.workspace = true
+snow.workspace = true
 
 [lints]
 workspace = true
