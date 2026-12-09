@@ -10,4 +10,5 @@
   | select(startswith("This session is being continued") | not)]
 | last // ""
 | gsub("(^|[\\s。、!！])は[?？]+"; " ")
+| gsub("[?？]{2,}"; " ")
 | test("[?？]|説明し[ろて]|教え[ろて]|答え[ろて]|述べ[よろ]")
