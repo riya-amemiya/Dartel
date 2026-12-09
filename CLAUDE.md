@@ -159,7 +159,9 @@ it, so open the one whose work matches the change.
   of its jobs, the reply to a query, and the job of the primary selection,
   which writes nothing to the clipboard, and `session.rs` the
   check of a running command that the blue dot, `dartel list`, and
-  `dartel wait` share, with a shell in a pseudo terminal of `dartel-pty`.
+  `dartel wait` share, with a shell in a pseudo terminal of `dartel-pty` and
+  without a foreground for a remote session, the key of an input that
+  chooses a remote session, and the line that `report` starts.
   `skill.rs` unit-tests the path of the skill file under a
   home directory, the export into missing directories, over an existing
   file, and to a destination that cannot be created, the refusal of a
@@ -182,7 +184,12 @@ it, so open the one whose work matches the change.
   the colors of the settings.
 - In `dartel-control`, `remote/parse.rs` unit-tests the argument parsing and
   `remote/connection.rs` the choice of the socket, and `wire_test.rs` checks
-  the encoding and decoding of requests and replies. `lib.rs` of
+  the encoding and decoding of requests and replies. `parse.rs` also
+  unit-tests the host and the port of `connect`.
+- `client_test.rs` of `dartel-remote` runs the steps of the guest against a
+  host that the test builds from `transport::accept` on loopback TCP, keeps
+  the key files in scratch directories under the temporary directory, and
+  gives the deadline as an argument through `dial_within`. `lib.rs` of
   `dartel-palette` unit-tests the matching, the order of the record of use,
   and its file format, and `palette_test.rs` checks the ranking and the
   filter of output lines.

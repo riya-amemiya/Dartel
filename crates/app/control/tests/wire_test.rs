@@ -5,13 +5,21 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use dartel_control::{Opening, Reply, Request};
+use dartel_control::{Connecting, Opening, Reply, Request};
 
 fn opening(directory: Option<&str>, near: Option<u64>, input: &[u8]) -> Request {
     Request::Open(Opening {
         directory: directory.map(PathBuf::from),
         near,
         input: input.to_vec(),
+    })
+}
+
+fn connecting(host: &str, port: Option<u16>, near: Option<u64>) -> Request {
+    Request::Connect(Connecting {
+        host: host.to_owned(),
+        port,
+        near,
     })
 }
 
@@ -49,6 +57,8 @@ fn every_request_decodes_to_itself() {
             id: 2,
             text: String::new(),
         },
+        connecting("box", None, None),
+        connecting("::1", Some(7422), Some(3)),
     ] {
         assert_eq!(Request::decode(&request.encode()), Some(request));
     }
@@ -132,6 +142,8 @@ fn request_with_a_wrong_field_count_is_malformed() {
         b"close\x001\x00",
         b"title\x001",
         b"title\x001\x00a\x00b",
+        b"connect\x00box\x00",
+        b"connect\x00box\x00\x00\x00",
     ] {
         assert_eq!(Request::decode(bytes), None);
     }
@@ -149,6 +161,8 @@ fn request_with_a_field_that_is_not_a_number_is_malformed() {
         b"focus\x00x",
         b"close\x00",
         b"title\x00-1\x00a",
+        b"connect\x00box\x00x\x00",
+        b"connect\x00box\x00\x00x",
     ] {
         assert_eq!(Request::decode(bytes), None);
     }
@@ -182,6 +196,37 @@ fn empty_title_is_an_empty_last_field() {
         .encode(),
         b"title\x004\x00"
     );
+}
+
+#[test]
+fn connect_carries_the_host_the_port_and_the_tab() {
+    assert_eq!(
+        connecting("box", Some(22), Some(5)).encode(),
+        b"connect\x00box\x0022\x005"
+    );
+}
+
+#[test]
+fn connect_without_a_port_or_a_tab_leaves_their_fields_empty() {
+    assert_eq!(
+        connecting("box", None, None).encode(),
+        b"connect\x00box\x00\x00"
+    );
+}
+
+#[test]
+fn connect_with_an_empty_host_is_malformed() {
+    assert_eq!(Request::decode(b"connect\x00\x0022\x00"), None);
+}
+
+#[test]
+fn connect_with_a_port_above_65535_is_malformed() {
+    assert_eq!(Request::decode(b"connect\x00box\x0065536\x00"), None);
+}
+
+#[test]
+fn connect_with_a_host_that_is_not_utf8_is_malformed() {
+    assert_eq!(Request::decode(b"connect\x00b\xFFx\x00\x00"), None);
 }
 
 #[test]

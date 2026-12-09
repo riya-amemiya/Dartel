@@ -1,6 +1,8 @@
 # Threads and data flow
 
-Each tab owns one session, and one session runs three threads. The reader
+Each tab owns one session, and the session of a local shell runs three
+threads. A session on a shell of another machine runs a `dartel-remote`
+thread in place of the PTY, which [Remote mode](remote.md) describes. The reader
 thread parses output straight into the shared `Term`, so no byte is copied into
 a channel between the PTY and the parser. One `dartel-clipboard` thread,
 started at the first OSC 52 write or query, or on Linux at the first
@@ -43,8 +45,8 @@ sequenceDiagram
   tab becomes active before that frame, `View::select` reads the tab that
   left the way `View::wake` reads a background tab. Without that read the
   flag would stay set and the tab would send no wake-up again.
-- `ended` is set by the reader thread when the PTY closes, before it sends
-  `Signal::Exit`, so the threads of the control socket can tell a tab whose
+- `ended` is set by the reader thread when the PTY closes, or when a remote
+  session gets `Exit` or fails, before it sends `Signal::Exit`, so the threads of the control socket can tell a tab whose
   shell is gone from a live one before the UI thread has removed it.
 - `hold` is the `shell.hold` setting as a byte, which `View::apply` stores in
   every session after a load, and `held` is a `OnceLock<Exit>`. When the read

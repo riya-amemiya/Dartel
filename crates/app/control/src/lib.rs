@@ -14,6 +14,13 @@ pub struct Opening {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Connecting {
+    pub host: String,
+    pub port: Option<u16>,
+    pub near: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     List,
     Read { id: u64, lines: Option<usize> },
@@ -24,6 +31,7 @@ pub enum Request {
     Focus { id: u64 },
     Close { id: u64 },
     Title { id: u64, text: String },
+    Connect(Connecting),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1,10 +1,11 @@
 use std::borrow::Cow;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use dartel_config::quoted;
 use dartel_pty::{Exit, Size};
+use dartel_remote::client::Target;
 use dartel_render::{Part, Scene, TabState};
 use dartel_term::{Modes, Progress, Term};
 use winit::dpi::PhysicalSize;
@@ -117,13 +118,36 @@ impl View {
             socket.as_deref(),
             &self.config,
             self.proxy.clone(),
+        );
+        self.adopt(opened, String::new())
+    }
+
+    pub(super) fn connect(&mut self, target: Target) -> io::Result<()> {
+        self.scene.show_tabs(!self.tabs.is_empty());
+        let title = target.name();
+        let opened = Session::connect(
+            self.common.spawned.get(),
+            pty_size(&self.scene, self.size),
+            cell_size(&self.scene),
+            target,
+            self.locations
+                .as_ref()
+                .and_then(|locations| locations.state.parent())
+                .map(Path::to_path_buf),
+            &self.config,
+            self.proxy.clone(),
         )
-        .map(|(session, missing)| {
+        .map(|session| (session, false));
+        self.adopt(opened, title)
+    }
+
+    fn adopt(&mut self, opened: io::Result<(Session, bool)>, title: String) -> io::Result<()> {
+        let opened = opened.map(|(session, missing)| {
             self.leave();
             self.common.spawned.set(self.common.spawned.get() + 1);
             self.tabs.push(Tab {
                 session,
-                title: String::new(),
+                title,
                 named: None,
                 anchor: None,
                 selection: None,
