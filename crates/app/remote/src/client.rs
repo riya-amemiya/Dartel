@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::frame::{self, Entry, Frame};
+use crate::identity::{Load, load};
 use crate::keys::{self, Identity, Lookup, PublicKey};
 use crate::transport::{self, DEADLINE, Reader, Writer};
 
@@ -131,12 +132,11 @@ fn reach(target: &Target, end: Instant) -> Result<TcpStream, Error> {
 }
 
 pub fn identity(directory: &Path) -> Result<Identity, Error> {
-    if let Some(identity) = keys::read_identity(directory).map_err(Error::Identity)? {
-        return Ok(identity);
-    }
-    let identity = Identity::generate().map_err(Error::Generate)?;
-    keys::write_identity(directory, &identity).map_err(Error::Save)?;
-    Ok(identity)
+    load(directory).map_err(|error| match error {
+        Load::Read(error) => Error::Identity(error),
+        Load::Generate(error) => Error::Generate(error),
+        Load::Write(error) => Error::Save(error),
+    })
 }
 
 pub fn verify(directory: &Path, target: &Target, key: &PublicKey) -> Result<(), Error> {
