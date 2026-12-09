@@ -244,7 +244,8 @@ it, so open the one whose work matches the change.
   reader recognizes. Every other word of a reply is one that a Japanese
   speaker uses in conversation, so a phrase made up to fit a sentence
   ending, such as a noun put after a clause only to close it, is not
-  written. A design that leaves an item out of its scope states,
+  written. A number in a reply is written in digits, such as 0 or 3, and
+  never as a kanji numeral. A design that leaves an item out of its scope states,
   for each item, why it is left out and what including it would take, so
   the maintainer can decide on it. A
   reply is written only when the last message of the maintainer holds a
@@ -254,7 +255,11 @@ it, so open the one whose work matches the change.
   true, short, or about the work just done. A turn in which nothing was
   asked, such as an order to do work, a complaint, or a notification, has no
   reply text at all, whatever the work in it did, and it ends on the last
-  tool call of that work. Progress
+  tool call of that work. An order to stop or undo something is such a turn,
+  so the tool calls that stop it are the whole reply, and no sentence says
+  afterwards that it is stopped, also when the maintainer seems to believe
+  that it still runs, because the output of those calls already shows it.
+  Progress
   and completion reports,
   the state of CI or of a pull request and the news that one was opened or
   merged among them, its link included, even when it carries a rule, what
