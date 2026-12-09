@@ -4,13 +4,16 @@ The remote mode lets a guest open a tab on a shell that runs on another
 machine, the host, with no relay server between them. `dartel-remote` holds
 its foundation: the frames that the two sides exchange in `frame`, the three
 key files in `keys`, the encrypted connection between the two sides in
-`transport`, the steps of the guest in `client`, and the `dartel key`
-subcommand in `identity`. The `dartel connect` tab on the guest is described
-under [Guest](#guest), and the `dartel serve` process on the host arrives in a
-later change. The crate depends on
-`dartel-base64` and on `snow` 0.10.3, a Noise Protocol implementation built
-with BLAKE2s, ChaCha20-Poly1305, Curve25519, and the random numbers of the
-operating system, and nothing else outside the workspace.
+`transport`, the steps of the guest in `client`, the `dartel key` subcommand
+in `identity`, and the sessions of the host in `server`. The `dartel connect`
+tab on the guest is described under [Guest](#guest), and the server library
+is described under [Server](#server), while the `dartel serve` subcommand that
+runs it arrives in a later change. The crate depends on `dartel-base64`, on
+`dartel-pty`, `dartel-term`, and `dartel-vt` for the sessions of the host, and
+on `snow` 0.10.3, a Noise Protocol implementation built with BLAKE2s,
+ChaCha20-Poly1305, Curve25519, and the random numbers of the operating system,
+and nothing else outside the workspace. It does not depend on the window or
+the GPU.
 
 ## Frames
 
@@ -28,7 +31,8 @@ flowchart LR
 ```
 
 The high bit of the kind tells the direction. The guest sends kinds below
-`0x80` and the host sends kinds from `0x81`.
+`0x80` and the host sends kinds from `0x81`. `Alive`, `0x08`, is the one frame
+that both sides send.
 
 | Kind | Frame | Body |
 | --- | --- | --- |
@@ -39,6 +43,7 @@ The high bit of the kind tells the direction. The guest sends kinds below
 | `0x05` | `Resize` | `cols` and `rows` |
 | `0x06` | `Detach` | empty |
 | `0x07` | `Kill` | `id` as `u64` |
+| `0x08` | `Alive` | empty |
 | `0x81` | `Sessions` | a `u32` count, then for each `Entry` its `id` as `u64`, its title as a `u32` length and UTF-8 bytes, and the attached and running flags as one byte each, `0` or `1` |
 | `0x82` | `Attached` | `id` as `u64` |
 | `0x83` | `Snapshot` | the bytes that rebuild the terminal state, the whole body |
@@ -60,6 +65,7 @@ sequenceDiagram
     Host-->>Guest: Attached, then Snapshot
     Guest->>Host: Input and Resize
     Host-->>Guest: Output
+    Note over Guest,Host: Alive in both directions while the connection is open
     alt the guest leaves
         Guest->>Host: Detach
     else the shell ends
@@ -399,3 +405,169 @@ sends `Out::Detach`.
   decides whether the tab stays, as for a local shell that could not start.
 - A remote session has no `Foreground`, so `Shared::running` rests on the
   marks of `OSC 133` alone.
+
+## Server
+
+`server` is the host side as a library, without a subcommand, so `dartel
+serve` only binds the listener and calls it. `Server::new` takes a bound
+`TcpListener`, the `Identity` of the host, and `server::Settings`, which holds
+the path of `authorized-keys.txt`, the scrollback limit of each session, the
+shell, the limit of connections that have not finished the handshake, and two
+durations, `alive` and `silence`. `server::HANDSHAKES`, 16, `server::ALIVE`, 5
+seconds, and `server::SILENCE`, 15 seconds, are their defaults. A shell of
+`None` starts the login shell of the user through `login_shell` of
+`dartel-pty`, and a path starts that program through `program`, which the
+tests use with `/bin/sh`. `Server::run` accepts connections until it is
+stopped and returns the error of the listener, if any. `Server::stopper`
+returns a `Stopper`, which can be cloned and sent to another thread.
+`Stopper::stop` sets a flag and connects once to the listener, through the
+loopback address of the same family when the listener is bound to an
+unspecified address, so the blocking `accept` returns and `run` sees the
+flag.
+
+```mermaid
+sequenceDiagram
+    participant Guest
+    participant Accept as thread of Server run
+    participant Conn as dartel-remote thread
+    participant Alive as dartel-remote-alive thread
+    participant Table as Table behind a Mutex
+    participant Read as dartel-remote-read thread
+    participant Write as dartel-remote-write thread
+    participant Shell as Shell process
+
+    Guest->>Accept: TCP connection
+    Accept->>Conn: one thread per connection, under the handshake limit
+    Conn->>Conn: transport accept, reads authorized-keys.txt
+    Conn->>Alive: starts the keeper of the connection
+    Alive-->>Guest: Alive, every alive
+    Guest->>Conn: List, Open, Attach, Kill, Alive
+    Conn->>Table: lock, find or insert a session
+    Conn-->>Guest: Sessions, Attached and Snapshot, or Error
+    Guest->>Conn: Input
+    Conn->>Write: input bytes
+    Write->>Shell: input bytes to the PTY
+    Shell->>Read: output bytes from the PTY
+    Read->>Read: lock the Term and run Parser advance
+    Read-->>Guest: Output, while a guest is attached
+    Read->>Write: replies of the Term, while no guest is attached
+    Read->>Table: remove the session when the PTY closes
+    Read-->>Guest: Exit
+```
+
+### Connections
+
+The thread of `run` takes each connection from the listener and counts the
+connections whose handshake has not finished. A connection over the limit is
+dropped at once, before any thread starts for it, so peers that never finish
+the handshake hold at most that many threads, each for at most the 10 seconds
+of `transport::DEADLINE`. Under the limit, the connection gets an id and a
+thread named `dartel-remote`, and a clone of its socket goes into a map of
+open connections. The thread calls `transport::accept` with a check that reads
+`authorized-keys.txt` again and parses it with `Authorized::parse`, so a key
+that `dartel serve allow` adds later is accepted without a restart. A missing
+or unreadable file, or one that does not parse, accepts no key. When the
+handshake ends, accepted or not, the count drops by one.
+
+The thread then splits the `Channel`, keeps the `Writer` behind a `Mutex` in a
+`Link` with the id of the connection, and reads one frame after another. A
+frame that does not read, because the guest left, the channel broke, or the
+guest stayed silent, ends the loop. The thread then releases the session it
+is attached to, if that session still names this connection as its guest,
+and removes the socket from the map, so the session keeps running detached.
+
+| Request | Answer |
+| --- | --- |
+| `List` | `Sessions` with every session in the order of its id, its title from the host `Term`, whether a guest is attached, and whether a command runs, which is the mark of a running command in the `Term` or a foreground job of the PTY, as in the window |
+| `Open` | starts a shell in a PTY of the given size with a `Term` of the same size, adds it to the table with the next id, and attaches the guest as `Attach` does. A shell that does not start gives `Error` |
+| `Attach` | `Attached` and `Snapshot`, or `Error` for an id that names no session and for a session that already has a guest |
+| `Input` | writes the bytes to the PTY of the attached session, with no answer |
+| `Resize` | resizes the `Term` and then the PTY of the attached session, with no answer |
+| `Detach` | releases the attached session, with no answer |
+| `Kill` | sends `SIGHUP` to the process group of the shell with no answer, or `Error` for an id that names no session. The attached guest of that session gets `Exit` when the shell ends |
+| `Alive` | nothing, it only shows that the guest is there |
+| a frame of the host other than `Alive` | `Error`, and the connection stays open |
+
+`Open` and `Attach` release the session that the connection is attached to
+first, so one connection is attached to at most one session, and one session
+has at most one guest.
+
+### Silent connections
+
+A guest whose machine sleeps or loses its network never closes its TCP
+connection, so the host finds it by its silence. After the handshake the
+connection thread sets the read timeout and the write timeout of its socket,
+through the clone in the map of open connections, to `silence`, and starts a
+thread named `dartel-remote-alive`, which writes `Alive` through the `Writer`
+of the `Link` every `alive`, whether a guest is attached or not. The keeper
+takes only the lock of the `Writer`, so the order of the locks stays the
+`Screen` first and the `Writer` second. It waits on a channel whose sender the
+connection thread holds, and ends when that thread ends.
+
+Any frame from the guest, `Alive` among them, counts as a sign of life. A read
+that gets no byte within `silence` fails, which ends the loop of the
+connection thread as a closed connection does. The thread releases the
+session, which keeps running detached, shuts the socket down, and ends. A
+write that cannot finish within `silence`, from the reader thread of a session,
+the keeper, or the connection thread, fails the same way. The reader thread of
+a session then releases the guest and shuts its socket down, so it never stays
+blocked on a dead guest, and its `Term` keeps parsing the output of the shell
+for the next attach.
+
+### Sessions
+
+The table is a `BTreeMap` from the id to the session behind a `Mutex`, with
+the next id, which starts at 1, and a flag that `run` sets when it stops.
+`Open` holds the lock of the table while the shell starts, so the reader thread
+of a shell that ends at once removes the session only after it is in the
+table. Each session holds its `Pty` behind a `Mutex`, its `Foreground`, the
+sender of the channel of its writer thread, and a `Screen` behind a `Mutex`,
+which holds the `Term`, the `Link` of the attached guest, and a flag that the
+shell ended. The `Term` ignores OSC 52 queries through
+`Term::set_clipboard_read(false)`, and the reader thread drops every OSC 52
+write with `take_clipboard`, so the host never touches a clipboard.
+
+The reader thread, `dartel-remote-read`, reads the PTY into a buffer of 65514
+bytes, the body of a frame that fills one transport message, and parses each
+read with `Parser::advance` under the lock of the `Screen`, whether a guest is
+attached or not. Then it takes the replies of the `Term`.
+
+- With a guest, the thread locks the `Writer` of the guest before it unlocks
+  the `Screen`, writes the read bytes as one `Output`, and drops the replies,
+  because the `Term` of the guest answers the same queries and its answer
+  arrives as `Input`. A write that fails releases the guest and shuts its
+  socket down.
+- Without a guest, it unlocks the `Screen` and sends the replies to the writer
+  thread, so a program that queries the terminal while no guest is attached
+  gets its answer.
+
+The writer thread, `dartel-remote-write`, writes the input of the guest and the
+replies to the PTY, so a full input queue of the PTY never stops the reader.
+
+`Attach` locks the `Screen`, resizes the `Term` and the PTY to the size of the
+guest, takes `Term::snapshot`, writes `Attached` and `Snapshot`, and registers
+the guest, all under that lock. A read of the PTY is parsed either before the
+snapshot, and then it is in the snapshot, or after the guest is registered,
+and then it goes out as `Output` after the snapshot, so no byte is lost or sent
+twice. The reader thread takes the `Writer` before it releases the `Screen`,
+so an `Output` of a read before a detach goes out before the `Attached` of a
+new attach on the same connection, never between the snapshot and the live
+output. A snapshot longer than `frame::LIMIT` gives `Error` instead, before
+`Attached` is written.
+
+When the read of the PTY ends, the reader thread waits for the exit of the
+shell with `Leader::wait`, removes the session from the table, marks the
+`Screen` as ended and takes the guest under its lock, and sends that guest
+`Exit` with the exit code, or 128 and the number of the signal that ended the
+shell, or -1 when the status cannot be read. An `Attach` that found the session
+in the table before it left sees the mark and gets `Error`. The thread then
+reaps the shell with `Pty::wait`. A session whose shell ends while no guest is
+attached leaves the table the same way.
+
+### Stopping
+
+When `run` sees the flag of the `Stopper`, it leaves the loop, marks the table
+as closed and takes every session out of it, shuts down every socket in the
+map of connections, which ends the thread of each connection, and sends
+`SIGHUP` to every shell. The listener closes when `run` returns. An `Open`
+that comes after the table is closed gets `Error`.
