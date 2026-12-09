@@ -2,14 +2,15 @@
 
 use std::env;
 use std::fs;
-use std::io::Write;
+use std::io::{self, ErrorKind, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dartel_remote::client::{
-    Choice, Error, Event, Target, choice, dial_within, identity, menu, next, sessions, start,
+    Choice, Error, Event, Target, alive, choice, dial_within, identity, menu, next, sessions, start,
 };
 use dartel_remote::frame::{self, Entry, Frame};
 use dartel_remote::keys::{self, Identity, PublicKey, read_identity, read_known, remember};
@@ -64,6 +65,30 @@ fn host(
         );
     });
     (target(address), thread)
+}
+
+struct Stalled;
+
+impl Write for Stalled {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(ErrorKind::WouldBlock.into())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct Broken;
+
+impl Write for Broken {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(ErrorKind::BrokenPipe.into())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 fn first_frame(halves: Option<(Reader, Writer)>) -> Result<Frame, frame::Error> {
@@ -169,7 +194,7 @@ fn dial_remembers_the_key_of_an_unknown_host() {
     let key = Identity::generate().unwrap();
     let expected = key.public;
     let (target, thread) = host(key, true, drop);
-    dial_within(&target, &directory, LONG).unwrap();
+    dial_within(&target, &directory, LONG, LONG).unwrap();
     thread.join().unwrap();
     assert_eq!(read_known(&directory).unwrap().hosts[0].key, expected);
 }
@@ -178,7 +203,7 @@ fn dial_remembers_the_key_of_an_unknown_host() {
 fn dial_names_the_remembered_host_with_its_port() {
     let directory = scratch("named");
     let (target, thread) = host(Identity::generate().unwrap(), true, drop);
-    dial_within(&target, &directory, LONG).unwrap();
+    dial_within(&target, &directory, LONG, LONG).unwrap();
     thread.join().unwrap();
     assert_eq!(read_known(&directory).unwrap().hosts[0].name, target.name());
 }
@@ -192,7 +217,7 @@ fn dial_goes_on_with_the_remembered_key_of_a_host() {
         assert_eq!(first_frame(halves).unwrap(), Frame::List);
     });
     remember(&directory, &target.name(), &public).unwrap();
-    let (reader, mut writer) = dial_within(&target, &directory, LONG).unwrap();
+    let (reader, mut writer) = dial_within(&target, &directory, LONG, LONG).unwrap();
     frame::write(&mut writer, &Frame::List).unwrap();
     thread.join().unwrap();
     drop(reader);
@@ -206,7 +231,7 @@ fn dial_refuses_a_host_whose_key_changed() {
     let (target, thread) = host(key, true, drop);
     let known = PublicKey([3; 32]);
     remember(&directory, &target.name(), &known).unwrap();
-    let refused = dial_within(&target, &directory, LONG).unwrap_err();
+    let refused = dial_within(&target, &directory, LONG, LONG).unwrap_err();
     thread.join().unwrap();
     assert!(matches!(
         refused,
@@ -221,7 +246,7 @@ fn dial_with_a_changed_key_sends_no_frame() {
         assert!(matches!(first_frame(halves), Err(frame::Error::Closed)));
     });
     remember(&directory, &target.name(), &PublicKey([4; 32])).unwrap();
-    assert!(dial_within(&target, &directory, LONG).is_err());
+    assert!(dial_within(&target, &directory, LONG, LONG).is_err());
     thread.join().unwrap();
 }
 
@@ -231,7 +256,7 @@ fn dial_with_a_changed_key_keeps_the_known_hosts_file() {
     let (target, thread) = host(Identity::generate().unwrap(), true, drop);
     let known = PublicKey([5; 32]);
     remember(&directory, &target.name(), &known).unwrap();
-    assert!(dial_within(&target, &directory, LONG).is_err());
+    assert!(dial_within(&target, &directory, LONG, LONG).is_err());
     thread.join().unwrap();
     assert_eq!(read_known(&directory).unwrap().hosts.len(), 1);
 }
@@ -240,7 +265,7 @@ fn dial_with_a_changed_key_keeps_the_known_hosts_file() {
 fn dial_passes_on_a_host_that_refuses_the_key_of_the_guest() {
     let directory = scratch("refused");
     let (target, thread) = host(Identity::generate().unwrap(), false, drop);
-    let refused = dial_within(&target, &directory, LONG).unwrap_err();
+    let refused = dial_within(&target, &directory, LONG, LONG).unwrap_err();
     thread.join().unwrap();
     assert!(matches!(
         refused,
@@ -253,7 +278,7 @@ fn dial_to_a_closed_port_is_unreachable() {
     let directory = scratch("closed");
     let address = listener().1;
     assert!(matches!(
-        dial_within(&target(address), &directory, LONG),
+        dial_within(&target(address), &directory, LONG, LONG),
         Err(Error::Unreachable(_))
     ));
 }
@@ -268,8 +293,35 @@ fn dial_to_a_host_that_never_answers_times_out() {
         drop(stream);
     });
     assert!(matches!(
-        dial_within(&target(address), &directory, SHORT),
+        dial_within(&target(address), &directory, SHORT, LONG),
         Err(Error::Timeout)
+    ));
+    thread.join().unwrap();
+}
+
+#[test]
+fn dial_with_a_host_that_goes_silent_fails_the_read_within_the_silence() {
+    let directory = scratch("quiet-host");
+    let (done, finished) = mpsc::channel::<()>();
+    let (target, thread) = host(Identity::generate().unwrap(), true, move |halves| {
+        let _halves = halves;
+        let _ = finished.recv();
+    });
+    let (reader, _writer) = dial_within(&target, &directory, LONG, SHORT).unwrap();
+    let started = Instant::now();
+    assert!(matches!(next(reader), Err(Error::Silent)));
+    assert!(started.elapsed() < LONG);
+    drop(done);
+    thread.join().unwrap();
+}
+
+#[test]
+fn dial_refuses_a_silence_of_zero() {
+    let directory = scratch("zero-silence");
+    let (target, thread) = host(Identity::generate().unwrap(), true, drop);
+    assert!(matches!(
+        dial_within(&target, &directory, LONG, Duration::ZERO),
+        Err(Error::Transport(transport::Error::Io(_)))
     ));
     thread.join().unwrap();
 }
@@ -284,6 +336,7 @@ fn dial_to_a_name_that_does_not_resolve_says_so() {
                 port: 7422
             },
             &directory,
+            LONG,
             LONG
         ),
         Err(Error::Resolve(_))
@@ -303,6 +356,24 @@ fn sessions_keeps_only_the_detached_entries() {
         entry(1, "vim", true),
         entry(2, "build", false),
     ]));
+    assert_eq!(
+        sessions(reader, writer).unwrap(),
+        vec![entry(2, "build", false)]
+    );
+    thread.join().unwrap();
+}
+
+#[test]
+fn sessions_skips_an_alive_before_the_sessions() {
+    let (reader, writer, thread) = scripted(|mut reader, mut writer| {
+        frame::read(&mut reader).unwrap();
+        frame::write(&mut writer, &Frame::Alive).unwrap();
+        frame::write(
+            &mut writer,
+            &Frame::Sessions(vec![entry(2, "build", false)]),
+        )
+        .unwrap();
+    });
     assert_eq!(
         sessions(reader, writer).unwrap(),
         vec![entry(2, "build", false)]
@@ -362,6 +433,17 @@ fn start_returns_the_id_that_the_host_attached() {
 }
 
 #[test]
+fn start_skips_an_alive_before_attached() {
+    let (reader, writer, thread) = scripted(|mut reader, mut writer| {
+        frame::read(&mut reader).unwrap();
+        frame::write(&mut writer, &Frame::Alive).unwrap();
+        frame::write(&mut writer, &Frame::Attached { id: 5 }).unwrap();
+    });
+    assert_eq!(start(reader, writer, Choice::Open, 80, 24).unwrap(), 5);
+    thread.join().unwrap();
+}
+
+#[test]
 fn start_passes_on_an_error_of_the_host() {
     let (reader, writer, thread) = answering(Frame::Error("no such session".to_owned()));
     assert!(matches!(
@@ -412,6 +494,18 @@ fn next_hands_out_the_bytes_of_output() {
         frame::write(&mut writer, &Frame::Output(b"ls\r\n".to_vec())).unwrap();
     });
     assert_eq!(next(reader).unwrap(), Event::Output(b"ls\r\n".to_vec()));
+    thread.join().unwrap();
+}
+
+#[test]
+fn next_skips_an_alive_between_two_output_frames() {
+    let (mut reader, _writer, thread) = scripted(|_reader, mut writer| {
+        frame::write(&mut writer, &Frame::Output(b"a".to_vec())).unwrap();
+        frame::write(&mut writer, &Frame::Alive).unwrap();
+        frame::write(&mut writer, &Frame::Output(b"b".to_vec())).unwrap();
+    });
+    assert_eq!(next(&mut reader).unwrap(), Event::Output(b"a".to_vec()));
+    assert_eq!(next(&mut reader).unwrap(), Event::Output(b"b".to_vec()));
     thread.join().unwrap();
 }
 
@@ -469,6 +563,38 @@ fn next_passes_on_a_frame_cut_short() {
     assert!(matches!(
         next(reader),
         Err(Error::Frame(frame::Error::Truncated))
+    ));
+}
+
+#[test]
+fn alive_writes_an_alive_frame() {
+    let (listener, address) = listener();
+    let thread = thread::spawn(move || {
+        let stream = listener.accept().unwrap().0;
+        let (channel, _) = accept(stream, &Identity::generate().unwrap(), |_| true).unwrap();
+        let (reader, _writer) = channel.split();
+        frame::read(reader).unwrap()
+    });
+    let (channel, _) = connect(
+        TcpStream::connect(address).unwrap(),
+        &Identity::generate().unwrap(),
+    )
+    .unwrap();
+    let (_reader, writer) = channel.split();
+    alive(writer).unwrap();
+    assert_eq!(thread.join().unwrap(), Frame::Alive);
+}
+
+#[test]
+fn alive_tells_a_write_that_cannot_finish_as_a_silent_host() {
+    assert!(matches!(alive(Stalled), Err(Error::Silent)));
+}
+
+#[test]
+fn alive_passes_on_any_other_failure_of_the_write() {
+    assert!(matches!(
+        alive(Broken),
+        Err(Error::Frame(frame::Error::Io(error))) if error.kind() == ErrorKind::BrokenPipe
     ));
 }
 
