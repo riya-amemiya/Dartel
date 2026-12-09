@@ -5,9 +5,10 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
+use std::time::Instant;
 
 #[cfg(target_os = "macos")]
 use dartel_config::Action;
@@ -15,7 +16,7 @@ use dartel_config::{Ambiguous, Config, CursorShape, Hold};
 use dartel_pty::{Exit, Foreground, Leader, Pty, Size, failure, login_shell, program};
 use dartel_remote::client::{self, Choice, Event, Target};
 use dartel_remote::frame::{self, Entry, Frame};
-use dartel_remote::transport::{Reader, Writer};
+use dartel_remote::transport::{ALIVE, Reader, Writer};
 use dartel_term::Term;
 use dartel_vt::Parser;
 use winit::event_loop::EventLoopProxy;
@@ -223,6 +224,7 @@ struct Remote {
     shared: Arc<Shared>,
     input: Sender<Vec<u8>>,
     outgoing: Receiver<Out>,
+    due: Instant,
     proxy: EventLoopProxy<Signal>,
 }
 
@@ -230,6 +232,26 @@ fn pressed(entries: &[Entry], bytes: &[u8]) -> Option<Choice> {
     match bytes {
         [key] => client::choice(entries, *key),
         _ => None,
+    }
+}
+
+fn wait(
+    outgoing: &Receiver<Out>,
+    due: &mut Instant,
+    mut writer: impl Write,
+) -> Result<Option<Out>, client::Error> {
+    loop {
+        let left = due.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            client::alive(&mut writer)?;
+            *due = Instant::now() + ALIVE;
+        } else {
+            match outgoing.recv_timeout(left) {
+                Ok(out) => return Ok(Some(out)),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return Ok(None),
+            }
+        }
     }
 }
 
@@ -244,21 +266,25 @@ impl Remote {
         );
     }
 
-    fn pick(&mut self, entries: &[Entry]) -> Option<Choice> {
+    fn pick(
+        &mut self,
+        entries: &[Entry],
+        writer: &mut Writer,
+    ) -> Result<Option<Choice>, client::Error> {
         if entries.is_empty() {
-            return Some(Choice::Open);
+            return Ok(Some(Choice::Open));
         }
         self.show(&client::menu(&self.target, entries));
         loop {
-            match self.outgoing.recv() {
-                Ok(Out::Input(bytes)) => {
+            match wait(&self.outgoing, &mut self.due, &mut *writer)? {
+                Some(Out::Input(bytes)) => {
                     if let Some(choice) = pressed(entries, &bytes) {
                         self.show(CLEAR);
-                        return Some(choice);
+                        return Ok(Some(choice));
                     }
                 }
-                Ok(Out::Resize(size)) => self.size = size,
-                Ok(Out::Detach) | Err(_) => return None,
+                Some(Out::Resize(size)) => self.size = size,
+                Some(Out::Detach) | None => return Ok(None),
             }
         }
     }
@@ -277,7 +303,7 @@ impl Remote {
     fn attach(&mut self, directory: &Path) -> Result<Option<(Reader, Writer)>, client::Error> {
         let (mut reader, mut writer) = client::dial(&self.target, directory)?;
         let entries = client::sessions(&mut reader, &mut writer)?;
-        let Some(choice) = self.pick(&entries).filter(|_| self.kept()) else {
+        let Some(choice) = self.pick(&entries, &mut writer)?.filter(|_| self.kept()) else {
             return Ok(None);
         };
         let [cols, rows] = self.size;
@@ -286,7 +312,7 @@ impl Remote {
     }
 
     fn send(&mut self, mut writer: Writer) {
-        for out in &self.outgoing {
+        while let Ok(Some(out)) = wait(&self.outgoing, &mut self.due, &mut writer) {
             let sent = match out {
                 Out::Input(bytes) => frame::write(&mut writer, &Frame::Input(bytes)),
                 Out::Resize(size) if size == self.size => Ok(()),
@@ -459,6 +485,7 @@ impl Session {
             shared: Arc::clone(&shared),
             input: input.clone(),
             outgoing,
+            due: Instant::now() + ALIVE,
             proxy,
         };
         thread::Builder::new()
@@ -602,19 +629,21 @@ impl Handle {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write;
+    use std::io::{self, ErrorKind, Write};
     use std::process::Command;
     use std::sync::atomic::Ordering;
+    use std::sync::mpsc;
     use std::thread;
     use std::time::{Duration, Instant};
 
     use dartel_pty::{Pty, Size};
-    use dartel_remote::client::Choice;
-    use dartel_remote::frame::Entry;
+    use dartel_remote::client::{self, Choice};
+    use dartel_remote::frame::{self, Entry, Frame};
+    use dartel_remote::transport::ALIVE;
     use dartel_term::Term;
     use dartel_vt::Parser;
 
-    use super::{Shared, lock, pressed, report};
+    use super::{Out, Shared, lock, pressed, report, wait};
 
     const SIZE: Size = Size {
         lines: 24,
@@ -680,6 +709,91 @@ mod tests {
     #[test]
     fn several_typed_digits_choose_nothing() {
         assert_eq!(pressed(&[entry(4)], b"11"), None);
+    }
+
+    struct Stalled;
+
+    impl Write for Stalled {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(ErrorKind::WouldBlock.into())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn alive() -> Vec<u8> {
+        let mut bytes = Vec::new();
+        frame::write(&mut bytes, &Frame::Alive).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn wait_hands_out_a_queued_out_before_the_alive_is_due() {
+        let (out, outgoing) = mpsc::channel();
+        out.send(Out::Resize([100, 40])).unwrap();
+        let mut written = Vec::new();
+        let taken = wait(&outgoing, &mut (Instant::now() + ALIVE), &mut written).unwrap();
+        assert!(matches!(taken, Some(Out::Resize([100, 40]))));
+        assert_eq!(written, Vec::<u8>::new());
+    }
+
+    #[test]
+    fn wait_writes_alive_first_when_it_is_already_due() {
+        let (out, outgoing) = mpsc::channel();
+        out.send(Out::Detach).unwrap();
+        let mut written = Vec::new();
+        wait(&outgoing, &mut Instant::now(), &mut written).unwrap();
+        assert_eq!(written, alive());
+    }
+
+    #[test]
+    fn wait_writes_alive_when_nothing_arrives_before_it_is_due() {
+        let (out, outgoing) = mpsc::channel();
+        let sender = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(300));
+            out.send(Out::Detach).unwrap();
+        });
+        let mut written = Vec::new();
+        let taken = wait(
+            &outgoing,
+            &mut (Instant::now() + Duration::from_millis(20)),
+            &mut written,
+        )
+        .unwrap();
+        sender.join().unwrap();
+        assert!(matches!(taken, Some(Out::Detach)));
+        assert_eq!(written, alive());
+    }
+
+    #[test]
+    fn wait_puts_the_next_alive_one_period_after_the_last() {
+        let (out, outgoing) = mpsc::channel();
+        out.send(Out::Detach).unwrap();
+        let start = Instant::now();
+        let mut due = start;
+        wait(&outgoing, &mut due, Vec::new()).unwrap();
+        assert!(due >= start + ALIVE);
+    }
+
+    #[test]
+    fn wait_ends_when_the_channel_closes() {
+        let (out, outgoing) = mpsc::channel::<Out>();
+        drop(out);
+        let mut written = Vec::new();
+        let taken = wait(&outgoing, &mut (Instant::now() + ALIVE), &mut written).unwrap();
+        assert!(taken.is_none());
+        assert_eq!(written, Vec::<u8>::new());
+    }
+
+    #[test]
+    fn wait_tells_a_host_that_takes_no_alive_as_silent() {
+        let (_out, outgoing) = mpsc::channel::<Out>();
+        assert!(matches!(
+            wait(&outgoing, &mut Instant::now(), Stalled),
+            Err(client::Error::Silent)
+        ));
     }
 
     #[test]

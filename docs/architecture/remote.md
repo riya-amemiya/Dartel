@@ -291,15 +291,17 @@ sequenceDiagram
     Host-->>Remote: Sessions
     opt detached sessions
         Remote->>UI: the menu in the Term, Signal Wake
+        Remote->>Host: Alive, every ALIVE while the menu waits
         UI->>Remote: the bytes of a key press
     end
     Remote->>Host: Open or Attach with the size of the window
     Host-->>Remote: Attached
     Remote->>Read: starts it with the Reader
-    Host-->>Read: Snapshot, then Output
+    Host-->>Read: Snapshot, then Output, with Alive skipped
     Read->>UI: Signal Wake, then Signal Exit after Exit
     UI->>Remote: Input, Resize, Detach
-    Remote->>Host: Input, Resize, Detach and shutdown
+    Remote->>Host: Input, Resize, Alive every ALIVE, Detach and shutdown
+    Note over Read,Host: no frame within SILENCE fails the read
 ```
 
 `client` holds every step that needs no window, as plain functions over
@@ -317,16 +319,24 @@ the test from `transport::accept` on loopback TCP.
   `transport::connect_within` with the rest of the 10 seconds. `verify` then
   looks the key of the host up before any frame is written: `Unknown` is
   remembered, `Same` goes on, and `Changed` returns `Error::Changed` with
-  both keys, which drops the channel unused.
+  both keys, which drops the channel unused. After the key check it sets the
+  read timeout and the write timeout of the socket, through a clone taken
+  before the handshake, to `transport::SILENCE`. `dial_within` takes the
+  deadline and that duration as arguments, which the tests use with short
+  ones.
 - `sessions` sends `List` and keeps the entries whose `attached` is false,
   because a second guest on one session is out of scope. `start` sends
   `Open` or `Attach` with the size and returns the id of `Attached`. `next`
   reads one frame of a running session and returns the bytes of `Snapshot`
-  and `Output` or the status of `Exit`.
+  and `Output` or the status of `Exit`. All three skip every `Alive` that
+  the host sends and read on, so an `Alive` is never an event or an error.
+  `alive` writes one `Alive`.
 - A `Frame::Error` of the host becomes `Error::Host`, a frame that the step
-  does not expect `Error::Unexpected`, and a stream that ends between frames
-  `Error::Closed`. No variant holds a secret key, and the `Display` of every
-  variant is the text that the tab shows.
+  does not expect `Error::Unexpected`, a stream that ends between frames
+  `Error::Closed`, and a read or a write that cannot finish within the
+  silence `Error::Silent`, which says that the host stopped answering. No
+  variant holds a secret key, and the `Display` of every variant is the text
+  that the tab shows.
 - `menu` writes the list of up to `CHOICES`, nine, detached sessions,
   numbered from 1, with control characters of a title replaced by spaces,
   and a last line `0` for a new shell. `choice` maps the key byte to
@@ -354,11 +364,23 @@ sends `Out::Detach`.
   as a frame through the `Writer`: `Input` as it is, `Resize` only when the
   size changed, and `Detach` followed by `Writer::shutdown`, so the shell
   stays on the host.
+- The `dartel-remote` thread owns the `Writer` from the end of `dial` on, so
+  it alone writes `Alive`. While the menu is shown and while a session is
+  attached it takes `Out` through `wait`, which waits on the channel with
+  `recv_timeout` until the next `Alive` is due, writes `Alive` through
+  `client::alive` when it is, and sets the next one `transport::ALIVE`
+  later, whatever else it wrote in between. A failed `Alive` while the menu
+  is shown ends the tab through `Shared::fail`. After `Attached` a failed
+  write ends the thread, and the `dartel-read` thread reports the end of
+  the connection.
 - The `dartel-read` thread feeds the bytes of `next` to its `Parser` through
   `Shared::feed`, the same path as the reader of a PTY, so replies of the
   terminal go back as `Frame::Input` and OSC 52 jobs reach the clipboard
   thread. `Exit` ends the session through `Shared::finish` with
-  `Exit::Code(status)`, under the rules of `shell.hold`.
+  `Exit::Code(status)`, under the rules of `shell.hold`. A host that sends
+  no frame within `transport::SILENCE`, `Alive` included, because its
+  machine sleeps or lost its network, fails the read with `Error::Silent`,
+  and the tab ends as it does for a closed connection.
 - A failure of any step, and a home directory that is unknown, is written
   into the `Term` by `report`, the inverse-video line of `Session::report`,
   and `Shared::fail` ends the session with `Exit::Code(1)`, so `shell.hold`
@@ -373,8 +395,8 @@ serve` only binds the listener and calls it. `Server::new` takes a bound
 `TcpListener`, the `Identity` of the host, and `server::Settings`, which holds
 the path of `authorized-keys.txt`, the scrollback limit of each session, the
 shell, the limit of connections that have not finished the handshake, and two
-durations, `alive` and `silence`. `server::HANDSHAKES`, 16, `server::ALIVE`, 5
-seconds, and `server::SILENCE`, 15 seconds, are their defaults. A shell of
+durations, `alive` and `silence`. `server::HANDSHAKES`, 16, `transport::ALIVE`,
+5 seconds, and `transport::SILENCE`, 15 seconds, are their defaults. A shell of
 `None` starts the login shell of the user through `login_shell` of
 `dartel-pty`, and a path starts that program through `program`, which the
 tests use with `/bin/sh`. `Server::run` accepts connections until it is
@@ -455,11 +477,15 @@ has at most one guest.
 ### Silent connections
 
 A guest whose machine sleeps or loses its network never closes its TCP
-connection, so the host finds it by its silence. After the handshake the
-connection thread sets the read timeout and the write timeout of its socket,
-through the clone in the map of open connections, to `silence`, and starts a
-thread named `dartel-remote-alive`, which writes `Alive` through the `Writer`
-of the `Link` every `alive`, whether a guest is attached or not. The keeper
+connection, so the host finds it by its silence. `transport::ALIVE` and
+`transport::SILENCE` are the durations that both sides use, the host through
+the defaults of `Settings` and the guest through `client::dial` and the
+`dartel-remote` thread of its tab, so a guest that keeps its own pace never
+looks silent to the host. After the handshake the connection thread sets the
+read timeout and the write timeout of its socket, through the clone in the map
+of open connections, to `silence`, and starts a thread named
+`dartel-remote-alive`, which writes `Alive` through the `Writer` of the `Link`
+every `alive`, whether a guest is attached or not. The keeper
 takes only the lock of the `Writer`, so the order of the locks stays the
 `Screen` first and the `Writer` second. It waits on a channel whose sender the
 connection thread holds, and ends when that thread ends.

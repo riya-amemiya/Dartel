@@ -50,11 +50,11 @@ Dartel/
 │   │   ├── remote/               # dartel-remote, the frames, the key files, the encrypted transport, the guest steps, and the server of the remote mode, depends on dartel-base64, dartel-pty, dartel-term, dartel-vt, and snow, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Modules
-│   │   │   │   ├── client.rs     # Guest steps, the connect with its deadline, the identity and the key check of the host, the list, the menu and the key of a choice, Open or Attach, and the frames of a running session
+│   │   │   │   ├── client.rs     # Guest steps, the connect with its deadline and silence timeout, the identity and the key check of the host, the list, the menu and the key of a choice, Open or Attach, the frames of a running session with Alive skipped, and the Alive of the guest
 │   │   │   │   ├── frame.rs      # Frames, their wire format and limit, the errors of a read
 │   │   │   │   ├── keys.rs       # Public and secret keys, identity, authorized-keys, and known-hosts files, the atomic write with modes 0700 and 0600
 │   │   │   │   ├── server.rs     # Host side, the accept loop with its handshake limit, the thread of each connection with its Alive keeper and silence timeout, the session table, the PTY threads of each session, attach with a snapshot, stop
-│   │   │   │   └── transport.rs  # Generation of an identity, the Noise XX handshake with its deadline and verdict, the encrypted Channel and its Reader and Writer
+│   │   │   │   └── transport.rs  # Generation of an identity, the Noise XX handshake with its deadline and verdict, the encrypted Channel and its Reader and Writer, the Alive period and the silence timeout of both sides
 │   │   │   └── tests/
 │   │   │       ├── client_test.rs
 │   │   │       ├── frame_test.rs
@@ -133,7 +133,7 @@ Dartel/
 │   │           ├── opener.rs     # Links and paths through the platform opener, local paths of file URLs
 │   │           ├── reload.rs     # Reload socket and its listener thread, the connections after a load or a settings change
 │   │           ├── secure.rs     # Secure Input of macOS through Carbon, held while Dartel is active, macOS only
-│   │           ├── session.rs    # Reader and writer threads around the PTY or the connection of a remote session, the choice of a remote session, handles for the control socket, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read
+│   │           ├── session.rs    # Reader and writer threads around the PTY or the connection of a remote session, the choice of a remote session, the Alive of a remote session, handles for the control socket, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read
 │   │           ├── settings/     # Settings window built with egui
 │   │           │   ├── mod.rs    # Window, events, redraw
 │   │           │   └── sections.rs # Controls of each section, the error and warnings at the bottom

@@ -13,6 +13,8 @@ use crate::keys::{Identity, PublicKey, SecretKey};
 pub const PATTERN: &str = "Noise_XX_25519_ChaChaPoly_BLAKE2s";
 pub const PROLOGUE: &[u8] = b"dartel-remote 1";
 pub const DEADLINE: Duration = Duration::from_secs(10);
+pub const ALIVE: Duration = Duration::from_secs(5);
+pub const SILENCE: Duration = Duration::from_secs(15);
 pub const MESSAGE: usize = 65535;
 pub const TAG: usize = 16;
 pub const PLAIN: usize = MESSAGE - TAG;

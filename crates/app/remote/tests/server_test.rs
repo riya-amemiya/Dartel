@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use dartel_remote::frame::{self, Entry, Frame};
 use dartel_remote::keys::{self, Identity};
-use dartel_remote::server::{ALIVE, HANDSHAKES, SILENCE, Server, Settings, Stopper};
-use dartel_remote::transport::{self, Error, Reader, Writer};
+use dartel_remote::server::{HANDSHAKES, Server, Settings, Stopper};
+use dartel_remote::transport::{self, ALIVE, Error, Reader, SILENCE, Writer};
 use dartel_term::Term;
 use dartel_vt::Parser;
 

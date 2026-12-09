@@ -19,8 +19,6 @@ use crate::keys::{Authorized, Identity, PublicKey};
 use crate::transport::{self, Channel, Writer};
 
 pub const HANDSHAKES: usize = 16;
-pub const ALIVE: Duration = Duration::from_secs(5);
-pub const SILENCE: Duration = Duration::from_secs(15);
 
 const READ_BUFFER: usize = 65514;
 

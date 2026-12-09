@@ -161,7 +161,9 @@ it, so open the one whose work matches the change.
   check of a running command that the blue dot, `dartel list`, and
   `dartel wait` share, with a shell in a pseudo terminal of `dartel-pty` and
   without a foreground for a remote session, the key of an input that
-  chooses a remote session, and the line that `report` starts.
+  chooses a remote session, the `Alive` that `wait` writes when it is due
+  into a `Vec<u8>` or a writer that fails, and the line that `report`
+  starts.
   `skill.rs` unit-tests the path of the skill file under a
   home directory, the export into missing directories, over an existing
   file, and to a destination that cannot be created, the refusal of a
@@ -193,10 +195,10 @@ it, so open the one whose work matches the change.
 - `client_test.rs` of `dartel-remote` runs the steps of the guest against a
   host that the test builds from `transport::accept` on loopback TCP, keeps
   the key files in scratch directories under the temporary directory, and
-  gives the deadline as an argument through `dial_within`. `lib.rs` of
-  `dartel-palette` unit-tests the matching, the order of the record of use,
-  and its file format, and `palette_test.rs` checks the ranking and the
-  filter of output lines.
+  gives the deadline and the silence as arguments through `dial_within`.
+  `lib.rs` of `dartel-palette` unit-tests the matching, the order of the
+  record of use, and its file format, and `palette_test.rs` checks the
+  ranking and the filter of output lines.
 
 ## Notes for AI Assistants
 
