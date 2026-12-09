@@ -238,6 +238,10 @@ it, so open the one whose work matches the change.
 - Write every reply, and the reasoning that the app shows, in plain Japanese
   that reads without the context of the conversation, also right after an
   English pull request, commit, file, or tool result was written or read.
+  A reply that speaks of a pull request, a branch, a commit, a file, or a
+  hook names it by its number, its name, or its path, and never as the pull
+  request or the change, and every sentence says what does the thing or is
+  in the state that it tells of.
   Name a technical thing by the katakana or English word that engineers use
   for it, such as key pair, window, daemon, frame, snapshot, attach, or enum,
   and never by a literal translation into native Japanese words, which no
