@@ -1,3 +1,4 @@
+use std::net::IpAddr;
 use std::ops::RangeInclusive;
 
 use dartel_color::Rgb;
@@ -9,7 +10,7 @@ use crate::toml::{self, Entry, Table, Value};
 use crate::{
     ARGUMENT_BYTES, ARGUMENTS, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES,
     FONT_SIZE, Hold, Issue, LANGUAGE_CODES, LINES, Language, Ligatures, Meta, NAME_BYTES, PADDING,
-    Parsed, SCROLLBACK, SHADES, Warning,
+    PORT, Parsed, SCROLLBACK, SHADES, Warning,
 };
 
 #[derive(Default)]
@@ -258,6 +259,20 @@ fn integer(
     }
 }
 
+fn address(section: &str, entry: &Entry<'_>) -> Result<IpAddr, toml::Error> {
+    match &entry.value {
+        Value::String(text) => text.parse().ok(),
+        _ => None,
+    }
+    .ok_or_else(|| {
+        invalid(
+            section,
+            entry,
+            "an IPv4 or IPv6 address such as \"0.0.0.0\" or \"::\"",
+        )
+    })
+}
+
 fn color(section: &str, entry: &Entry<'_>) -> Result<Rgb, toml::Error> {
     match &entry.value {
         Value::String(text) if text.starts_with('#') => Rgb::parse(text),
@@ -352,6 +367,7 @@ impl Config {
                 "cursor" => Config::cursor,
                 "shell" => Config::shell,
                 "mouse" => Config::mouse,
+                "remote" => Config::remote,
                 "colors" => Config::colors,
                 "keys" => Config::keys,
                 _ => {
@@ -505,6 +521,19 @@ impl Config {
                     report.set(&mut self.mouse.hide_while_typing, boolean("mouse.", entry));
                 }
                 _ => report.fail(unknown("mouse.", entry)),
+            }
+        }
+    }
+
+    fn remote(&mut self, table: &Table<'_>, report: &mut Report) {
+        for entry in table.entries() {
+            match &*entry.key {
+                "port" => report.set(
+                    &mut self.remote.port,
+                    integer("remote.", entry, &PORT).map(|port| port as u16),
+                ),
+                "bind" => report.set(&mut self.remote.bind, address("remote.", entry)),
+                _ => report.fail(unknown("remote.", entry)),
             }
         }
     }
