@@ -19,7 +19,7 @@ Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so 
 - The control socket, clipboard reading, paste confirmation, the ligatures, Wide ambiguous characters under Font, the blinking of the cursor, and Hide while typing under Mouse are checkboxes.
 - Claude Code skill under General has an Export button. It writes a Claude Code skill that describes the `dartel` subcommands to `.claude/skills/dartel/SKILL.md` in the directory named by `HOME`, creates the directories that are missing, and replaces the file when it exists, so pressing the button again puts back the text of the running Dartel. Under the button, the window shows the path it wrote, or the error in English. The button changes no setting.
 - The sizes, the cell height and width, the scrollback limit, and the port under Remote are number fields that change by dragging or by typing.
-- The program and the start directory under Shell and the listen address under Remote are text fields, applied when Enter is pressed or the field loses focus. Each argument has a text field of its own, applied the same way, with a Remove button beside it, and Add an argument adds an empty one until there are 32. A value that a load would refuse is put back, and the bottom of the window shows the reason in English.
+- The program and the start directory under Shell and the listen address under Remote are text fields, applied when Enter is pressed or the field loses focus. Each host under Remote has a field for its name and a field for its address, applied the same way once both hold text, with a Remove button beside them, and Add a host adds an empty row until there are 64. A row with an empty name or address waits below the others and is not part of the setting until both hold text. Each argument has a text field of its own, applied the same way, with a Remove button beside it, and Add an argument adds an empty one until there are 32. A value that a load would refuse is put back, and the bottom of the window shows the reason in English.
 - Each color is a swatch that opens a color picker, with a field beside it that holds its hex code. A code typed into the field, such as `#212733`, applies when Enter is pressed or the field loses focus. A code that a load would refuse shows the same message at the bottom of the window, and the field goes back to the color in use. A code with an alpha channel applies without it, and unless the alpha is `FF` or `ff`, the bottom of the window says that the alpha is ignored.
 - Selected text has a checkbox that keeps the color of the text. Clearing it starts the selected text in the foreground color and shows its swatch, and an empty hex field checks the box again.
 - Each shortcut is a text field in the form described in [Shortcuts](shortcuts.md), applied with Enter. A shortcut that a load would reject is put back, and the bottom of the window shows the reason in English.
@@ -93,6 +93,7 @@ hide-while-typing = true
 [remote]
 port = 7422
 bind = "0.0.0.0"
+hosts = []
 
 [colors]
 foreground = "#E0E0E0"
@@ -190,6 +191,7 @@ stop-host = ""
 | `mouse.hide-while-typing` | `true` hides the mouse pointer over the window while typing, `false` keeps it | `true`, and `false` for settings kept by an earlier version |
 | `remote.port` | An integer from 1 to 65535, the TCP port that `dartel serve` listens on and that `dartel connect HOST` uses when the host is given without a port | 7422 |
 | `remote.bind` | An IPv4 or IPv6 address, such as `"0.0.0.0"`, `"127.0.0.1"`, `"::"`, or `"::1"`, that `dartel serve` binds its listener to. A host name, a port, and brackets are refused | `"0.0.0.0"` |
+| `remote.hosts` | An array of at most 64 tables, each with exactly a `name` and an `address`, both strings of 1 to 255 bytes. The address is what `dartel connect` takes as `HOST`, with or without a port, and no two hosts share a name | `[]` |
 | `colors.*` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored, and a warning unless the alpha is `FF` | The values above |
 | `colors.selection.background` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored, and a warning unless the alpha is `FF` | `"#264F78"` |
 | `colors.selection.foreground` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored, and a warning unless the alpha is `FF`, or `""` to keep the color of the text | `""` |
@@ -208,6 +210,27 @@ A new tab takes the directory of the active tab when its shell reported one with
 While `mouse.hide-while-typing` is `true`, a key press that types into the tab hides the mouse pointer over the window, and so does text that an input method commits to the tab. A shortcut, a key that only presses a modifier, and typing into the context menu, the command palette, a prompt, the search prompt, or copy mode leave the pointer as it is. Moving the mouse or pressing any of its buttons shows the pointer again. Turning the setting off shows a hidden pointer at once. The setting is `true` for a fresh install, and settings kept by a version without it read as `false`, so an upgrade keeps the pointer as it was.
 
 `remote.port` and `remote.bind` are the port and the address of `dartel serve`, which listens for guests over TCP, and `dartel connect HOST` reaches port `remote.port` of the host when `HOST` names no port. The default port 7422 lies in the range 7422 to 7425 that the IANA Service Name and Transport Protocol Port Number Registry lists as unassigned, and a fixed default lets a guest reach a host on a Tailscale network by its machine name alone. `"0.0.0.0"` listens on every IPv4 address of the host, `"::"` on every IPv6 address, and an address such as `"127.0.0.1"` or the Tailscale address of the host only on that address. Settings kept by an earlier version read as port 7422 and `"0.0.0.0"`.
+
+`remote.hosts` lists the hosts that the command palette offers, each under its name, as described in [Remote mode](remote.md#saved-hosts). A save writes the array with one inline table for each host:
+
+```toml
+[remote]
+hosts = [{ name = "work", address = "box.local:2200" }, { name = "nas", address = "[fd7a:115c:a1e0::1]" }]
+```
+
+A load also reads the same hosts written as an array of tables:
+
+```toml
+[[remote.hosts]]
+name = "work"
+address = "box.local:2200"
+
+[[remote.hosts]]
+name = "nas"
+address = "[fd7a:115c:a1e0::1]"
+```
+
+An address that `dartel connect` refuses, such as `box:0` or `a b`, stops the load with the reason that `dartel connect` gives, and so do a table with another key and two hosts with one name. Settings kept by an earlier version read as `[]`.
 
 `colors.selection.background` fills the selected cells, and `colors.selection.foreground` draws their text, underlines, and strikethrough. With `""`, the selected text keeps the color it has outside the selection. Color emoji and images keep their colors, and text hidden with `SGR 8` stays in the background color. The selected row of the command palette, and the highlighted row of the context menu that Dartel draws on Linux, use the same two colors.
 

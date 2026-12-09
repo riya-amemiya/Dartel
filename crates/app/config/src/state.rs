@@ -5,8 +5,8 @@ use dartel_color::{Rgb, SELECTION};
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
     ACTIONS, ARGUMENTS, Ambiguous, CELL, COLUMNS, Change, Config, CursorShape, FALLBACK_NAMES,
-    FONT_SIZE, Hold, LINES, Language, Ligatures, Meta, Mouse, NAME_BYTES, PADDING, PORT, Paste,
-    SCROLLBACK,
+    FONT_SIZE, HOST_BYTES, HOSTS, Hold, Host, LINES, Language, Ligatures, Meta, Mouse, NAME_BYTES,
+    PADDING, PORT, Paste, SCROLLBACK, split_host,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -106,6 +106,7 @@ mod id {
     pub(super) const HIDE_WHILE_TYPING: u16 = 30;
     pub(super) const REMOTE_PORT: u16 = 31;
     pub(super) const REMOTE_BIND: u16 = 32;
+    pub(super) const REMOTE_HOSTS: u16 = 33;
     pub(super) const CHANGE: u16 = 64;
 }
 
@@ -143,6 +144,33 @@ fn arguments(bytes: &[u8]) -> Option<Vec<String>> {
         rest = tail;
     }
     rest.is_empty().then_some(arguments)
+}
+
+fn field(bytes: &[u8]) -> Option<(String, &[u8])> {
+    let (&length, rest) = bytes.split_first()?;
+    let (text, rest) = rest.split_at_checked(usize::from(length))?;
+    let text = str::from_utf8(text)
+        .ok()
+        .filter(|text| HOST_BYTES.contains(&text.len()))?;
+    Some((text.to_owned(), rest))
+}
+
+fn hosts(bytes: &[u8]) -> Option<Vec<Host>> {
+    let (&count, mut rest) = bytes.split_first()?;
+    if usize::from(count) > HOSTS {
+        return None;
+    }
+    let mut hosts: Vec<Host> = Vec::with_capacity(usize::from(count));
+    for _ in 0..count {
+        let (name, tail) = field(rest)?;
+        let (address, tail) = field(tail)?;
+        split_host(&address).ok()?;
+        if hosts.iter().all(|kept| kept.name != name) {
+            hosts.push(Host { name, address });
+        }
+        rest = tail;
+    }
+    rest.is_empty().then_some(hosts)
 }
 
 fn change(value: &[u8]) -> Option<Change> {
@@ -402,6 +430,7 @@ fn records(mut bytes: &[u8]) -> Config {
                     .filter(|port| PORT.contains(&i64::from(*port))),
             ),
             id::REMOTE_BIND => update(&mut config.remote.bind, address(value)),
+            id::REMOTE_HOSTS => update(&mut config.remote.hosts, hosts(value)),
             id::CHANGE => {
                 if let Some(change) = change(value)
                     && !config.changes.iter().any(|kept| kept.key == change.key)
@@ -636,6 +665,15 @@ impl Config {
             match self.remote.bind {
                 IpAddr::V4(address) => value.extend_from_slice(&address.octets()),
                 IpAddr::V6(address) => value.extend_from_slice(&address.octets()),
+            }
+        });
+        record(&mut bytes, id::REMOTE_HOSTS, |value| {
+            value.push(self.remote.hosts.len() as u8);
+            for host in &self.remote.hosts {
+                for text in [&host.name, &host.address] {
+                    value.push(text.len() as u8);
+                    value.extend_from_slice(text.as_bytes());
+                }
             }
         });
         for change in &self.changes {

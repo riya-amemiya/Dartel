@@ -169,7 +169,19 @@ flowchart LR
   without the records take port 7422 and `0.0.0.0`. 7422 lies in the range
   7422 to 7425 that the IANA Service Name and Transport Protocol Port Number
   Registry lists as unassigned, and a fixed default lets a guest reach a host
-  on a Tailscale network by its machine name alone.
+  on a Tailscale network by its machine name alone. `Remote::hosts` is
+  `[remote] hosts`, a list of `Host`, a name and an address each, which TOML
+  writes as an array of inline tables and `from_toml` also reads as an array
+  of tables. A load refuses more than `HOSTS`, 64, hosts, a name or address
+  outside 1 to 255 bytes, an address that `split_host` refuses, and a name
+  that appears twice. `split_host` is the parser of the address of
+  `dartel connect`, which `dartel-control` calls too. Record 33 holds one
+  byte for the count and then a length byte and the UTF-8 bytes of each name
+  and each address, and a record that breaks one of the rules of a load keeps
+  the upgrade value, except that a repeated name drops the later host. A
+  fresh install and a file without the record have no hosts.
+  `Config::with_hosts` writes a whole list through the path of the settings
+  window.
 - `Config::changes` is the record of the settings window, a `Change` for
   each key that the window changed since the last load or save, with the
   `Setting::value` it had before its first change, in the order of the first
@@ -304,8 +316,8 @@ flowchart LR
   `Config` in the order of their ids, a record for each action, the records
   16 to 19 of the shell settings, the records 25 to 27 of the cell and the
   ligatures, the record 20 of the paste confirmation, the record 28 of the
-  width of ambiguous characters, the records 31 and 32 of the remote port and
-  address, and then a record 64 for each change of the settings window. A
+  width of ambiguous characters, the records 31 to 33 of the remote port,
+  address, and hosts, and then a record 64 for each change of the settings window. A
   record
   is a `u16` id and a `u32` length, both little-endian, and the value. Numbers
   are little-endian, a color is three bytes, the fallback fonts are one byte
@@ -328,7 +340,8 @@ flowchart LR
     confirm --> ambiguous["id 28, length 1, ambiguous width"]
     ambiguous --> port["id 31, length 2, remote port"]
     port --> bind["id 32, length 4 or 16, remote address"]
-    bind --> change["id 64 for each change of the settings window"]
+    bind --> hosts["id 33, the saved remote hosts"]
+    hosts --> change["id 64 for each change of the settings window"]
 ```
 
 - `Config::decode` starts from `Config::upgraded`, the values that a kept

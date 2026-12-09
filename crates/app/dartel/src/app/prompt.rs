@@ -98,6 +98,7 @@ impl View {
                     let messages = self.apply_load(&path, *parsed);
                     self.notify_each(messages);
                 }
+                Some(Ask::Host { address, text }) => self.remember(address, &text),
                 Some(Ask::Window) => self.close_tabs(),
                 Some(Ask::Paste { id, text, .. }) => {
                     if let Some(index) = self.position(id) {
@@ -110,11 +111,22 @@ impl View {
             },
             (
                 Key::Named(NamedKey::Backspace),
-                Some(Ask::Path { path: line, .. } | Ask::Rename { text: line, .. }),
+                Some(
+                    Ask::Path { path: line, .. }
+                    | Ask::Rename { text: line, .. }
+                    | Ask::Host { text: line, .. },
+                ),
             ) => {
                 line.pop();
             }
-            (_, Some(Ask::Path { path: line, .. } | Ask::Rename { text: line, .. })) => {
+            (
+                _,
+                Some(
+                    Ask::Path { path: line, .. }
+                    | Ask::Rename { text: line, .. }
+                    | Ask::Host { text: line, .. },
+                ),
+            ) => {
                 if let Some(text) = event
                     .text
                     .as_deref()

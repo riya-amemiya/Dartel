@@ -119,12 +119,13 @@ impl View {
             &self.config,
             self.proxy.clone(),
         );
-        self.adopt(opened, String::new())
+        self.adopt(opened, String::new(), None)
     }
 
     pub(super) fn connect(&mut self, target: Target) -> io::Result<()> {
         self.scene.show_tabs(!self.tabs.is_empty());
         let title = target.name();
+        let remote = Some(target.clone());
         let opened = Session::connect(
             self.common.spawned.get(),
             pty_size(&self.scene, self.size),
@@ -138,15 +139,21 @@ impl View {
             self.proxy.clone(),
         )
         .map(|session| (session, false));
-        self.adopt(opened, title)
+        self.adopt(opened, title, remote)
     }
 
-    fn adopt(&mut self, opened: io::Result<(Session, bool)>, title: String) -> io::Result<()> {
+    fn adopt(
+        &mut self,
+        opened: io::Result<(Session, bool)>,
+        title: String,
+        remote: Option<Target>,
+    ) -> io::Result<()> {
         let opened = opened.map(|(session, missing)| {
             self.leave();
             self.common.spawned.set(self.common.spawned.get() + 1);
             self.tabs.push(Tab {
                 session,
+                remote,
                 title,
                 named: None,
                 anchor: None,
