@@ -2,6 +2,7 @@ use std::fmt::Write as _;
 
 use dartel_color::Rgb;
 
+use crate::hosts::written;
 use crate::keys::Action;
 use crate::{Ambiguous, Config, Ligatures, SHADES};
 
@@ -41,7 +42,7 @@ impl Config {
     #[must_use]
     pub fn to_toml(&self) -> String {
         let mut text = format!(
-            "[interface]\nlanguage = {}\n\n[control]\nenabled = {}\n\n[clipboard]\nread = {}\n\n[paste]\nconfirm = {}\n\n[font]\nfamily = {}\nfallback = {}\nsize = {:?}\ncell-height = {}\ncell-width = {}\nligatures = {}\nambiguous-wide = {}\n\n[window]\ncolumns = {}\nlines = {}\npadding = {:?}\n\n[scrollback]\nlines = {}\n\n[keyboard]\noption-as-meta = {}\n\n[cursor]\nshape = {}\nblink = {}\n\n[shell]\nprogram = {}\narguments = {}\ndirectory = {}\nhold = {}\n\n[mouse]\nhide-while-typing = {}\n\n[remote]\nport = {}\nbind = {}\n\n[colors]\nforeground = {}\nbackground = {}\ncursor = {}\n",
+            "[interface]\nlanguage = {}\n\n[control]\nenabled = {}\n\n[clipboard]\nread = {}\n\n[paste]\nconfirm = {}\n\n[font]\nfamily = {}\nfallback = {}\nsize = {:?}\ncell-height = {}\ncell-width = {}\nligatures = {}\nambiguous-wide = {}\n\n[window]\ncolumns = {}\nlines = {}\npadding = {:?}\n\n[scrollback]\nlines = {}\n\n[keyboard]\noption-as-meta = {}\n\n[cursor]\nshape = {}\nblink = {}\n\n[shell]\nprogram = {}\narguments = {}\ndirectory = {}\nhold = {}\n\n[mouse]\nhide-while-typing = {}\n\n[remote]\nport = {}\nbind = {}\nhosts = {}\n\n[colors]\nforeground = {}\nbackground = {}\ncursor = {}\n",
             quoted(self.language.code()),
             self.control,
             self.clipboard_read,
@@ -67,6 +68,7 @@ impl Config {
             self.mouse.hide_while_typing,
             self.remote.port,
             quoted(&self.remote.bind.to_string()),
+            written(&self.remote.hosts),
             hex(self.foreground),
             hex(self.background),
             hex(self.cursor),

@@ -20,8 +20,21 @@ flowchart LR
   and the shortcut that opened it closes it again. Opening the action list
   closes the search prompt and keeps copy mode, which takes keys again when
   the palette closes. Filter Output closes both.
+- Under the actions, `Source::Actions` lists the saved hosts of
+  `Remote::hosts` that `dartel_palette::hosts` keeps, the label `Connect to`
+  and the name with the address as the hint, and then Save This Host… while
+  the focused tab is remote and `Remote::knows` finds its host and port in no
+  saved address. `Tab::remote` holds the `Target` of a tab that
+  `View::connect` opened, and `None` for a local tab.
 - Enter runs a `Pick::Action` through `View::perform` and records it, and
-  scrolls a `Pick::Line` to the middle of the screen and selects it.
+  scrolls a `Pick::Line` to the middle of the screen and selects it. A
+  `Pick::Host` resolves the address with `Remote::resolve` and opens a tab
+  through `View::connect`, as `dartel connect` does. `Pick::Remember` opens
+  the `Ask::Host` prompt with the address of the tab as the name, and Enter
+  there appends the host through `Config::with_hosts` and hands the result to
+  `App::adopt` through `Request::Adopt`, the path of the settings window, so
+  the state file, `config.toml` when it is tracked, and the other processes
+  follow.
   `dartel_palette::lines` keeps the lines that contain every word of the
   query, at most 1000 of them.
 - `Usage` of `dartel-palette` keeps the actions that ran from the palette,

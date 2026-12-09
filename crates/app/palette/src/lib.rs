@@ -2,7 +2,7 @@ use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 
-use dartel_config::Action;
+use dartel_config::{Action, Host};
 
 const RECENT: usize = 5;
 
@@ -55,6 +55,22 @@ pub fn lines(query: &str, lines: &[(usize, String)], limit: usize) -> Vec<usize>
         .collect()
 }
 
+#[must_use]
+pub fn hosts(query: &str, prefix: &str, hosts: &[Host]) -> Vec<usize> {
+    hosts
+        .iter()
+        .enumerate()
+        .filter(|(_, host)| {
+            matches(
+                query,
+                &format!("{prefix}{}", host.name),
+                &host.address.to_lowercase(),
+            )
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
 fn parse(text: &str) -> Usage {
     let mut order: Vec<(Action, u32)> = Vec::new();
     for (name, count) in text.lines().filter_map(|line| line.split_once(' ')) {
@@ -86,7 +102,8 @@ fn rank(order: &[(Action, u32)], action: Action) -> (bool, u32, usize) {
     }
 }
 
-fn matches(query: &str, label: &str, name: &str) -> bool {
+#[must_use]
+pub fn matches(query: &str, label: &str, name: &str) -> bool {
     let label = label.to_lowercase();
     query.split_whitespace().all(|word| {
         let word = word.to_lowercase();

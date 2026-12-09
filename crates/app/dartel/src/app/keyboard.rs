@@ -163,7 +163,14 @@ impl View {
             return true;
         }
         match (&mut self.ask, &mut self.tabs[self.active].mode) {
-            (Some(Ask::Path { path: line, .. } | Ask::Rename { text: line, .. }), _) => {
+            (
+                Some(
+                    Ask::Path { path: line, .. }
+                    | Ask::Rename { text: line, .. }
+                    | Ask::Host { text: line, .. },
+                ),
+                _,
+            ) => {
                 line.push_str(text);
             }
             (None, Some(Mode::Search(search))) => {

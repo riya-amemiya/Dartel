@@ -111,7 +111,9 @@
   `View::pointed` locks it too and the mutex is not reentrant.
 - `Ask::Rename`, `Ask::Close`, and `Ask::Paste` name the tab by its session
   id, so a tab that moves or closes in between never takes the answer of
-  another, and `View::close` drops each when its tab closes.
+  another, and `View::close` drops each when its tab closes. `Ask::Host`
+  holds the address it saves instead, so its answer stays valid after the
+  tab closes.
 - Every paste into a tab goes through `View::paste_text`: the Paste action
   of the shortcut, the menu bar, the context menu, and the command palette
   through `View::paste`, and the middle click on Linux through
