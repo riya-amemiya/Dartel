@@ -321,7 +321,9 @@ it, so open the one whose work matches the change.
   half done is not tidied by a commit, a revert, a branch switch, or any
   other step that nobody ordered. The assistant
   subscribes to the activity of a pull request, or schedules a check-in for
-  one, only when the maintainer orders that pull request to be watched. Do
+  one, only when the maintainer orders that pull request to be watched, and
+  does not read the state of a pull request, of its checks, or of the merge
+  queue on its own either. Do
   not ask what to do next while an item remains. A matter
   that only the maintainer can decide is never left as a remark that it
   needs an instruction. It is checked against the live state first, and if it
@@ -332,7 +334,13 @@ it, so open the one whose work matches the change.
   never offered in a reply. A condition that the question or a reply names
   is one that the maintainer stated in this conversation, in the
   maintainer's words, and never a sentence that the assistant wrote, such as
-  a rule of a pull request or a note.
+  a rule of a pull request or a note. A way that the maintainer already
+  refused in this conversation, such as another push to an open pull
+  request, is never among the choices either, and when the words of the
+  maintainer leave one way open, that way is taken without a question. A
+  hook or a check is added only when it can be shown to block no reply that
+  is allowed, and one that guesses, for example at whether a message asks
+  something, is not added.
 - macOS is the first priority. A change keeps both CI targets passing.
 - Measure throughput before and after touching the hot paths, which are
   `Parser::ground`, `Parser::csi`, `Term::write_ascii`, `Term::write_chars`,
