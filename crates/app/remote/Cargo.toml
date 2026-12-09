@@ -9,6 +9,7 @@ dartel-base64.workspace = true
 dartel-pty.workspace = true
 dartel-term.workspace = true
 dartel-vt.workspace = true
+rustix.workspace = true
 snow.workspace = true
 
 [lints]

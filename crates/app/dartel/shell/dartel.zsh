@@ -55,6 +55,7 @@ __dartel_complete() {
     'clipboard:Copy to or paste from the clipboard'
     'grep:Search files for a pattern'
     'key:Print the public key of this machine'
+    'serve:Host shells of this machine for the remote mode'
     'list:Print the tabs of every window'
     'read:Print the text of a tab'
     'send:Type text into a tab'
@@ -83,6 +84,10 @@ __dartel_complete() {
           ;;
         clipboard) _arguments $help '1:action:(copy paste)' ;;
         key) _arguments $help ;;
+        serve)
+          _arguments $help '(1)--foreground[Run the host in this process]' \
+            '1:action:(stop allow install)' '2:key: ' '3:name: '
+          ;;
         grep)
           _arguments -S $help '-i[Ignore case]' '-F[Take the pattern as a fixed string]' \
             '1:pattern: ' '*:path:_files'

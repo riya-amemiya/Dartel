@@ -90,6 +90,17 @@ Searches the files under each `PATH`, or under the current directory, for lines 
 
 Prints the public key of this machine on one line of base64, the form that a line of `authorized-keys.txt` on a host starts with, so the user gives the line to `dartel serve allow` on the host as it is. The key pair lives in `identity.key` in `$XDG_STATE_HOME/dartel` or `~/.local/state/dartel`, and a missing file is created with a new key pair, so every later run prints the same key. It never prints the secret key. A file that cannot be read, parsed, or written exits with status 1.
 
+### serve
+
+```sh
+"$DARTEL_BIN" serve
+"$DARTEL_BIN" serve stop
+"$DARTEL_BIN" serve allow KEY [NAME]
+"$DARTEL_BIN" serve install
+```
+
+Hosts the shells of this machine for `dartel connect` on a guest. `serve` starts the host in the background, prints one line with the address and port it listens on, `remote.bind` and `remote.port` of the settings, and returns with status 0. The host keeps running after the terminal or the window that started it closes, until `serve stop` or a reboot. When a host already runs for this user, `serve` prints its address and starts no second one. `serve --foreground` runs the same host in this process. `serve stop` stops the host and every shell it started, and says whether one was running. `serve allow` adds the line that `dartel key` printed on the guest to `authorized-keys.txt`, with `NAME` as a comment, and a running host lets the guest in at its next connection without a restart. A key that does not parse exits with status 1. `serve install` starts the host at every login with a LaunchAgent on macOS or a systemd user unit on Linux. A host that cannot start, such as for a port in use, exits with the reason and status 1.
+
 ### record and replay
 
 ```sh

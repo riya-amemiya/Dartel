@@ -36,6 +36,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - `dartel clipboard copy` and `dartel clipboard paste` copy standard input to the clipboard and paste the clipboard to standard output through OSC 52, in any terminal that speaks it, also from a shell on another machine
 - `dartel grep` searches files recursively and links each match to its file, so a click opens it
 - `dartel key` prints the public key of this machine for the remote mode, and creates the key pair on first use
+- `dartel serve` hosts the shells of this machine for the remote mode in the background until `dartel serve stop`, `dartel serve allow` lets in the public key of a guest, and `dartel serve install` starts the host at every login
 - `dartel --help` lists the subcommands, `--help` after a subcommand prints its arguments, options, and exit status, and `dartel --version` prints the version
 - The kitty keyboard protocol
 - The left, the right, both, or neither Option key as Meta on macOS
@@ -78,7 +79,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 - [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, the iTerm2 inline image protocol, and `dartel icat`.
 - [Recording](docs/readme/recording.md) explains `dartel record` and `dartel replay`, their options and exit status, and what the asciicast v2 file holds.
 - [Clipboard](docs/readme/clipboard.md) explains `dartel clipboard copy` and `dartel clipboard paste`, their limits, messages, and exit status, and the setting that `paste` needs in Dartel.
-- [Remote mode](docs/readme/remote.md) explains `dartel key`, the key pair it prints the public key of, and its exit status.
+- [Remote mode](docs/readme/remote.md) explains `dartel key`, the key pair it prints the public key of, hosting shells with `dartel serve`, letting a guest in with `dartel serve allow`, the start at login, and their exit status.
 - [Settings](docs/readme/settings.md) explains saving and loading the settings, the settings window and its button that exports the Claude Code skill, every key with its range and default, the cursor, the selection colors, the program, arguments, and start directory of new tabs, hiding the pointer while typing, fonts, the size of the cell, ligatures, the width of ambiguous characters, emoji sequences, fallback, the port and the address of `dartel serve`, and the defaults outside the settings file.
 - [Crash log](docs/readme/crash-log.md) says where panic reports are written.
 - [Architecture](docs/architecture.md) lists the crates and links to the design notes, one file per topic, which explain the threads, the data structures, and the rendering path with diagrams.

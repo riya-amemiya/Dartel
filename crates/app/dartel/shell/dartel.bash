@@ -56,10 +56,11 @@ __dartel_complete() {
     --socket|--cwd|--lines|--timeout|--speed|--idle) return ;;
   esac
   if (( COMP_CWORD == 1 )); then
-    words='config shell icat show-key record replay clipboard grep key list read send open wait focus close title connect --help --version'
+    words='config shell icat show-key record replay clipboard grep key serve list read send open wait focus close title connect --help --version'
   elif [[ $current == -* ]]; then
     case ${COMP_WORDS[1]} in
       config|shell|icat|clipboard|key) words='--help' ;;
+      serve) (( COMP_CWORD == 2 )) && words='--foreground --help' || words='--help' ;;
       show-key) words='--kitty --help' ;;
       record) (( COMP_CWORD == 2 )) && words='--help' ;;
       replay) words='--speed --idle --help' ;;
@@ -75,6 +76,7 @@ __dartel_complete() {
       config) (( COMP_CWORD == 2 )) && words='save load' ;;
       shell) (( COMP_CWORD == 2 )) && words='zsh bash fish' ;;
       clipboard) (( COMP_CWORD == 2 )) && words='copy paste' ;;
+      serve) (( COMP_CWORD == 2 )) && words='stop allow install' ;;
       record)
         if (( COMP_CWORD == 3 )); then
           COMPREPLY=($(compgen -c -- "$current"))

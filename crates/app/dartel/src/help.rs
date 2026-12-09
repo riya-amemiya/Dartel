@@ -17,6 +17,7 @@ Commands:
   clipboard  Put standard input on the clipboard, or print the clipboard
   grep       Search files for lines that match a pattern
   key        Print the public key of this machine for the remote mode
+  serve      Host shells of this machine for the remote mode
 
 Commands for a running Dartel, while its control socket is open:
   list       Print the tabs of every window
@@ -197,6 +198,45 @@ Exit status:
      unknown, with one line on standard error
 ";
 
+const SERVE: &str = r"Usage: dartel serve [--foreground]
+       dartel serve stop | install
+       dartel serve allow KEY [NAME]
+
+Host shells of this machine for the remote mode, so that a guest Dartel opens
+tabs on them with dartel connect. No running Dartel is needed.
+
+dartel serve starts the host in the background, prints the address and port
+it listens on, and returns. The host listens on remote.bind and remote.port of
+the settings, 0.0.0.0 and 7422 by default, keeps running after the terminal or
+the window that started it is closed, and stops only with dartel serve stop
+or a reboot. When a host already runs for this user, it says so and starts no
+second one.
+
+  --foreground       Run the host in this process until it is stopped
+  stop               Stop the running host and every shell it started
+  allow KEY [NAME]   Let in the guest whose public key is KEY, the line that
+                     dartel key prints on the guest, with NAME as a comment.
+                     A running host reads the keys again for every
+                     connection, so no restart is needed
+  install            Start the host at every login, with a LaunchAgent on
+                     macOS and a systemd user unit on Linux
+
+The keys live in authorized-keys.txt, and the socket that stop talks to in
+serve.sock, next to the kept settings in $XDG_STATE_HOME/dartel, or
+~/.local/state/dartel when the variable is unset.
+
+Options:
+  --help  Print this help
+
+Exit status:
+  0  The host started or already runs, stopped or was not running, the key was
+     added, or the host was installed
+  1  The host cannot start, such as for a port in use, the key is not a public
+     key or is already authorized, a file cannot be read or written, or the
+     home directory is unknown, with one line on standard error
+  2  The arguments are wrong, with the usage on standard error
+";
+
 pub fn text(words: &[&str]) -> Option<&'static str> {
     match words {
         ["--help", ..] => Some(DARTEL),
@@ -209,6 +249,7 @@ pub fn text(words: &[&str]) -> Option<&'static str> {
             "show-key" => Some(SHOW_KEY),
             "clipboard" => Some(CLIPBOARD),
             "key" => Some(KEY),
+            "serve" => Some(SERVE),
             _ => None,
         },
         _ => None,
@@ -265,6 +306,8 @@ mod tests {
             (&["show-key", "--kitty", "--help"], SHOW_KEY),
             (&["clipboard", "--help"], CLIPBOARD),
             (&["key", "--help"], KEY),
+            (&["serve", "--help"], SERVE),
+            (&["serve", "allow", "--help"], SERVE),
             (&["record", "--help"], dartel_record::RECORD_HELP),
         ] {
             assert_eq!(text(words), Some(help));
@@ -299,6 +342,7 @@ mod tests {
             (SHOW_KEY, "Usage: dartel show-key ["),
             (CLIPBOARD, "Usage: dartel clipboard copy\n"),
             (KEY, "Usage: dartel key\n"),
+            (SERVE, "Usage: dartel serve [--foreground]\n"),
         ] {
             assert!(help.starts_with(usage));
         }
