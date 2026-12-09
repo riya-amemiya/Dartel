@@ -241,7 +241,10 @@ it, so open the one whose work matches the change.
   Name a technical thing by the katakana or English word that engineers use
   for it, such as key pair, window, daemon, frame, snapshot, attach, or enum,
   and never by a literal translation into native Japanese words, which no
-  reader recognizes. A design that leaves an item out of its scope states,
+  reader recognizes. Every other word of a reply is one that a Japanese
+  speaker uses in conversation, so a phrase made up to fit a sentence
+  ending, such as a noun put after a clause only to close it, is not
+  written. A design that leaves an item out of its scope states,
   for each item, why it is left out and what including it would take, so
   the maintainer can decide on it. A
   reply answers what was asked and nothing else, so a turn in which nothing
@@ -268,18 +271,27 @@ it, so open the one whose work matches the change.
   visible output, because every such sentence is a report of the state of CI
   that nobody asked for. A reply to an order of
   silence is the work alone, and a sentence the maintainer rejected is not
-  sent again in another language or in other words. A question written in
-  anger, such as why a change was not made, gets no reason and no motive,
-  because the work it points at is the answer.
+  sent again in another language or in other words. A question about why
+  the assistant did something, written in anger or not, is answered once,
+  in the first reply, with the reason that the record of that moment shows,
+  such as the brief sent to an agent or the command that was run, read
+  again before answering. A reason that the record does not show is not made
+  up, and when the record shows that an alternative was never weighed, the
+  answer says so. Nothing is added to it: no word on whether an instruction
+  existed, no agreement with the maintainer, no hook or rule that blocked a
+  later step, and no account of what happened afterwards.
 - The list of work the maintainer handed over stays the instruction until
   every item is merged. A pull request that the maintainer closed or refused
   is not merged and takes no item off the list, so its work is opened again
   as a new pull request, at once or after the condition that the maintainer
   named for it. Two pull requests that change the same file are not open at
-  the same time, so the later one is opened after the earlier one merges, and
-  a second pull request with the same work is never opened beside one that is
-  still open, because the one left behind is a leftover that nobody asked
-  for. Do not ask what to do next while an item remains. A matter
+  the same time, so the later one is opened after the earlier one merges. A
+  pull request of the assistant that conflicts with main is repaired on its
+  own branch, with the commits moved onto main and pushed to that branch,
+  by a force push when the branch needs one, and a second pull request with
+  the same work is never opened beside one that is still open, because the
+  one left behind is a leftover that nobody asked for. Do not ask what to do
+  next while an item remains. A matter
   that only the maintainer can decide is never left as a remark that it
   needs an instruction. It is checked against the live state first, and if it
   still stands it is put as one question that says what was found, what each
