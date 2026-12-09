@@ -70,6 +70,7 @@ fn every_frame_reads_back_as_itself() {
         },
         Frame::Detach,
         Frame::Kill { id: 7 },
+        Frame::Alive,
         Frame::Sessions(Vec::new()),
         Frame::Sessions(vec![
             entry(1, "zsh", true, false),
@@ -118,6 +119,19 @@ fn exit_status_is_a_little_endian_signed_integer() {
         encoded(&Frame::Exit { status: -2 }),
         [0x85, 4, 0, 0, 0, 0xFE, 0xFF, 0xFF, 0xFF]
     );
+}
+
+#[test]
+fn alive_is_kind_eight_with_an_empty_body() {
+    assert_eq!(encoded(&Frame::Alive), [0x08, 0, 0, 0, 0]);
+}
+
+#[test]
+fn alive_with_a_body_is_refused() {
+    assert!(matches!(
+        read(raw(0x08, &[0]).as_slice()),
+        Err(Error::Body(0x08))
+    ));
 }
 
 #[test]
@@ -173,8 +187,8 @@ fn stream_that_ends_inside_the_body_is_truncated() {
 #[test]
 fn unknown_kind_is_refused_with_its_byte() {
     assert!(matches!(
-        read(raw(0x08, b"").as_slice()),
-        Err(Error::Kind(0x08))
+        read(raw(0x09, b"").as_slice()),
+        Err(Error::Kind(0x09))
     ));
     assert!(matches!(
         read(raw(0x00, b"").as_slice()),
