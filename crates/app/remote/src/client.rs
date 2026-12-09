@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use crate::frame::{self, Entry, Frame};
 use crate::identity::{Load, load};
 use crate::keys::{self, Identity, Lookup, PublicKey};
-use crate::transport::{self, DEADLINE, Reader, Writer};
+use crate::transport::{self, DEADLINE, Reader, SILENCE, Writer};
 
 pub const CHOICES: usize = 9;
 pub const NEW: u8 = b'0';
@@ -43,6 +43,7 @@ pub enum Error {
     Host(String),
     Unexpected,
     Closed,
+    Silent,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,6 +88,7 @@ impl fmt::Display for Error {
             Error::Host(message) => write!(formatter, "the host refused: {message}"),
             Error::Unexpected => formatter.write_str("the host sent a frame out of order"),
             Error::Closed => formatter.write_str("the host closed the connection"),
+            Error::Silent => formatter.write_str("the host stopped answering"),
         }
     }
 }
@@ -156,37 +158,58 @@ pub fn verify(directory: &Path, target: &Target, key: &PublicKey) -> Result<(), 
 }
 
 pub fn dial(target: &Target, directory: &Path) -> Result<(Reader, Writer), Error> {
-    dial_within(target, directory, DEADLINE)
+    dial_within(target, directory, DEADLINE, SILENCE)
 }
 
 pub fn dial_within(
     target: &Target,
     directory: &Path,
     deadline: Duration,
+    silence: Duration,
 ) -> Result<(Reader, Writer), Error> {
     let end = Instant::now() + deadline;
     let identity = identity(directory)?;
     let stream = reach(target, end)?;
+    let spare = stream
+        .try_clone()
+        .map_err(|error| Error::Transport(error.into()))?;
     let (channel, key) =
         transport::connect_within(stream, &identity, left(end)?).map_err(|error| match error {
             transport::Error::Timeout => Error::Timeout,
             error => Error::Transport(error),
         })?;
     verify(directory, target, &key)?;
+    spare
+        .set_read_timeout(Some(silence))
+        .and_then(|()| spare.set_write_timeout(Some(silence)))
+        .map_err(|error| Error::Transport(error.into()))?;
     Ok(channel.split())
 }
 
-fn answer(reader: impl Read) -> Result<Frame, Error> {
-    match frame::read(reader) {
-        Ok(Frame::Error(message)) => Err(Error::Host(message)),
-        Ok(frame) => Ok(frame),
-        Err(frame::Error::Closed) => Err(Error::Closed),
-        Err(error) => Err(Error::Frame(error)),
+fn failure(error: frame::Error) -> Error {
+    match error {
+        frame::Error::Closed => Error::Closed,
+        frame::Error::Io(error) if error.kind() == ErrorKind::WouldBlock => Error::Silent,
+        error => Error::Frame(error),
     }
 }
 
+fn answer(mut reader: impl Read) -> Result<Frame, Error> {
+    loop {
+        match frame::read(&mut reader).map_err(failure)? {
+            Frame::Alive => {}
+            Frame::Error(message) => return Err(Error::Host(message)),
+            frame => return Ok(frame),
+        }
+    }
+}
+
+pub fn alive(writer: impl Write) -> Result<(), Error> {
+    frame::write(writer, &Frame::Alive).map_err(failure)
+}
+
 pub fn sessions(reader: impl Read, writer: impl Write) -> Result<Vec<Entry>, Error> {
-    frame::write(writer, &Frame::List)?;
+    frame::write(writer, &Frame::List).map_err(failure)?;
     match answer(reader)? {
         Frame::Sessions(entries) => Ok(entries
             .into_iter()
@@ -209,7 +232,8 @@ pub fn start(
             Choice::Open => Frame::Open { cols, rows },
             Choice::Attach(id) => Frame::Attach { id, cols, rows },
         },
-    )?;
+    )
+    .map_err(failure)?;
     match answer(reader)? {
         Frame::Attached { id } => Ok(id),
         _ => Err(Error::Unexpected),
@@ -217,13 +241,10 @@ pub fn start(
 }
 
 pub fn next(reader: impl Read) -> Result<Event, Error> {
-    match frame::read(reader) {
-        Ok(Frame::Snapshot(bytes) | Frame::Output(bytes)) => Ok(Event::Output(bytes)),
-        Ok(Frame::Exit { status }) => Ok(Event::Exit(status)),
-        Ok(Frame::Error(message)) => Err(Error::Host(message)),
-        Ok(_) => Err(Error::Unexpected),
-        Err(frame::Error::Closed) => Err(Error::Closed),
-        Err(error) => Err(Error::Frame(error)),
+    match answer(reader)? {
+        Frame::Snapshot(bytes) | Frame::Output(bytes) => Ok(Event::Output(bytes)),
+        Frame::Exit { status } => Ok(Event::Exit(status)),
+        _ => Err(Error::Unexpected),
     }
 }
 
