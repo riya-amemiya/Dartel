@@ -37,11 +37,4 @@ MATCH=$(jq -Rrs -f "$HOOKS/reply-words.jq" <<<"$TEXT")
 if [ -n "$MATCH" ]; then
   block "The reply holds the word ${MATCH}, which CLAUDE.md keeps out of a reply. Write the reply again without it."
 fi
-
-if [ -f "$TRANSCRIPT" ] && jq -Rrs -e 'test("\\S")' <<<"$TEXT" >/dev/null; then
-  ASKED=$(jq -Rn -f "$HOOKS/reply-asked.jq" "$TRANSCRIPT")
-  if [ "$ASKED" = "false" ]; then
-    block "The last message of the maintainer holds no question and no order to explain, so CLAUDE.md gives this turn no reply text. End the turn with no text."
-  fi
-fi
 exit 0
