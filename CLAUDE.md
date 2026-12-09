@@ -262,7 +262,11 @@ it, so open the one whose work matches the change.
   reply to it is the next tool call of
   the ordered work or nothing, never a sentence that an earlier reply already
   said, and never the rejected reply translated or reworded, because a reply
-  that nobody asked for is rewritten as an empty one. A reply to an order of
+  that nobody asked for is rewritten as an empty one. A notification about
+  CI, the merge queue, or a watched pull request that needs no fix is read
+  and answered with no text at all, however often the tool then prompts for
+  visible output, because every such sentence is a report of the state of CI
+  that nobody asked for. A reply to an order of
   silence is the work alone, and a sentence the maintainer rejected is not
   sent again in another language or in other words. A question written in
   anger, such as why a change was not made, gets no reason and no motive,
@@ -271,7 +275,11 @@ it, so open the one whose work matches the change.
   every item is merged. A pull request that the maintainer closed or refused
   is not merged and takes no item off the list, so its work is opened again
   as a new pull request, at once or after the condition that the maintainer
-  named for it. Do not ask what to do next while an item remains. A matter
+  named for it. Two pull requests that change the same file are not open at
+  the same time, so the later one is opened after the earlier one merges, and
+  a second pull request with the same work is never opened beside one that is
+  still open, because the one left behind is a leftover that nobody asked
+  for. Do not ask what to do next while an item remains. A matter
   that only the maintainer can decide is never left as a remark that it
   needs an instruction. It is checked against the live state first, and if it
   still stands it is put as one question that says what was found, what each
