@@ -13,6 +13,7 @@ pub use keys::{Action, Key, Keys, Modifiers, Named, Shortcut};
 pub use to_toml::quoted;
 pub use warnings::{Issue, Parsed, Warning};
 
+use std::net::{IpAddr, Ipv4Addr};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
@@ -29,6 +30,7 @@ pub const PADDING: RangeInclusive<f64> = 0.0..=64.0;
 pub const COLUMNS: RangeInclusive<i64> = 2..=1000;
 pub const LINES: RangeInclusive<i64> = 1..=1000;
 pub const SCROLLBACK: RangeInclusive<i64> = 0..=1_000_000;
+pub const PORT: RangeInclusive<i64> = 1..=65_535;
 pub const FALLBACK_NAMES: usize = 16;
 const NAME_BYTES: RangeInclusive<usize> = 1..=255;
 pub const ARGUMENTS: usize = 32;
@@ -155,6 +157,12 @@ pub struct Paste {
     pub confirm: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Remote {
+    pub port: u16,
+    pub bind: IpAddr,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub language: Language,
@@ -186,6 +194,7 @@ pub struct Config {
     pub selection_background: Rgb,
     pub selection_foreground: Option<Rgb>,
     pub mouse: Mouse,
+    pub remote: Remote,
     pub keys: Keys,
     pub changes: Vec<Change>,
 }
@@ -224,6 +233,10 @@ impl Default for Config {
             selection_foreground: None,
             mouse: Mouse {
                 hide_while_typing: true,
+            },
+            remote: Remote {
+                port: 7422,
+                bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
             },
             keys: Keys::default(),
             changes: Vec::new(),

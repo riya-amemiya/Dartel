@@ -1,11 +1,12 @@
 use std::env;
 use std::fs;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
 
 use dartel_color::Rgb;
 use dartel_config::{
     Action, Ambiguous, Change, Config, CursorShape, Hold, Key, Keys, Language, Ligatures, Meta,
-    Modifiers, Mouse, Named, Paste, Shortcut, active, keep,
+    Modifiers, Mouse, Named, Paste, Remote, Shortcut, active, keep,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -37,7 +38,12 @@ const LIGATURES: u16 = 27;
 const AMBIGUOUS: u16 = 28;
 const OPTION_AS_META: u16 = 29;
 const HIDE_WHILE_TYPING: u16 = 30;
+const REMOTE_PORT: u16 = 31;
+const REMOTE_BIND: u16 = 32;
 const CHANGE: u16 = 64;
+const TAILNET: [u8; 16] = [
+    0xFD, 0x7A, 0x11, 0x5C, 0xA1, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+];
 const MODIFIER_BITS: [(Modifiers, u8); 4] = [
     (Modifiers::CMD, 1),
     (Modifiers::CTRL, 2),
@@ -203,6 +209,10 @@ fn custom() -> Config {
         mouse: Mouse {
             hide_while_typing: true,
         },
+        remote: Remote {
+            port: 2222,
+            bind: IpAddr::from(TAILNET),
+        },
         keys: alternative(),
         changes: Vec::new(),
     }
@@ -256,6 +266,7 @@ fn released(config: Config) -> Config {
     Config {
         option_as_meta: Config::upgraded().option_as_meta,
         ambiguous: Config::upgraded().ambiguous,
+        remote: Config::upgraded().remote,
         keys,
         ..steady(unselected(natural(shown(config))))
     }
@@ -846,16 +857,16 @@ fn decode_takes_the_upgrade_paste_confirmation_from_a_released_layout() {
 #[test]
 fn encode_writes_the_ambiguous_width_after_the_paste_confirmation_as_one_byte() {
     assert_eq!(
-        records(&custom().encode())[28 + Action::ALL.len()..],
-        [(AMBIGUOUS, vec![1])]
+        records(&custom().encode())[28 + Action::ALL.len()],
+        (AMBIGUOUS, vec![1])
     );
     let config = Config {
         ambiguous: Ambiguous::Narrow,
         ..custom()
     };
     assert_eq!(
-        records(&config.encode())[28 + Action::ALL.len()..],
-        [(AMBIGUOUS, vec![0])]
+        records(&config.encode())[28 + Action::ALL.len()],
+        (AMBIGUOUS, vec![0])
     );
 }
 
@@ -909,6 +920,122 @@ fn decode_takes_the_upgrade_ambiguous_width_from_a_released_layout() {
     assert_eq!(
         Config::decode(&layout_of_0_7_2(&custom())).map(|config| config.ambiguous),
         Some(Config::upgraded().ambiguous)
+    );
+}
+
+#[test]
+fn encode_writes_the_remote_port_and_an_ipv6_bind_after_the_ambiguous_width() {
+    assert_eq!(
+        records(&custom().encode())[29 + Action::ALL.len()..],
+        [
+            (REMOTE_PORT, vec![0xAE, 0x08]),
+            (REMOTE_BIND, TAILNET.to_vec())
+        ]
+    );
+}
+
+#[test]
+fn encode_writes_an_ipv4_bind_as_four_bytes() {
+    let config = Config {
+        remote: Remote {
+            port: 7422,
+            bind: IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1)),
+        },
+        ..custom()
+    };
+    assert_eq!(
+        records(&config.encode())[30 + Action::ALL.len()],
+        (REMOTE_BIND, vec![100, 64, 0, 1])
+    );
+}
+
+#[test]
+fn encoded_remote_settings_decode_to_the_same_setting() {
+    for remote in [
+        Remote {
+            port: 1,
+            bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        },
+        Remote {
+            port: 65_535,
+            bind: IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+        },
+    ] {
+        let config = Config { remote, ..custom() };
+        assert_eq!(Config::decode(&config.encode()), Some(config));
+    }
+}
+
+#[test]
+fn upgrade_value_listens_on_port_7422_of_every_ipv4_address() {
+    assert_eq!(
+        Config::upgraded().remote,
+        Remote {
+            port: 7422,
+            bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        }
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_remote_settings_without_their_records() {
+    assert_eq!(
+        edited(|records| records.retain(|record| ![REMOTE_PORT, REMOTE_BIND].contains(&record.0))),
+        Config {
+            remote: Config::upgraded().remote,
+            ..custom()
+        }
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_remote_port_for_port_zero() {
+    assert_eq!(
+        replaced(REMOTE_PORT, &[0, 0]).remote,
+        Remote {
+            port: Config::upgraded().remote.port,
+            ..custom().remote
+        }
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_remote_port_for_a_record_of_another_length() {
+    for value in [&[][..], &[0xAE], &[0xAE, 0x08, 0]] {
+        assert_eq!(
+            replaced(REMOTE_PORT, value).remote,
+            Remote {
+                port: Config::upgraded().remote.port,
+                ..custom().remote
+            }
+        );
+    }
+}
+
+#[test]
+fn decode_takes_the_upgrade_remote_bind_for_a_record_of_another_length() {
+    for value in [
+        &[][..],
+        &[127, 0, 0],
+        &[127, 0, 0, 1, 0],
+        &[0; 15],
+        &[0; 17],
+    ] {
+        assert_eq!(
+            replaced(REMOTE_BIND, value).remote,
+            Remote {
+                bind: Config::upgraded().remote.bind,
+                ..custom().remote
+            }
+        );
+    }
+}
+
+#[test]
+fn decode_takes_the_upgrade_remote_settings_from_a_released_layout() {
+    assert_eq!(
+        Config::decode(&layout_of_0_7_2(&custom())).map(|config| config.remote),
+        Some(Config::upgraded().remote)
     );
 }
 
@@ -1736,12 +1863,12 @@ fn encode_writes_no_change_record_without_changes() {
 }
 
 #[test]
-fn encode_writes_one_change_record_for_each_change_after_the_ambiguous_width() {
+fn encode_writes_one_change_record_for_each_change_after_the_remote_bind() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[28 + Action::ALL.len()..],
+        records[30 + Action::ALL.len()..],
         [
-            (AMBIGUOUS, vec![1]),
+            (REMOTE_BIND, TAILNET.to_vec()),
             change_record("font.size", "13"),
             change_record("font.family", "\u{30e1}\u{30a4}\u{30ea}\u{30aa}"),
         ]
@@ -1752,7 +1879,7 @@ fn encode_writes_one_change_record_for_each_change_after_the_ambiguous_width() {
 fn encode_writes_a_change_as_the_length_of_its_key_its_key_and_its_value_before() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[29 + Action::ALL.len()],
+        records[31 + Action::ALL.len()],
         (CHANGE, b"\x09font.size13".to_vec())
     );
 }

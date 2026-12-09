@@ -1,12 +1,13 @@
 use std::env;
 use std::fs;
 use std::io;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
 
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
     Action, Ambiguous, Change, Config, CursorShape, Dropped, Error, Hold, Issue, Key, Keys,
-    Language, Ligatures, Locations, Meta, Modifiers, Mouse, Named, Parsed, Paste, Shortcut,
+    Language, Ligatures, Locations, Meta, Modifiers, Mouse, Named, Parsed, Paste, Remote, Shortcut,
     Warning, active, expand, keep, load, save, toml,
 };
 
@@ -133,6 +134,10 @@ hold = \"non-zero\"
 
 [mouse]
 hide-while-typing = true
+
+[remote]
+port = 7422
+bind = \"0.0.0.0\"
 
 [colors]
 foreground = \"#E0E0E0\"
@@ -953,7 +958,7 @@ fn to_toml_writes_the_mouse_settings_after_the_shell_settings() {
     assert!(
         config
             .to_toml()
-            .contains("\nhold = \"non-zero\"\n\n[mouse]\nhide-while-typing = false\n\n[colors]\n")
+            .contains("\nhold = \"non-zero\"\n\n[mouse]\nhide-while-typing = false\n\n[remote]\n")
     );
 }
 
@@ -997,6 +1002,221 @@ fn encoded_mouse_settings_decode_to_the_same_config() {
             mouse: Mouse { hide_while_typing },
             ..sample()
         };
+        assert_eq!(Config::decode(&config.encode()), Some(config));
+    }
+}
+
+#[test]
+fn default_config_listens_on_port_7422_of_every_ipv4_address() {
+    assert_eq!(
+        Config::default().remote,
+        Remote {
+            port: 7422,
+            bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        }
+    );
+}
+
+#[test]
+fn remote_port_is_read() {
+    for port in [1, 2222, 65_535] {
+        assert_eq!(
+            parse(&format!("[remote]\nport = {port}"))
+                .unwrap()
+                .remote
+                .port,
+            port
+        );
+    }
+}
+
+#[test]
+fn remote_port_zero_is_rejected() {
+    assert_eq!(
+        rejected("[remote]\nport = 0"),
+        refusal(2, "`remote.port` must be an integer from 1 to 65535")
+    );
+}
+
+#[test]
+fn remote_port_past_65535_is_rejected() {
+    assert_eq!(
+        rejected("[remote]\nport = 65536"),
+        refusal(2, "`remote.port` must be an integer from 1 to 65535")
+    );
+}
+
+#[test]
+fn negative_remote_port_is_rejected() {
+    assert_eq!(
+        rejected("[remote]\nport = -7422"),
+        refusal(2, "`remote.port` must be an integer from 1 to 65535")
+    );
+}
+
+#[test]
+fn remote_port_that_is_not_an_integer_is_rejected() {
+    for value in ["7422.0", "\"7422\"", "true"] {
+        assert_eq!(
+            rejected(&format!("[remote]\nport = {value}")),
+            refusal(2, "`remote.port` must be an integer from 1 to 65535")
+        );
+    }
+}
+
+#[test]
+fn remote_bind_reads_an_ipv4_address() {
+    assert_eq!(
+        parse("[remote]\nbind = \"100.64.0.1\"")
+            .unwrap()
+            .remote
+            .bind,
+        IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1))
+    );
+}
+
+#[test]
+fn remote_bind_reads_an_ipv6_address() {
+    for (text, address) in [
+        ("::", Ipv6Addr::UNSPECIFIED),
+        ("::1", Ipv6Addr::LOCALHOST),
+        (
+            "fd7a:115c:a1e0::1",
+            Ipv6Addr::new(0xfd7a, 0x115c, 0xa1e0, 0, 0, 0, 0, 1),
+        ),
+    ] {
+        assert_eq!(
+            parse(&format!("[remote]\nbind = \"{text}\""))
+                .unwrap()
+                .remote
+                .bind,
+            IpAddr::V6(address)
+        );
+    }
+}
+
+#[test]
+fn remote_bind_that_is_not_an_ip_address_is_rejected() {
+    for value in [
+        "\"localhost\"",
+        "\"0.0.0.0:7422\"",
+        "\"256.0.0.1\"",
+        "\"[::1]\"",
+        "\" 0.0.0.0\"",
+        "0",
+    ] {
+        assert_eq!(
+            rejected(&format!("[remote]\nbind = {value}")),
+            refusal(
+                2,
+                "`remote.bind` must be an IPv4 or IPv6 address such as \"0.0.0.0\" or \"::\""
+            )
+        );
+    }
+}
+
+#[test]
+fn empty_remote_bind_is_rejected() {
+    assert_eq!(
+        rejected("[remote]\nbind = \"\""),
+        refusal(
+            2,
+            "`remote.bind` must be an IPv4 or IPv6 address such as \"0.0.0.0\" or \"::\""
+        )
+    );
+}
+
+#[test]
+fn unknown_remote_key_is_rejected() {
+    assert_eq!(
+        rejected("[remote]\naddress = \"0.0.0.0\""),
+        refusal(2, "unknown key `remote.address`")
+    );
+}
+
+#[test]
+fn to_toml_writes_the_remote_settings_after_the_mouse_settings() {
+    let config = Config {
+        remote: Remote {
+            port: 2222,
+            bind: IpAddr::V6(Ipv6Addr::LOCALHOST),
+        },
+        ..sample()
+    };
+    assert!(config.to_toml().contains(
+        "\nhide-while-typing = true\n\n[remote]\nport = 2222\nbind = \"::1\"\n\n[colors]\n"
+    ));
+}
+
+#[test]
+fn written_remote_settings_read_back_as_the_same_config() {
+    for remote in [
+        Remote {
+            port: 1,
+            bind: IpAddr::V4(Ipv4Addr::LOCALHOST),
+        },
+        Remote {
+            port: 65_535,
+            bind: IpAddr::V6(Ipv6Addr::new(0xfd7a, 0x115c, 0xa1e0, 0, 0, 0, 0, 1)),
+        },
+    ] {
+        let config = Config { remote, ..sample() };
+        assert_eq!(parse(&config.to_toml()), Ok(config));
+    }
+}
+
+#[test]
+fn settings_show_the_remote_port_as_a_number() {
+    assert_eq!(value(&sample(), "remote.port"), "7422");
+}
+
+#[test]
+fn settings_show_the_remote_bind_as_its_address() {
+    assert_eq!(value(&sample(), "remote.bind"), "0.0.0.0");
+}
+
+#[test]
+fn with_reads_a_remote_port() {
+    assert_eq!(changed("remote.port", "2222").remote.port, 2222);
+}
+
+#[test]
+fn with_reads_an_ipv6_remote_bind() {
+    assert_eq!(
+        changed("remote.bind", "::").remote.bind,
+        IpAddr::V6(Ipv6Addr::UNSPECIFIED)
+    );
+}
+
+#[test]
+fn with_rejects_a_remote_port_outside_its_range() {
+    assert_eq!(
+        refused("remote.port", "0"),
+        "`remote.port` must be an integer from 1 to 65535"
+    );
+}
+
+#[test]
+fn with_rejects_a_remote_bind_that_is_not_an_ip_address() {
+    assert_eq!(
+        refused("remote.bind", "localhost"),
+        "`remote.bind` must be an IPv4 or IPv6 address such as \"0.0.0.0\" or \"::\""
+    );
+}
+
+#[test]
+fn encoded_remote_settings_decode_to_the_same_config() {
+    for remote in [
+        Remote {
+            port: 1,
+            bind: IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1)),
+        },
+        Remote {
+            port: 65_535,
+            bind: IpAddr::V6(Ipv6Addr::LOCALHOST),
+        },
+    ] {
+        let config = Config { remote, ..sample() };
         assert_eq!(Config::decode(&config.encode()), Some(config));
     }
 }
@@ -3083,6 +3303,10 @@ fn encoded_config_decodes_to_the_same_config() {
         mouse: Mouse {
             hide_while_typing: false,
         },
+        remote: Remote {
+            port: 2222,
+            bind: IpAddr::V6(Ipv6Addr::LOCALHOST),
+        },
         keys: sample().keys,
         changes: vec![Change {
             key: "font.size".to_owned(),
@@ -3476,6 +3700,8 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
         "shell.directory",
         "shell.hold",
         "mouse.hide-while-typing",
+        "remote.port",
+        "remote.bind",
         "colors.foreground",
         "colors.background",
         "colors.cursor",

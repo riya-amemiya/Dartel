@@ -30,6 +30,7 @@ pub struct Settings {
     program: String,
     arguments: Vec<String>,
     directory: String,
+    bind: String,
     families: Vec<String>,
     fonts: Vec<String>,
     installed: Vec<String>,
@@ -120,6 +121,7 @@ impl Settings {
             program: config.program.clone(),
             arguments: config.arguments.clone(),
             directory: config.directory.clone(),
+            bind: config.remote.bind.to_string(),
             draft: config.clone(),
             config,
             families: families
@@ -172,6 +174,7 @@ impl Settings {
         self.program.clone_from(&config.program);
         self.arguments.clone_from(&config.arguments);
         self.directory.clone_from(&config.directory);
+        self.bind = config.remote.bind.to_string();
         self.window.request_redraw();
     }
 

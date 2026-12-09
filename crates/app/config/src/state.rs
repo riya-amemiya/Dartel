@@ -1,9 +1,11 @@
+use std::net::IpAddr;
+
 use dartel_color::{Rgb, SELECTION};
 
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
     ACTIONS, ARGUMENTS, Ambiguous, CELL, COLUMNS, Change, Config, CursorShape, FALLBACK_NAMES,
-    FONT_SIZE, Hold, LINES, Language, Ligatures, Meta, Mouse, NAME_BYTES, PADDING, Paste,
+    FONT_SIZE, Hold, LINES, Language, Ligatures, Meta, Mouse, NAME_BYTES, PADDING, PORT, Paste,
     SCROLLBACK,
 };
 
@@ -102,6 +104,8 @@ mod id {
     pub(super) const AMBIGUOUS: u16 = 28;
     pub(super) const OPTION_AS_META: u16 = 29;
     pub(super) const HIDE_WHILE_TYPING: u16 = 30;
+    pub(super) const REMOTE_PORT: u16 = 31;
+    pub(super) const REMOTE_BIND: u16 = 32;
     pub(super) const CHANGE: u16 = 64;
 }
 
@@ -181,6 +185,12 @@ fn adjustment(value: &[u8]) -> Option<i8> {
     fixed(value)
         .map(i8::from_le_bytes)
         .filter(|pixels| CELL.contains(&i64::from(*pixels)))
+}
+
+fn address(value: &[u8]) -> Option<IpAddr> {
+    fixed::<4>(value)
+        .map(IpAddr::from)
+        .or_else(|| fixed::<16>(value).map(IpAddr::from))
 }
 
 fn update<T>(field: &mut T, value: Option<T>) {
@@ -385,6 +395,13 @@ fn records(mut bytes: &[u8]) -> Config {
                 &mut config.ambiguous,
                 fixed(value).and_then(|[byte]| pick(byte, &Ambiguous::ALL)),
             ),
+            id::REMOTE_PORT => update(
+                &mut config.remote.port,
+                fixed(value)
+                    .map(u16::from_le_bytes)
+                    .filter(|port| PORT.contains(&i64::from(*port))),
+            ),
+            id::REMOTE_BIND => update(&mut config.remote.bind, address(value)),
             id::CHANGE => {
                 if let Some(change) = change(value)
                     && !config.changes.iter().any(|kept| kept.key == change.key)
@@ -467,6 +484,7 @@ fn released(bytes: &[u8]) -> Option<Config> {
         selection_background: base.selection_background,
         selection_foreground: base.selection_foreground,
         mouse: base.mouse,
+        remote: base.remote,
         keys: stored.settle(),
         changes: Vec::new(),
     };
@@ -610,6 +628,15 @@ impl Config {
         });
         record(&mut bytes, id::AMBIGUOUS, |value| {
             value.push(self.ambiguous as u8);
+        });
+        record(&mut bytes, id::REMOTE_PORT, |value| {
+            value.extend_from_slice(&self.remote.port.to_le_bytes());
+        });
+        record(&mut bytes, id::REMOTE_BIND, |value| {
+            match self.remote.bind {
+                IpAddr::V4(address) => value.extend_from_slice(&address.octets()),
+                IpAddr::V6(address) => value.extend_from_slice(&address.octets()),
+            }
         });
         for change in &self.changes {
             if let Ok(length) = u8::try_from(change.key.len()) {
