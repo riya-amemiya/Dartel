@@ -283,6 +283,7 @@ pub fn write(mut writer: impl Write, frame: &Frame) -> Result<(), Error> {
     let [first, second, third, fourth] = length.to_le_bytes();
     writer.write_all(&[frame.kind(), first, second, third, fourth])?;
     writer.write_all(&body)?;
+    writer.flush()?;
     Ok(())
 }
 

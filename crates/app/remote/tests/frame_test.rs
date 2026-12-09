@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use std::io::{self, ErrorKind, Read};
+use std::io::{self, ErrorKind, Read, Write};
 
 use dartel_remote::frame::{Entry, Error, Frame, LIMIT, read, write};
 
@@ -9,6 +9,24 @@ struct Failing;
 impl Read for Failing {
     fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
         Err(io::Error::from(ErrorKind::ConnectionReset))
+    }
+}
+
+#[derive(Default)]
+struct Flushed {
+    bytes: Vec<u8>,
+    flushes: Vec<usize>,
+}
+
+impl Write for Flushed {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.bytes.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.flushes.push(self.bytes.len());
+        Ok(())
     }
 }
 
@@ -112,6 +130,13 @@ fn bytes_and_messages_fill_the_body_without_a_second_length() {
         encoded(&Frame::Error("no".to_owned())),
         [0x86, 2, 0, 0, 0, b'n', b'o']
     );
+}
+
+#[test]
+fn write_flushes_once_after_the_whole_frame() {
+    let mut writer = Flushed::default();
+    write(&mut writer, &Frame::Output(b"ab".to_vec())).unwrap();
+    assert_eq!(writer.flushes, [7]);
 }
 
 #[test]

@@ -173,7 +173,10 @@ it, so open the one whose work matches the change.
   temporary directory to the functions of the key files, never the directory
   of the state file, and reads the modes of the files and directories they
   create. `frame_test.rs` builds the refused frames byte by byte in the test
-  file.
+  file. `transport_test.rs` drives both ends of a connection over loopback TCP
+  on `127.0.0.1` with a thread for the other end, and builds a peer that breaks
+  the protocol from `snow` in the test file, or relays the bytes through a
+  thread that flips a bit or cuts the stream.
 - `dartel-color` has no test file. `term_test.rs` checks the palette and the
   color specifications of OSC sequences through `Term`, and `config_test.rs`
   the colors of the settings.

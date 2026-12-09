@@ -97,6 +97,32 @@ fn identity_reads_back_from_its_text() {
 }
 
 #[test]
+fn two_generated_identities_differ() {
+    let first = Identity::generate().unwrap();
+    let second = Identity::generate().unwrap();
+    assert_ne!(first.secret, second.secret);
+    assert_ne!(first.public, second.public);
+}
+
+#[test]
+fn generated_identity_reads_back_from_its_text() {
+    let generated = Identity::generate().unwrap();
+    assert_eq!(Identity::parse(&generated.text()).unwrap(), generated);
+}
+
+#[test]
+fn generated_identity_debug_hides_the_secret_key() {
+    let generated = Identity::generate().unwrap();
+    assert_eq!(
+        format!("{generated:?}"),
+        format!(
+            "Identity {{ secret: SecretKey(..), public: {:?} }}",
+            generated.public
+        )
+    );
+}
+
+#[test]
 fn identity_without_the_public_key_is_refused() {
     let text = identity().text();
     let secret = text.lines().next().unwrap();
