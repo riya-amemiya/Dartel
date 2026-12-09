@@ -1,7 +1,7 @@
 use dartel_config::toml::Error;
 use dartel_config::{
     ARGUMENTS, Action, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE,
-    Hold, LINES, Language, Ligatures, PADDING, Parsed, SCROLLBACK, SHADES, Warning,
+    Hold, LINES, Language, Ligatures, PADDING, PORT, Parsed, SCROLLBACK, SHADES, Warning,
 };
 use dartel_term::Rgb;
 use egui::{ComboBox, DragValue, Grid, RichText, ScrollArea, TextEdit, TextStyle, Ui};
@@ -113,6 +113,7 @@ impl Settings {
                 self.cursor(ui, words);
                 self.shell(ui, words);
                 self.mouse(ui, words);
+                self.remote(ui, words);
                 self.colors(ui, words);
                 self.shortcuts(ui, words);
             });
@@ -454,6 +455,31 @@ impl Settings {
             ui.end_row();
             ui.label("");
             note(ui, words.mouse_note);
+            ui.end_row();
+        });
+        ui.add_space(12.0);
+    }
+
+    fn remote(&mut self, ui: &mut Ui, words: &Words) {
+        ui.heading(words.remote);
+        Grid::new("remote").num_columns(2).show(ui, |ui| {
+            ui.label(words.port);
+            ui.add(DragValue::new(&mut self.draft.remote.port).range(PORT));
+            ui.end_row();
+            ui.label(words.bind);
+            if line(ui, &mut self.bind) && self.bind != self.draft.remote.bind.to_string() {
+                edit(
+                    &mut self.draft,
+                    &mut self.message,
+                    &mut self.typed,
+                    "remote.bind",
+                    &self.bind,
+                );
+                self.bind = self.draft.remote.bind.to_string();
+            }
+            ui.end_row();
+            ui.label("");
+            note(ui, words.remote_note);
             ui.end_row();
         });
         ui.add_space(12.0);
