@@ -298,8 +298,10 @@ it, so open the one whose work matches the change.
   own branch, with the commits moved onto main and pushed to that branch,
   by a force push when the branch needs one, and a second pull request with
   the same work is never opened beside one that is still open, because the
-  one left behind is a leftover that nobody asked for. Do not ask what to do
-  next while an item remains. A matter
+  one left behind is a leftover that nobody asked for. The assistant
+  subscribes to the activity of a pull request, or schedules a check-in for
+  one, only when the maintainer orders that pull request to be watched. Do
+  not ask what to do next while an item remains. A matter
   that only the maintainer can decide is never left as a remark that it
   needs an instruction. It is checked against the live state first, and if it
   still stands it is put as one question that says what was found, what each
