@@ -52,6 +52,10 @@ fn scratch() -> PathBuf {
 }
 
 fn host(handshakes: usize) -> Host {
+    host_with(handshakes, 1000)
+}
+
+fn host_with(handshakes: usize, scrollback: usize) -> Host {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let directory = scratch();
@@ -60,7 +64,7 @@ fn host(handshakes: usize) -> Host {
         Identity::generate().unwrap(),
         Settings {
             authorized: directory.join(keys::AUTHORIZED),
-            scrollback: 1000,
+            scrollback,
             shell: Some("/bin/sh".into()),
             handshakes,
         },
@@ -250,6 +254,10 @@ fn fifo(directory: &Path, name: &str) -> PathBuf {
 }
 
 fn feed(path: &Path) {
+    feed_within(path, WAIT);
+}
+
+fn feed_within(path: &Path, wait: Duration) {
     let (sent, done) = mpsc::channel();
     let path = path.to_owned();
     thread::spawn(move || {
@@ -261,7 +269,7 @@ fn feed(path: &Path) {
                 .is_ok(),
         );
     });
-    assert!(done.recv_timeout(WAIT).unwrap());
+    assert!(done.recv_timeout(wait).unwrap());
 }
 
 fn reply_while_detached(size: (u16, u16), query: &str, count: usize) -> String {
@@ -425,6 +433,45 @@ fn attach_to_an_unknown_session_is_refused() {
         rows: ROWS,
     });
     assert_eq!(guest.error(), "no session has the id 7");
+}
+
+#[test]
+fn attach_to_a_session_whose_snapshot_is_over_the_limit_is_refused() {
+    let host = host_with(HANDSHAKES, 1000);
+    let mut guest = host.guest();
+    let start = fifo(&host.directory, "start");
+    let done = fifo(&host.directory, "done");
+    let lines = host.directory.join("lines");
+    let line = [
+        "\x1b[38;2;1;2;3;48;2;4;5;6mA\x1b[38;2;7;8;9;48;2;10;11;12mB".repeat(500),
+        "\x1b[0m\r\n".to_owned(),
+    ]
+    .concat();
+    fs::write(&lines, line.repeat(700)).unwrap();
+    guest.send(&Frame::Open {
+        cols: 1000,
+        rows: 50,
+    });
+    let (id, _) = guest.attached(1000, 50);
+    guest.type_line(&format!(
+        "read a < {}; cat {}; read b < {}",
+        start.display(),
+        lines.display(),
+        done.display()
+    ));
+    guest.send(&Frame::Detach);
+    guest.list();
+    feed(&start);
+    feed_within(&done, Duration::from_secs(120));
+    guest.send(&Frame::Attach {
+        id,
+        cols: 1000,
+        rows: 50,
+    });
+    assert_eq!(
+        guest.error(),
+        format!("the snapshot of the session {id} is longer than 16777216 bytes")
+    );
 }
 
 #[test]
