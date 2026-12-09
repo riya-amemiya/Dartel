@@ -299,8 +299,10 @@ it, so open the one whose work matches the change.
   every item is merged. A pull request that the maintainer closed or refused
   is not merged and takes no item off the list, so its work is opened again
   as a new pull request, at once or after the condition that the maintainer
-  named for it. Two pull requests that change the same file are not open at
-  the same time, so the later one is opened after the earlier one merges. A
+  named for it. An open pull request is no reason to hold back another one
+  for different work, also when both change the same file, so the later one
+  is opened at once, on a branch cut from main and not from the branch of
+  the earlier one, and carries only its own change. A
   pull request of the assistant that conflicts with main is repaired on its
   own branch, with the commits moved onto main and pushed to that branch,
   by a force push when the branch needs one, and a second pull request with
@@ -327,7 +329,11 @@ it, so open the one whose work matches the change.
   never offered in a reply. A condition that the question or a reply names
   is one that the maintainer stated in this conversation, in the
   maintainer's words, and never a sentence that the assistant wrote, such as
-  a rule of a pull request or a note.
+  a rule of a pull request or a note. A rule of this file holds for the case
+  that its words name and is not widened to a case that they do not name, as
+  a rule against a second pull request with the same work is not one against
+  a second pull request, and a rule widened that way is never the reason to
+  stop, delay, or shrink work that the maintainer ordered.
 - macOS is the first priority. A change keeps both CI targets passing.
 - Measure throughput before and after touching the hot paths, which are
   `Parser::ground`, `Parser::csi`, `Term::write_ascii`, `Term::write_chars`,
