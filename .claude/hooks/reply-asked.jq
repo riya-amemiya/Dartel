@@ -9,4 +9,5 @@
   | select(startswith("[Request interrupted") | not)
   | select(startswith("This session is being continued") | not)]
 | last // ""
-| test("[?？]|説明|教え|答え|述べ|報告し|見せ")
+| gsub("(^|[\\s。、!！])は[?？]+"; " ")
+| test("[?？]|説明し[ろて]|教え[ろて]|答え[ろて]|述べ[よろ]")
