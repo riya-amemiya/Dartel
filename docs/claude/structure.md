@@ -47,14 +47,16 @@ Dartel/
 │   │   │   │   └── lib.rs        # Record of use, filtering, and ranking, output line filter
 │   │   │   └── tests/
 │   │   │       └── palette_test.rs
-│   │   ├── remote/               # dartel-remote, the frames and the key files of the remote mode, depends on dartel-base64, Unix only
+│   │   ├── remote/               # dartel-remote, the frames, the key files, and the encrypted transport of the remote mode, depends on dartel-base64 and snow, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Modules
 │   │   │   │   ├── frame.rs      # Frames, their wire format and limit, the errors of a read
-│   │   │   │   └── keys.rs       # Public and secret keys, identity, authorized-keys, and known-hosts files, the atomic write with modes 0700 and 0600
+│   │   │   │   ├── keys.rs       # Public and secret keys, identity, authorized-keys, and known-hosts files, the atomic write with modes 0700 and 0600
+│   │   │   │   └── transport.rs  # Generation of an identity, the Noise XX handshake with its deadline and verdict, the encrypted Channel and its Reader and Writer
 │   │   │   └── tests/
 │   │   │       ├── frame_test.rs
-│   │   │       └── keys_test.rs
+│   │   │       ├── keys_test.rs
+│   │   │       └── transport_test.rs
 │   │   ├── font/                 # dartel-font, system fonts, fallback, shaping, and rasterization
 │   │   │   └── src/
 │   │   │       ├── lib.rs        # Library and its system font scan, Fonts, metrics
