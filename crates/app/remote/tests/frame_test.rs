@@ -204,7 +204,7 @@ fn body_longer_than_the_limit_is_not_written() {
         write(&mut bytes, &Frame::Input(vec![0; LIMIT as usize + 1])),
         Err(Error::Oversized(length)) if length == LIMIT as usize + 1
     ));
-    assert_eq!(bytes, Vec::new());
+    assert_eq!(bytes, Vec::<u8>::new());
 }
 
 #[test]
