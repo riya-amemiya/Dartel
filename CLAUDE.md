@@ -178,7 +178,11 @@ it, so open the one whose work matches the change.
   file. `transport_test.rs` drives both ends of a connection over loopback TCP
   on `127.0.0.1` with a thread for the other end, and builds a peer that breaks
   the protocol from `snow` in the test file, or relays the bytes through a
-  thread that flips a bit or cuts the stream.
+  thread that flips a bit or cuts the stream. `server_test.rs` runs
+  `Server::run` on a loopback listener on port 0 with `/bin/sh` as the shell
+  and a scratch authorized-keys file, drives it with guests of
+  `transport::connect`, and gates the shell with FIFOs that `mkfifo` makes,
+  so a query or an exit happens only after the guest has detached.
 - `dartel-color` has no test file. `term_test.rs` checks the palette and the
   color specifications of OSC sequences through `Term`, and `config_test.rs`
   the colors of the settings.
