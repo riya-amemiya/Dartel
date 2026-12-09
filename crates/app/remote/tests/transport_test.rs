@@ -11,7 +11,7 @@ use dartel_remote::transport::{
     Channel, Error, MESSAGE, PATTERN, PLAIN, PROLOGUE, accept, accept_within, connect,
     connect_within,
 };
-use snow::{Builder, HandshakeState, StatelessTransportState};
+use snow::{Builder, HandshakeState, TransportState};
 
 const SHORT: Duration = Duration::from_millis(200);
 const HANDSHAKE_TO_GUEST: usize = 2 + 96 + 2 + 17;
@@ -102,19 +102,17 @@ fn drain(mut stream: TcpStream) {
     let _ = stream.read_to_end(&mut Vec::new());
 }
 
-fn respond(stream: &mut TcpStream) -> StatelessTransportState {
+fn respond(stream: &mut TcpStream) -> TransportState {
     let mut noise = noise(false, PROLOGUE);
     read_step(&mut noise, stream);
     write_step(&mut noise, stream);
     read_step(&mut noise, stream);
-    noise.into_stateless_transport_mode().unwrap()
+    noise.into_transport_mode().unwrap()
 }
 
-fn send_verdict(stream: &mut TcpStream, state: &StatelessTransportState, nonce: u64, verdict: u8) {
+fn send_verdict(stream: &mut TcpStream, state: &mut TransportState, verdict: u8) {
     let mut message = [0; 17];
-    let length = state
-        .write_message(nonce, &[verdict], &mut message)
-        .unwrap();
+    let length = state.write_message(&[verdict], &mut message).unwrap();
     put(stream, &message[..length]);
 }
 
@@ -391,8 +389,8 @@ fn handshake_message_shorter_than_its_step_is_malformed() {
 fn verdict_other_than_accepted_or_refused_is_malformed() {
     assert!(matches!(
         guest_against(|mut stream| {
-            let state = respond(&mut stream);
-            send_verdict(&mut stream, &state, 0, 2);
+            let mut state = respond(&mut stream);
+            send_verdict(&mut stream, &mut state, 2);
             drain(stream);
         }),
         Err(Error::Malformed)
@@ -403,8 +401,9 @@ fn verdict_other_than_accepted_or_refused_is_malformed() {
 fn verdict_that_does_not_decrypt_is_unverified() {
     assert!(matches!(
         guest_against(|mut stream| {
-            let state = respond(&mut stream);
-            send_verdict(&mut stream, &state, 1, 1);
+            let mut state = respond(&mut stream);
+            state.write_message(&[1], &mut [0; 17]).unwrap();
+            send_verdict(&mut stream, &mut state, 1);
             drain(stream);
         }),
         Err(Error::Unverified)
