@@ -3,7 +3,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::{Opening, Reply, Request};
+use super::{Connecting, Opening, Reply, Request};
 
 fn number<T: std::str::FromStr>(field: &[u8]) -> Option<T> {
     str::from_utf8(field).ok()?.parse().ok()
@@ -61,6 +61,12 @@ impl Request {
                 digits(Some(id)),
                 text.as_bytes().to_vec(),
             ],
+            Request::Connect(connecting) => vec![
+                b"connect".to_vec(),
+                connecting.host.as_bytes().to_vec(),
+                digits(connecting.port),
+                digits(connecting.near),
+            ],
         };
         fields.join(&0)
     }
@@ -94,6 +100,11 @@ impl Request {
                 id: number(id)?,
                 text: str::from_utf8(text).ok()?.to_owned(),
             },
+            [b"connect", host, port, near] if !host.is_empty() => Request::Connect(Connecting {
+                host: str::from_utf8(host).ok()?.to_owned(),
+                port: optional(port).ok()?,
+                near: optional(near).ok()?,
+            }),
             _ => return None,
         })
     }

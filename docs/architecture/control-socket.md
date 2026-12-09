@@ -4,8 +4,8 @@ While `Config::control` is set, `App` holds a `Control`, which owns the
 socket file `control-PID.sock` in the directory of the state file and a
 `dartel-control` thread that accepts connections on it. Each connection gets
 a short-lived `dartel-request` thread. The `list`, `read`, `send`, `open`,
-`wait`, `focus`, `close`, and `title` subcommands of the same binary are the
-clients. `dartel-control`
+`wait`, `focus`, `close`, `title`, and `connect` subcommands of the same
+binary are the clients. `dartel-control`
 holds `Request`, `Reply`, their wire format in `wire`, and the clients in
 `remote`, and the `dartel` crate holds the socket and its threads. The reload
 socket `reload-PID.sock` in the same directory is open whatever
@@ -23,7 +23,7 @@ sequenceDiagram
     participant Write as dartel-write thread
 
     CLI->>Request: NUL-separated fields, then shutdown of the write side
-    Request->>UI: Call Tabs, Open, Focus, Close, or Title on the channel, then Signal Control
+    Request->>UI: Call Tabs, Open, Focus, Close, Title, or Connect on the channel, then Signal Control
     UI-->>Request: one Entry per tab with a Handle, a new id, or the next id for a missing tab
     Request->>Term: lock, take the text, the title, or the state, unlock
     Request->>PTY: tcgetpgrp through Foreground for list and wait, while the Term is locked and Term::running is clear
@@ -38,6 +38,11 @@ sequenceDiagram
   the title that `dartel title` set in `Entry::title`, and a `Handle`, and
   the id the next session will take, so an id below it names a closed tab.
   `Call::Open` opens a tab through `View::open` and returns its id.
+  `Call::Connect` carries a `Connecting` with the host, the port when one was
+  given, and the tab of `DARTEL_SESSION`, fills a missing port with
+  `Config::remote.port`, opens a tab through `View::connect` in the window
+  that `Call::Open` would pick, and returns its id at once, before the
+  connection, which [Remote mode](remote.md) describes.
   `Call::Focus`, `Call::Close`, and `Call::Title` carry the session id and
   reply with `Ok(())`, or with `Err` holding the id the next session will
   take when no open tab has the id, and the request thread turns that into
@@ -57,8 +62,9 @@ sequenceDiagram
   through it, copies what it needs, and unlocks before it writes to the
   socket. It does not set `frame_waiting`, which belongs to the UI thread.
 - The `Arc` holds `Shared`, which keeps a `Foreground` that
-  `Pty::foreground` made at the start of the session: a copy of the master
-  side of the PTY and the pid of the shell. `Handle::running` and
+  `Pty::foreground` made at the start of a local session: a copy of the
+  master side of the PTY and the pid of the shell. A remote session has
+  none, and `Foreground::busy` never runs for it. `Handle::running` and
   `Session::running` both call `Shared::running`, which is false once
   `ended` is set and otherwise `Term::running` or `Foreground::busy`, so the
   running field of `list`, the blue dot of a
@@ -111,7 +117,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    cli["dartel list, read, send, open, wait, focus, close, or title"] --> parse["Parse the arguments into a Request"]
+    cli["dartel list, read, send, open, wait, focus, close, title, or connect"] --> parse["Parse the arguments into a Request"]
     parse --> find{"--socket, DARTEL_SOCKET, or one control-*.sock in the state directory"}
     find -- none or several --> fail["One line on standard error, exit 1"]
     find -- found --> connect["Connect, write the Request, shut down the write side"]

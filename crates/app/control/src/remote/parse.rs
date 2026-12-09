@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use super::{Command, Options};
-use crate::{Opening, Request};
+use crate::{Connecting, Opening, Request};
 
 const FLAGS: [&str; 3] = ["enter", "output", "help"];
 
@@ -82,6 +82,48 @@ fn directory(word: &OsStr) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("`{}` is not a directory", word.to_string_lossy()))
 }
 
+fn near(session: Option<&OsStr>) -> Option<u64> {
+    session
+        .and_then(OsStr::to_str)
+        .and_then(|id| id.parse().ok())
+}
+
+fn port(text: &str) -> Result<u16, String> {
+    text.parse()
+        .ok()
+        .filter(|port| *port > 0)
+        .ok_or_else(|| format!("`{text}` is not a port"))
+}
+
+fn address(word: &OsStr) -> Result<(String, Option<u16>), String> {
+    let text = word
+        .to_str()
+        .ok_or_else(|| format!("`{}` is not a host", word.to_string_lossy()))?;
+    let (host, port) = match text.strip_prefix('[') {
+        Some(rest) => match rest.split_once(']') {
+            Some((host, "")) => (host, None),
+            Some((host, after)) => match after.strip_prefix(':') {
+                Some(number) => (host, Some(port(number)?)),
+                None => return Err(format!("`{text}` is not a host")),
+            },
+            None => return Err(format!("`{text}` is not a host")),
+        },
+        None => match text.split_once(':') {
+            Some((host, number)) if !number.contains(':') => (host, Some(port(number)?)),
+            _ => (text, None),
+        },
+    };
+    if host.is_empty()
+        || host.starts_with('#')
+        || host
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || "[]/".contains(c))
+    {
+        return Err(format!("`{text}` is not a host"));
+    }
+    Ok((host.to_owned(), port))
+}
+
 fn typed(words: &[&OsStr], enter: bool) -> Vec<u8> {
     let mut bytes = words
         .iter()
@@ -96,7 +138,7 @@ fn typed(words: &[&OsStr], enter: bool) -> Vec<u8> {
 
 fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
     match name {
-        "list" | "focus" | "close" => Ok((&["socket"], usize::MAX)),
+        "list" | "focus" | "close" | "connect" => Ok((&["socket"], usize::MAX)),
         "read" => Ok((&["socket", "lines", "output"], usize::MAX)),
         "send" => Ok((&["socket", "enter"], 1)),
         "open" => Ok((&["socket", "cwd"], 0)),
@@ -139,9 +181,7 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
         },
         ("open", command) => Request::Open(Opening {
             directory: options.cwd.map(directory).transpose()?,
-            near: session
-                .and_then(OsStr::to_str)
-                .and_then(|id| id.parse().ok()),
+            near: near(session),
             input: typed(command, !command.is_empty()),
         }),
         ("wait", [id]) => Request::Wait {
@@ -158,6 +198,15 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
             id: identifier(id)?,
             text: String::from_utf8_lossy(&typed(text, false)).into_owned(),
         },
+        ("connect", [word]) => {
+            let (host, port) = address(word)?;
+            Request::Connect(Connecting {
+                host,
+                port,
+                near: near(session),
+            })
+        }
+        ("connect", _) => return Err("connect takes one host".to_owned()),
         ("list", _) => return Err("list takes no arguments".to_owned()),
         ("send", _) => return Err("send takes a tab id and the text to type".to_owned()),
         ("title", _) => return Err("title takes a tab id and the words of the title".to_owned()),
@@ -514,6 +563,115 @@ mod tests {
         assert_eq!(refusal(&["title", "x", "name"]), "`x` is not a tab id");
     }
 
+    fn connect(host: &str, port: Option<u16>) -> Request {
+        Request::Connect(Connecting {
+            host: host.to_owned(),
+            port,
+            near: None,
+        })
+    }
+
+    #[test]
+    fn connect_without_a_port_leaves_it_to_the_window() {
+        assert_eq!(request(&["connect", "box"]), connect("box", None));
+    }
+
+    #[test]
+    fn connect_takes_a_port_after_a_colon() {
+        assert_eq!(
+            request(&["connect", "box.local:2200"]),
+            connect("box.local", Some(2200))
+        );
+    }
+
+    #[test]
+    fn connect_takes_an_ipv6_address_in_brackets_with_a_port() {
+        assert_eq!(
+            request(&["connect", "[fe80::1]:2200"]),
+            connect("fe80::1", Some(2200))
+        );
+    }
+
+    #[test]
+    fn connect_takes_an_ipv6_address_in_brackets_without_a_port() {
+        assert_eq!(request(&["connect", "[::1]"]), connect("::1", None));
+    }
+
+    #[test]
+    fn connect_reads_an_ipv6_address_without_brackets_as_a_host_without_a_port() {
+        assert_eq!(request(&["connect", "::1"]), connect("::1", None));
+    }
+
+    #[test]
+    fn connect_takes_the_window_of_the_session_variable() {
+        assert_eq!(
+            parse(
+                &[OsString::from("connect"), OsString::from("box")],
+                Some(OsStr::new("4"))
+            )
+            .unwrap()
+            .request,
+            Request::Connect(Connecting {
+                host: "box".to_owned(),
+                port: None,
+                near: Some(4)
+            })
+        );
+    }
+
+    #[test]
+    fn connect_refuses_a_port_that_is_not_a_number() {
+        assert_eq!(refusal(&["connect", "box:ssh"]), "`ssh` is not a port");
+    }
+
+    #[test]
+    fn connect_refuses_port_zero() {
+        assert_eq!(refusal(&["connect", "box:0"]), "`0` is not a port");
+    }
+
+    #[test]
+    fn connect_refuses_a_port_above_65535() {
+        assert_eq!(refusal(&["connect", "box:65536"]), "`65536` is not a port");
+    }
+
+    #[test]
+    fn connect_refuses_an_empty_port() {
+        assert_eq!(refusal(&["connect", "box:"]), "`` is not a port");
+    }
+
+    #[test]
+    fn connect_refuses_an_empty_host() {
+        assert_eq!(refusal(&["connect", ":22"]), "`:22` is not a host");
+        assert_eq!(refusal(&["connect", "[]:22"]), "`[]:22` is not a host");
+    }
+
+    #[test]
+    fn connect_refuses_an_unclosed_bracket() {
+        assert_eq!(refusal(&["connect", "[::1"]), "`[::1` is not a host");
+    }
+
+    #[test]
+    fn connect_refuses_text_after_the_bracket_that_is_no_port() {
+        assert_eq!(refusal(&["connect", "[::1]x"]), "`[::1]x` is not a host");
+    }
+
+    #[test]
+    fn connect_refuses_a_host_with_a_space_or_a_control_character() {
+        assert_eq!(refusal(&["connect", "a b"]), "`a b` is not a host");
+        assert_eq!(refusal(&["connect", "a\tb"]), "`a\tb` is not a host");
+    }
+
+    #[test]
+    fn connect_refuses_a_host_that_starts_with_a_hash() {
+        assert_eq!(refusal(&["connect", "#box"]), "`#box` is not a host");
+    }
+
+    #[test]
+    fn connect_needs_one_host() {
+        assert_eq!(refusal(&["connect"]), "connect takes one host");
+        assert_eq!(refusal(&["connect", "a", "b"]), "connect takes one host");
+    }
+
     #[test]
     fn every_command_takes_a_socket() {
         for arguments in [
@@ -525,6 +683,7 @@ mod tests {
             &["focus", "1", "--socket", "/tmp/s.sock"],
             &["close", "--socket", "/tmp/s.sock", "1"],
             &["title", "1", "--socket", "/tmp/s.sock", "x"],
+            &["connect", "--socket", "/tmp/s.sock", "box"],
         ] {
             assert_eq!(
                 parsed(arguments).unwrap().socket,

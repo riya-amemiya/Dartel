@@ -1,6 +1,6 @@
 # Control socket
 
-Programs such as coding agents can list the tabs, read their text, type into them, open new ones, wait for their commands, bring them to the front, close them, and name them, from a shell inside Dartel or from anywhere else on the machine. The `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, and `title` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
+Programs such as coding agents can list the tabs, read their text, type into them, open new ones, wait for their commands, bring them to the front, close them, and name them, from a shell inside Dartel or from anywhere else on the machine. The `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
 
 ```toml
 [control]
@@ -26,6 +26,7 @@ dartel wait ID [--timeout SECONDS]
 dartel focus ID
 dartel close ID
 dartel title ID [TEXT...]
+dartel connect HOST[:PORT]
 ```
 
 Each of them also takes `--socket PATH`. Options of `send`, `open`, and `title` come before the text and the command, and `--` ends the options.
@@ -98,4 +99,19 @@ dartel close 7
 ```sh
 dartel title 3 tests
 dartel title 3
+```
+
+`dartel connect HOST` opens a tab whose terminal shows a shell on `HOST`, another machine that runs `dartel serve`, and prints its id. The tab opens in the window that `dartel open` would choose, at once, and connects in the background, so `connect` returns before the connection is made. `HOST` is a name or an address, `HOST:PORT` names the port, and an IPv6 address is written as `[ADDR]` or `[ADDR]:PORT`. Without a port the tab reaches `remote.port` of the [settings](settings.md) of the running Dartel, 7422 by default. A port of 0 or above 65535, a host with a space, and a bracket that is not closed are refused with status 1, as is a socket that does not answer.
+
+The connection and its handshake get 10 seconds. The first connection makes the key pair of this machine in `identity.key`, next to the state file, and remembers the key of the host in `known-hosts.txt` there, under the host and the port as they were typed, so `box` and `box:7422` are two entries. A later connection to a host whose key differs from the remembered one is refused before anything is sent, and the tab names both keys. Remove the line of the host from `known-hosts.txt` when it really has a new key.
+
+When the host keeps sessions that no guest is attached to, the tab lists the first nine of them with their titles, numbered from 1, and a last line, 0, for a new shell. A number key chooses, and other keys are ignored. Without such sessions, the tab opens a new shell at once. The size of the window of the guest sets the size of the terminal on the host, and a resize of the window resizes it. Closing the tab detaches the session, and its shell keeps running on the host for the next `dartel connect`. A session has no foreground process on this machine, so the blue dot of the tab, the running field of `dartel list`, and `dartel wait` follow only the `OSC 133` marks of [shell integration](shell-integration.md) on the host.
+
+A failure, such as a host that cannot be reached, a key that the host does not authorize, a host key that changed, a timeout, or an error that the host sends, is shown inside the tab, and the tab then ends as a tab whose shell exited with status 1, so `shell.hold` decides whether it stays open. When the shell on the host exits, the tab ends with its exit status in the same way.
+
+```console
+$ dartel connect devbox
+8
+$ dartel connect '[fd7a:115c:a1e0::1]:2222'
+9
 ```

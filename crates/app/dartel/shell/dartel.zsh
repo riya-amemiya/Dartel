@@ -62,6 +62,7 @@ __dartel_complete() {
     'focus:Bring a tab to the front'
     'close:Close a tab'
     'title:Set the title of a tab'
+    'connect:Open a tab on a shell of another machine'
   )
   help=('--help[Print the help]')
   socket=($help '--socket[Talk to the control socket at PATH]:socket:_files')
@@ -97,6 +98,7 @@ __dartel_complete() {
         wait) _arguments $socket '--timeout[Stop waiting after SECONDS]:seconds: ' '1:tab:__dartel_tabs' ;;
         focus|close) _arguments $socket '1:tab:__dartel_tabs' ;;
         title) _arguments -S $socket '1:tab:__dartel_tabs' '*:title: ' ;;
+        connect) _arguments $socket '1:host:_hosts' ;;
       esac
       ;;
   esac

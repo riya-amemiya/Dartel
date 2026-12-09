@@ -56,7 +56,7 @@ __dartel_complete() {
     --socket|--cwd|--lines|--timeout|--speed|--idle) return ;;
   esac
   if (( COMP_CWORD == 1 )); then
-    words='config shell icat show-key record replay clipboard grep list read send open wait focus close title --help --version'
+    words='config shell icat show-key record replay clipboard grep list read send open wait focus close title connect --help --version'
   elif [[ $current == -* ]]; then
     case ${COMP_WORDS[1]} in
       config|shell|icat|clipboard) words='--help' ;;
@@ -64,7 +64,7 @@ __dartel_complete() {
       record) (( COMP_CWORD == 2 )) && words='--help' ;;
       replay) words='--speed --idle --help' ;;
       grep) words='-i -F --help' ;;
-      list|focus|close|title) words='--socket --help' ;;
+      list|focus|close|title|connect) words='--socket --help' ;;
       read) words='--lines --output --socket --help' ;;
       send) words='--enter --socket --help' ;;
       open) words='--cwd --socket --help' ;;
@@ -82,6 +82,7 @@ __dartel_complete() {
         fi
         ;;
       read|send|wait|focus|close|title) __dartel_needs_id && words=$(__dartel_tabs) ;;
+      connect) words=$(compgen -A hostname) ;;
     esac
   fi
   COMPREPLY=($(compgen -W "$words" -- "$current"))

@@ -1,5 +1,6 @@
-use dartel_control::Opening;
 use dartel_control::wire::field;
+use dartel_control::{Connecting, Opening};
+use dartel_remote::client::Target;
 use winit::event_loop::ActiveEventLoop;
 
 use super::App;
@@ -39,6 +40,9 @@ impl App {
                 }
                 Call::Open(opening, reply) => {
                     let _ = reply.send(self.open_tab(opening));
+                }
+                Call::Connect(connecting, reply) => {
+                    let _ = reply.send(self.connect_tab(connecting));
                 }
                 Call::Focus(id, reply) => {
                     let _ = reply.send(self.focus_tab(id));
@@ -103,14 +107,30 @@ impl App {
         Ok(())
     }
 
-    fn open_tab(&mut self, opening: Opening) -> Result<u64, String> {
-        let index = opening
-            .near
-            .and_then(|id| self.locate(id))
+    fn near(&self, near: Option<u64>) -> Result<usize, String> {
+        near.and_then(|id| self.locate(id))
             .map(|(window, _)| window)
             .or_else(|| (0..self.views.len()).max_by_key(|&index| self.views[index].seen))
-            .ok_or("no window is open")?;
-        let view = &mut self.views[index];
+            .ok_or_else(|| "no window is open".to_owned())
+    }
+
+    fn connect_tab(&mut self, connecting: Connecting) -> Result<u64, String> {
+        let target = Target {
+            host: connecting.host,
+            port: connecting.port.unwrap_or(self.config.remote.port),
+        };
+        let view = self
+            .near(connecting.near)
+            .map(|index| &mut self.views[index])?;
+        view.connect(target)
+            .map_err(|error| format!("a tab could not be opened: {error}"))?;
+        Ok(view.tabs[view.tabs.len() - 1].session.id())
+    }
+
+    fn open_tab(&mut self, opening: Opening) -> Result<u64, String> {
+        let view = self
+            .near(opening.near)
+            .map(|index| &mut self.views[index])?;
         let directory = opening.directory.or_else(|| view.directory());
         view.open(directory)
             .map_err(|error| format!("a tab could not be opened: {error}"))?;
