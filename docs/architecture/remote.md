@@ -30,7 +30,8 @@ flowchart LR
 ```
 
 The high bit of the kind tells the direction. The guest sends kinds below
-`0x80` and the host sends kinds from `0x81`.
+`0x80` and the host sends kinds from `0x81`. `Alive`, `0x08`, is the one frame
+that both sides send.
 
 | Kind | Frame | Body |
 | --- | --- | --- |
@@ -41,6 +42,7 @@ The high bit of the kind tells the direction. The guest sends kinds below
 | `0x05` | `Resize` | `cols` and `rows` |
 | `0x06` | `Detach` | empty |
 | `0x07` | `Kill` | `id` as `u64` |
+| `0x08` | `Alive` | empty |
 | `0x81` | `Sessions` | a `u32` count, then for each `Entry` its `id` as `u64`, its title as a `u32` length and UTF-8 bytes, and the attached and running flags as one byte each, `0` or `1` |
 | `0x82` | `Attached` | `id` as `u64` |
 | `0x83` | `Snapshot` | the bytes that rebuild the terminal state, the whole body |
@@ -62,6 +64,7 @@ sequenceDiagram
     Host-->>Guest: Attached, then Snapshot
     Guest->>Host: Input and Resize
     Host-->>Guest: Output
+    Note over Guest,Host: Alive in both directions while the connection is open
     alt the guest leaves
         Guest->>Host: Detach
     else the shell ends
@@ -369,22 +372,25 @@ sends `Out::Detach`.
 serve` only binds the listener and calls it. `Server::new` takes a bound
 `TcpListener`, the `Identity` of the host, and `server::Settings`, which holds
 the path of `authorized-keys.txt`, the scrollback limit of each session, the
-shell, and the limit of connections that have not finished the handshake.
-`server::HANDSHAKES`, 16, is the default of that limit. A shell of `None`
-starts the login shell of the user through `login_shell` of `dartel-pty`, and
-a path starts that program through `program`, which the tests use with
-`/bin/sh`. `Server::run` accepts connections until it is stopped and returns
-the error of the listener, if any. `Server::stopper` returns a `Stopper`,
-which can be cloned and sent to another thread. `Stopper::stop` sets a flag
-and connects once to the listener, through the loopback address of the same
-family when the listener is bound to an unspecified address, so the blocking
-`accept` returns and `run` sees the flag.
+shell, the limit of connections that have not finished the handshake, and two
+durations, `alive` and `silence`. `server::HANDSHAKES`, 16, `server::ALIVE`, 5
+seconds, and `server::SILENCE`, 15 seconds, are their defaults. A shell of
+`None` starts the login shell of the user through `login_shell` of
+`dartel-pty`, and a path starts that program through `program`, which the
+tests use with `/bin/sh`. `Server::run` accepts connections until it is
+stopped and returns the error of the listener, if any. `Server::stopper`
+returns a `Stopper`, which can be cloned and sent to another thread.
+`Stopper::stop` sets a flag and connects once to the listener, through the
+loopback address of the same family when the listener is bound to an
+unspecified address, so the blocking `accept` returns and `run` sees the
+flag.
 
 ```mermaid
 sequenceDiagram
     participant Guest
     participant Accept as thread of Server run
     participant Conn as dartel-remote thread
+    participant Alive as dartel-remote-alive thread
     participant Table as Table behind a Mutex
     participant Read as dartel-remote-read thread
     participant Write as dartel-remote-write thread
@@ -393,7 +399,9 @@ sequenceDiagram
     Guest->>Accept: TCP connection
     Accept->>Conn: one thread per connection, under the handshake limit
     Conn->>Conn: transport accept, reads authorized-keys.txt
-    Guest->>Conn: List, Open, Attach, Kill
+    Conn->>Alive: starts the keeper of the connection
+    Alive-->>Guest: Alive, every alive
+    Guest->>Conn: List, Open, Attach, Kill, Alive
     Conn->>Table: lock, find or insert a session
     Conn-->>Guest: Sessions, Attached and Snapshot, or Error
     Guest->>Conn: Input
@@ -423,10 +431,10 @@ handshake ends, accepted or not, the count drops by one.
 
 The thread then splits the `Channel`, keeps the `Writer` behind a `Mutex` in a
 `Link` with the id of the connection, and reads one frame after another. A
-frame that does not read, because the guest left or the channel broke, ends
-the loop. The thread then releases the session it is attached to, if that
-session still names this connection as its guest, and removes the socket
-from the map, so the session keeps running detached.
+frame that does not read, because the guest left, the channel broke, or the
+guest stayed silent, ends the loop. The thread then releases the session it
+is attached to, if that session still names this connection as its guest,
+and removes the socket from the map, so the session keeps running detached.
 
 | Request | Answer |
 | --- | --- |
@@ -437,11 +445,34 @@ from the map, so the session keeps running detached.
 | `Resize` | resizes the `Term` and then the PTY of the attached session, with no answer |
 | `Detach` | releases the attached session, with no answer |
 | `Kill` | sends `SIGHUP` to the process group of the shell with no answer, or `Error` for an id that names no session. The attached guest of that session gets `Exit` when the shell ends |
-| a frame of the host | `Error`, and the connection stays open |
+| `Alive` | nothing, it only shows that the guest is there |
+| a frame of the host other than `Alive` | `Error`, and the connection stays open |
 
 `Open` and `Attach` release the session that the connection is attached to
 first, so one connection is attached to at most one session, and one session
 has at most one guest.
+
+### Silent connections
+
+A guest whose machine sleeps or loses its network never closes its TCP
+connection, so the host finds it by its silence. After the handshake the
+connection thread sets the read timeout and the write timeout of its socket,
+through the clone in the map of open connections, to `silence`, and starts a
+thread named `dartel-remote-alive`, which writes `Alive` through the `Writer`
+of the `Link` every `alive`, whether a guest is attached or not. The keeper
+takes only the lock of the `Writer`, so the order of the locks stays the
+`Screen` first and the `Writer` second. It waits on a channel whose sender the
+connection thread holds, and ends when that thread ends.
+
+Any frame from the guest, `Alive` among them, counts as a sign of life. A read
+that gets no byte within `silence` fails, which ends the loop of the
+connection thread as a closed connection does. The thread releases the
+session, which keeps running detached, shuts the socket down, and ends. A
+write that cannot finish within `silence`, from the reader thread of a session,
+the keeper, or the connection thread, fails the same way. The reader thread of
+a session then releases the guest and shuts its socket down, so it never stays
+blocked on a dead guest, and its `Term` keeps parsing the output of the shell
+for the next attach.
 
 ### Sessions
 
@@ -464,7 +495,8 @@ attached or not. Then it takes the replies of the `Term`.
 - With a guest, the thread locks the `Writer` of the guest before it unlocks
   the `Screen`, writes the read bytes as one `Output`, and drops the replies,
   because the `Term` of the guest answers the same queries and its answer
-  arrives as `Input`. A write that fails releases the guest.
+  arrives as `Input`. A write that fails releases the guest and shuts its
+  socket down.
 - Without a guest, it unlocks the `Screen` and sends the replies to the writer
   thread, so a program that queries the terminal while no guest is attached
   gets its answer.
@@ -497,5 +529,5 @@ attached leaves the table the same way.
 When `run` sees the flag of the `Stopper`, it leaves the loop, marks the table
 as closed and takes every session out of it, shuts down every socket in the
 map of connections, which ends the thread of each connection, and sends
-`SIGHUP` to every shell. The listener closes when `run` returns. An `Open` that comes after
-the table is closed gets `Error`.
+`SIGHUP` to every shell. The listener closes when `run` returns. An `Open`
+that comes after the table is closed gets `Error`.

@@ -12,6 +12,7 @@ const INPUT: u8 = 0x04;
 const RESIZE: u8 = 0x05;
 const DETACH: u8 = 0x06;
 const KILL: u8 = 0x07;
+const ALIVE: u8 = 0x08;
 const SESSIONS: u8 = 0x81;
 const ATTACHED: u8 = 0x82;
 const SNAPSHOT: u8 = 0x83;
@@ -36,6 +37,7 @@ pub enum Frame {
     Resize { cols: u16, rows: u16 },
     Detach,
     Kill { id: u64 },
+    Alive,
     Sessions(Vec<Entry>),
     Attached { id: u64 },
     Snapshot(Vec<u8>),
@@ -97,6 +99,7 @@ impl Frame {
             Frame::Resize { .. } => RESIZE,
             Frame::Detach => DETACH,
             Frame::Kill { .. } => KILL,
+            Frame::Alive => ALIVE,
             Frame::Sessions(_) => SESSIONS,
             Frame::Attached { .. } => ATTACHED,
             Frame::Snapshot(_) => SNAPSHOT,
@@ -108,7 +111,7 @@ impl Frame {
 
     fn body(&self) -> Cow<'_, [u8]> {
         match self {
-            Frame::List | Frame::Detach => Cow::Borrowed(&[]),
+            Frame::List | Frame::Detach | Frame::Alive => Cow::Borrowed(&[]),
             Frame::Open { cols, rows } | Frame::Resize { cols, rows } => {
                 Cow::Owned([cols.to_le_bytes(), rows.to_le_bytes()].concat())
             }
@@ -247,6 +250,7 @@ fn decode(kind: u8, body: Vec<u8>) -> Result<Frame, Error> {
         },
         DETACH => Frame::Detach,
         KILL => Frame::Kill { id: fields.u64()? },
+        ALIVE => Frame::Alive,
         SESSIONS => {
             let count = fields.u32()?;
             Frame::Sessions(

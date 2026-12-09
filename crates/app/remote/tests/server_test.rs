@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use dartel_remote::frame::{self, Entry, Frame};
 use dartel_remote::keys::{self, Identity};
-use dartel_remote::server::{HANDSHAKES, Server, Settings, Stopper};
+use dartel_remote::server::{ALIVE, HANDSHAKES, SILENCE, Server, Settings, Stopper};
 use dartel_remote::transport::{self, Error, Reader, Writer};
 use dartel_term::Term;
 use dartel_vt::Parser;
@@ -21,6 +21,8 @@ use dartel_vt::Parser;
 const WAIT: Duration = Duration::from_secs(10);
 const COLS: u16 = 80;
 const ROWS: u16 = 24;
+const BEAT: Duration = Duration::from_millis(50);
+const QUIET: Duration = Duration::from_millis(300);
 
 static SCRATCH: AtomicUsize = AtomicUsize::new(0);
 
@@ -52,23 +54,30 @@ fn scratch() -> PathBuf {
 }
 
 fn host(handshakes: usize) -> Host {
-    host_with(handshakes, 1000)
+    host_with(|settings| settings.handshakes = handshakes)
 }
 
-fn host_with(handshakes: usize, scrollback: usize) -> Host {
+fn quick() -> Host {
+    host_with(|settings| {
+        settings.alive = BEAT;
+        settings.silence = QUIET;
+    })
+}
+
+fn host_with(change: impl FnOnce(&mut Settings)) -> Host {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let directory = scratch();
-    let server = Server::new(
-        listener,
-        Identity::generate().unwrap(),
-        Settings {
-            authorized: directory.join(keys::AUTHORIZED),
-            scrollback,
-            shell: Some("/bin/sh".into()),
-            handshakes,
-        },
-    );
+    let mut settings = Settings {
+        authorized: directory.join(keys::AUTHORIZED),
+        scrollback: 1000,
+        shell: Some("/bin/sh".into()),
+        handshakes: HANDSHAKES,
+        alive: ALIVE,
+        silence: SILENCE,
+    };
+    change(&mut settings);
+    let server = Server::new(listener, Identity::generate().unwrap(), settings);
     let stopper = server.stopper().unwrap();
     Host {
         address,
@@ -142,8 +151,17 @@ impl Guest {
         frame::write(&mut self.writer, frame).unwrap();
     }
 
-    fn receive(&mut self) -> Frame {
+    fn receive_any(&mut self) -> Frame {
         frame::read(&mut self.reader).unwrap()
+    }
+
+    fn receive(&mut self) -> Frame {
+        loop {
+            match self.receive_any() {
+                Frame::Alive => {}
+                frame => return frame,
+            }
+        }
     }
 
     fn type_line(&mut self, line: &str) {
@@ -437,7 +455,7 @@ fn attach_to_an_unknown_session_is_refused() {
 
 #[test]
 fn attach_to_a_session_whose_snapshot_is_over_the_limit_is_refused() {
-    let host = host_with(HANDSHAKES, 1000);
+    let host = started();
     let mut guest = host.guest();
     let start = fifo(&host.directory, "start");
     let done = fifo(&host.directory, "done");
@@ -575,4 +593,106 @@ fn stop_closes_the_connections_of_guests() {
         error,
         frame::Error::Io(ref error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
     ));
+}
+
+#[test]
+fn host_sends_alive_on_an_idle_connection() {
+    let host = quick();
+    assert_eq!(host.guest().receive_any(), Frame::Alive);
+}
+
+#[test]
+fn silent_guest_is_dropped_and_its_session_can_be_attached_again() {
+    let host = quick();
+    let mut silent = host.guest();
+    let id = silent.open();
+    let error = loop {
+        if let Err(error) = frame::read(&mut silent.reader) {
+            break error;
+        }
+    };
+    assert!(!matches!(
+        error,
+        frame::Error::Io(ref error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
+    ));
+    let mut other = host.guest();
+    assert!(matches!(
+        other.list().as_slice(),
+        [Entry {
+            attached: false,
+            ..
+        }]
+    ));
+    other.send(&Frame::Attach {
+        id,
+        cols: COLS,
+        rows: ROWS,
+    });
+    assert_eq!(other.attached(COLS, ROWS).0, id);
+}
+
+#[test]
+fn guest_that_sends_alive_stays_attached_past_the_silence() {
+    let host = quick();
+    let mut guest = host.guest();
+    guest.open();
+    let end = Instant::now() + QUIET * 2;
+    while Instant::now() < end {
+        guest.send(&Frame::Alive);
+        thread::sleep(BEAT);
+    }
+    assert!(matches!(
+        guest.list().as_slice(),
+        [Entry { attached: true, .. }]
+    ));
+}
+
+#[test]
+fn guest_that_stops_reading_is_dropped_and_the_session_keeps_its_later_output() {
+    let host = quick();
+    let mut stalled = host.guest();
+    let start = fifo(&host.directory, "start");
+    let later = fifo(&host.directory, "later");
+    let done = fifo(&host.directory, "done");
+    let lines = host.directory.join("lines");
+    fs::write(
+        &lines,
+        ["\x1b[?7l", &"x".repeat(8 << 20), "\x1b[?7h\r\n"].concat(),
+    )
+    .unwrap();
+    let id = stalled.open();
+    stalled.type_line(&format!(
+        "read a < {}; cat {}; read b < {}; echo la\"\"ter; read c < {}",
+        start.display(),
+        lines.display(),
+        later.display(),
+        done.display()
+    ));
+    let Guest { reader, mut writer } = stalled;
+    thread::spawn(move || {
+        while frame::write(&mut writer, &Frame::Alive).is_ok() {
+            thread::sleep(BEAT);
+        }
+    });
+    feed(&start);
+    host.guest().list_until(|entries| {
+        matches!(
+            entries,
+            [Entry {
+                attached: false,
+                ..
+            }]
+        )
+    });
+    feed_within(&later, Duration::from_secs(120));
+    feed(&done);
+    let mut other = host.guest();
+    other.send(&Frame::Attach {
+        id,
+        cols: COLS,
+        rows: ROWS,
+    });
+    let (_, screen) = other.attached(COLS, ROWS);
+    drop(reader);
+    assert!(screen.rows().iter().any(|row| row == "later"));
 }
