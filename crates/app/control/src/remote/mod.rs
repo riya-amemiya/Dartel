@@ -14,8 +14,8 @@ use crate::{Reply, Request};
 use connection::{exchange, socket};
 use parse::parse;
 
-pub const COMMANDS: [&str; 8] = [
-    "list", "read", "send", "open", "wait", "focus", "close", "title",
+pub const COMMANDS: [&str; 9] = [
+    "list", "read", "send", "open", "wait", "focus", "close", "title", "connect",
 ];
 
 #[derive(Debug, PartialEq, Eq)]

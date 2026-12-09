@@ -3,9 +3,10 @@
 The remote mode lets a guest open a tab on a shell that runs on another
 machine, the host, with no relay server between them. `dartel-remote` holds
 its foundation: the frames that the two sides exchange in `frame`, the three
-key files in `keys`, and the encrypted connection between the two sides in
-`transport`. The `dartel serve` process on the host and the `dartel connect`
-tab on the guest arrive in later changes. The crate depends on
+key files in `keys`, the encrypted connection between the two sides in
+`transport`, and the steps of the guest in `client`. The `dartel connect` tab
+on the guest is described under [Guest](#guest), and the `dartel serve`
+process on the host arrives in a later change. The crate depends on
 `dartel-base64` and on `snow` 0.10.3, a Noise Protocol implementation built
 with BLAKE2s, ChaCha20-Poly1305, Curve25519, and the random numbers of the
 operating system, and nothing else outside the workspace.
@@ -247,3 +248,114 @@ later read or write gives `Broken` instead of going on with nonces that no
 longer match the peer. No error message and no `Debug` form holds a secret
 key or decrypted bytes: `Channel`, `Reader`, and `Writer` print only their
 names.
+
+## Guest
+
+`dartel connect HOST[:PORT]` is a client of the control socket, like
+`dartel open`. `parse` in `dartel-control` splits `HOST`, `HOST:PORT`,
+`[ADDR]`, and `[ADDR]:PORT`, and reads text with more than one colon and no
+brackets as an IPv6 address without a port. It refuses an empty host, one
+that starts with `#`, one with whitespace, a control character, a bracket, or
+a slash, and a port of 0 or one that is not a `u16`, which keeps the host to
+the form that `keys::remember` accepts. The request goes on the wire as
+`connect`, the host, the port or an empty field, and the id of
+`DARTEL_SESSION` or an empty field, separated by NUL bytes, and the reply is
+the id of the new tab, as for `open`. The GUI fills a missing port with
+`Config::remote.port` of its own settings, so a load that changes the port
+applies to the next connection without a restart of the subcommand.
+
+`App::answer` takes `Call::Connect`, picks the window as `Call::Open` does,
+and calls `View::connect`, which calls `Session::connect` and adds the tab
+with the host and the port as its title until the shell on the host sets one.
+`Session::connect` starts two threads and returns at once, so the UI thread
+never waits for the network.
+
+```mermaid
+sequenceDiagram
+    participant UI as UI thread
+    participant Remote as dartel-remote thread
+    participant Read as dartel-read thread
+    participant Host as host
+
+    UI->>Remote: Session::connect starts it
+    Remote->>Remote: client::identity, generated and written when missing
+    Remote->>Host: TCP connect and the Noise handshake within 10 seconds
+    Remote->>Remote: client::verify against known-hosts.txt
+    Remote->>Host: List
+    Host-->>Remote: Sessions
+    opt detached sessions
+        Remote->>UI: the menu in the Term, Signal Wake
+        UI->>Remote: the bytes of a key press
+    end
+    Remote->>Host: Open or Attach with the size of the window
+    Host-->>Remote: Attached
+    Remote->>Read: starts it with the Reader
+    Host-->>Read: Snapshot, then Output
+    Read->>UI: Signal Wake, then Signal Exit after Exit
+    UI->>Remote: Input, Resize, Detach
+    Remote->>Host: Input, Resize, Detach and shutdown
+```
+
+`client` holds every step that needs no window, as plain functions over
+`Read` and `Write`, and `client_test.rs` runs them against a host built in
+the test from `transport::accept` on loopback TCP.
+
+- `Target` is the host and the port, and `Target::name` is the name of the
+  host in `known-hosts.txt`: `host:port`, or `[addr]:port` for an address
+  with a colon, so the same host typed with and without its port is one
+  entry.
+- `identity` reads `identity.key` and, when it is missing, makes a key pair
+  with `Identity::generate` and writes it with `write_identity`.
+- `dial` runs `dial_within` with `transport::DEADLINE`. It resolves the host,
+  connects to each address in turn with the time that is left, and runs
+  `transport::connect_within` with the rest of the 10 seconds. `verify` then
+  looks the key of the host up before any frame is written: `Unknown` is
+  remembered, `Same` goes on, and `Changed` returns `Error::Changed` with
+  both keys, which drops the channel unused.
+- `sessions` sends `List` and keeps the entries whose `attached` is false,
+  because a second guest on one session is out of scope. `start` sends
+  `Open` or `Attach` with the size and returns the id of `Attached`. `next`
+  reads one frame of a running session and returns the bytes of `Snapshot`
+  and `Output` or the status of `Exit`.
+- A `Frame::Error` of the host becomes `Error::Host`, a frame that the step
+  does not expect `Error::Unexpected`, and a stream that ends between frames
+  `Error::Closed`. No variant holds a secret key, and the `Display` of every
+  variant is the text that the tab shows.
+- `menu` writes the list of up to `CHOICES`, nine, detached sessions,
+  numbered from 1, with control characters of a title replaced by spaces,
+  and a last line `0` for a new shell. `choice` maps the key byte to
+  `Choice::Attach` with the id on that line or to `Choice::Open`, and any
+  other byte to nothing.
+
+`Session` keeps the PTY of a local tab or the sender of a remote tab in the
+enum `Link`, so `App` holds one `Session` type. Input of every kind reaches a
+session through its `Sender<Vec<u8>>`, as for a local tab, and the
+`dartel-write` thread of a remote tab wraps each buffer in `Out::Input` and
+passes it to the `dartel-remote` thread. `Session::resize` sends
+`Out::Resize` with the columns and lines of the window, and `Session::close`
+sends `Out::Detach`.
+
+- The `dartel-remote` thread dials, lists, and chooses. While the menu is
+  shown it takes `Out` from its channel: an input of one byte that `choice`
+  maps chooses and clears the screen and the scrollback, while a longer
+  input, such as the sequence of a function key with a digit in it, chooses
+  nothing,
+  `Out::Resize` keeps the size for `Open` or `Attach`, and `Out::Detach`
+  ends the thread without a session. Before it sends `Open` or `Attach` it
+  drains the channel, so a tab closed while it connected opens no shell on
+  the host. After `Attached` it starts the `dartel-read` thread with the
+  `Reader`, and writes each `Out`
+  as a frame through the `Writer`: `Input` as it is, `Resize` only when the
+  size changed, and `Detach` followed by `Writer::shutdown`, so the shell
+  stays on the host.
+- The `dartel-read` thread feeds the bytes of `next` to its `Parser` through
+  `Shared::feed`, the same path as the reader of a PTY, so replies of the
+  terminal go back as `Frame::Input` and OSC 52 jobs reach the clipboard
+  thread. `Exit` ends the session through `Shared::finish` with
+  `Exit::Code(status)`, under the rules of `shell.hold`.
+- A failure of any step, and a home directory that is unknown, is written
+  into the `Term` by `report`, the inverse-video line of `Session::report`,
+  and `Shared::fail` ends the session with `Exit::Code(1)`, so `shell.hold`
+  decides whether the tab stays, as for a local shell that could not start.
+- A remote session has no `Foreground`, so `Shared::running` rests on the
+  marks of `OSC 133` alone.

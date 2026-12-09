@@ -235,6 +235,37 @@ Exit status:
     failure!()
 );
 
+const CONNECT: &str = concat!(
+    r"Usage: dartel connect [--socket PATH] HOST[:PORT]
+
+Open a tab whose terminal shows a shell on HOST, a machine that runs
+dartel serve, and print its id. The tab opens in the window that holds the tab
+named by DARTEL_SESSION, and otherwise in the window that had the focus last.
+The tab opens at once and connects in the background within 10 seconds. Write
+an IPv6 address in brackets, as [ADDR] or [ADDR]:PORT. Without PORT, the tab
+uses remote.port of the settings of the running Dartel, 7422 by default.
+
+The first connection makes the key pair of this machine in identity.key, and
+remembers the key of HOST in known-hosts.txt, both next to the state file. A
+later connection whose host shows another key is refused in the tab. When HOST
+has detached sessions, the tab lists them and a number key chooses one, or 0
+for a new shell. Closing the tab detaches the session, and its shell keeps
+running on HOST. A failure, such as a refused key or no route to HOST, is
+shown in the tab, which then ends as a tab whose shell exited with status 1.
+
+Options:
+  --socket PATH  Talk to the control socket at PATH
+  --help         Print this help
+",
+    socket!(),
+    r"
+Exit status:
+  0  The tab was opened
+  1  The socket was not found or did not answer, or an argument is wrong, with
+     one line on standard error
+"
+);
+
 pub(super) fn text(command: &str) -> Option<&'static str> {
     match command {
         "list" => Some(LIST),
@@ -245,6 +276,7 @@ pub(super) fn text(command: &str) -> Option<&'static str> {
         "focus" => Some(FOCUS),
         "close" => Some(CLOSE),
         "title" => Some(TITLE),
+        "connect" => Some(CONNECT),
         _ => None,
     }
 }

@@ -26,6 +26,7 @@ Commands for a running Dartel, while its control socket is open:
   focus      Bring a tab to the front
   close      Close a tab
   title      Set the title of a tab
+  connect    Open a tab on a shell of another machine
 
 Options:
   --help     Print this help

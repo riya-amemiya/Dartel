@@ -73,7 +73,8 @@ complete -c dartel -n '__dartel_count 1' -a wait -d 'Wait until the command in a
 complete -c dartel -n '__dartel_count 1' -a focus -d 'Bring a tab to the front'
 complete -c dartel -n '__dartel_count 1' -a close -d 'Close a tab'
 complete -c dartel -n '__dartel_count 1' -a title -d 'Set the title of a tab'
-complete -c dartel -n '__dartel_command config shell icat show-key replay clipboard grep list read send open wait focus close title' -l help -d 'Print the help'
+complete -c dartel -n '__dartel_count 1' -a connect -d 'Open a tab on a shell of another machine'
+complete -c dartel -n '__dartel_command config shell icat show-key replay clipboard grep list read send open wait focus close title connect' -l help -d 'Print the help'
 complete -c dartel -n '__dartel_command record; and __dartel_count 2' -l help -d 'Print the help'
 complete -c dartel -n '__dartel_command config; and __dartel_count 2' -a 'save load'
 complete -c dartel -n '__dartel_command config; and __dartel_count 3' -F
@@ -89,7 +90,8 @@ complete -c dartel -n '__dartel_command replay' -l idle -x -d 'Cut every pause t
 complete -c dartel -n '__dartel_command grep' -F
 complete -c dartel -n '__dartel_command grep' -s i -d 'Ignore case'
 complete -c dartel -n '__dartel_command grep' -s F -d 'Take the pattern as a fixed string'
-complete -c dartel -n '__dartel_command list read send open wait focus close title' -l socket -r -F -d 'Talk to the control socket at PATH'
+complete -c dartel -n '__dartel_command list read send open wait focus close title connect' -l socket -r -F -d 'Talk to the control socket at PATH'
+complete -c dartel -n '__dartel_command connect' -a '(__fish_print_hostnames)'
 complete -c dartel -n __dartel_needs_id -a '(__dartel_tabs)'
 complete -c dartel -n '__dartel_command read' -l lines -x -d 'Print the last N rows'
 complete -c dartel -n '__dartel_command read' -l output -d 'Print the output of the last command'
