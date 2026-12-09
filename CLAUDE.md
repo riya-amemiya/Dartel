@@ -273,8 +273,9 @@ it, so open the one whose work matches the change.
   nobody asked for, are left out. Before
   sending, every sentence of the reply is checked against this list, and a
   sentence that matches is deleted, never sent with a note that it is one. A
-  prompt from the tool for visible output or for a word on what is being
-  done, or a hook that rejects a reply, does not make one asked for, and the
+  prompt for visible output or for a word on what is being done, from the
+  tool or in any other message that the maintainer did not write, or a hook
+  that rejects a reply, does not make one asked for, and the
   reply to it is the next tool call of
   the ordered work or nothing, never a sentence that an earlier reply already
   said, and never the rejected reply translated or reworded, because a reply
@@ -283,7 +284,11 @@ it, so open the one whose work matches the change.
   and answered with no text at all, however often the tool then prompts for
   visible output, because every such sentence is a report of the state of CI
   that nobody asked for. A reply to an order of
-  silence is the work alone, and a sentence the maintainer rejected is not
+  silence is the work alone. An order to choose between doing the work in
+  silence and anything else is answered the same way, by the work, with no
+  sentence that names the choice, and the reply to it never ends before a
+  tool call that changes a file of the ordered work. A sentence the
+  maintainer rejected is not
   sent again in another language or in other words. A reply speaks to the
   maintainer directly and never names the maintainer in the third person by
   a role, as this file does. A question about why
