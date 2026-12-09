@@ -324,10 +324,15 @@ it, so open the one whose work matches the change.
   the maintainer did not order, except the repair of a conflict or of a
   check that failed. A check, a hook, or a setting that the maintainer did
   not name is not put into a pull request that the maintainer ordered for
-  something else. An operation that a hook or the permission check of the
-  tool refused is not tried again in another form, and what the refusal left
-  half done is not tidied by a commit, a revert, a branch switch, or any
-  other step that nobody ordered. The assistant
+  something else. The prevention that the maintainer demands is one pull
+  request that covers every violation named in the conversation so far, and
+  is never split into one pull request for each violation. An operation
+  that a hook or the permission check of the tool refused is not tried again
+  in another form, and what the refusal left half done is not tidied by a
+  commit, a revert, a branch switch, or any other step that nobody ordered.
+  When the maintainer orders a refused operation again, the same operation
+  is run again, and a refusal is never given in a reply as a reason, an
+  excuse, or a state of the work. The assistant
   subscribes to the activity of a pull request, or schedules a check-in for
   one, only when the maintainer orders that pull request to be watched, and
   does not read the state of a pull request, of its checks, or of the merge
