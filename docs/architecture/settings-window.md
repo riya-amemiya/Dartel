@@ -23,6 +23,10 @@
   by `CELL`, Ligatures is a checkbox that sets `Ligatures::On` or
   `Ligatures::Off` in the draft, and Wide ambiguous characters is a checkbox
   that sets `Ambiguous::Wide` or `Ambiguous::Narrow`.
+- The port under Remote is a number field bounded by `PORT`. The listen
+  address is a text field held in `Settings::bind` and checked on focus loss
+  through `Config::with` like the program, and a refused text goes back to
+  the address in the draft.
 - The Option as Meta menu under General is built only on macOS, where
   `Config::option_as_meta` is read, and so are its strings in `Words`. On
   Linux the draft keeps the value it was given, so the window never changes

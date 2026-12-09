@@ -157,6 +157,19 @@ flowchart LR
   pointer. `View` reads it as [Input](input.md) describes. `Config` keeps it
   in `Mouse` because clippy pedantic allows a struct at most three `bool`
   fields, and `Config` already has three.
+- `Config::remote` holds the keys of `[remote]` in the struct `Remote`, the
+  settings of `dartel serve` and `dartel connect`. `Remote::port` is
+  `[remote] port`, a `u16` bounded by `PORT`, 1 to 65535, and record 31, two
+  bytes. `Remote::bind` is `[remote] bind`, an `IpAddr`, which TOML writes as
+  the text of the address and `from_toml` reads with the `FromStr` of
+  `IpAddr`, so it takes an IPv4 or IPv6 address and refuses a host name, a
+  port, brackets, spaces, and an empty string. Its record 32 holds the four
+  octets of an IPv4 address or the sixteen of an IPv6 address, and a record
+  of another length keeps the upgrade value. A fresh install and a file
+  without the records take port 7422 and `0.0.0.0`. 7422 lies in the range
+  7422 to 7425 that the IANA Service Name and Transport Protocol Port Number
+  Registry lists as unassigned, and a fixed default lets a guest reach a host
+  on a Tailscale network by its machine name alone.
 - `Config::changes` is the record of the settings window, a `Change` for
   each key that the window changed since the last load or save, with the
   `Setting::value` it had before its first change, in the order of the first
@@ -291,8 +304,9 @@ flowchart LR
   `Config` in the order of their ids, a record for each action, the records
   16 to 19 of the shell settings, the records 25 to 27 of the cell and the
   ligatures, the record 20 of the paste confirmation, the record 28 of the
-  width of ambiguous characters, and then a record 64 for each change of the
-  settings window. A record
+  width of ambiguous characters, the records 31 and 32 of the remote port and
+  address, and then a record 64 for each change of the settings window. A
+  record
   is a `u16` id and a `u32` length, both little-endian, and the value. Numbers
   are little-endian, a color is three bytes, the fallback fonts are one byte
   for the count and then a length byte and the UTF-8 bytes of each name, and
@@ -312,7 +326,9 @@ flowchart LR
     shell --> cell["ids 25 to 27, the cell height, the cell width, and the ligatures"]
     cell --> confirm["id 20, length 1, paste confirm"]
     confirm --> ambiguous["id 28, length 1, ambiguous width"]
-    ambiguous --> change["id 64 for each change of the settings window"]
+    ambiguous --> port["id 31, length 2, remote port"]
+    port --> bind["id 32, length 4 or 16, remote address"]
+    bind --> change["id 64 for each change of the settings window"]
 ```
 
 - `Config::decode` starts from `Config::upgraded`, the values that a kept
