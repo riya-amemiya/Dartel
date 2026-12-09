@@ -54,6 +54,7 @@ __dartel_complete() {
     'replay:Play a recording'
     'clipboard:Copy to or paste from the clipboard'
     'grep:Search files for a pattern'
+    'key:Print the public key of this machine'
     'list:Print the tabs of every window'
     'read:Print the text of a tab'
     'send:Type text into a tab'
@@ -80,6 +81,7 @@ __dartel_complete() {
             '--idle[Cut every pause to at most SECONDS]:seconds: ' '1:recording:_files'
           ;;
         clipboard) _arguments $help '1:action:(copy paste)' ;;
+        key) _arguments $help ;;
         grep)
           _arguments -S $help '-i[Ignore case]' '-F[Take the pattern as a fixed string]' \
             '1:pattern: ' '*:path:_files'

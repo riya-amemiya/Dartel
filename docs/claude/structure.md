@@ -51,10 +51,12 @@ Dartel/
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Modules
 │   │   │   │   ├── frame.rs      # Frames, their wire format and limit, the errors of a read
+│   │   │   │   ├── identity.rs   # The key subcommand, which reads or creates identity.key and prints its public key
 │   │   │   │   ├── keys.rs       # Public and secret keys, identity, authorized-keys, and known-hosts files, the atomic write with modes 0700 and 0600
 │   │   │   │   └── transport.rs  # Generation of an identity, the Noise XX handshake with its deadline and verdict, the encrypted Channel and its Reader and Writer
 │   │   │   └── tests/
 │   │   │       ├── frame_test.rs
+│   │   │       ├── identity_test.rs
 │   │   │       ├── keys_test.rs
 │   │   │       └── transport_test.rs
 │   │   ├── font/                 # dartel-font, system fonts, fallback, shaping, and rasterization
@@ -96,7 +98,7 @@ Dartel/
 │   │       ├── skill/
 │   │       │   └── SKILL.md      # Claude Code skill on the dartel subcommands, embedded in the binary
 │   │       └── src/
-│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, and control subcommands, font scan and event loop start
+│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, key, and control subcommands, font scan and event loop start
 │   │           ├── app/          # winit handler, windows, and tabs
 │   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action
@@ -120,7 +122,7 @@ Dartel/
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   └── link.rs   # Listener and request threads, the lines of list
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log
-│   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, and clipboard
+│   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, and key
 │   │           ├── input/        # Key event to byte sequence encoding
 │   │           │   ├── mod.rs    # Choice of the encoding, Meta of a key, escaped paths of dropped files
 │   │           │   ├── kitty.rs  # Stroke of the kitty keyboard protocol from a key event

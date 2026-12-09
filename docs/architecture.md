@@ -70,6 +70,7 @@ flowchart TD
     dartel --> config
     dartel --> control
     dartel --> palette
+    dartel --> remote
     dartel --> pty
     dartel --> term
     dartel --> search
@@ -141,7 +142,7 @@ flowchart TD
 | `dartel-toml` | `lib`, `parser` | TOML parser |
 | `dartel-control` | `lib`, `wire`, `remote` | Requests and replies of the control socket, their wire format, and the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, and `title` subcommands with their argument parsing and socket discovery |
 | `dartel-palette` | `lib` | The record of use of the command palette, the filtering and ranking of its actions, and the filter of output lines |
-| `dartel-remote` | `lib`, `frame`, `keys`, `transport` | The frames of the remote mode with their wire format and limit, the public and secret keys with their base64 text, the identity, authorized-keys, and known-hosts files in the directory of the state file with their atomic writes, the generation of an identity, and the Noise XX handshake with its deadline and verdict and the encrypted channel that splits into a reader and a writer |
+| `dartel-remote` | `lib`, `frame`, `identity`, `keys`, `transport` | The frames of the remote mode with their wire format and limit, the public and secret keys with their base64 text, the identity, authorized-keys, and known-hosts files in the directory of the state file with their atomic writes, the generation of an identity, the Noise XX handshake with its deadline and verdict and the encrypted channel that splits into a reader and a writer, and the `key` subcommand that prints the public key of the identity and creates the identity on first use |
 | `dartel-font` | `lib`, `fallback`, `families`, `raster`, `shape` | The scan of the system fonts, font discovery and fallback, ligature shaping, joined emoji sequences, rasterization, and the font list and fonts of the settings window |
 | `dartel-render` | `scene`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the context menu of Linux, the glyph cache, ligatures, emoji sequences, the wgpu surface, the picture textures, the draw calls, and the egui painter of the settings window |
 | `dartel` | `main`, `app`, `session`, `control`, `reload`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, `show-key`, `record`, `replay`, `clipboard`, and `grep` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the context menu, the settings window, the English and Japanese words, shortcuts, the threads around each PTY, the control socket with its listener and request threads, the reload socket with its listener thread and the connections after a load or a settings change, key events, dropped files, the clipboard, the primary selection of Linux, the launch of links, the crash log, and the macOS menu bar |
@@ -152,7 +153,7 @@ Each topic has its own file in `docs/architecture/`.
 
 - [Threads and data flow](architecture/threads-and-data-flow.md) covers the reader, writer, and UI threads of a session, the font scan thread, the reload socket and notify threads, and the panic hook.
 - [Control socket](architecture/control-socket.md) covers the socket, its request threads, the calls they send to `App`, and the client subcommands.
-- [Remote mode](architecture/remote.md) covers the frames between a guest and a host, the identity, authorized-keys, and known-hosts files, and the encrypted transport.
+- [Remote mode](architecture/remote.md) covers the frames between a guest and a host, the identity, authorized-keys, and known-hosts files, the encrypted transport, and `dartel key`.
 - [Windows](architecture/windows.md) covers `App` and its `View`s, how events reach a window, and the macOS menu bar.
 - [Settings window](architecture/settings-window.md) covers the egui window that edits the settings.
 - [Tabs](architecture/tabs.md) covers the tabs of a window, background wake-ups, tab states, progress, the tab bar and its buttons, renaming a tab, and moving a tab.

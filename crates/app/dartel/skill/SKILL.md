@@ -79,6 +79,14 @@ Both talk to the controlling terminal through OSC 52. `clipboard copy` puts its 
 
 Searches the files under each `PATH`, or under the current directory, for lines that match the regular expression `PATTERN`, and prints each match as `path:line:text`. Hidden files and the files that `.ignore` and, inside a Git repository, `.gitignore` name are skipped. `-i` ignores case, `-F` takes the pattern as a fixed string, and `--` ends the options. When standard output is a terminal, the path and line number of each match are an OSC 8 `file://` link that a click opens, and in a pipe the output is plain text. The order of files can change from one run to the next, and the lines of one file stay together. It exits with 0 for a match, 1 for none, and 2 for an error.
 
+### key
+
+```sh
+"$DARTEL_BIN" key
+```
+
+Prints the public key of this machine on one line of base64, the form that a line of `authorized-keys.txt` on a host starts with, so the user gives the line to `dartel serve allow` on the host as it is. The key pair lives in `identity.key` in `$XDG_STATE_HOME/dartel` or `~/.local/state/dartel`, and a missing file is created with a new key pair, so every later run prints the same key. It never prints the secret key. A file that cannot be read, parsed, or written exits with status 1.
+
 ### record and replay
 
 ```sh

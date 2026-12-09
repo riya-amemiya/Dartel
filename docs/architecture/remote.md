@@ -3,9 +3,10 @@
 The remote mode lets a guest open a tab on a shell that runs on another
 machine, the host, with no relay server between them. `dartel-remote` holds
 its foundation: the frames that the two sides exchange in `frame`, the three
-key files in `keys`, and the encrypted connection between the two sides in
-`transport`. The `dartel serve` process on the host and the `dartel connect`
-tab on the guest arrive in later changes. The crate depends on
+key files in `keys`, the encrypted connection between the two sides in
+`transport`, and the `dartel key` subcommand in `identity`. The
+`dartel serve` process on the host and the `dartel connect` tab on the guest
+arrive in later changes. The crate depends on
 `dartel-base64` and on `snow` 0.10.3, a Noise Protocol implementation built
 with BLAKE2s, ChaCha20-Poly1305, Curve25519, and the random numbers of the
 operating system, and nothing else outside the workspace.
@@ -125,6 +126,37 @@ and renames it over the old file, as `keep` in `dartel-config` writes the
 state file. `authorize` and `remember` parse the old file first and keep its
 lines as they are, so a refused key or host, or a damaged file, leaves the old
 file in place and readable.
+
+## dartel key
+
+`identity::show` takes the directory of the key files and a writer, and the
+`dartel` binary passes the parent of `Locations::state` and standard output. It
+reads `identity.key` with `read_identity`, and when the file is missing it
+makes a key pair with `Identity::generate` and stores it with
+`write_identity` before it prints. It then writes the public key through its
+`Display` form and a newline, the text that a line of `authorized-keys.txt`
+starts with, and flushes the writer, so nothing of the secret key reaches the
+output. A damaged file is refused and left as it is, never replaced with a
+new key pair, because the hosts that authorized the old public key would refuse
+the new one.
+
+```mermaid
+flowchart TD
+    read["read_identity"] -->|found| print["print the public key"]
+    read -->|missing| generate["Identity::generate"] --> write["write_identity"] --> print
+    read -->|damaged or unreadable| refuse["identity::Error::Read"]
+```
+
+`identity::Error` tells the failures apart. `Read` carries the path of
+`identity.key` and the `keys::Error`, so a damaged file prints as the path, the
+line, and the `Reason`. `Generate` carries the `transport::Error` of the
+generation, `Write` the path and the `io::Error` of the write, which covers a
+directory that cannot be created, and `Output` the `io::Error` of the writer.
+The binary prints the error after `dartel:` and exits with status 1, and
+`dartel key` with an argument other than `--help` prints the usage and exits
+with status 2, as the other subcommands do. Two first runs at the same moment
+each generate a key pair, and the rename of the later one wins, so the earlier
+run prints a key that is no longer in the file.
 
 ## Transport
 

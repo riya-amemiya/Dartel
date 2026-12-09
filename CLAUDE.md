@@ -176,7 +176,11 @@ it, so open the one whose work matches the change.
   file. `transport_test.rs` drives both ends of a connection over loopback TCP
   on `127.0.0.1` with a thread for the other end, and builds a peer that breaks
   the protocol from `snow` in the test file, or relays the bytes through a
-  thread that flips a bit or cuts the stream.
+  thread that flips a bit or cuts the stream. `identity_test.rs` runs
+  `identity::show` against scratch directories under the temporary directory
+  and a `Vec<u8>` writer, refuses the write of `identity.key` by putting a
+  directory where its temporary file goes, and refuses the output with a
+  writer in the test file that fails.
 - `dartel-color` has no test file. `term_test.rs` checks the palette and the
   color specifications of OSC sequences through `Term`, and `config_test.rs`
   the colors of the settings.
