@@ -200,6 +200,7 @@ impl App {
                 }
             },
             Request::Apply(config) => self.apply(*config),
+            Request::Adopt(config) => self.adopt(*config),
             Request::Zoom(size) => self.zoom(size),
             Request::Settings => self.open_settings(event_loop, index),
             #[cfg(target_os = "macos")]

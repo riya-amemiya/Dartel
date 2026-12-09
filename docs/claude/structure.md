@@ -13,6 +13,7 @@ Dartel/
 │   │   │   │   ├── edit.rs       # One-key edits, the list of settings for the settings window, the record of its changes and the keys a load drops
 │   │   │   │   ├── files.rs      # File locations, save, read, load, the atomic write and start-up rewrite of the state file, and the error type
 │   │   │   │   ├── from_toml.rs  # Config from a TOML document, the checks of each entry, every error at once, suggestions of close names
+│   │   │   │   ├── hosts.rs      # Saved remote hosts, the host and port of connect, the TOML of the list
 │   │   │   │   ├── keys.rs       # Shortcuts, actions, their names and defaults, the rule for typing keys, the two bytes of a shortcut in the state file
 │   │   │   │   ├── state.rs      # State file records and their ids, the upgrade values, the layouts of released versions
 │   │   │   │   ├── to_toml.rs    # Config as a TOML document
@@ -38,7 +39,7 @@ Dartel/
 │   │   │   │   │   ├── mod.rs    # Run of a subcommand and its output
 │   │   │   │   │   ├── connection.rs # Socket discovery and the exchange with the socket
 │   │   │   │   │   ├── help.rs   # Help of each subcommand
-│   │   │   │   │   └── parse.rs  # Argument parsing, the host and port of connect, --help in the options
+│   │   │   │   │   └── parse.rs  # Argument parsing, connect through split_host of dartel-config, --help in the options
 │   │   │   │   └── wire.rs       # Wire format of requests and replies
 │   │   │   └── tests/
 │   │   │       └── wire_test.rs

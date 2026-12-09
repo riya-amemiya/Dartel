@@ -150,7 +150,9 @@ it, so open the one whose work matches the change.
   it is open, `app/context_menu.rs` the groups of the context menu with and
   without a link and the moves of its highlight past separators and around
   the ends, `app/keyboard.rs` the line count and the control characters that
-  make a paste ask first, `reload.rs` the names of reload sockets and the connections of
+  make a paste ask first, `app/command_palette.rs` the tabs that offer Save
+  This Host… and the list that the save writes, `settings/sections.rs` the
+  split of the host rows into complete rows and rows that wait, `reload.rs` the names of reload sockets and the connections of
   `notify` and `announce`, which skip the socket of their own process, remove
   a reload socket that refuses, and keep any other file, `words.rs` the text
   of each warning in both languages, whose English matches the line of
@@ -202,7 +204,7 @@ it, so open the one whose work matches the change.
   gives the deadline and the silence as arguments through `dial_within`.
   `lib.rs` of `dartel-palette` unit-tests the matching, the order of the
   record of use, and its file format, and `palette_test.rs` checks the
-  ranking and the filter of output lines.
+  ranking, the filter of output lines, and the filter of saved hosts.
 
 ## Notes for AI Assistants
 

@@ -45,6 +45,12 @@
   argument hands the whole list to `Config::with_items`, so a comma in an
   argument stays in it. Add an argument is disabled at 32 arguments, and a
   refused list goes back to the arguments of the draft.
+- The Hosts rows under Remote hold a name field and an address field for
+  each entry of `Settings::hosts`, with a Remove button. A focus loss, a
+  Remove button, or Add a host hands the rows that have both a name and an
+  address to `Config::with_hosts`, and rows with an empty field stay in the
+  window after them until they are filled. Add a host is disabled at 64
+  rows.
 - The bottom panel shows `Settings::message`, the error of the last check,
   in the error color of egui, and under it the warnings of the last check in
   `Settings::typed` and the warnings of the applied `Config` in

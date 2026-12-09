@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use dartel_config::{Action, Config, Warning};
+use dartel_config::{Action, Config, Host, Warning};
 use dartel_render::Form;
 use dartel_term::Rgb;
 use egui::{Context, FontDefinitions, OutputCommand, ViewportId};
@@ -31,6 +31,7 @@ pub struct Settings {
     arguments: Vec<String>,
     directory: String,
     bind: String,
+    hosts: Vec<Host>,
     families: Vec<String>,
     fonts: Vec<String>,
     installed: Vec<String>,
@@ -122,6 +123,7 @@ impl Settings {
             arguments: config.arguments.clone(),
             directory: config.directory.clone(),
             bind: config.remote.bind.to_string(),
+            hosts: config.remote.hosts.clone(),
             draft: config.clone(),
             config,
             families: families
@@ -175,6 +177,7 @@ impl Settings {
         self.arguments.clone_from(&config.arguments);
         self.directory.clone_from(&config.directory);
         self.bind = config.remote.bind.to_string();
+        self.hosts.clone_from(&config.remote.hosts);
         self.window.request_redraw();
     }
 

@@ -297,7 +297,8 @@ names.
 ## Guest
 
 `dartel connect HOST[:PORT]` is a client of the control socket, like
-`dartel open`. `parse` in `dartel-control` splits `HOST`, `HOST:PORT`,
+`dartel open`. `parse` in `dartel-control` calls `split_host` of
+`dartel-config`, which splits `HOST`, `HOST:PORT`,
 `[ADDR]`, and `[ADDR]:PORT`, and reads text with more than one colon and no
 brackets as an IPv6 address without a port. It refuses an empty host, one
 that starts with `#`, one with whitespace, a control character, a bracket, or
@@ -313,7 +314,17 @@ applies to the next connection without a restart of the subcommand.
 and calls `View::connect`, which calls `Session::connect` and adds the tab
 with the host and the port as its title until the shell on the host sets one.
 `Session::connect` starts two threads and returns at once, so the UI thread
-never waits for the network.
+never waits for the network. `View::connect` keeps the `Target` in
+`Tab::remote`.
+
+`Remote::hosts` of the settings is the list of saved hosts, which `from_toml`
+and the state file check with the same `split_host`. The command palette
+lists them and opens one through `Remote::resolve` and `View::connect`, and
+offers Save This Host… on a focused remote tab whose host and port
+`Remote::knows` finds in no saved address. The save asks for a name in the
+`Ask::Host` prompt, writes the list with `Config::with_hosts`, and hands the
+`Config` to `App::adopt` through `Request::Adopt`, as the settings window
+does. [Command palette](command-palette.md) describes the rows.
 
 ```mermaid
 sequenceDiagram

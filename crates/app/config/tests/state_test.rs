@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use dartel_color::Rgb;
 use dartel_config::{
-    Action, Ambiguous, Change, Config, CursorShape, Hold, Key, Keys, Language, Ligatures, Meta,
-    Modifiers, Mouse, Named, Paste, Remote, Shortcut, active, keep,
+    Action, Ambiguous, Change, Config, CursorShape, Hold, Host, Key, Keys, Language, Ligatures,
+    Meta, Modifiers, Mouse, Named, Paste, Remote, Shortcut, active, keep,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -40,6 +40,7 @@ const OPTION_AS_META: u16 = 29;
 const HIDE_WHILE_TYPING: u16 = 30;
 const REMOTE_PORT: u16 = 31;
 const REMOTE_BIND: u16 = 32;
+const REMOTE_HOSTS: u16 = 33;
 const CHANGE: u16 = 64;
 const TAILNET: [u8; 16] = [
     0xFD, 0x7A, 0x11, 0x5C, 0xA1, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
@@ -176,6 +177,24 @@ fn alternative() -> Keys {
     keys
 }
 
+fn host(name: &str, address: &str) -> Host {
+    Host {
+        name: name.to_owned(),
+        address: address.to_owned(),
+    }
+}
+
+fn hosts_record(hosts: &[(&[u8], &[u8])]) -> Vec<u8> {
+    let mut value = vec![hosts.len() as u8];
+    for (name, address) in hosts {
+        value.push(name.len() as u8);
+        value.extend_from_slice(name);
+        value.push(address.len() as u8);
+        value.extend_from_slice(address);
+    }
+    value
+}
+
 fn custom() -> Config {
     Config {
         language: Language::Japanese,
@@ -212,6 +231,10 @@ fn custom() -> Config {
         remote: Remote {
             port: 2222,
             bind: IpAddr::from(TAILNET),
+            hosts: vec![
+                host("\u{4ed5}\u{4e8b}", "box.local:2200"),
+                host("v6", "[fd7a:115c:a1e0::1]"),
+            ],
         },
         keys: alternative(),
         changes: Vec::new(),
@@ -926,7 +949,7 @@ fn decode_takes_the_upgrade_ambiguous_width_from_a_released_layout() {
 #[test]
 fn encode_writes_the_remote_port_and_an_ipv6_bind_after_the_ambiguous_width() {
     assert_eq!(
-        records(&custom().encode())[29 + Action::ALL.len()..],
+        records(&custom().encode())[29 + Action::ALL.len()..31 + Action::ALL.len()],
         [
             (REMOTE_PORT, vec![0xAE, 0x08]),
             (REMOTE_BIND, TAILNET.to_vec())
@@ -940,6 +963,7 @@ fn encode_writes_an_ipv4_bind_as_four_bytes() {
         remote: Remote {
             port: 7422,
             bind: IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1)),
+            hosts: Vec::new(),
         },
         ..custom()
     };
@@ -955,10 +979,12 @@ fn encoded_remote_settings_decode_to_the_same_setting() {
         Remote {
             port: 1,
             bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+            hosts: Vec::new(),
         },
         Remote {
             port: 65_535,
             bind: IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+            hosts: Vec::new(),
         },
     ] {
         let config = Config { remote, ..custom() };
@@ -973,6 +999,7 @@ fn upgrade_value_listens_on_port_7422_of_every_ipv4_address() {
         Remote {
             port: 7422,
             bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+            hosts: Vec::new(),
         }
     );
 }
@@ -982,7 +1009,10 @@ fn decode_takes_the_upgrade_remote_settings_without_their_records() {
     assert_eq!(
         edited(|records| records.retain(|record| ![REMOTE_PORT, REMOTE_BIND].contains(&record.0))),
         Config {
-            remote: Config::upgraded().remote,
+            remote: Remote {
+                hosts: custom().remote.hosts,
+                ..Config::upgraded().remote
+            },
             ..custom()
         }
     );
@@ -1036,6 +1066,116 @@ fn decode_takes_the_upgrade_remote_settings_from_a_released_layout() {
     assert_eq!(
         Config::decode(&layout_of_0_7_2(&custom())).map(|config| config.remote),
         Some(Config::upgraded().remote)
+    );
+}
+
+#[test]
+fn encode_writes_the_remote_hosts_after_the_bind() {
+    assert_eq!(
+        records(&custom().encode())[31 + Action::ALL.len()..],
+        [(
+            REMOTE_HOSTS,
+            hosts_record(&[
+                ("\u{4ed5}\u{4e8b}".as_bytes(), b"box.local:2200"),
+                (b"v6", b"[fd7a:115c:a1e0::1]"),
+            ])
+        )]
+    );
+}
+
+#[test]
+fn encode_writes_no_hosts_as_a_zero_count() {
+    let mut config = custom();
+    config.remote.hosts.clear();
+    assert_eq!(
+        records(&config.encode())[31 + Action::ALL.len()],
+        (REMOTE_HOSTS, vec![0])
+    );
+}
+
+#[test]
+fn encoded_remote_hosts_decode_to_the_same_hosts() {
+    assert_eq!(
+        Config::decode(&custom().encode()).map(|config| config.remote.hosts),
+        Some(custom().remote.hosts)
+    );
+}
+
+#[test]
+fn upgrade_value_has_no_hosts() {
+    assert_eq!(Config::upgraded().remote.hosts, []);
+}
+
+#[test]
+fn decode_takes_the_upgrade_hosts_from_a_file_of_the_previous_records() {
+    assert_eq!(
+        edited(|records| records.retain(|record| record.0 != REMOTE_HOSTS)),
+        Config {
+            remote: Remote {
+                hosts: Config::upgraded().remote.hosts,
+                ..custom().remote
+            },
+            ..custom()
+        }
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_hosts_from_a_released_layout() {
+    assert_eq!(
+        Config::decode(&layout_of_0_7_2(&custom())).map(|config| config.remote.hosts),
+        Some(Config::upgraded().remote.hosts)
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_hosts_for_a_list_it_cannot_read() {
+    let mut most = vec![65];
+    for _ in 0..65 {
+        most.extend_from_slice(&[1, b'a', 1, b'b']);
+    }
+    let mut trailing = hosts_record(&[(b"work", b"box")]);
+    trailing.push(0);
+    for value in [
+        Vec::new(),
+        most,
+        trailing,
+        vec![1, 4, b'w'],
+        vec![1, 4, b'w', b'o', b'r', b'k'],
+        vec![1, 4, b'w', b'o', b'r', b'k', 9, b'b'],
+        hosts_record(&[(b"", b"box")]),
+        hosts_record(&[(b"work", b"")]),
+        hosts_record(&[(&[0xFF, 0xFE], b"box")]),
+        hosts_record(&[(b"work", &[b'b', 0xC3])]),
+        hosts_record(&[(b"work", b"box:0")]),
+        hosts_record(&[(b"work", b"#box")]),
+    ] {
+        assert_eq!(
+            replaced(REMOTE_HOSTS, &value).remote.hosts,
+            Config::upgraded().remote.hosts
+        );
+    }
+}
+
+#[test]
+fn decode_reads_sixty_four_hosts() {
+    let mut value = vec![64];
+    for index in 0..64u8 {
+        value.extend_from_slice(&[1, index, 1, b'b']);
+    }
+    assert_eq!(replaced(REMOTE_HOSTS, &value).remote.hosts.len(), 64);
+}
+
+#[test]
+fn decode_keeps_the_first_of_two_hosts_with_one_name() {
+    assert_eq!(
+        replaced(
+            REMOTE_HOSTS,
+            &hosts_record(&[(b"work", b"a"), (b"home", b"b"), (b"work", b"c")])
+        )
+        .remote
+        .hosts,
+        [host("work", "a"), host("home", "b")]
     );
 }
 
@@ -1863,12 +2003,18 @@ fn encode_writes_no_change_record_without_changes() {
 }
 
 #[test]
-fn encode_writes_one_change_record_for_each_change_after_the_remote_bind() {
+fn encode_writes_one_change_record_for_each_change_after_the_remote_hosts() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[30 + Action::ALL.len()..],
+        records[31 + Action::ALL.len()..],
         [
-            (REMOTE_BIND, TAILNET.to_vec()),
+            (
+                REMOTE_HOSTS,
+                hosts_record(&[
+                    ("\u{4ed5}\u{4e8b}".as_bytes(), b"box.local:2200"),
+                    (b"v6", b"[fd7a:115c:a1e0::1]"),
+                ])
+            ),
             change_record("font.size", "13"),
             change_record("font.family", "\u{30e1}\u{30a4}\u{30ea}\u{30aa}"),
         ]
@@ -1879,7 +2025,7 @@ fn encode_writes_one_change_record_for_each_change_after_the_remote_bind() {
 fn encode_writes_a_change_as_the_length_of_its_key_its_key_and_its_value_before() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[31 + Action::ALL.len()],
+        records[32 + Action::ALL.len()],
         (CHANGE, b"\x09font.size13".to_vec())
     );
 }

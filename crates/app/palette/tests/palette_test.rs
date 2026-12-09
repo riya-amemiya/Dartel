@@ -1,5 +1,5 @@
-use dartel_config::Action;
-use dartel_palette::{Usage, lines};
+use dartel_config::{Action, Host};
+use dartel_palette::{Usage, hosts, lines, matches};
 
 fn label(action: Action) -> &'static str {
     action.name()
@@ -16,6 +16,58 @@ fn output() -> Vec<(usize, String)> {
     .enumerate()
     .map(|(index, text)| (index + 10, text.to_owned()))
     .collect()
+}
+
+fn saved() -> Vec<Host> {
+    [
+        ("work", "box.local:2200"),
+        ("home", "NAS"),
+        ("loop", "[::1]"),
+    ]
+    .into_iter()
+    .map(|(name, address)| Host {
+        name: name.to_owned(),
+        address: address.to_owned(),
+    })
+    .collect()
+}
+
+#[test]
+fn hosts_with_an_empty_query_keep_every_host_in_its_order() {
+    assert_eq!(hosts("", "Connect to ", &saved()), [0, 1, 2]);
+}
+
+#[test]
+fn hosts_match_the_prefix_of_the_label() {
+    assert_eq!(hosts("connect", "Connect to ", &saved()), [0, 1, 2]);
+}
+
+#[test]
+fn hosts_match_the_name_ignoring_case() {
+    assert_eq!(hosts("WORK", "Connect to ", &saved()), [0]);
+}
+
+#[test]
+fn hosts_match_the_address_ignoring_case() {
+    assert_eq!(hosts("nas", "Connect to ", &saved()), [1]);
+}
+
+#[test]
+fn hosts_need_every_word_of_the_query() {
+    assert_eq!(hosts("connect ::1", "Connect to ", &saved()), [2]);
+}
+
+#[test]
+fn hosts_without_a_match_are_left_out() {
+    assert_eq!(
+        hosts("office", "Connect to ", &saved()),
+        Vec::<usize>::new()
+    );
+}
+
+#[test]
+fn matches_takes_the_name_when_the_label_is_in_another_language() {
+    assert!(matches("save-host", "\u{4fdd}\u{5b58}", "save-host"));
 }
 
 #[test]

@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
-    Action, Ambiguous, Change, Config, CursorShape, Dropped, Error, Hold, Issue, Key, Keys,
+    Action, Ambiguous, Change, Config, CursorShape, Dropped, Error, Hold, Host, Issue, Key, Keys,
     Language, Ligatures, Locations, Meta, Modifiers, Mouse, Named, Parsed, Paste, Remote, Shortcut,
-    Warning, active, expand, keep, load, save, toml,
+    Warning, active, expand, keep, load, save, split_host, toml,
 };
 
 const MACOS_SHORTCUTS: [&str; 35] = [
@@ -138,6 +138,7 @@ hide-while-typing = true
 [remote]
 port = 7422
 bind = \"0.0.0.0\"
+hosts = []
 
 [colors]
 foreground = \"#E0E0E0\"
@@ -1013,6 +1014,7 @@ fn default_config_listens_on_port_7422_of_every_ipv4_address() {
         Remote {
             port: 7422,
             bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+            hosts: Vec::new(),
         }
     );
 }
@@ -1140,11 +1142,12 @@ fn to_toml_writes_the_remote_settings_after_the_mouse_settings() {
         remote: Remote {
             port: 2222,
             bind: IpAddr::V6(Ipv6Addr::LOCALHOST),
+            hosts: Vec::new(),
         },
         ..sample()
     };
     assert!(config.to_toml().contains(
-        "\nhide-while-typing = true\n\n[remote]\nport = 2222\nbind = \"::1\"\n\n[colors]\n"
+        "\nhide-while-typing = true\n\n[remote]\nport = 2222\nbind = \"::1\"\nhosts = []\n\n[colors]\n"
     ));
 }
 
@@ -1154,10 +1157,12 @@ fn written_remote_settings_read_back_as_the_same_config() {
         Remote {
             port: 1,
             bind: IpAddr::V4(Ipv4Addr::LOCALHOST),
+            hosts: Vec::new(),
         },
         Remote {
             port: 65_535,
             bind: IpAddr::V6(Ipv6Addr::new(0xfd7a, 0x115c, 0xa1e0, 0, 0, 0, 0, 1)),
+            hosts: Vec::new(),
         },
     ] {
         let config = Config { remote, ..sample() };
@@ -1204,16 +1209,383 @@ fn with_rejects_a_remote_bind_that_is_not_an_ip_address() {
     );
 }
 
+fn host(name: &str, address: &str) -> Host {
+    Host {
+        name: name.to_owned(),
+        address: address.to_owned(),
+    }
+}
+
+fn hosting(hosts: Vec<Host>) -> Config {
+    let mut config = sample();
+    config.remote.hosts = hosts;
+    config
+}
+
+fn listing(count: usize) -> String {
+    let hosts = (0..count)
+        .map(|index| format!("{{ name = \"h{index}\", address = \"box\" }}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("[remote]\nhosts = [{hosts}]")
+}
+
+const HOSTS_SHAPE: &str = "`remote.hosts` must be an array of at most 64 tables, each with a `name` and an `address` of 1 to 255 bytes";
+
+#[test]
+fn default_config_has_no_hosts() {
+    assert_eq!(Config::default().remote.hosts, []);
+}
+
+#[test]
+fn hosts_are_read_from_an_array_of_inline_tables() {
+    assert_eq!(
+        parse("[remote]\nhosts = [{ name = \"work\", address = \"box.local:2200\" }, { name = \"home\", address = \"nas\" }]")
+            .unwrap()
+            .remote
+            .hosts,
+        [host("work", "box.local:2200"), host("home", "nas")]
+    );
+}
+
+#[test]
+fn hosts_are_read_from_an_array_of_tables() {
+    assert_eq!(
+        parse("[[remote.hosts]]\nname = \"work\"\naddress = \"[fe80::1]:2200\"\n\n[[remote.hosts]]\naddress = \"::1\"\nname = \"loop\"")
+            .unwrap()
+            .remote
+            .hosts,
+        [host("work", "[fe80::1]:2200"), host("loop", "::1")]
+    );
+}
+
+#[test]
+fn empty_hosts_array_is_read_as_no_hosts() {
+    assert_eq!(parse("[remote]\nhosts = []").unwrap().remote.hosts, []);
+}
+
+#[test]
+fn hosts_that_are_not_an_array_are_rejected() {
+    assert_eq!(
+        rejected("[remote]\nhosts = \"box\""),
+        refusal(2, HOSTS_SHAPE)
+    );
+}
+
+#[test]
+fn more_than_sixty_four_hosts_are_rejected() {
+    assert_eq!(rejected(&listing(65)), refusal(2, HOSTS_SHAPE));
+}
+
+#[test]
+fn sixty_four_hosts_are_read() {
+    assert_eq!(parse(&listing(64)).unwrap().remote.hosts.len(), 64);
+}
+
+#[test]
+fn host_that_is_not_a_table_is_rejected() {
+    assert_eq!(
+        rejected("[remote]\nhosts = [\"box\"]"),
+        refusal(2, HOSTS_SHAPE)
+    );
+}
+
+#[test]
+fn host_without_an_address_is_rejected() {
+    assert_eq!(
+        rejected("[remote]\nhosts = [{ name = \"work\" }]"),
+        refusal(2, HOSTS_SHAPE)
+    );
+}
+
+#[test]
+fn host_with_a_key_other_than_name_and_address_is_rejected() {
+    assert_eq!(
+        rejected("[remote]\nhosts = [{ name = \"work\", address = \"box\", port = 22 }]"),
+        refusal(2, HOSTS_SHAPE)
+    );
+}
+
+#[test]
+fn host_whose_name_is_not_a_string_is_rejected() {
+    assert_eq!(
+        rejected("[remote]\nhosts = [{ name = 1, address = \"box\" }]"),
+        refusal(2, HOSTS_SHAPE)
+    );
+}
+
+#[test]
+fn host_with_an_empty_name_is_rejected() {
+    assert_eq!(
+        rejected("[remote]\nhosts = [{ name = \"\", address = \"box\" }]"),
+        refusal(2, HOSTS_SHAPE)
+    );
+}
+
+#[test]
+fn host_with_a_name_of_more_than_255_bytes_is_rejected() {
+    assert_eq!(
+        rejected(&format!(
+            "[remote]\nhosts = [{{ name = \"{}\", address = \"box\" }}]",
+            "n".repeat(256)
+        )),
+        refusal(2, HOSTS_SHAPE)
+    );
+}
+
+#[test]
+fn host_with_an_address_of_more_than_255_bytes_is_rejected() {
+    assert_eq!(
+        rejected(&format!(
+            "[remote]\nhosts = [{{ name = \"work\", address = \"{}\" }}]",
+            "a".repeat(256)
+        )),
+        refusal(2, HOSTS_SHAPE)
+    );
+}
+
+#[test]
+fn host_with_a_port_that_connect_refuses_is_rejected() {
+    assert_eq!(
+        rejected("[remote]\nhosts = [{ name = \"work\", address = \"box:0\" }]"),
+        refusal(
+            2,
+            "`remote.hosts` must be an array of hosts whose addresses `dartel connect` takes, but `0` is not a port"
+        )
+    );
+}
+
+#[test]
+fn host_with_an_address_that_connect_refuses_is_rejected() {
+    assert_eq!(
+        rejected("[remote]\nhosts = [{ name = \"work\", address = \"a b\" }]"),
+        refusal(
+            2,
+            "`remote.hosts` must be an array of hosts whose addresses `dartel connect` takes, but `a b` is not a host"
+        )
+    );
+}
+
+#[test]
+fn two_hosts_with_one_name_are_rejected() {
+    assert_eq!(
+        rejected(
+            "[remote]\nhosts = [{ name = \"work\", address = \"a\" }, { name = \"work\", address = \"b\" }]"
+        ),
+        refusal(
+            2,
+            "`remote.hosts` must be an array that names each host once, not \"work\" more than once"
+        )
+    );
+}
+
+#[test]
+fn to_toml_writes_the_hosts_as_inline_tables_after_the_bind() {
+    let config = hosting(vec![host("work", "box:2200"), host("home", "[::1]")]);
+    assert!(config.to_toml().contains(
+        "\nbind = \"0.0.0.0\"\nhosts = [{ name = \"work\", address = \"box:2200\" }, { name = \"home\", address = \"[::1]\" }]\n\n[colors]\n"
+    ));
+}
+
+#[test]
+fn written_hosts_read_back_as_the_same_config() {
+    let config = hosting(vec![
+        host("\u{4ed5}\u{4e8b} \"main\"\\", "box.local:2200"),
+        host("v6", "[fd7a:115c:a1e0::1]:7422"),
+    ]);
+    assert_eq!(parse(&config.to_toml()), Ok(config));
+}
+
+#[test]
+fn settings_show_no_hosts_as_an_empty_list() {
+    assert_eq!(value(&sample(), "remote.hosts"), "");
+}
+
+#[test]
+fn settings_show_the_hosts_as_a_toml_array() {
+    assert_eq!(
+        value(&hosting(vec![host("work", "box")]), "remote.hosts"),
+        "[{ name = \"work\", address = \"box\" }]"
+    );
+}
+
+#[test]
+fn with_hosts_replaces_the_hosts() {
+    assert_eq!(
+        hosting(vec![host("work", "box")])
+            .with_hosts(&[host("home", "nas:2200")])
+            .unwrap()
+            .config
+            .remote
+            .hosts,
+        [host("home", "nas:2200")]
+    );
+}
+
+#[test]
+fn with_hosts_of_an_empty_list_removes_every_host() {
+    assert_eq!(
+        hosting(vec![host("work", "box")])
+            .with_hosts(&[])
+            .unwrap()
+            .config
+            .remote
+            .hosts,
+        []
+    );
+}
+
+#[test]
+fn with_hosts_rejects_an_address_that_connect_refuses() {
+    assert_eq!(
+        sample()
+            .with_hosts(&[host("work", "#box")])
+            .unwrap_err()
+            .message,
+        "`remote.hosts` must be an array of hosts whose addresses `dartel connect` takes, but `#box` is not a host"
+    );
+}
+
+#[test]
+fn with_reads_hosts_written_as_toml() {
+    assert_eq!(
+        hosting(vec![host("work", "box")])
+            .with("remote.hosts", "[{ name = \"home\", address = \"nas\" }]")
+            .unwrap()
+            .config
+            .remote
+            .hosts,
+        [host("home", "nas")]
+    );
+}
+
+#[test]
+fn tracked_records_the_hosts_before_a_change() {
+    let before = hosting(vec![host("work", "box")]);
+    assert_eq!(
+        before
+            .with_hosts(&[host("home", "nas")])
+            .unwrap()
+            .config
+            .tracked(&before)
+            .changes,
+        [change(
+            "remote.hosts",
+            "[{ name = \"work\", address = \"box\" }]"
+        )]
+    );
+}
+
+#[test]
+fn dropped_writes_hosts_as_a_toml_array() {
+    let current = sample()
+        .with_hosts(&[host("work", "box")])
+        .unwrap()
+        .config
+        .tracked(&sample());
+    assert_eq!(
+        current.dropped(&parse("").unwrap()),
+        [Dropped {
+            key: "remote.hosts".to_owned(),
+            current: "[{ name = \"work\", address = \"box\" }]".to_owned(),
+            loaded: "[]".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn split_host_takes_a_host_without_a_port() {
+    assert_eq!(split_host("box"), Ok(("box".to_owned(), None)));
+}
+
+#[test]
+fn split_host_takes_the_port_after_a_colon() {
+    assert_eq!(split_host("box:2200"), Ok(("box".to_owned(), Some(2200))));
+}
+
+#[test]
+fn split_host_takes_an_ipv6_address_in_brackets() {
+    assert_eq!(
+        split_host("[fe80::1]:2200"),
+        Ok(("fe80::1".to_owned(), Some(2200)))
+    );
+}
+
+#[test]
+fn split_host_refuses_an_empty_host() {
+    assert_eq!(split_host(""), Err("`` is not a host".to_owned()));
+}
+
+#[test]
+fn resolve_fills_a_missing_port_with_the_remote_port() {
+    assert_eq!(sample().remote.resolve("box"), Ok(("box".to_owned(), 7422)));
+}
+
+#[test]
+fn resolve_keeps_the_port_of_the_address() {
+    assert_eq!(
+        sample().remote.resolve("[::1]:2200"),
+        Ok(("::1".to_owned(), 2200))
+    );
+}
+
+#[test]
+fn resolve_refuses_an_address_that_connect_refuses() {
+    assert_eq!(
+        sample().remote.resolve("box:ssh"),
+        Err("`ssh` is not a port".to_owned())
+    );
+}
+
+#[test]
+fn knows_a_host_saved_without_a_port_at_the_remote_port() {
+    assert!(hosting(vec![host("work", "box")]).remote.knows("box", 7422));
+}
+
+#[test]
+fn knows_a_host_saved_with_its_port() {
+    assert!(
+        hosting(vec![host("work", "[::1]:2200")])
+            .remote
+            .knows("::1", 2200)
+    );
+}
+
+#[test]
+fn knows_not_a_saved_host_at_another_port() {
+    assert!(
+        !hosting(vec![host("work", "box:2200")])
+            .remote
+            .knows("box", 7422)
+    );
+}
+
+#[test]
+fn knows_not_another_host_at_the_same_port() {
+    assert!(!hosting(vec![host("work", "box")]).remote.knows("nas", 7422));
+}
+
+#[test]
+fn knows_skips_a_saved_address_that_connect_refuses() {
+    assert!(
+        !hosting(vec![host("broken", "box:0")])
+            .remote
+            .knows("box", 0)
+    );
+}
+
 #[test]
 fn encoded_remote_settings_decode_to_the_same_config() {
     for remote in [
         Remote {
             port: 1,
             bind: IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1)),
+            hosts: Vec::new(),
         },
         Remote {
             port: 65_535,
             bind: IpAddr::V6(Ipv6Addr::LOCALHOST),
+            hosts: Vec::new(),
         },
     ] {
         let config = Config { remote, ..sample() };
@@ -3306,6 +3678,7 @@ fn encoded_config_decodes_to_the_same_config() {
         remote: Remote {
             port: 2222,
             bind: IpAddr::V6(Ipv6Addr::LOCALHOST),
+            hosts: Vec::new(),
         },
         keys: sample().keys,
         changes: vec![Change {
@@ -3702,6 +4075,7 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
         "mouse.hide-while-typing",
         "remote.port",
         "remote.bind",
+        "remote.hosts",
         "colors.foreground",
         "colors.background",
         "colors.cursor",

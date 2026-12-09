@@ -1,6 +1,7 @@
 mod edit;
 mod files;
 mod from_toml;
+mod hosts;
 mod keys;
 mod state;
 mod to_toml;
@@ -9,6 +10,7 @@ mod warnings;
 pub use dartel_toml as toml;
 pub use edit::{Change, Dropped, Setting};
 pub use files::{Error, Locations, active, expand, keep, load, read, save};
+pub use hosts::{Host, split_host};
 pub use keys::{Action, Key, Keys, Modifiers, Named, Shortcut};
 pub use to_toml::quoted;
 pub use warnings::{Issue, Parsed, Warning};
@@ -35,6 +37,8 @@ pub const FALLBACK_NAMES: usize = 16;
 const NAME_BYTES: RangeInclusive<usize> = 1..=255;
 pub const ARGUMENTS: usize = 32;
 const ARGUMENT_BYTES: RangeInclusive<usize> = 0..=255;
+pub const HOSTS: usize = 64;
+const HOST_BYTES: RangeInclusive<usize> = 1..=255;
 pub const SHADES: [&str; 8] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 ];
@@ -157,10 +161,11 @@ pub struct Paste {
     pub confirm: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Remote {
     pub port: u16,
     pub bind: IpAddr,
+    pub hosts: Vec<Host>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -237,6 +242,7 @@ impl Default for Config {
             remote: Remote {
                 port: 7422,
                 bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+                hosts: Vec::new(),
             },
             keys: Keys::default(),
             changes: Vec::new(),
