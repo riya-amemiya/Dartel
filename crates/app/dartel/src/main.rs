@@ -42,6 +42,7 @@ const USAGE: &str = "usage: dartel
        dartel replay FILE [--speed N] [--idle SECONDS]
        dartel clipboard copy | paste
        dartel grep [-i] [-F] [--] PATTERN [PATH...]
+       dartel key
        dartel list [--socket PATH]
        dartel read ID [--lines N | --output] [--socket PATH]
        dartel send ID [--enter] [--socket PATH] TEXT...
@@ -196,6 +197,16 @@ fn grep(arguments: &[OsString]) -> ExitCode {
     ExitCode::from(status)
 }
 
+fn key() -> Result<(), Box<dyn Error>> {
+    Ok(dartel_remote::identity::show(
+        locations()?
+            .state
+            .parent()
+            .ok_or("the home directory is unknown")?,
+        io::stdout(),
+    )?)
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
     let words: Vec<&str> = arguments
@@ -217,6 +228,7 @@ fn main() -> ExitCode {
         ["clipboard", "copy"] => clipboard(true),
         ["clipboard", "paste"] => clipboard(false),
         ["grep", ..] => return grep(&arguments[1..]),
+        ["key"] => key(),
         [command, ..] if remote::COMMANDS.contains(command) => return remote::run(&arguments),
         _ => {
             eprintln!("{USAGE}");

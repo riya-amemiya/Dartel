@@ -149,6 +149,21 @@ fn identity_of_an_existing_file_is_kept() {
 }
 
 #[test]
+fn identity_of_a_damaged_file_is_an_identity_error() {
+    let directory = scratch("damaged");
+    fs::write(directory.join(keys::IDENTITY), "not base64!\n").unwrap();
+    assert!(matches!(identity(&directory), Err(Error::Identity(_))));
+}
+
+#[test]
+fn identity_that_cannot_be_written_is_a_save_error() {
+    let directory = scratch("unsaved");
+    fs::create_dir(directory.join(format!("{}.{}.tmp", keys::IDENTITY, std::process::id())))
+        .unwrap();
+    assert!(matches!(identity(&directory), Err(Error::Save(_))));
+}
+
+#[test]
 fn dial_remembers_the_key_of_an_unknown_host() {
     let directory = scratch("unknown");
     let key = Identity::generate().unwrap();

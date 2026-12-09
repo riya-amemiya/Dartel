@@ -4,9 +4,10 @@ The remote mode lets a guest open a tab on a shell that runs on another
 machine, the host, with no relay server between them. `dartel-remote` holds
 its foundation: the frames that the two sides exchange in `frame`, the three
 key files in `keys`, the encrypted connection between the two sides in
-`transport`, and the steps of the guest in `client`. The `dartel connect` tab
-on the guest is described under [Guest](#guest), and the `dartel serve`
-process on the host arrives in a later change. The crate depends on
+`transport`, the steps of the guest in `client`, and the `dartel key`
+subcommand in `identity`. The `dartel connect` tab on the guest is described
+under [Guest](#guest), and the `dartel serve` process on the host arrives in a
+later change. The crate depends on
 `dartel-base64` and on `snow` 0.10.3, a Noise Protocol implementation built
 with BLAKE2s, ChaCha20-Poly1305, Curve25519, and the random numbers of the
 operating system, and nothing else outside the workspace.
@@ -126,6 +127,44 @@ and renames it over the old file, as `keep` in `dartel-config` writes the
 state file. `authorize` and `remember` parse the old file first and keep its
 lines as they are, so a refused key or host, or a damaged file, leaves the old
 file in place and readable.
+
+## dartel key
+
+`identity::load` is the one place that reads or creates the identity. It
+reads `identity.key` with `read_identity`, and when the file is missing it
+makes a key pair with `Identity::generate` and stores it with
+`write_identity`. It returns `identity::Load`, which is `Read` with the
+`keys::Error`, `Generate` with the `transport::Error`, or `Write` with the
+`io::Error`. `identity::show` and `client::identity` both call it and turn
+`Load` into their own errors, so `dartel key` and `dartel connect` make the
+identity the same way and keep their own messages.
+
+`identity::show` takes the directory of the key files and a writer, and the
+`dartel` binary passes the parent of `Locations::state` and standard output. It
+gets the identity from `identity::load` and writes the public key through its
+`Display` form and a newline, the text that a line of `authorized-keys.txt`
+starts with, and flushes the writer, so nothing of the secret key reaches the
+output. A damaged file is refused and left as it is, never replaced with a
+new key pair, because the hosts that authorized the old public key would refuse
+the new one.
+
+```mermaid
+flowchart TD
+    read["read_identity"] -->|found| print["print the public key"]
+    read -->|missing| generate["Identity::generate"] --> write["write_identity"] --> print
+    read -->|damaged or unreadable| refuse["identity::Load::Read"]
+```
+
+`identity::Error` tells the failures apart. `Read` carries the path of
+`identity.key` and the `keys::Error`, so a damaged file prints as the path, the
+line, and the `Reason`. `Generate` carries the `transport::Error` of the
+generation, `Write` the path and the `io::Error` of the write, which covers a
+directory that cannot be created, and `Output` the `io::Error` of the writer.
+The binary prints the error after `dartel:` and exits with status 1, and
+`dartel key` with an argument other than `--help` prints the usage and exits
+with status 2, as the other subcommands do. Two first runs at the same moment
+each generate a key pair, and the rename of the later one wins, so the earlier
+run prints a key that is no longer in the file.
 
 ## Transport
 
@@ -304,8 +343,9 @@ the test from `transport::accept` on loopback TCP.
   host in `known-hosts.txt`: `host:port`, or `[addr]:port` for an address
   with a colon, so the same host typed with and without its port is one
   entry.
-- `identity` reads `identity.key` and, when it is missing, makes a key pair
-  with `Identity::generate` and writes it with `write_identity`.
+- `identity` reads or creates `identity.key` through `identity::load` and turns
+  `Load::Read`, `Load::Generate`, and `Load::Write` into `Error::Identity`,
+  `Error::Generate`, and `Error::Save`.
 - `dial` runs `dial_within` with `transport::DEADLINE`. It resolves the host,
   connects to each address in turn with the time that is left, and runs
   `transport::connect_within` with the rest of the 10 seconds. `verify` then

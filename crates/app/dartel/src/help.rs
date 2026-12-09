@@ -16,6 +16,7 @@ Commands:
   replay     Play a recording in the terminal
   clipboard  Put standard input on the clipboard, or print the clipboard
   grep       Search files for lines that match a pattern
+  key        Print the public key of this machine for the remote mode
 
 Commands for a running Dartel, while its control socket is open:
   list       Print the tabs of every window
@@ -175,6 +176,27 @@ Exit status:
      answered with damaged data, with one line on standard error
 ";
 
+const KEY: &str = r"Usage: dartel key
+
+Print the public key of this machine on one line, in the form that a line of
+authorized-keys.txt starts with, so the line can be given to dartel serve allow
+on the host as it is. The secret key is never printed. No running Dartel is
+needed.
+
+The key pair lives in identity.key, next to the kept settings in
+$XDG_STATE_HOME/dartel, or ~/.local/state/dartel when the variable is unset.
+When the file is missing, the command makes a new key pair and writes it there,
+readable only by its owner, and prints the same key on every later run.
+
+Options:
+  --help  Print this help
+
+Exit status:
+  0  The key was printed
+  1  The file cannot be read, parsed, or written, or the home directory is
+     unknown, with one line on standard error
+";
+
 pub fn text(words: &[&str]) -> Option<&'static str> {
     match words {
         ["--help", ..] => Some(DARTEL),
@@ -186,6 +208,7 @@ pub fn text(words: &[&str]) -> Option<&'static str> {
             "icat" => Some(ICAT),
             "show-key" => Some(SHOW_KEY),
             "clipboard" => Some(CLIPBOARD),
+            "key" => Some(KEY),
             _ => None,
         },
         _ => None,
@@ -241,6 +264,7 @@ mod tests {
             (&["icat", "a.png", "--help"], ICAT),
             (&["show-key", "--kitty", "--help"], SHOW_KEY),
             (&["clipboard", "--help"], CLIPBOARD),
+            (&["key", "--help"], KEY),
             (&["record", "--help"], dartel_record::RECORD_HELP),
         ] {
             assert_eq!(text(words), Some(help));
@@ -274,6 +298,7 @@ mod tests {
             (ICAT, "Usage: dartel icat FILE"),
             (SHOW_KEY, "Usage: dartel show-key ["),
             (CLIPBOARD, "Usage: dartel clipboard copy\n"),
+            (KEY, "Usage: dartel key\n"),
         ] {
             assert!(help.starts_with(usage));
         }
