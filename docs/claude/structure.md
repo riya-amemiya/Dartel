@@ -264,10 +264,12 @@ Dartel/
 │   │   │   │   │   ├── reset.rs  # Alternate screen, soft reset, reset
 │   │   │   │   │   └── write.rs  # Writing of ASCII runs and characters, wrap, repeat
 │   │   │   │   ├── sgr.rs        # SGR attributes and colors
+│   │   │   │   ├── snapshot.rs   # Term::snapshot, the bytes that rebuild the state in a new Term
 │   │   │   │   └── style.rs      # Style interning
 │   │   │   └── tests/
 │   │   │       ├── find_test.rs  # Term::search, words, link targets, prompt rows
 │   │   │       ├── graphics_test.rs
+│   │   │       ├── snapshot_test.rs # Term::snapshot fed into a new Term
 │   │   │       └── term_test.rs
 │   │   ├── color/                # dartel-color, the colors of the terminal and the settings
 │   │   │   └── src/
