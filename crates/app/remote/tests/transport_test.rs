@@ -353,7 +353,7 @@ fn host_reaches_the_deadline_when_the_guest_stalls() {
 }
 
 #[test]
-fn handshake_message_longer_than_its_step_is_refused_before_it_is_read() {
+fn guest_refuses_a_second_handshake_message_longer_than_its_step_before_reading_it() {
     assert!(matches!(
         guest_against(|mut stream| {
             take(&mut stream);
@@ -362,6 +362,10 @@ fn handshake_message_longer_than_its_step_is_refused_before_it_is_read() {
         }),
         Err(Error::Oversized(65535))
     ));
+}
+
+#[test]
+fn host_refuses_a_first_handshake_message_longer_than_its_step_before_reading_it() {
     assert!(matches!(
         host_against(|mut stream| {
             stream.write_all(&[33, 0]).unwrap();
