@@ -3,6 +3,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use dartel_config::split_host;
+
 use super::{Command, Options};
 use crate::{Connecting, Opening, Request};
 
@@ -88,40 +90,10 @@ fn near(session: Option<&OsStr>) -> Option<u64> {
         .and_then(|id| id.parse().ok())
 }
 
-fn port(text: &str) -> Result<u16, String> {
-    text.parse()
-        .ok()
-        .filter(|port| *port > 0)
-        .ok_or_else(|| format!("`{text}` is not a port"))
-}
-
 fn address(word: &OsStr) -> Result<(String, Option<u16>), String> {
-    let text = word
-        .to_str()
-        .ok_or_else(|| format!("`{}` is not a host", word.to_string_lossy()))?;
-    let (host, port) = match text.strip_prefix('[') {
-        Some(rest) => match rest.split_once(']') {
-            Some((host, "")) => (host, None),
-            Some((host, after)) => match after.strip_prefix(':') {
-                Some(number) => (host, Some(port(number)?)),
-                None => return Err(format!("`{text}` is not a host")),
-            },
-            None => return Err(format!("`{text}` is not a host")),
-        },
-        None => match text.split_once(':') {
-            Some((host, number)) if !number.contains(':') => (host, Some(port(number)?)),
-            _ => (text, None),
-        },
-    };
-    if host.is_empty()
-        || host.starts_with('#')
-        || host
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control() || "[]/".contains(c))
-    {
-        return Err(format!("`{text}` is not a host"));
-    }
-    Ok((host.to_owned(), port))
+    word.to_str()
+        .ok_or_else(|| format!("`{}` is not a host", word.to_string_lossy()))
+        .and_then(split_host)
 }
 
 fn typed(words: &[&OsStr], enter: bool) -> Vec<u8> {

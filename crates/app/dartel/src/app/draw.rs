@@ -47,6 +47,15 @@ impl View {
                 ),
                 false,
             )),
+            (Some(Ask::Host { text, .. }), _, _) => Some((
+                format!(
+                    "{}{}{}",
+                    words(self.config.language).host_name,
+                    text,
+                    self.preedit
+                ),
+                false,
+            )),
             (Some(Ask::Close(_)), _, _) => {
                 Some((words(self.config.language).close_running.to_owned(), true))
             }

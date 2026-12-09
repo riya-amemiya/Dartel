@@ -1,9 +1,10 @@
 use std::fmt;
 
-use crate::from_toml::unknown_key;
+use crate::from_toml::{host, unknown_key};
+use crate::hosts::written;
 use crate::to_toml::{listed, quoted};
 use crate::toml::{self, Table, Value};
-use crate::{Config, Parsed};
+use crate::{Config, Host, Parsed};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
@@ -33,6 +34,7 @@ enum Form {
     Text,
     Number,
     List,
+    Hosts,
     Boolean,
 }
 
@@ -54,6 +56,10 @@ fn gather(section: &str, table: &Table<'_>, settings: &mut Vec<Setting>) {
             Value::String(text) => (text.to_string(), Form::Text),
             Value::Integer(number) => (number.to_string(), Form::Number),
             Value::Float(number) => (number.to_string(), Form::Number),
+            Value::Array(items) if items.iter().any(|item| matches!(item, Value::Table(_))) => (
+                written(&items.iter().filter_map(host).collect::<Vec<_>>()),
+                Form::Hosts,
+            ),
             Value::Array(items) => (
                 items
                     .iter()
@@ -85,6 +91,7 @@ fn literal(form: Form, value: &str) -> String {
         Form::Number if numeric(value) => value.to_owned(),
         Form::Boolean if value == "true" || value == "false" => value.to_owned(),
         Form::Text | Form::Number | Form::Boolean => quoted(value),
+        Form::Hosts => value.to_owned(),
         Form::List => listed(
             &value
                 .split(',')
@@ -160,6 +167,10 @@ impl Config {
 
     pub fn with_items(&self, key: &str, items: &[String]) -> Result<Parsed, toml::Error> {
         self.assign(key, |_| listed(items))
+    }
+
+    pub fn with_hosts(&self, hosts: &[Host]) -> Result<Parsed, toml::Error> {
+        self.assign("remote.hosts", |_| written(hosts))
     }
 
     fn assign(

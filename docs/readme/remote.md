@@ -56,6 +56,14 @@ The [command palette](shortcuts.md) has Start Remote Host and Stop Remote Host, 
 
 `dartel serve install` starts the host at every login. On macOS it writes the LaunchAgent `~/Library/LaunchAgents/com.tokidux.dartel.serve.plist` and loads it with `launchctl`, and on Linux it writes the systemd user unit `dartel-serve.service` under `$XDG_CONFIG_HOME/systemd/user` or `~/.config/systemd/user` and enables and starts it with `systemctl --user`. Both run `dartel serve --foreground` with the path of the `dartel` that ran `install`, so run it again after moving Dartel.
 
+## Saved hosts
+
+`remote.hosts` in the [settings](settings.md) keeps hosts under names of their own, each with an address in the form that `dartel connect` takes, such as `box.local`, `box.local:2200`, or `[fd7a:115c:a1e0::1]:2222`. The list lives in the TOML file and in the Remote section of the settings window, where a row is added with Add a host, edited in its name and address fields, and removed with its Remove button.
+
+The command palette lists every saved host as Connect to NAME, with the address on the right. Typing filters them by the name, by the words Connect to, or by the address. Enter on a host opens a remote tab to it in the same window, as `dartel connect ADDRESS` does, and an address without a port uses `remote.port`.
+
+While the active tab is a remote tab, the palette also offers Save This Host…, with the address of the tab on the right, unless the list already has an entry for the same host at the same port, an address without a port counting as `remote.port`. A local tab never offers it. Enter on it opens a prompt for the name at the bottom of the window, filled with the address. Enter saves the host at the end of the list with the name in the prompt, or with the address when the prompt is empty, and Escape cancels. The address is saved with its port, such as `box.local:7422`. The save goes through the same path as a change in the settings window, so it is kept for the next start and reaches every running Dartel, and the settings window keeps a record of the change. A name that the list already has is refused with a notice that gives the reason in English.
+
 ## Exit status
 
 `dartel serve` and its forms exit with status 0 when the host started or already ran, stopped or was not running, when the key was added, and when the start at login was installed. They exit with status 1 and print one line on standard error when the host cannot start, such as for a port in use, with the reason, when the key is not a public key or is already authorized, when a file cannot be read or written, when `launchctl` or `systemctl` fails, or when the home directory is unknown. Wrong arguments print the usage and exit with status 2.

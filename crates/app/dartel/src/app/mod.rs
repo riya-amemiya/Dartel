@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 use dartel_config::{Action, Config, Locations, Parsed};
 use dartel_palette::Usage;
 use dartel_pty::Exit;
+use dartel_remote::client::Target;
 use dartel_render::{Choice, Gpu, Library, Part, Scene, TabState};
 use dartel_term::{Point, Progress, Selection, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
@@ -78,6 +79,7 @@ struct Common {
 enum Request {
     Window(Option<PathBuf>),
     Apply(Box<Config>),
+    Adopt(Box<Config>),
     Zoom(f64),
     Settings,
     Host(Job),
@@ -128,6 +130,10 @@ enum Ask {
         text: String,
         lines: usize,
     },
+    Host {
+        address: String,
+        text: String,
+    },
     #[cfg(target_os = "macos")]
     Quit,
 }
@@ -154,6 +160,8 @@ enum Source {
 enum Pick {
     Action(Action),
     Line(usize),
+    Host(usize),
+    Remember,
 }
 
 struct CommandPalette {
@@ -198,6 +206,7 @@ struct ContextMenu {
 
 struct Tab {
     session: Session,
+    remote: Option<Target>,
     title: String,
     named: Option<String>,
     anchor: Option<(Point, bool)>,

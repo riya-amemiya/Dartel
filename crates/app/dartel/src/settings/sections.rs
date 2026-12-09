@@ -1,7 +1,8 @@
 use dartel_config::toml::Error;
 use dartel_config::{
     ARGUMENTS, Action, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE,
-    Hold, LINES, Language, Ligatures, PADDING, PORT, Parsed, SCROLLBACK, SHADES, Warning,
+    HOSTS, Hold, Host, LINES, Language, Ligatures, PADDING, PORT, Parsed, SCROLLBACK, SHADES,
+    Warning,
 };
 use dartel_term::Rgb;
 use egui::{ComboBox, DragValue, Grid, RichText, ScrollArea, TextEdit, TextStyle, Ui};
@@ -13,6 +14,7 @@ use crate::words::{Words, language_name, words};
 const LIST_HEIGHT: f32 = 320.0;
 const FIELD_WIDTH: f32 = 280.0;
 const HEX_WIDTH: f32 = 80.0;
+const HOST_WIDTH: f32 = 136.0;
 const SELECTION: usize = 19;
 const SELECTED_TEXT: usize = 20;
 
@@ -84,6 +86,13 @@ fn line(ui: &mut Ui, text: &mut String) -> bool {
             .desired_width(FIELD_WIDTH),
     )
     .lost_focus()
+}
+
+fn filled(hosts: &[Host]) -> (Vec<Host>, Vec<Host>) {
+    hosts
+        .iter()
+        .cloned()
+        .partition(|host| !host.name.is_empty() && !host.address.is_empty())
 }
 
 fn note(ui: &mut Ui, text: &str) {
@@ -481,8 +490,70 @@ impl Settings {
             ui.label("");
             note(ui, words.remote_note);
             ui.end_row();
+            ui.label(words.hosts);
+            ui.vertical(|ui| self.hosts(ui, words));
+            ui.end_row();
+            ui.label("");
+            note(ui, words.hosts_note);
+            ui.end_row();
         });
         ui.add_space(12.0);
+    }
+
+    fn hosts(&mut self, ui: &mut Ui, words: &Words) {
+        let mut changed = false;
+        let mut removed = None;
+        for (index, host) in self.hosts.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                if ui.small_button(words.remove).clicked() {
+                    removed = Some(index);
+                }
+                changed |= ui
+                    .add(
+                        TextEdit::singleline(&mut host.name)
+                            .hint_text(words.name)
+                            .desired_width(HOST_WIDTH),
+                    )
+                    .lost_focus();
+                changed |= ui
+                    .add(
+                        TextEdit::singleline(&mut host.address)
+                            .font(TextStyle::Monospace)
+                            .hint_text(words.address)
+                            .desired_width(HOST_WIDTH),
+                    )
+                    .lost_focus();
+            });
+        }
+        if let Some(index) = removed {
+            self.hosts.remove(index);
+            changed = true;
+        }
+        if ui
+            .add_enabled(self.hosts.len() < HOSTS, egui::Button::new(words.add_host))
+            .clicked()
+        {
+            self.hosts.push(Host {
+                name: String::new(),
+                address: String::new(),
+            });
+        }
+        if !changed {
+            return;
+        }
+        let (complete, pending) = filled(&self.hosts);
+        if complete != self.draft.remote.hosts {
+            let result = self.draft.with_hosts(&complete);
+            settle(&mut self.draft, &mut self.message, &mut self.typed, result);
+            self.hosts = self
+                .draft
+                .remote
+                .hosts
+                .iter()
+                .cloned()
+                .chain(pending)
+                .collect();
+        }
     }
 
     fn colors(&mut self, ui: &mut Ui, words: &Words) {
@@ -586,5 +657,46 @@ impl Settings {
                 ui.end_row();
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dartel_config::Host;
+
+    use super::filled;
+
+    fn host(name: &str, address: &str) -> Host {
+        Host {
+            name: name.to_owned(),
+            address: address.to_owned(),
+        }
+    }
+
+    #[test]
+    fn rows_with_a_name_and_an_address_are_complete() {
+        assert_eq!(
+            filled(&[host("work", "box"), host("home", "nas:2200")]),
+            (
+                vec![host("work", "box"), host("home", "nas:2200")],
+                Vec::new()
+            )
+        );
+    }
+
+    #[test]
+    fn rows_without_a_name_or_an_address_wait_in_their_order() {
+        assert_eq!(
+            filled(&[
+                host("", "box"),
+                host("work", "box"),
+                host("home", ""),
+                host("", "")
+            ]),
+            (
+                vec![host("work", "box")],
+                vec![host("", "box"), host("home", ""), host("", "")]
+            )
+        );
     }
 }

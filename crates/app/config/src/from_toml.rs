@@ -9,8 +9,8 @@ use crate::to_toml::quoted;
 use crate::toml::{self, Entry, Table, Value};
 use crate::{
     ARGUMENT_BYTES, ARGUMENTS, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES,
-    FONT_SIZE, Hold, Issue, LANGUAGE_CODES, LINES, Language, Ligatures, Meta, NAME_BYTES, PADDING,
-    PORT, Parsed, SCROLLBACK, SHADES, Warning,
+    FONT_SIZE, HOST_BYTES, HOSTS, Hold, Host, Issue, LANGUAGE_CODES, LINES, Language, Ligatures,
+    Meta, NAME_BYTES, PADDING, PORT, Parsed, SCROLLBACK, SHADES, Warning, split_host,
 };
 
 #[derive(Default)]
@@ -344,6 +344,68 @@ fn names(section: &str, entry: &Entry<'_>) -> Result<Vec<String>, toml::Error> {
     }
 }
 
+pub(crate) fn host(item: &Value<'_>) -> Option<Host> {
+    let Value::Table(table) = item else {
+        return None;
+    };
+    match (
+        table.entries().len(),
+        table.get("name"),
+        table.get("address"),
+    ) {
+        (2, Some(Value::String(name)), Some(Value::String(address)))
+            if HOST_BYTES.contains(&name.len()) && HOST_BYTES.contains(&address.len()) =>
+        {
+            Some(Host {
+                name: name.to_string(),
+                address: address.to_string(),
+            })
+        }
+        _ => None,
+    }
+}
+
+fn hosts(section: &str, entry: &Entry<'_>) -> Result<Vec<Host>, toml::Error> {
+    let shape = || {
+        invalid(
+            section,
+            entry,
+            &format!(
+                "an array of at most {HOSTS} tables, each with a `name` and an `address` of {} to {} bytes",
+                HOST_BYTES.start(),
+                HOST_BYTES.end()
+            ),
+        )
+    };
+    let items = match &entry.value {
+        Value::Array(items) if items.len() <= HOSTS => items,
+        _ => return Err(shape()),
+    };
+    let mut hosts: Vec<Host> = Vec::with_capacity(items.len());
+    for item in items {
+        let host = host(item).ok_or_else(shape)?;
+        if let Err(reason) = split_host(&host.address) {
+            return Err(invalid(
+                section,
+                entry,
+                &format!("an array of hosts whose addresses `dartel connect` takes, but {reason}"),
+            ));
+        }
+        if hosts.iter().any(|kept| kept.name == host.name) {
+            return Err(invalid(
+                section,
+                entry,
+                &format!(
+                    "an array that names each host once, not {} more than once",
+                    quoted(&host.name)
+                ),
+            ));
+        }
+        hosts.push(host);
+    }
+    Ok(hosts)
+}
+
 impl Config {
     pub fn from_toml(text: &str) -> Result<Parsed, Vec<toml::Error>> {
         let mut config = Config::default();
@@ -533,6 +595,7 @@ impl Config {
                     integer("remote.", entry, &PORT).map(|port| port as u16),
                 ),
                 "bind" => report.set(&mut self.remote.bind, address("remote.", entry)),
+                "hosts" => report.set(&mut self.remote.hosts, hosts("remote.", entry)),
                 _ => report.fail(unknown("remote.", entry)),
             }
         }
