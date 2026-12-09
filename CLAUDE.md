@@ -247,12 +247,20 @@ it, so open the one whose work matches the change.
   written. A design that leaves an item out of its scope states,
   for each item, why it is left out and what including it would take, so
   the maintainer can decide on it. A
-  reply answers what was asked and nothing else, so a turn in which nothing
-  was asked has no reply text at all, whatever the work in it did. Progress
+  reply is written only when the last message of the maintainer holds a
+  question or an order to explain, and each of its sentences answers one of
+  those questions. Before sending, every sentence is matched to the question
+  it answers, and a sentence that matches none is deleted, also when it is
+  true, short, or about the work just done. A turn in which nothing was
+  asked, such as an order to do work, a complaint, or a notification, has no
+  reply text at all, whatever the work in it did, and it ends on the last
+  tool call of that work. Progress
   and completion reports,
   the state of CI or of a pull request and the news that one was opened or
   merged among them, its link included, even when it carries a rule, what
-  was stopped, deleted, or left undone, causes, motives, excuses, apologies,
+  was stopped, deleted, or left undone, what is still open or still exists,
+  such as a pull request or a branch, whether a notification needs a fix,
+  causes, motives, excuses, apologies,
   admissions of a mistake, agreement with a complaint and the complaint said
   back in other words, running commentary on work in progress, plans for the
   next steps, announcements of what the next replies will or will not say,
