@@ -271,7 +271,11 @@ it, so open the one whose work matches the change.
   every item is merged. A pull request that the maintainer closed or refused
   is not merged and takes no item off the list, so its work is opened again
   as a new pull request, at once or after the condition that the maintainer
-  named for it. Do not ask what to do next while an item remains.
+  named for it. Do not ask what to do next while an item remains. A matter
+  that only the maintainer can decide is never left as a remark that it
+  needs an instruction. It is checked against the live state first, and if it
+  still stands it is put as one question that says what was found, what each
+  choice does, and what the maintainer has to answer.
 - macOS is the first priority. A change keeps both CI targets passing.
 - Measure throughput before and after touching the hot paths, which are
   `Parser::ground`, `Parser::csi`, `Term::write_ascii`, `Term::write_chars`,
