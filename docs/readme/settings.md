@@ -159,6 +159,8 @@ rerun-command = ""
 copy-mode = "cmd+shift+x"
 fullscreen = "cmd+ctrl+f"
 secure-input = ""
+start-host = ""
+stop-host = ""
 ```
 
 | Key | Range | Default |

@@ -36,7 +36,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - `dartel clipboard copy` and `dartel clipboard paste` copy standard input to the clipboard and paste the clipboard to standard output through OSC 52, in any terminal that speaks it, also from a shell on another machine
 - `dartel grep` searches files recursively and links each match to its file, so a click opens it
 - `dartel key` prints the public key of this machine for the remote mode, and creates the key pair on first use
-- `dartel serve` hosts the shells of this machine for the remote mode in the background until `dartel serve stop`, `dartel serve allow` lets in the public key of a guest, and `dartel serve install` starts the host at every login
+- `dartel serve` hosts the shells of this machine for the remote mode in the background until `dartel serve stop`, `dartel serve allow` lets in the public key of a guest, and `dartel serve install` starts the host at every login, and the command palette starts and stops the host too
 - `dartel --help` lists the subcommands, `--help` after a subcommand prints its arguments, options, and exit status, and `dartel --version` prints the version
 - The kitty keyboard protocol
 - The left, the right, both, or neither Option key as Meta on macOS

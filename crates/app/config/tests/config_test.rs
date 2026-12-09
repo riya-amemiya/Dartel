@@ -11,7 +11,7 @@ use dartel_config::{
     Warning, active, expand, keep, load, save, toml,
 };
 
-const MACOS_SHORTCUTS: [&str; 35] = [
+const MACOS_SHORTCUTS: [&str; 37] = [
     "cmd+v",
     "cmd+c",
     "cmd+o",
@@ -47,8 +47,10 @@ const MACOS_SHORTCUTS: [&str; 35] = [
     "cmd+shift+x",
     "cmd+ctrl+f",
     "",
+    "",
+    "",
 ];
-const LINUX_SHORTCUTS: [&str; 35] = [
+const LINUX_SHORTCUTS: [&str; 37] = [
     "ctrl+shift+v",
     "ctrl+shift+c",
     "ctrl+shift+o",
@@ -84,11 +86,13 @@ const LINUX_SHORTCUTS: [&str; 35] = [
     "ctrl+shift+x",
     "ctrl+shift+f11",
     "",
+    "",
+    "",
 ];
 #[cfg(target_os = "macos")]
-const DEFAULT_SHORTCUTS: [&str; 35] = MACOS_SHORTCUTS;
+const DEFAULT_SHORTCUTS: [&str; 37] = MACOS_SHORTCUTS;
 #[cfg(not(target_os = "macos"))]
-const DEFAULT_SHORTCUTS: [&str; 35] = LINUX_SHORTCUTS;
+const DEFAULT_SHORTCUTS: [&str; 37] = LINUX_SHORTCUTS;
 
 const DOCUMENT: &str = "[interface]
 language = \"en\"
@@ -204,6 +208,8 @@ rerun-command = \"\"
 copy-mode = \"ctrl+shift+x\"
 fullscreen = \"ctrl+shift+f11\"
 secure-input = \"\"
+start-host = \"\"
+stop-host = \"\"
 ";
 
 fn portable() -> Keys {
@@ -304,7 +310,7 @@ fn longest_names() -> Vec<String> {
         .collect()
 }
 
-fn keys_document(shortcuts: &[&str; 35]) -> String {
+fn keys_document(shortcuts: &[&str; 37]) -> String {
     Action::ALL
         .into_iter()
         .zip(shortcuts)
@@ -2701,6 +2707,8 @@ fn action_names_are_the_keys_of_the_keys_table() {
             "copy-mode",
             "fullscreen",
             "secure-input",
+            "start-host",
+            "stop-host",
         ]
     );
 }
@@ -2752,6 +2760,32 @@ fn secure_input_reads_its_shortcut_from_the_keys_table() {
     assert_eq!(
         bound("[keys]\nsecure-input = \"ctrl+alt+s\"", Action::SecureInput),
         Some(chord(Modifiers::CTRL | Modifiers::ALT, Key::Character('s')))
+    );
+}
+
+#[test]
+fn start_host_has_no_default_shortcut() {
+    assert_eq!(Keys::default().get(Action::StartHost), None);
+}
+
+#[test]
+fn stop_host_has_no_default_shortcut() {
+    assert_eq!(Keys::default().get(Action::StopHost), None);
+}
+
+#[test]
+fn start_host_reads_its_shortcut_from_the_keys_table() {
+    assert_eq!(
+        bound("[keys]\nstart-host = \"ctrl+alt+h\"", Action::StartHost),
+        Some(chord(Modifiers::CTRL | Modifiers::ALT, Key::Character('h')))
+    );
+}
+
+#[test]
+fn stop_host_reads_its_shortcut_from_the_keys_table() {
+    assert_eq!(
+        bound("[keys]\nstop-host = \"ctrl+alt+j\"", Action::StopHost),
+        Some(chord(Modifiers::CTRL | Modifiers::ALT, Key::Character('j')))
     );
 }
 

@@ -14,6 +14,12 @@
   reply. `App::answer` clones handles, opens, selects, closes, and renames
   tabs, and does nothing that waits. `Signal` stays `Copy`, so a new request
   that needs the windows adds a `Call` variant, not data in `Signal`.
+- The start and the stop of the remote host from the window run on a
+  `dartel-host` thread that `hosting::spawn` starts, never on the UI thread,
+  and come back the same way, as `Call::Hosted` with the `WindowId` and
+  `Signal::Control`. The start runs `dartel serve` as a child and waits for
+  it, so the starter is the parent of the host and the window never holds
+  the host as a child.
 - A tab label and the window title show `Tab::heading`, which is
   `Tab::named` while `dartel title` or the prompt of a double click has set
   it and `Tab::title`, the title of the shell, otherwise. Both set it through

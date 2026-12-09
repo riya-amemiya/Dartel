@@ -110,7 +110,7 @@ Dartel/
 │   │           ├── app/          # winit handler, windows, and tabs
 │   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action
-│   │           │   ├── calls.rs  # Calls from the control socket
+│   │           │   ├── calls.rs  # Calls from the control socket and the outcome of the host thread
 │   │           │   ├── command_palette.rs # Command palette and the filter of output lines
 │   │           │   ├── context_menu.rs # Items of the context menu, its keys, clicks, and choices
 │   │           │   ├── copy_mode.rs # Copy mode, its caret, keys, and selection
@@ -131,6 +131,7 @@ Dartel/
 │   │           │   └── link.rs   # Listener and request threads, the lines of list
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log
 │   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, key, and serve
+│           ├── hosting.rs    # Start and stop of the remote host from the window on the dartel-host thread, the outcome and its notice
 │   │           ├── input/        # Key event to byte sequence encoding
 │   │           │   ├── mod.rs    # Choice of the encoding, Meta of a key, escaped paths of dropped files
 │   │           │   ├── kitty.rs  # Stroke of the kitty keyboard protocol from a key event

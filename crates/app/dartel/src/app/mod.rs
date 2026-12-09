@@ -39,6 +39,7 @@ use winit::window::{CursorIcon, Window};
 
 use self::copy_mode::CopyMode;
 use crate::control::{Call, Control};
+use crate::hosting::Job;
 use crate::reload::Reload;
 use crate::session::{Session, Signal};
 use crate::settings::Settings;
@@ -79,6 +80,7 @@ enum Request {
     Apply(Box<Config>),
     Zoom(f64),
     Settings,
+    Host(Job),
     #[cfg(target_os = "macos")]
     Quit,
     #[cfg(target_os = "macos")]

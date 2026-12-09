@@ -5,6 +5,7 @@ use winit::window::Fullscreen;
 
 use super::{CommandPalette, Mode, Request, Search, Source, Transfer, View};
 use crate::clipboard;
+use crate::hosting::Job;
 use crate::words::words;
 
 const TABS: [Action; 9] = [
@@ -179,6 +180,8 @@ impl View {
             Action::SecureInput => self.request = Some(Request::SecureInput),
             #[cfg(not(target_os = "macos"))]
             Action::SecureInput => {}
+            Action::StartHost => self.request = Some(Request::Host(Job::Start)),
+            Action::StopHost => self.request = Some(Request::Host(Job::Stop)),
         }
     }
 }
