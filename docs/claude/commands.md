@@ -117,6 +117,13 @@ to the file, and in a pipe the output is plain text:
 cargo run -p dartel -- grep [-i] [-F] [--] PATTERN [PATH...]
 ```
 
+Print the public key of this machine for the remote mode, and create
+`identity.key` in the directory of the state file first when it is missing:
+
+```sh
+cargo run -p dartel -- key
+```
+
 Drive the tabs of a running Dartel through its control socket, which opens
 only while `control.enabled` is on. A shell that Dartel starts has
 `DARTEL_SESSION` set to its tab id and, while the socket is open,
