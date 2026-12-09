@@ -284,7 +284,9 @@ it, so open the one whose work matches the change.
   visible output, because every such sentence is a report of the state of CI
   that nobody asked for. A reply to an order of
   silence is the work alone, and a sentence the maintainer rejected is not
-  sent again in another language or in other words. A question about why
+  sent again in another language or in other words. A reply speaks to the
+  maintainer directly and never names the maintainer in the third person by
+  a role, as this file does. A question about why
   the assistant did something, written in anger or not, is answered once,
   in the first reply, with the reason that the record of that moment shows,
   such as the brief sent to an agent or the command that was run, read
@@ -303,14 +305,29 @@ it, so open the one whose work matches the change.
   own branch, with the commits moved onto main and pushed to that branch,
   by a force push when the branch needs one, and a second pull request with
   the same work is never opened beside one that is still open, because the
-  one left behind is a leftover that nobody asked for. The assistant
+  one left behind is a leftover that nobody asked for. A pull request is
+  opened only when its change is whole and every case of it was tried here,
+  so that one push carries it, and nothing is pushed to it afterwards that
+  the maintainer did not order, except the repair of a conflict or of a
+  check that failed. A check, a hook, or a setting that the maintainer did
+  not name is not put into a pull request that the maintainer ordered for
+  something else. An operation that a hook or the permission check of the
+  tool refused is not tried again in another form, and what the refusal left
+  half done is not tidied by a commit, a revert, a branch switch, or any
+  other step that nobody ordered. The assistant
   subscribes to the activity of a pull request, or schedules a check-in for
   one, only when the maintainer orders that pull request to be watched. Do
   not ask what to do next while an item remains. A matter
   that only the maintainer can decide is never left as a remark that it
   needs an instruction. It is checked against the live state first, and if it
   still stands it is put as one question that says what was found, what each
-  choice does, and what the maintainer has to answer.
+  choice does, and what the maintainer has to answer. Such a question asks
+  only how an ordered piece of work is done. A choice that leaves the
+  ordered work undone, or does less of it, is never among its choices and is
+  never offered in a reply. A condition that the question or a reply names
+  is one that the maintainer stated in this conversation, in the
+  maintainer's words, and never a sentence that the assistant wrote, such as
+  a rule of a pull request or a note.
 - macOS is the first priority. A change keeps both CI targets passing.
 - Measure throughput before and after touching the hot paths, which are
   `Parser::ground`, `Parser::csi`, `Term::write_ascii`, `Term::write_chars`,
