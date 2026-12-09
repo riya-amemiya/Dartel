@@ -54,7 +54,6 @@ dartel-palette = { path = "crates/app/palette" }
 dartel-png = { path = "crates/image/codec/png" }
 dartel-pty = { path = "crates/terminal/pty" }
 dartel-record = { path = "crates/tools/record" }
-dartel-remote = { path = "crates/app/remote" }
 dartel-render = { path = "crates/app/render" }
 dartel-search = { path = "crates/terminal/search" }
 dartel-showkey = { path = "crates/tools/showkey" }

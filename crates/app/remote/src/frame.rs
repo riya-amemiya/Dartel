@@ -83,9 +83,8 @@ impl From<io::Error> for Error {
     }
 }
 
-fn text(body: &mut Vec<u8>, text: &str) {
-    body.extend_from_slice(&(text.len() as u32).to_le_bytes());
-    body.extend_from_slice(text.as_bytes());
+fn text(text: &str) -> Vec<u8> {
+    [&(text.len() as u32).to_le_bytes(), text.as_bytes()].concat()
 }
 
 impl Frame {
@@ -125,16 +124,20 @@ impl Frame {
                 Cow::Borrowed(bytes)
             }
             Frame::Kill { id } | Frame::Attached { id } => Cow::Owned(id.to_le_bytes().to_vec()),
-            Frame::Sessions(entries) => {
-                let mut body = (entries.len() as u32).to_le_bytes().to_vec();
-                for entry in entries {
-                    body.extend_from_slice(&entry.id.to_le_bytes());
-                    text(&mut body, &entry.title);
-                    body.push(u8::from(entry.attached));
-                    body.push(u8::from(entry.running));
-                }
-                Cow::Owned(body)
-            }
+            Frame::Sessions(entries) => Cow::Owned(
+                (entries.len() as u32)
+                    .to_le_bytes()
+                    .into_iter()
+                    .chain(entries.iter().flat_map(|entry| {
+                        [
+                            entry.id.to_le_bytes().as_slice(),
+                            &text(&entry.title),
+                            &[u8::from(entry.attached), u8::from(entry.running)],
+                        ]
+                        .concat()
+                    }))
+                    .collect(),
+            ),
             Frame::Exit { status } => Cow::Owned(status.to_le_bytes().to_vec()),
             Frame::Error(message) => Cow::Borrowed(message.as_bytes()),
         }
