@@ -72,6 +72,7 @@ memchr = "=2.8.3"
 muda = { version = "=0.22.0", default-features = false }
 regex = "=1.13.2"
 rustix = { version = "=1.1.6", features = ["process", "pty", "stdio", "system", "termios"] }
+snow = { version = "=0.10.3", default-features = false, features = ["std", "use-blake2", "use-chacha20poly1305", "use-curve25519", "use-getrandom"] }
 swash = "=0.2.10"
 umt_rust = "=0.8.0"
 unicode-width = "=0.2.3"

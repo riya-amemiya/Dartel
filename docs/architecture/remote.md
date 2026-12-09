@@ -2,19 +2,23 @@
 
 The remote mode lets a guest open a tab on a shell that runs on another
 machine, the host, with no relay server between them. `dartel-remote` holds
-its foundation: the frames that the two sides exchange in `frame` and the
-three key files in `keys`. The encrypted transport, the `dartel serve`
-process on the host, and the `dartel connect` tab on the guest arrive in later
-changes, and the transport adds the cryptography and the generation of a key
-pair. Until then the crate has no dependency outside the workspace and depends
-only on `dartel-base64`.
+its foundation: the frames that the two sides exchange in `frame`, the three
+key files in `keys`, and the encrypted connection between the two sides in
+`transport`. The `dartel serve` process on the host and the `dartel connect`
+tab on the guest arrive in later changes. The crate depends on
+`dartel-base64` and on `snow` 0.10.3, a Noise Protocol implementation built
+with BLAKE2s, ChaCha20-Poly1305, Curve25519, and the random numbers of the
+operating system, and nothing else outside the workspace.
 
 ## Frames
 
 `frame::write` writes one `Frame` to any `std::io::Write`, and `frame::read`
-reads one from any `std::io::Read`, so the frames can travel over a plain byte
-stream now and over the encrypted stream later. One frame is one kind byte, a
-little-endian `u32` length, and that many bytes of body.
+reads one from any `std::io::Read`, so the frames travel over a plain byte
+stream in the tests and over the encrypted stream of `transport` between the
+two machines. One frame is one kind byte, a little-endian `u32` length, and
+that many bytes of body. `frame::write` calls `flush` once after the body, so
+a writer that buffers, as the `Writer` of `transport` does, sends a frame as
+soon as it is whole.
 
 ```mermaid
 flowchart LR
@@ -100,8 +104,10 @@ line number of an error counts every line. A file that cannot be parsed gives
 a line without its key and `Extra` for text after it.
 
 - `read_identity` returns `None` when the file is missing, and
-  `write_identity` replaces it. This change writes an identity it is given,
-  and the change that brings the cryptography generates one.
+  `write_identity` replaces it. `Identity::generate`, which sits in
+  `transport` so that `keys` stays free of `snow`, makes a new key pair with
+  `Builder::generate_keypair` of `snow` for the Noise parameters of the
+  transport, so the file can be created on first use.
 - `read_authorized` returns `Authorized`, empty for a missing file, and
   `Authorized::contains` checks a guest key. `authorize` appends a key with
   its comment, in which control characters become spaces, and refuses a key
@@ -119,3 +125,125 @@ and renames it over the old file, as `keep` in `dartel-config` writes the
 state file. `authorize` and `remember` parse the old file first and keep its
 lines as they are, so a refused key or host, or a damaged file, leaves the old
 file in place and readable.
+
+## Transport
+
+`transport` encrypts the connection between a guest and a host with the Noise
+Protocol through `snow`. The parameters are `Noise_XX_25519_ChaChaPoly_BLAKE2s`,
+in `transport::PATTERN`. The guest is the initiator and the host is the
+responder. Both sides mix the prologue `dartel-remote 1`, in
+`transport::PROLOGUE`, into the handshake, so a peer of another version of the
+protocol fails the handshake instead of misreading the frames.
+
+`connect` runs the handshake for the guest on a connected `TcpStream` with its
+`Identity`, and returns a `Channel` with the static public key that the host
+proved. It sends no application data, so the caller compares that key with
+`known-hosts.txt` before it writes a frame. `accept` runs the handshake for the
+host, learns the static public key of the guest from the third message, and
+asks the `allowed` function of the caller about it. The host then sends one
+encrypted verdict, accepted or refused, and `connect` reads it before it
+returns.
+
+```mermaid
+sequenceDiagram
+    participant Guest
+    participant Host
+    Guest->>Host: e
+    Host-->>Guest: e, ee, s, es
+    Guest->>Host: s, se
+    Note over Host: allowed(guest key)
+    Host-->>Guest: verdict, accepted or refused
+    alt accepted
+        Note over Guest,Host: Channel::split on each side
+        Guest->>Host: Writer of the guest to Reader of the host
+        Host-->>Guest: Writer of the host to Reader of the guest
+    else refused
+        Note over Host: closes the connection
+    end
+```
+
+### Messages on the wire
+
+Every message, of the handshake and of the transport, is a little-endian
+`u16` length and that many bytes of a Noise message. A Noise message is at most
+65535 bytes, `transport::MESSAGE`, including its 16-byte tag, so the length
+always fits and a read never needs more than one buffer of that size.
+
+| Message | Sender | Bytes after the length |
+| --- | --- | --- |
+| first of the handshake | guest | 32, the ephemeral key |
+| second of the handshake | host | 96, the ephemeral key, the encrypted static key with its tag, and the tag of the empty payload |
+| third of the handshake | guest | 64, the encrypted static key with its tag and the tag of the empty payload |
+| verdict | host | 17, one encrypted byte, `1` for accepted and `0` for refused, and its tag |
+| transport | both | 17 to 65535, up to 65519 bytes of the stream and the tag |
+
+The handshake messages carry empty payloads, so each step has one size. A
+length above that size is refused before any byte of the message is read, so
+nothing is allocated from a length that the peer sends.
+
+### Nonces and the split halves
+
+After the handshake the channel holds the `StatelessTransportState` of `snow`
+behind an `Arc`, which keeps no nonce of its own, and the counters live in the
+halves. The verdict is the message of nonce 0 from the host to the guest, so
+the `Writer` of the host and the `Reader` of the guest start at 1, and the
+other direction starts at 0. `Channel::split` returns a `Reader`, which
+implements `std::io::Read`, and a `Writer`, which implements
+`std::io::Write`, on two handles of the same socket, so one thread reads and
+another writes, and `frame::read` and `frame::write` work on them unchanged.
+Each half counts its own direction, so a nonce is never used twice, and a
+counter that reaches `u64::MAX`, the value that Noise reserves, gives
+`Exhausted` instead of wrapping.
+
+The `Writer` buffers up to 65519 bytes, the payload of one message. A write
+that fills the buffer sends it as one message, and `flush` sends the rest.
+`frame::write` writes the header and the body and flushes once, so a frame of
+up to 65514 bytes of body travels as one message, with 18 bytes of overhead,
+one encryption, and one write to the socket, and a longer frame is split
+across as many full messages as it needs. The cost is one copy of the frame
+into the buffer of the `Writer`. `Writer::shutdown` flushes and then shuts down
+the write side of the socket, and the peer still writes back.
+
+The `Reader` decrypts one whole message at a time into its buffer and hands it
+out across as many reads as the caller makes, so a short read leaves the rest
+of the message for the next one. A stream that ends right before the length
+of a message reads as `Ok(0)`, the end of the stream, and one that ends inside
+the length or the message is `Truncated`.
+
+### Deadline
+
+`connect` and `accept` give the whole handshake and the verdict 10 seconds,
+`transport::DEADLINE`, the timeout that the control socket gives a request.
+Before each read and each write the read or write timeout of the socket is set
+to the time left, so a peer that sends one byte at a time does not stretch the
+deadline. Both timeouts are cleared before the `Channel` is returned.
+`connect_within` and `accept_within` take the deadline as an argument, which
+the tests use with a short one.
+
+### Errors
+
+`transport::Error` tells each fault apart.
+
+| Error | Meaning |
+| --- | --- |
+| `Timeout` | the peer did not finish the handshake or the verdict within the deadline |
+| `Closed` | the peer closed or reset the connection during the handshake or before the verdict |
+| `Oversized` | a handshake message or the verdict is longer than its step, with the length |
+| `Malformed` | a handshake message or the verdict is shorter than its step, or the verdict is neither `0` nor `1` |
+| `Unverified` | a handshake message or the verdict fails to decrypt, so the peer speaks another version or the bytes were changed |
+| `Refused` | the guest learns that the host does not authorize its key, and the error carries nothing else |
+| `Unauthorized` | the host refused a guest, with the public key of that guest so it can be logged |
+| `Truncated` | the stream ended inside a transport message |
+| `Decrypt` | a transport message fails to decrypt |
+| `Broken` | the channel failed before |
+| `Exhausted` | a nonce counter reached `u64::MAX` |
+| `Io` and `Noise` | any other failure of the socket or of `snow` |
+
+The `Reader` and the `Writer` return these errors inside a `std::io::Error` of
+kind `InvalidData`, which `frame::read` and `frame::write` pass on as
+`frame::Error::Io`. Any failure of a read or a write after the handshake,
+`Decrypt` among them, marks the channel as broken for both halves, so every
+later read or write gives `Broken` instead of going on with nonces that no
+longer match the peer. No error message and no `Debug` form holds a secret
+key or decrypted bytes: `Channel`, `Reader`, and `Writer` print only their
+names.
