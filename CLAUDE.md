@@ -253,7 +253,13 @@ it, so open the one whose work matches the change.
   speaker uses in conversation, so a phrase made up to fit a sentence
   ending, such as a noun put after a clause only to close it, is not
   written. A number in a reply is written in digits, such as 0 or 3, and
-  never as a kanji numeral. A design that leaves an item out of its scope states,
+  never as a kanji numeral. The kanji U+96F6 and the word of U+5F53 and
+  U+4EBA never appear in a reply, in any word, quote, or inline code, except
+  in a part that starts with three backticks and ends at the next three
+  backticks or at the end of the reply. `.claude/hooks/reply-words.sh`
+  blocks a reply for exactly those, so every reply it blocks breaks this
+  sentence. A hook that blocks a reply on a guess, such as whether a message
+  asks something, is not kept. A design that leaves an item out of its scope states,
   for each item, why it is left out and what including it would take, so
   the maintainer can decide on it. A
   reply is written only when the last message of the maintainer holds a
@@ -267,6 +273,11 @@ it, so open the one whose work matches the change.
   so the tool calls that stop it are the whole reply, and no sentence says
   afterwards that it is stopped, also when the maintainer seems to believe
   that it still runs, because the output of those calls already shows it.
+  An order that asks for something only on a condition, such as evidence if
+  the assistant claims a thing or a reason if it disagrees, asks nothing
+  while the condition does not hold, so it gets no reply text. A reply never
+  claims that a prevention or an ordered change cannot be made, and the work
+  for it is done in the same turn instead.
   Progress
   and completion reports,
   the state of CI or of a pull request and the news that one was opened or
