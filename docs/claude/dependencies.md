@@ -11,6 +11,7 @@
 | `muda` | macOS menu bar, a dependency of the `dartel` crate on macOS only |
 | `regex` | URL detection in scrollback |
 | `rustix` | PTY, termios, and process calls |
+| `snow` | Noise XX handshake and transport encryption of the remote mode, in `dartel-remote` |
 | `swash` | Glyph rasterization and ligature shaping |
 | `umt_rust` | Hex color parsing for OSC sequences and settings, base64 decoding for OSC 52, whose query replies `dartel-base64` encodes, and in `dartel-config` the suggestions of close names, the closest installed font, and contrast ratios |
 | `unicode-width` | Character cell width |
