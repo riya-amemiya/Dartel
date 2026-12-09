@@ -5,15 +5,16 @@ machine, the host, with no relay server between them. `dartel-remote` holds
 its foundation: the frames that the two sides exchange in `frame`, the three
 key files in `keys`, the encrypted connection between the two sides in
 `transport`, the steps of the guest in `client`, the `dartel key` subcommand
-in `identity`, and the sessions of the host in `server`. The `dartel connect`
-tab on the guest is described under [Guest](#guest), and the server library
-is described under [Server](#server), while the `dartel serve` subcommand that
-runs it arrives in a later change. The crate depends on `dartel-base64`, on
-`dartel-pty`, `dartel-term`, and `dartel-vt` for the sessions of the host, and
-on `snow` 0.10.3, a Noise Protocol implementation built with BLAKE2s,
+in `identity`, the sessions of the host in `server`, the `dartel serve`
+subcommand in `serve`, and the files of its start at login in `autostart`.
+The `dartel connect` tab on the guest is described under [Guest](#guest), the
+server library under [Server](#server), and the process that runs it under
+[dartel serve](#dartel-serve). The crate depends on `dartel-base64`, on
+`dartel-pty`, `dartel-term`, and `dartel-vt` for the sessions of the host, on
+`snow` 0.10.3, a Noise Protocol implementation built with BLAKE2s,
 ChaCha20-Poly1305, Curve25519, and the random numbers of the operating system,
-and nothing else outside the workspace. It does not depend on the window or
-the GPU.
+and on `rustix` for the user id that `launchctl` takes, and nothing else
+outside the workspace. It does not depend on the window or the GPU.
 
 ## Frames
 
@@ -598,3 +599,134 @@ as closed and takes every session out of it, shuts down every socket in the
 map of connections, which ends the thread of each connection, and sends
 `SIGHUP` to every shell. The listener closes when `run` returns. An `Open`
 that comes after the table is closed gets `Error`.
+
+## dartel serve
+
+`serve` turns the server library into the `dartel serve` subcommand, and
+`main.rs` only reads the environment, the settings, and the locations and
+calls in. `serve::parse` takes the words after `serve`: none is
+`Action::Start`, `--foreground` `Action::Foreground`, `stop` `Action::Stop`,
+`install` `Action::Install`, and `allow KEY [NAME]` `Action::Allow` with the
+parsed `PublicKey`. A key that does not parse gives `Refusal::Key` with its
+`Reason`, which the binary prints with status 1, and any other words give
+`Refusal::Usage`, which prints the usage with status 2. `serve::settings` is
+the one place that builds `server::Settings`, with `authorized-keys.txt` of the
+directory, the scrollback of the settings, the login shell,
+`server::HANDSHAKES`, and `transport::ALIVE` and `transport::SILENCE`.
+
+Every file of the subcommand sits in the directory of the key files, the
+parent of `Locations::state`.
+
+```mermaid
+flowchart TD
+    start["dartel serve"] -->|status on serve.sock| check{"a host answers?"}
+    check -->|yes| already["prints a host already listens on ADDRESS, status 0"]
+    check -->|no| spawn["spawns dartel serve --foreground in its own process group"]
+    spawn --> foreground["foreground: probe serve.sock, identity::load, bind remote.bind:remote.port, bind serve.sock"]
+    foreground -->|first line on the stdout pipe| ready["the starter prints the line, status 0"]
+    foreground -->|exits without a line| failed["the starter prints the first line of its stderr pipe, status 1"]
+    foreground --> run["Server::run on the main thread, dartel-serve thread on serve.sock"]
+    stop["dartel serve stop"] -->|stop on serve.sock| run
+    run -->|Stopper::stop, run returns| gone["removes serve.sock, answers stopped, exits"]
+```
+
+### The control socket
+
+The foreground host listens on the Unix socket `serve.sock`. It creates the
+directory with mode `0700` when it is missing and sets that mode on it, binds
+the socket, and sets the socket to mode `0600`, as the reload socket does, so
+only the owner reaches it. A request is one line, `status` or `stop`, and the
+answer is one line. `status` gets the address that the host listens on, such
+as `0.0.0.0:7422`. `stop` hands the connection to the main thread and calls
+`Stopper::stop`. When `Server::run` returns, which ends every connection and
+sends `SIGHUP` to every shell, the main thread removes `serve.sock`, answers
+`stopped`, and the process exits. Any other line closes the connection without
+an answer. A thread named `dartel-serve` takes the connections, so a request
+never waits for the server.
+
+`serve::running` and `serve::stop` connect to the socket first. A connection
+that succeeds means a host runs. A missing file means none runs. A file that is
+not a socket is refused with `Error::NotSocket` and left in place, because
+Dartel did not make it. A socket that refuses the connection belongs to a host
+that ended without removing it, after a `SIGKILL` or a reboot, and is removed
+as stale, the way `reload::notify` removes a reload socket that refuses.
+
+### The foreground host
+
+`serve::foreground` calls `prepare`, which answers `Start::Running` with the
+address of a running host, or loads the identity with `identity::load`, binds
+the `TcpListener` on `remote.bind` and `remote.port`, builds the `Server` and
+its `Stopper`, and binds `serve.sock`, in that order, so a damaged identity or
+a port in use leaves no socket behind. `foreground` then prints
+`the host listens on ADDRESS`, or `a host already listens on ADDRESS` for a
+running host with status 0, so a second foreground host, a start at login
+while a host runs, and two starts at the same moment all end quietly. A line
+that cannot be written removes the socket before the error returns.
+
+### The start in the background
+
+`serve::start` checks the socket, and a running host prints
+`a host already listens on ADDRESS` without a spawn. Otherwise it spawns the
+command that `main.rs` builds, the running executable with
+`serve --foreground`, with standard input on the null device, standard output
+and standard error on pipes, and `CommandExt::process_group(0)`, so the host
+leads a process group of its own. A thread reads the first line of the
+standard output, and the start waits for it for 10 seconds, `serve::START`.
+The foreground host prints that line only after both sockets are bound, so the
+start returns once the host really listens, and prints the line. A host that
+exits without a line, such as for a port in use, gives `Error::Failed` with the
+first line of its standard error, with its `dartel: ` prefix removed, and a
+host that stays silent past the deadline is killed and reaped and gives
+`Error::Timeout`. `start_within` takes the deadline as an argument for the
+tests. The starter then exits and drops the read ends of both pipes. The host
+writes nothing more to standard output, and the standard library ignores
+`SIGPIPE`, so a later write to standard error fails without a signal, and the
+binary writes its last error with `writeln!` instead of `eprintln!`, which
+would panic.
+
+A closed terminal does not end the host. When the terminal or the window
+closes, the kernel sends `SIGHUP` to the controlling process of the session
+and to the foreground process group of the terminal, and the window sends it
+to the process group of its shell. The host keeps the session of the shell
+that started it but leads a background process group of its own that the shell
+does not know as a job, so neither signal reaches it. A process group that
+loses its parent gets `SIGHUP` only when a member is stopped, and the host is
+never stopped. A check on Linux started `dartel serve` inside a pseudo terminal
+of `script`, killed `script`, and saw the shell in the terminal end with
+`SIGHUP` while the host kept listening. `setsid` would leave the session as
+well, but a process group leader cannot call it, and calling it in the child
+before `exec` needs `pre_exec`, which is `unsafe`.
+
+### allow and install
+
+`serve::allow` calls `keys::authorize` with the name as the comment and prints
+`NAME may connect from now on`, or `the key may connect from now on` without a
+name, never the key. The server reads `authorized-keys.txt` again for every
+connection, so the running host needs no signal.
+
+`autostart` holds the start at login as pure functions. `plist` is the text
+of the LaunchAgent `com.tokidux.dartel.serve` that runs the executable with
+`serve --foreground` at load, with `&`, `<`, and `>` of the path escaped, and
+`agent` its path under `~/Library/LaunchAgents`. `unit` is the text of the
+systemd user unit `dartel-serve.service`, whose `ExecStart` quotes the path and
+escapes `\`, `"`, `%`, and `$` for systemd, and `user_unit` its path under
+`$XDG_CONFIG_HOME/systemd/user`, or `~/.config/systemd/user` when the variable
+is unset, empty, or relative. Both take the home directory and the value of
+the variable as arguments. `launchctl` returns `launchctl bootout gui/UID FILE`,
+whose failure is ignored because no agent may be loaded yet, and
+`launchctl bootstrap gui/UID FILE`, and `systemctl` returns
+`systemctl --user daemon-reload` and
+`systemctl --user enable --now dartel-serve.service`. `plan` picks the macOS or
+the Linux variant with `cfg`. `install` writes the file, creating its
+directories, runs each step through the runner it takes, which `main.rs` backs
+with `std::process::Command`, stops at the first required step that fails,
+and prints `the host starts at login from FILE`.
+
+```mermaid
+flowchart LR
+    install["dartel serve install"] --> plan["autostart::plan"]
+    plan -->|macOS| plist["~/Library/LaunchAgents/com.tokidux.dartel.serve.plist"] --> launchctl["launchctl bootout, then bootstrap gui/UID"]
+    plan -->|Linux| unit["systemd/user/dartel-serve.service"] --> systemctl["systemctl --user daemon-reload, then enable --now"]
+    launchctl --> login["dartel serve --foreground at every login"]
+    systemctl --> login
+```

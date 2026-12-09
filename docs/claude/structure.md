@@ -47,20 +47,24 @@ Dartel/
 │   │   │   │   └── lib.rs        # Record of use, filtering, and ranking, output line filter
 │   │   │   └── tests/
 │   │   │       └── palette_test.rs
-│   │   ├── remote/               # dartel-remote, the frames, the key files, the encrypted transport, the guest steps, and the server of the remote mode, depends on dartel-base64, dartel-pty, dartel-term, dartel-vt, and snow, Unix only
+│   │   ├── remote/               # dartel-remote, the frames, the key files, the encrypted transport, the guest steps, the server of the remote mode, and the serve subcommand, depends on dartel-base64, dartel-pty, dartel-term, dartel-vt, rustix, and snow, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Modules
+│   │   │   │   ├── autostart.rs  # The LaunchAgent plist and the systemd user unit of serve install, their paths, the launchctl and systemctl commands, and their run
 │   │   │   │   ├── client.rs     # Guest steps, the connect with its deadline and silence timeout, the identity and the key check of the host, the list, the menu and the key of a choice, Open or Attach, the frames of a running session with Alive skipped, and the Alive of the guest
 │   │   │   │   ├── frame.rs      # Frames, their wire format and limit, the errors of a read
 │   │   │   │   ├── identity.rs   # Reading or creating identity.key for the key and connect subcommands, and the key subcommand, which prints its public key
 │   │   │   │   ├── keys.rs       # Public and secret keys, identity, authorized-keys, and known-hosts files, the atomic write with modes 0700 and 0600
+│   │   │   │   ├── serve.rs      # The serve subcommand, its argument parsing, the settings of the server, serve.sock with its requests, answers, and stale file, the foreground host, the background start, stop, allow, and the lines they print
 │   │   │   │   ├── server.rs     # Host side, the accept loop with its handshake limit, the thread of each connection with its Alive keeper and silence timeout, the session table, the PTY threads of each session, attach with a snapshot, stop
 │   │   │   │   └── transport.rs  # Generation of an identity, the Noise XX handshake with its deadline and verdict, the encrypted Channel and its Reader and Writer, the Alive period and the silence timeout of both sides
 │   │   │   └── tests/
+│   │   │       ├── autostart_test.rs
 │   │   │       ├── client_test.rs
 │   │   │       ├── frame_test.rs
 │   │   │       ├── identity_test.rs
 │   │   │       ├── keys_test.rs
+│   │   │       ├── serve_test.rs
 │   │   │       ├── server_test.rs
 │   │   │       └── transport_test.rs
 │   │   ├── font/                 # dartel-font, system fonts, fallback, shaping, and rasterization
@@ -102,7 +106,7 @@ Dartel/
 │   │       ├── skill/
 │   │       │   └── SKILL.md      # Claude Code skill on the dartel subcommands, embedded in the binary
 │   │       └── src/
-│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, key, and control subcommands, font scan and event loop start
+│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, key, serve, and control subcommands, font scan and event loop start
 │   │           ├── app/          # winit handler, windows, and tabs
 │   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action
@@ -126,7 +130,7 @@ Dartel/
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   └── link.rs   # Listener and request threads, the lines of list
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log
-│   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, and key
+│   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, key, and serve
 │   │           ├── input/        # Key event to byte sequence encoding
 │   │           │   ├── mod.rs    # Choice of the encoding, Meta of a key, escaped paths of dropped files
 │   │           │   ├── kitty.rs  # Stroke of the kitty keyboard protocol from a key event

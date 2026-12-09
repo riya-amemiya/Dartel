@@ -757,6 +757,7 @@ dependencies = [
  "dartel-pty",
  "dartel-term",
  "dartel-vt",
+ "rustix 1.1.6",
  "snow",
 ]
 
