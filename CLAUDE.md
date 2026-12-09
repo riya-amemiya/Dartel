@@ -182,7 +182,11 @@ it, so open the one whose work matches the change.
   `identity::load` and `identity::show` against scratch directories under the temporary directory
   and a `Vec<u8>` writer, refuses the write of `identity.key` by putting a
   directory where its temporary file goes, and refuses the output with a
-  writer in the test file that fails.
+  writer in the test file that fails. `server_test.rs` runs `Server::run` on a
+  loopback listener on port 0 with `/bin/sh` as the shell and a scratch
+  authorized-keys file, drives it with guests of `transport::connect`, and
+  gates the shell with FIFOs that `mkfifo` makes, so a query or an exit
+  happens only after the guest has detached.
 - `dartel-color` has no test file. `term_test.rs` checks the palette and the
   color specifications of OSC sequences through `Term`, and `config_test.rs`
   the colors of the settings.

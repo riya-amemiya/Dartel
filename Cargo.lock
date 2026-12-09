@@ -754,6 +754,9 @@ name = "dartel-remote"
 version = "0.8.0"
 dependencies = [
  "dartel-base64",
+ "dartel-pty",
+ "dartel-term",
+ "dartel-vt",
  "snow",
 ]
 
