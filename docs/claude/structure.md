@@ -53,7 +53,7 @@ Dartel/
 │   │   │   │   ├── frame.rs      # Frames, their wire format and limit, the errors of a read
 │   │   │   │   ├── keys.rs       # Public and secret keys, identity, authorized-keys, and known-hosts files, the atomic write with modes 0700 and 0600
 │   │   │   │   ├── transport.rs  # Generation of an identity, the Noise XX handshake with its deadline and verdict, the encrypted Channel and its Reader and Writer
-│   │   │   │   └── server.rs     # Host side, the accept loop with its handshake limit, the thread of each connection, the session table, the PTY threads of each session, attach with a snapshot, stop
+│   │   │   │   └── server.rs     # Host side, the accept loop with its handshake limit, the thread of each connection with its Alive keeper and silence timeout, the session table, the PTY threads of each session, attach with a snapshot, stop
 │   │   │   └── tests/
 │   │   │       ├── frame_test.rs
 │   │   │       ├── keys_test.rs

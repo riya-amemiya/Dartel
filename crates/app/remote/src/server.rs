@@ -5,9 +5,10 @@ use std::mem;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 use dartel_pty::{Exit, Foreground, Leader, Pty, Size, login_shell, program};
 use dartel_term::Term;
@@ -15,9 +16,11 @@ use dartel_vt::Parser;
 
 use crate::frame::{self, Entry, Frame, LIMIT};
 use crate::keys::{Authorized, Identity, PublicKey};
-use crate::transport::{self, Writer};
+use crate::transport::{self, Channel, Writer};
 
 pub const HANDSHAKES: usize = 16;
+pub const ALIVE: Duration = Duration::from_secs(5);
+pub const SILENCE: Duration = Duration::from_secs(15);
 
 const READ_BUFFER: usize = 65514;
 
@@ -27,6 +30,8 @@ pub struct Settings {
     pub scrollback: usize,
     pub shell: Option<PathBuf>,
     pub handshakes: usize,
+    pub alive: Duration,
+    pub silence: Duration,
 }
 
 pub struct Server {
@@ -74,6 +79,7 @@ struct Screen {
 struct Link {
     id: u64,
     writer: Mutex<Writer>,
+    stream: TcpStream,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -196,12 +202,39 @@ impl Host {
     fn connection(&self, id: u64, stream: TcpStream) {
         let accepted = transport::accept(stream, &self.identity, |key| self.allows(key));
         self.pending.fetch_sub(1, Ordering::AcqRel);
-        if let Ok((channel, _)) = accepted {
-            let (mut reader, writer) = channel.split();
-            let link = Arc::new(Link {
-                id,
-                writer: Mutex::new(writer),
+        let spare = lock(&self.streams).get(&id).map(TcpStream::try_clone);
+        if let (Ok((channel, _)), Some(Ok(spare))) = (accepted, spare) {
+            self.converse(id, channel, spare);
+        }
+        if let Some(stream) = lock(&self.streams).remove(&id) {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+    }
+
+    fn converse(&self, id: u64, channel: Channel, stream: TcpStream) {
+        let silence = Some(self.settings.silence);
+        if stream
+            .set_read_timeout(silence)
+            .and_then(|()| stream.set_write_timeout(silence))
+            .is_err()
+        {
+            return;
+        }
+        let (mut reader, writer) = channel.split();
+        let link = Arc::new(Link {
+            id,
+            writer: Mutex::new(writer),
+            stream,
+        });
+        let (_beat, quiet) = mpsc::channel::<()>();
+        let keeper = thread::Builder::new()
+            .name("dartel-remote-alive".into())
+            .spawn({
+                let link = Arc::clone(&link);
+                let alive = self.settings.alive;
+                move || link.keep(&quiet, alive)
             });
+        if keeper.is_ok() {
             let mut current = None;
             while let Ok(request) = frame::read(&mut reader) {
                 if self.handle(&link, &mut current, request).is_err() {
@@ -210,7 +243,7 @@ impl Host {
             }
             release(&mut current, &link);
         }
-        lock(&self.streams).remove(&id);
+        link.close();
     }
 
     fn handle(
@@ -253,6 +286,7 @@ impl Host {
                 release(current, link);
                 Ok(())
             }
+            Frame::Alive => Ok(()),
             Frame::Kill { id } => match self.find(id) {
                 Some(session) => {
                     session.hangup();
@@ -334,6 +368,19 @@ fn attach(
 impl Link {
     fn send(&self, frame: &Frame) -> Result<(), frame::Error> {
         frame::write(&mut *lock(&self.writer), frame)
+    }
+
+    fn close(&self) {
+        let _ = self.stream.shutdown(Shutdown::Both);
+    }
+
+    fn keep(&self, quiet: &Receiver<()>, alive: Duration) {
+        while let Err(RecvTimeoutError::Timeout) = quiet.recv_timeout(alive) {
+            if self.send(&Frame::Alive).is_err() {
+                self.close();
+                break;
+            }
+        }
     }
 }
 
@@ -425,6 +472,7 @@ impl Session {
                 if frame::write(&mut *writer, &Frame::Output(buffer[..count].to_vec())).is_err() {
                     drop(writer);
                     self.release(&link);
+                    link.close();
                 }
             } else {
                 drop(screen);
