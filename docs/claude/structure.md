@@ -5,6 +5,11 @@ Dartel/
 ├── Cargo.toml                # Workspace manifest, pinned dependencies, lint table
 ├── rustfmt.toml              # Formatting options that stable rustfmt accepts
 ├── .mergify.yml              # Merge protection and merge queue rules
+├── .claude/
+│   ├── settings.json         # Hooks of Claude Code for this repository
+│   └── hooks/
+│       ├── reply-words.sh    # Stop hook that blocks a reply holding a word of reply-words.jq
+│       └── reply-words.jq    # The words that CLAUDE.md keeps out of a reply, found outside code blocks
 ├── crates/
 │   ├── app/                  # Settings, the control socket protocol, the command palette, the remote mode, fonts, the GPU renderer, and the binary
 │   │   ├── config/               # dartel-config, the settings
