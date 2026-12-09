@@ -49,6 +49,11 @@ flowchart LR
   the check of the blue dot, holds or the alternate screen is active, so a
   program that holds the terminal without shell integration and without the
   alternate screen never gets the command line typed into it.
+- Start Remote Host and Stop Remote Host are always listed, because no entry
+  of the palette depends on state: `Usage::choices` filters only by the
+  query and by the platform. They set `Request::Host`, and
+  [dartel serve](remote.md#the-window) describes the thread that runs them
+  and the notice that shows the result.
 - `Scene::compose_sticky` draws the text of `Term::sticky_line` on the first
   line, on the tinted band of the palette with a faint rule under it, before
   the scroll position bar. `redraw` reads it only while the view is scrolled

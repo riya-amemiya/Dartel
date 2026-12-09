@@ -22,7 +22,7 @@ const HELD: [(Modifiers, Held); 4] = [
     (Modifiers::SHIFT, Held::SHIFT),
     (Modifiers::ALT, Held::ALT),
 ];
-const SHELL: [Option<Action>; 9] = [
+const SHELL: [Option<Action>; 12] = [
     Some(Action::NewWindow),
     Some(Action::NewTab),
     None,
@@ -32,6 +32,9 @@ const SHELL: [Option<Action>; 9] = [
     None,
     Some(Action::SaveSettings),
     Some(Action::LoadSettings),
+    None,
+    Some(Action::StartHost),
+    Some(Action::StopHost),
 ];
 const EDIT: [Option<Action>; 7] = [
     Some(Action::Copy),

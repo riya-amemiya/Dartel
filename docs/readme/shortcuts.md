@@ -25,6 +25,7 @@
 | Open the settings window | Command+, | Ctrl+Shift+, | `settings` |
 | Open or close the command palette | Command+Shift+P | Ctrl+Shift+P | `command-palette` |
 | Turn Secure Keyboard Entry on or off, on macOS only | None | None | `secure-input` |
+| Start or stop the host of the [remote mode](remote.md), as `dartel serve` and `dartel serve stop` do | None | None | `start-host`, `stop-host` |
 | Open the link, URL, or path under the pointer | Command+click | Ctrl+Shift+click | |
 | Select a rectangle | Option+drag | Alt+drag | |
 | Paste the primary selection | None | Middle click | |

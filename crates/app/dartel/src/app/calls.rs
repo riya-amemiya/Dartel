@@ -5,6 +5,8 @@ use winit::event_loop::ActiveEventLoop;
 
 use super::App;
 use crate::control::{Call, Control, Entry, Tabs};
+use crate::hosting;
+use crate::words::words;
 
 pub(super) fn named(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| field(text))
@@ -64,6 +66,17 @@ impl App {
                         self.views[window].rename(index, named(&text));
                     }
                     let _ = reply.send(found.map(|_| ()));
+                }
+                Call::Hosted(window, outcome) => {
+                    if let Some(index) = self
+                        .views
+                        .iter()
+                        .position(|view| view.window.id() == window)
+                        .or_else(|| self.near(None).ok())
+                    {
+                        let view = &mut self.views[index];
+                        view.notify(hosting::text(&outcome, words(view.config.language)));
+                    }
                 }
             }
         }

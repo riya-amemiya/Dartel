@@ -163,7 +163,10 @@ it, so open the one whose work matches the change.
   without a foreground for a remote session, the key of an input that
   chooses a remote session, the `Alive` that `wait` writes when it is due
   into a `Vec<u8>` or a writer that fails, and the line that `report`
-  starts.
+  starts. `hosting.rs` unit-tests the outcome that the start and the stop
+  of the remote host read from a line, a starter, or `serve.sock` in a
+  scratch directory, the thread that hands it over, and its notice in both
+  languages.
   `skill.rs` unit-tests the path of the skill file under a
   home directory, the export into missing directories, over an existing
   file, and to a destination that cannot be created, the refusal of a

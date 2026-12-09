@@ -3,6 +3,7 @@ mod clipboard;
 mod control;
 mod crash;
 mod help;
+mod hosting;
 mod input;
 #[cfg(target_os = "macos")]
 mod menu;

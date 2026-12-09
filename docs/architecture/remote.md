@@ -697,6 +697,48 @@ of `script`, killed `script`, and saw the shell in the terminal end with
 well, but a process group leader cannot call it, and calling it in the child
 before `exec` needs `pre_exec`, which is `unsafe`.
 
+### The window
+
+The command palette and the Shell menu of macOS have Start Remote Host and
+Stop Remote Host, the actions `start-host` and `stop-host`, without a default
+shortcut. Each sets `Request::Host` with a `hosting::Job`, and `App::host`
+starts a thread named `dartel-host`, so the event loop never waits for the
+host. The start runs the executable of the window as `dartel serve` with
+`Command::output` and waits for it to exit, and the stop calls `serve::stop`
+with the directory of the state file. The starter, not the window, is the
+parent of the host, so the host is reparented when the starter exits and the
+window neither holds the child nor leaves a zombie after the host stops. The
+host leads its own process group as with `dartel serve` in a terminal, so it
+outlives the window.
+
+```mermaid
+sequenceDiagram
+    participant UI as UI thread
+    participant Host as dartel-host thread
+    participant Starter as dartel serve
+    UI->>Host: hosting::spawn with the Job
+    alt start
+        Host->>Starter: Command::output
+        Starter-->>Host: the line or the error on standard error
+    else stop
+        Host->>Host: serve::stop on serve.sock
+    end
+    Host->>UI: Call::Hosted with the WindowId and the Outcome, Signal::Control
+    UI->>UI: App::answer, View::notify
+```
+
+`hosting::read` turns the line into an `Outcome` by the text that
+`serve::listening`, `serve::already`, `serve::STOPPED`, and `serve::IDLE`
+give, and any other line or error becomes `Outcome::Failed` with the first
+line of standard error without its `dartel: ` prefix. The thread sends
+`Call::Hosted` on the channel of the control socket calls and
+`Signal::Control`, which keeps `Signal` `Copy`, and `App::answer` shows
+`hosting::text` as the notice of the window that asked, or of the window
+used last when that one closed. The address, a running host, a stopped host,
+and no host read in the language of the settings from `Words`, and a failure
+stays in English after `the host could not be started: ` or
+`the host could not be stopped: `.
+
 ### allow and install
 
 `serve::allow` calls `keys::authorize` with the name as the comment and prints

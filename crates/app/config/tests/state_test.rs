@@ -155,7 +155,7 @@ fn alternative() -> Keys {
     let mut keys = Keys::default();
     for (action, character) in Action::ALL
         .into_iter()
-        .zip("abcdefghijklmnopqrstuvwxyz012345678".chars())
+        .zip("abcdefghijklmnopqrstuvwxyz0123456789,".chars())
     {
         keys.set(
             action,
@@ -262,6 +262,14 @@ fn released(config: Config) -> Config {
     keys.set(
         Action::SecureInput,
         Config::upgraded().keys.get(Action::SecureInput),
+    );
+    keys.set(
+        Action::StartHost,
+        Config::upgraded().keys.get(Action::StartHost),
+    );
+    keys.set(
+        Action::StopHost,
+        Config::upgraded().keys.get(Action::StopHost),
     );
     Config {
         option_as_meta: Config::upgraded().option_as_meta,
@@ -1473,12 +1481,12 @@ fn decode_leaves_an_action_without_a_record_unbound_when_another_holds_its_upgra
 }
 
 #[test]
-fn encode_writes_the_fullscreen_shortcut_in_the_shortcut_record_before_the_last() {
+fn encode_writes_the_fullscreen_shortcut_in_the_fourth_shortcut_record_from_the_end() {
     assert_eq!(
         records(&custom().encode())
             .iter()
             .filter(|(id, _)| *id == SHORTCUT)
-            .nth_back(1),
+            .nth_back(3),
         Some(&(SHORTCUT, b"\x087fullscreen".to_vec()))
     );
 }
@@ -1516,11 +1524,12 @@ fn decode_gives_fullscreen_its_upgrade_shortcut_for_a_record_with_a_key_that_is_
 }
 
 #[test]
-fn encode_writes_the_secure_input_shortcut_in_the_last_shortcut_record() {
+fn encode_writes_the_secure_input_shortcut_in_the_third_shortcut_record_from_the_end() {
     assert_eq!(
         records(&custom().encode())
             .iter()
-            .rfind(|(id, _)| *id == SHORTCUT),
+            .filter(|(id, _)| *id == SHORTCUT)
+            .nth_back(2),
         Some(&(SHORTCUT, b"\x088secure-input".to_vec()))
     );
 }
@@ -1550,6 +1559,85 @@ fn decode_leaves_secure_input_unbound_for_a_record_with_a_key_that_is_not_one() 
         rebound("secure-input", [8, 0x80 + 27])
             .keys
             .get(Action::SecureInput),
+        None
+    );
+}
+
+#[test]
+fn encode_writes_the_start_host_shortcut_in_the_shortcut_record_before_the_last() {
+    assert_eq!(
+        records(&custom().encode())
+            .iter()
+            .filter(|(id, _)| *id == SHORTCUT)
+            .nth_back(1),
+        Some(&(SHORTCUT, b"\x089start-host".to_vec()))
+    );
+}
+
+#[test]
+fn decode_reads_the_start_host_shortcut_from_its_record() {
+    assert_eq!(
+        Config::decode(&custom().encode())
+            .unwrap()
+            .keys
+            .get(Action::StartHost),
+        custom().keys.get(Action::StartHost)
+    );
+}
+
+#[test]
+fn decode_leaves_start_host_unbound_without_its_record() {
+    let keys = Config::decode(&assembled(&unbound("start-host")))
+        .unwrap()
+        .keys;
+    assert_eq!(keys.get(Action::StartHost), None);
+}
+
+#[test]
+fn decode_leaves_start_host_unbound_for_a_record_with_a_key_that_is_not_one() {
+    assert_eq!(
+        rebound("start-host", [8, 0x80 + 27])
+            .keys
+            .get(Action::StartHost),
+        None
+    );
+}
+
+#[test]
+fn encode_writes_the_stop_host_shortcut_in_the_last_shortcut_record() {
+    assert_eq!(
+        records(&custom().encode())
+            .iter()
+            .rfind(|(id, _)| *id == SHORTCUT),
+        Some(&(SHORTCUT, b"\x08,stop-host".to_vec()))
+    );
+}
+
+#[test]
+fn decode_reads_the_stop_host_shortcut_from_its_record() {
+    assert_eq!(
+        Config::decode(&custom().encode())
+            .unwrap()
+            .keys
+            .get(Action::StopHost),
+        custom().keys.get(Action::StopHost)
+    );
+}
+
+#[test]
+fn decode_leaves_stop_host_unbound_without_its_record() {
+    let keys = Config::decode(&assembled(&unbound("stop-host")))
+        .unwrap()
+        .keys;
+    assert_eq!(keys.get(Action::StopHost), None);
+}
+
+#[test]
+fn decode_leaves_stop_host_unbound_for_a_record_with_a_key_that_is_not_one() {
+    assert_eq!(
+        rebound("stop-host", [8, 0x80 + 27])
+            .keys
+            .get(Action::StopHost),
         None
     );
 }

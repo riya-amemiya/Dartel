@@ -85,6 +85,14 @@ fn choices_leave_out_secure_input_after_it_ran() {
 }
 
 #[test]
+fn choices_list_the_start_and_the_stop_of_the_host() {
+    assert_eq!(
+        Usage::default().choices("host", label),
+        [Action::StartHost, Action::StopHost]
+    );
+}
+
+#[test]
 fn choices_keep_only_the_matching_actions() {
     assert_eq!(
         Usage::default().choices("zoom", label),

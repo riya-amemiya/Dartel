@@ -52,6 +52,8 @@ The key pair lives in `identity.key`, next to the kept settings in `$XDG_STATE_H
 
 `dartel serve stop` stops the host and ends every shell that it started, and prints `the host stopped`, or `no host runs` when none was running.
 
+The [command palette](shortcuts.md) has Start Remote Host and Stop Remote Host, which do what `dartel serve` and `dartel serve stop` do and show the line, or the reason of a failure, as a notice at the bottom of the window. A host started this way also keeps running after the window closes. On macOS both are in the Shell menu. They have no shortcut until one is set in the `[keys]` table as `start-host` and `stop-host`.
+
 `dartel serve install` starts the host at every login. On macOS it writes the LaunchAgent `~/Library/LaunchAgents/com.tokidux.dartel.serve.plist` and loads it with `launchctl`, and on Linux it writes the systemd user unit `dartel-serve.service` under `$XDG_CONFIG_HOME/systemd/user` or `~/.config/systemd/user` and enables and starts it with `systemctl --user`. Both run `dartel serve --foreground` with the path of the `dartel` that ran `install`, so run it again after moving Dartel.
 
 ## Exit status

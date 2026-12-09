@@ -13,7 +13,9 @@ use std::thread;
 
 use dartel_control::{Connecting, Opening, Reply, Request};
 use winit::event_loop::EventLoopProxy;
+use winit::window::WindowId;
 
+use crate::hosting::Outcome;
 use crate::session::{Handle, Signal};
 
 pub struct Entry {
@@ -36,6 +38,7 @@ pub enum Call {
     Close(u64, Sender<Result<(), u64>>),
     Title(u64, String, Sender<Result<(), u64>>),
     Connect(Connecting, Sender<Result<u64, String>>),
+    Hosted(WindowId, Outcome),
 }
 
 pub struct Control {

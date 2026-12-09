@@ -55,6 +55,8 @@ const ACTION_NAMES: [&str; ACTIONS] = [
     "copy-mode",
     "fullscreen",
     "secure-input",
+    "start-host",
+    "stop-host",
 ];
 pub(crate) const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
     ("cmd", Modifiers::CMD),
@@ -148,6 +150,8 @@ const DEFAULT_KEYS: [Option<Shortcut>; ACTIONS] = [
         key: Key::Character('x'),
     }),
     Some(FULLSCREEN),
+    None,
+    None,
     None,
 ];
 
@@ -274,6 +278,8 @@ pub enum Action {
     CopyMode,
     Fullscreen,
     SecureInput,
+    StartHost,
+    StopHost,
 }
 
 impl Action {
@@ -313,6 +319,8 @@ impl Action {
         Action::CopyMode,
         Action::Fullscreen,
         Action::SecureInput,
+        Action::StartHost,
+        Action::StopHost,
     ];
 
     #[must_use]

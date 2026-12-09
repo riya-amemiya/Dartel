@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::error::Error;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
@@ -14,9 +14,12 @@ use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use super::{App, Common, Request, View, scan};
 #[cfg(target_os = "macos")]
 use super::{Ask, Entry};
+use crate::control::Call;
+use crate::hosting::{self, Job, Outcome};
 use crate::reload::{self, Reload};
 use crate::session::Signal;
 use crate::settings::Settings;
+use crate::words::words;
 
 impl App {
     pub fn new(
@@ -157,6 +160,27 @@ impl App {
         }
     }
 
+    fn host(&mut self, index: usize, job: Job) {
+        let caller = self.caller.clone();
+        let proxy = self.proxy.clone();
+        let window = self.views[index].window.id();
+        let directory = self
+            .locations
+            .as_ref()
+            .and_then(|locations| locations.state.parent())
+            .map(Path::to_path_buf);
+        if let Err(error) = hosting::spawn(job, directory, move |outcome| {
+            let _ = caller.send(Call::Hosted(window, outcome));
+            let _ = proxy.send_event(Signal::Control);
+        }) {
+            let view = &mut self.views[index];
+            view.notify(hosting::text(
+                &Outcome::Failed(job, error.to_string()),
+                words(view.config.language),
+            ));
+        }
+    }
+
     fn zoom(&mut self, size: f64) {
         self.common
             .font_size
@@ -202,6 +226,7 @@ impl App {
             Request::Apply(config) => self.apply(*config),
             Request::Zoom(size) => self.zoom(size),
             Request::Settings => self.open_settings(event_loop, index),
+            Request::Host(job) => self.host(index, job),
             #[cfg(target_os = "macos")]
             Request::Quit => self.exit(event_loop),
             #[cfg(target_os = "macos")]
