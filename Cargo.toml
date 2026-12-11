@@ -33,7 +33,7 @@ resolver = "3"
 
 [workspace.package]
 edition = "2024"
-version = "0.8.0"
+version = "0.9.0"
 repository = "https://github.com/riya-amemiya/Dartel"
 
 [workspace.dependencies]
