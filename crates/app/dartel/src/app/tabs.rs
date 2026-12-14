@@ -83,6 +83,10 @@ fn departed(active: usize, next: usize, count: usize) -> Option<usize> {
     (active != next && active < count).then_some(active)
 }
 
+fn beside(active: usize, count: usize) -> usize {
+    (active + 1).min(count)
+}
+
 fn carry<T>(items: &mut [T], from: usize, to: usize) {
     if from < to {
         items[from..=to].rotate_left(1);
@@ -151,22 +155,26 @@ impl View {
         let opened = opened.map(|(session, missing)| {
             self.leave();
             self.common.spawned.set(self.common.spawned.get() + 1);
-            self.tabs.push(Tab {
-                session,
-                remote,
-                title,
-                named: None,
-                anchor: None,
-                selection: None,
-                mode: None,
-                held: None,
-                mouse: true,
-                running: false,
-                attention: false,
-                progress: None,
-                exit: None,
-            });
-            self.select(self.tabs.len() - 1);
+            let index = beside(self.active, self.tabs.len());
+            self.tabs.insert(
+                index,
+                Tab {
+                    session,
+                    remote,
+                    title,
+                    named: None,
+                    anchor: None,
+                    selection: None,
+                    mode: None,
+                    held: None,
+                    mouse: true,
+                    running: false,
+                    attention: false,
+                    progress: None,
+                    exit: None,
+                },
+            );
+            self.select(index);
             if missing {
                 let words = words(self.config.language);
                 self.notify(format!(
@@ -348,7 +356,7 @@ impl View {
 
 #[cfg(test)]
 mod tests {
-    use super::{carry, departed};
+    use super::{beside, carry, departed};
 
     #[test]
     fn tab_that_stays_active_is_not_left() {
@@ -363,6 +371,23 @@ mod tests {
     #[test]
     fn closed_last_tab_is_not_left() {
         assert_eq!(departed(2, 1, 2), None);
+    }
+
+    #[test]
+    fn new_tab_opens_right_of_the_active_tab() {
+        let mut tabs = vec![1, 2, 3];
+        tabs.insert(beside(1, tabs.len()), 4);
+        assert_eq!(tabs, [1, 2, 4, 3]);
+    }
+
+    #[test]
+    fn new_tab_beside_the_last_tab_opens_at_the_end() {
+        assert_eq!(beside(2, 3), 3);
+    }
+
+    #[test]
+    fn first_tab_of_a_window_opens_in_the_first_place() {
+        assert_eq!(beside(0, 0), 0);
     }
 
     #[test]
