@@ -344,10 +344,10 @@ it, so open the one whose work matches the change.
   When the maintainer orders a refused operation again, the same operation
   is run again, and a refusal is never given in a reply as a reason, an
   excuse, or a state of the work. The assistant
-  subscribes to the activity of a pull request, or schedules a check-in for
-  one, only when the maintainer orders that pull request to be watched, and
-  does not read the state of a pull request, of its checks, or of the merge
-  queue on its own either. Do
+  subscribes to the activity of every pull request it opens, in the same
+  turn that opens it, and follows it until it merges or closes, so a merge,
+  a review, or a failed check reaches the session without the maintainer
+  telling it. It schedules no check-in for a pull request. Do
   not ask what to do next while an item remains. A matter
   that only the maintainer can decide is never left as a remark that it
   needs an instruction. It is checked against the live state first, and if it
