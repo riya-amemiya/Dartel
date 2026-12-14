@@ -32,7 +32,7 @@ else
   TEXT=$(jq -r '[.tool_input | .. | strings] | join("\n")' <<<"$INPUT")
 fi
 
-MATCH=$(jq -Rrs -f "$HOOKS/body-words.jq" <<<"$TEXT")
+MATCH=$(jq -L "$HOOKS" -Rrs -f "$HOOKS/body-words.jq" <<<"$TEXT")
 if [ -n "$MATCH" ]; then
   printf '%s\n' "The commit message or the pull request text holds the attribution line ${MATCH}, which this repository keeps out of every commit, pull request, issue, comment, and review. Run the command again without that line." >&2
   exit 2

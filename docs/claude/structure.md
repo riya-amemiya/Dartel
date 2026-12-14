@@ -9,7 +9,9 @@ Dartel/
 │   ├── settings.json         # Hooks of Claude Code for this repository
 │   └── hooks/
 │       ├── body-words.sh     # PreToolUse hook that blocks a commit message or a GitHub text holding a line of body-words.jq
-│       ├── body-words.jq     # The attribution lines that a commit message, a pull request, an issue, a comment, or a review never holds
+│       ├── attribution.jq    # The pattern of the attribution lines that a commit message, a pull request, an issue, a comment, or a review never holds
+│       ├── body-words.jq     # The first attribution line found in a text
+│       ├── strip-attribution.jq # A pull request body without its attribution lines, for pr-body.yml
 │       ├── reply-words.sh    # Stop hook that blocks a reply holding a word of reply-words.jq
 │       └── reply-words.jq    # The words that CLAUDE.md keeps out of a reply, found outside parts fenced by three backticks
 ├── crates/
@@ -359,6 +361,7 @@ Dartel/
     ├── PULL_REQUEST_TEMPLATE.md
     └── workflows/
         ├── codeql.yml        # CodeQL for Rust and workflow files
+        ├── pr-body.yml       # Removes the attribution lines from the body of a pull request
         ├── release.yml       # Release notes and packaged builds on a version tag
         └── static-check.yml  # Build, test, format check, clippy
 ```

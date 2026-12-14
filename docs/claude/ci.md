@@ -6,6 +6,12 @@
   `aarch64-apple-darwin` on `macos-latest` and for `x86_64-unknown-linux-gnu`
   on `ubuntu-latest`.
 - `codeql.yml` runs CodeQL on the Rust sources and the workflow files.
+- `pr-body.yml` runs when a pull request to `main` is opened, edited,
+  reopened, or pushed to. It removes the lines that match
+  `.claude/hooks/attribution.jq` from the body with the token of the
+  workflow, because the GitHub proxy of Claude Code appends the Claude Code
+  footer to every body it sends, after the PreToolUse hook has run. It is
+  not a check that gates merging.
 - `release.yml` runs when a tag shaped like `1.2.3` is pushed. It packages
   `Dartel.app` for `aarch64-apple-darwin` and the `dartel` binary for
   `x86_64-unknown-linux-gnu`, then creates a GitHub Release with generated
