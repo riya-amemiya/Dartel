@@ -1389,9 +1389,9 @@ dependencies = [
 
 [[package]]
 name = "hc-internal"
-version = "1.5.1"
+version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "04ac31b15cce93b7a63b350087845aac2ee74b3d081c387357e6150622093068"
+checksum = "dc6e977fea2606711cb557f3c23bb52f84f96586e0d775168d4c2e8ce235654a"
 dependencies = [
  "memchr",
  "memmap2",
