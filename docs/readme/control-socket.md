@@ -68,7 +68,7 @@ ok 41 tests
 dartel send 3 --enter 'git status --short'
 ```
 
-`dartel open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last. It starts in `DIR` with `--cwd DIR`, and otherwise where a new tab of that window would start. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
+`dartel open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last, right of the active tab of that window, as a new tab of the shortcut does. It starts in `DIR` with `--cwd DIR`, and otherwise where a new tab of that window would start. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
 
 ```console
 $ dartel open --cwd ~/src/app -- npm run dev

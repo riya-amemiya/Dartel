@@ -137,7 +137,7 @@ impl App {
             .map(|index| &mut self.views[index])?;
         view.connect(target)
             .map_err(|error| format!("a tab could not be opened: {error}"))?;
-        Ok(view.tabs[view.tabs.len() - 1].session.id())
+        Ok(view.session().id())
     }
 
     fn open_tab(&mut self, opening: Opening) -> Result<u64, String> {
@@ -147,7 +147,7 @@ impl App {
         let directory = opening.directory.or_else(|| view.directory());
         view.open(directory)
             .map_err(|error| format!("a tab could not be opened: {error}"))?;
-        let session = &view.tabs[view.tabs.len() - 1].session;
+        let session = view.session();
         if !opening.input.is_empty() {
             session.handle().send(opening.input);
         }

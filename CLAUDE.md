@@ -147,8 +147,8 @@ it, so open the one whose work matches the change.
   paths, `app/selection.rs` the rows that a selecting drag past the text
   scrolls, `app/mouse.rs` the shape of the pointer over a link, the text,
   and the parts of the tab bar, `app/tabs.rs` the tab that leaves the
-  foreground when another is selected and the order of the tabs after one
-  moves, `app/copy_mode.rs` the
+  foreground when another is selected, the place where a new tab opens, and
+  the order of the tabs after one moves, `app/copy_mode.rs` the
   keys of copy mode, the moves of its caret, the offset that shows the
   caret, the selection it builds, and how it follows rows that arrive while
   it is open, `app/context_menu.rs` the groups of the context menu with and
