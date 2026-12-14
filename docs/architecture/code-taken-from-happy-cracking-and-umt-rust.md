@@ -25,13 +25,19 @@ had, so they were moved into happy-cracking, and `hrg` runs them too.
 | --- | --- |
 | Bitmask scans in `grep/searcher/bitcount.rs` | `dartel_vt::scan::printable_run` |
 
-`umt_rust` is a direct dependency of `dartel-color`, `dartel-term`, and
-`dartel-config`. In `dartel-color`, `umt_hexa_to_rgba` parses OSC color
-specifications and the colors of the settings file, and in `dartel-term`,
-`umt_from_base64` decodes OSC 52 clipboard payloads. In `dartel-config`,
+`umt_rust` is a direct dependency of `dartel-color`, `dartel-term`,
+`dartel-config`, `dartel-clipboard`, and `dartel-remote`. In `dartel-color`,
+`umt_hexa_to_rgba` parses OSC color specifications and the colors of the
+settings file, and in `dartel-term`, `umt_from_base64` decodes OSC 52
+clipboard payloads and `umt_to_base64` encodes the reply to an OSC 52 query.
+`umt_to_base64` also encodes the text that `dartel clipboard copy` sends in
+OSC 52, and `umt_escape_html` escapes the executable path in the launchd plist
+that `dartel-remote` writes. In `dartel-config`,
 `umt_damerau_levenshtein_distance` picks the close name that an unknown key,
 action, shade, modifier, key name, or language code suggests,
 `umt_fuzzy_search` picks the installed family that a missing font suggests,
 and `umt_get_contrast_ratio` measures the contrast of the foreground and the
-cursor on the background. The reply to an OSC 52 query is encoded with
-`dartel_base64::encode`, not with `umt_rust`.
+cursor on the background. `umt_rust` encodes and decodes base64 only as UTF-8
+text, so the images of kitty graphics and iTerm2, the key files of the remote
+mode, and the OSC 52 answers that `dartel clipboard paste` reads, which may
+hold bytes that are not UTF-8, go through `dartel-base64`.

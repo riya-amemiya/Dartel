@@ -53,7 +53,7 @@ Dartel/
 │   │   │   │   └── lib.rs        # Record of use, filtering, and ranking, output line filter
 │   │   │   └── tests/
 │   │   │       └── palette_test.rs
-│   │   ├── remote/               # dartel-remote, the frames, the key files, the encrypted transport, the guest steps, the server of the remote mode, and the serve subcommand, depends on dartel-base64, dartel-pty, dartel-term, dartel-vt, rustix, and snow, Unix only
+│   │   ├── remote/               # dartel-remote, the frames, the key files, the encrypted transport, the guest steps, the server of the remote mode, and the serve subcommand, depends on dartel-base64, dartel-pty, dartel-term, dartel-vt, rustix, snow, and umt_rust, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Modules
 │   │   │   │   ├── autostart.rs  # The LaunchAgent plist and the systemd user unit of serve install, their paths, the launchctl and systemctl commands, and their run
@@ -322,7 +322,7 @@ Dartel/
 │       │   │   └── lib.rs        # Readable form of the bytes of one read, exit keys, kitty keyboard flags, the loop and its start
 │       │   └── tests/
 │       │       └── showkey_test.rs
-│       ├── clipboard/            # dartel-clipboard, the clipboard subcommand, depends on dartel-tty, dartel-base64, and dartel-vt, Unix only
+│       ├── clipboard/            # dartel-clipboard, the clipboard subcommand, depends on dartel-tty, dartel-base64, dartel-vt, and umt_rust, Unix only
 │       │   ├── src/
 │       │   │   └── lib.rs        # OSC 52 sequence of standard input, its limit and UTF-8 check, the query, the scan of the answer, the copy and paste runs
 │       │   └── tests/

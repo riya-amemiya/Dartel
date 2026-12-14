@@ -5,6 +5,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
+use umt_rust::string::umt_escape_html;
+
 pub const LABEL: &str = "com.tokidux.dartel.serve";
 pub const UNIT: &str = "dartel-serve.service";
 
@@ -59,12 +61,6 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-fn escaped(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
-
 fn quoted(text: &str) -> String {
     let text = text
         .replace('\\', "\\\\")
@@ -94,7 +90,7 @@ pub fn plist(executable: &Path) -> String {
 </dict>
 </plist>
 "#,
-        escaped(&executable.to_string_lossy())
+        umt_escape_html(&executable.to_string_lossy())
     )
 }
 

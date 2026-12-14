@@ -637,6 +637,7 @@ dependencies = [
  "dartel-tty",
  "dartel-vt",
  "rustix 1.1.6",
+ "umt_rust",
 ]
 
 [[package]]
@@ -759,6 +760,7 @@ dependencies = [
  "dartel-vt",
  "rustix 1.1.6",
  "snow",
+ "umt_rust",
 ]
 
 [[package]]

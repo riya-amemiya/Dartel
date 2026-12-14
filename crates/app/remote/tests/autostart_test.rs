@@ -123,6 +123,14 @@ fn plist_escapes_the_markup_characters_of_the_path() {
 }
 
 #[test]
+fn plist_escapes_the_quotes_of_the_path() {
+    assert!(
+        plist(Path::new("/Apps/\"A\" 'B'/dartel"))
+            .contains("<string>/Apps/&quot;A&quot; &#39;B&#39;/dartel</string>")
+    );
+}
+
+#[test]
 fn plist_label_names_the_serve_agent_of_dartel() {
     assert_eq!(LABEL, "com.tokidux.dartel.serve");
 }
