@@ -13,7 +13,7 @@
 | `rustix` | PTY, termios, and process calls |
 | `snow` | Noise XX handshake and transport encryption of the remote mode, in `dartel-remote` |
 | `swash` | Glyph rasterization and ligature shaping |
-| `umt_rust` | Hex color parsing for OSC sequences and settings, base64 decoding for OSC 52, whose query replies `dartel-base64` encodes, and in `dartel-config` the suggestions of close names, the closest installed font, and contrast ratios |
+| `umt_rust` | Hex color parsing for OSC sequences and settings, base64 decoding and encoding of OSC 52 text, the escaping of the launchd plist, and in `dartel-config` the suggestions of close names, the closest installed font, and contrast ratios |
 | `unicode-width` | Character cell width |
 | `wgpu` | GPU rendering |
 | `winit` | Window and input events |
