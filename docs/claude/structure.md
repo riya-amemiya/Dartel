@@ -8,6 +8,8 @@ Dartel/
 ├── .claude/
 │   ├── settings.json         # Hooks of Claude Code for this repository
 │   └── hooks/
+│       ├── body-words.sh     # PreToolUse hook that blocks a commit message or a GitHub text holding a line of body-words.jq
+│       ├── body-words.jq     # The attribution lines that a commit message, a pull request, an issue, a comment, or a review never holds
 │       ├── reply-words.sh    # Stop hook that blocks a reply holding a word of reply-words.jq
 │       └── reply-words.jq    # The words that CLAUDE.md keeps out of a reply, found outside parts fenced by three backticks
 ├── crates/

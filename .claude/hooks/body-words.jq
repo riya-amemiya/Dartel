@@ -1,0 +1,1 @@
+first(match("Generated (by|with) \\[Claude Code\\]|claude-projects-attribution|Requested by \\*\\*|\\[project thread\\]\\(https://claude\\.ai/code/project/|Co-Authored-By: Claude|Claude-Session:|claude\\.ai/code/session_"; "i").string) // empty
