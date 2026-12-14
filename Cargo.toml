@@ -68,7 +68,7 @@ egui = { version = "=0.38.0", default-features = false }
 egui-wgpu = { version = "=0.38.0", default-features = false }
 egui-winit = { version = "=0.38.0", default-features = false }
 fontdb = "=0.24.0"
-hc-internal = "=1.4.1"
+hc-internal = "=1.5.1"
 memchr = "=2.8.4"
 muda = { version = "=0.22.2", default-features = false }
 regex = "=1.13.2"
