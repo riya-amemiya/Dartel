@@ -323,17 +323,21 @@ it, so open the one whose work matches the change.
   every item is merged. A pull request that the maintainer closed or refused
   is not merged and takes no item off the list, so its work is opened again
   as a new pull request, at once or after the condition that the maintainer
-  named for it. Two pull requests that change the same file are not open at
-  the same time, so the later one is opened after the earlier one merges. A
+  named for it. Pull requests are opened in parallel, and one that changes
+  the same files as an open pull request is based on the branch of that pull
+  request. A
   pull request of the assistant that conflicts with main is repaired on its
   own branch, with the commits moved onto main and pushed to that branch,
   by a force push when the branch needs one, and a second pull request with
   the same work is never opened beside one that is still open, because the
   one left behind is a leftover that nobody asked for. A pull request is
-  opened only when its change is whole and every case of it was tried here,
-  so that one push carries it, and nothing is pushed to it afterwards that
-  the maintainer did not order, except the repair of a conflict or of a
-  check that failed. A check, a hook, or a setting that the maintainer did
+  opened as soon as its change is written and, for a hot path, measured. CI
+  runs the tests, the lints, and the builds, so they are not run here first,
+  and a check that fails is repaired by a push to the same pull request.
+  Nothing else is pushed to it that the maintainer did not order. A rule of
+  this file binds this repository only and is never given as the reason for
+  work in another repository. A check, a hook, or a setting that the
+  maintainer did
   not name is not put into a pull request that the maintainer ordered for
   something else. The prevention that the maintainer demands is one pull
   request that covers every violation named in the conversation so far, and
