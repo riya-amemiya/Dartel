@@ -783,7 +783,6 @@ version = "0.9.0"
 dependencies = [
  "hc-internal",
  "memchr",
- "regex",
 ]
 
 [[package]]
@@ -1388,19 +1387,97 @@ dependencies = [
 ]
 
 [[package]]
-name = "hc-internal"
-version = "1.6.0"
+name = "hc-charset"
+version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc6e977fea2606711cb557f3c23bb52f84f96586e0d775168d4c2e8ce235654a"
+checksum = "56c2da262fa6c4713dd136f0027e2b56c3cad340e53eb986d48d7e48d421cb99"
+
+[[package]]
+name = "hc-fs"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7fa0827b18d572ecc43702fade4a9acbe272bea8be92f60ef6b613e500de8d57"
 dependencies = [
+ "hc-re",
+ "memchr",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "hc-gnu"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e5373aef844195f2027dbe28b538cd9d4df9accc81bc210db6f4a2285ce89a7"
+dependencies = [
+ "hc-re",
+ "memchr",
+]
+
+[[package]]
+name = "hc-grep"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "36ce33950aa8c46d66cb4abcf0d1e80faea60f2057c0e892b6795dd3560a5393"
+dependencies = [
+ "hc-re",
  "memchr",
  "memmap2",
  "rayon",
- "regex",
- "rustix 1.1.6",
  "serde",
  "serde_json",
- "unicode-normalization",
+]
+
+[[package]]
+name = "hc-internal"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3cbca19600de0c92472618379d1ed956c16157309c7ef9585936e47147ac869b"
+dependencies = [
+ "hc-charset",
+ "hc-fs",
+ "hc-gnu",
+ "hc-grep",
+ "hc-pcre",
+ "hc-re",
+ "hc-walker",
+]
+
+[[package]]
+name = "hc-pcre"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee5362d43b136c83b48a9538356dd081acc5feb96c8f3829caab015be9d3d773"
+dependencies = [
+ "hc-re",
+ "hc-ucd",
+ "memchr",
+]
+
+[[package]]
+name = "hc-re"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd2a5268aeb166a96fc1dd243f54213f521cce81bf02086b191f6a3b196a0480"
+dependencies = [
+ "hc-ucd",
+ "memchr",
+]
+
+[[package]]
+name = "hc-ucd"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40998e62f942f94166b0d1f83075834f2b866cd9bdcecdd01abc92273ab6a421"
+
+[[package]]
+name = "hc-walker"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f355af61b3b6849c2b33734a65e2bcd0ed29cbd41f05f0ee48f9fec4c3fb986b"
+dependencies = [
+ "hc-re",
+ "memchr",
+ "rustix 1.1.6",
 ]
 
 [[package]]

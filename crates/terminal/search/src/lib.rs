@@ -6,9 +6,9 @@ pub use hc_internal::grep::matcher::Match;
 use hc_internal::grep::matcher::Matcher;
 use hc_internal::grep::regex::{Error, RegexMatcher, RegexMatcherBuilder};
 use hc_internal::grep::searcher::split_chunks;
+use hc_internal::re::Regex;
 use hc_internal::walker::tree_threads;
 use memchr::{memchr, memchr_iter};
-use regex::bytes::Regex;
 
 const PARALLEL_THRESHOLD: usize = 1 << 20;
 

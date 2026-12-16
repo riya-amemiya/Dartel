@@ -20,8 +20,8 @@ flowchart LR
 `search::Query` wraps the `RegexMatcher` of `hc-internal`, built in multi-line
 mode with `\n` as the line terminator. A query that is one plain string,
 matched case-sensitively or under smart case with an uppercase letter, runs
-`memchr::memmem::Finder`. Everything else runs `regex::bytes::Regex`. Smart
-case folds only when the literal characters of the query have no uppercase
-letter, so an uppercase letter inside an escape such as `\S` does not count.
-The chunks of a parallel search come from `split_chunks` of `hc-internal`, and
-the number of workers from its `tree_threads`.
+`memchr::memmem::Finder`. Everything else runs `re::Regex` of `hc-internal`.
+Smart case folds only when the literal characters of the query have no
+uppercase letter, so an uppercase letter inside an escape such as `\S` does
+not count. The chunks of a parallel search come from `split_chunks` of
+`hc-internal`, and the number of workers from its `tree_threads`.
