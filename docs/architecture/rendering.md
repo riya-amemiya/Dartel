@@ -13,7 +13,7 @@ flowchart TD
     cached -- yes --> frame["Concatenate backgrounds, glyphs, pictures, and overlays"]
     cached -- no --> drawn{"Box drawing, block element, or Powerline arrow"}
     drawn -- yes --> mask["Draw a mask of one cell and keep it for the atlas"]
-    drawn -- no --> raster["Rasterize with swash and keep it for the atlas"]
+    drawn -- no --> raster["Rasterize the color layers, color bitmap, or outline and keep it for the atlas"]
     mask --> ligatures{"Font with ligatures"}
     raster --> ligatures
     ligatures -- yes --> shape["Shape the runs of those lines and swap in the ligature glyphs"]
@@ -188,11 +188,25 @@ flowchart TD
   the weight, the width, the style, and the fixed pitch. `Database::query`
   picks a face of a family by width, then style, then weight, and takes the
   first of equal faces.
-- `Fonts::load` maps a font file with `memmap2` and gives the map to `swash`,
-  and every face of a file that a loaded face comes from shares its map. A
+- `Fonts::load` maps a font file with `memmap2`, reads the table directory,
+  the character map, and the face metrics of the face with `Tables::read`,
+  and keeps a `swash` font of the map for shaping and color bitmaps. Every
+  face of a file that a loaded face comes from shares its map. A
   face that `Fonts::covers` checks without loading it is mapped for that
   check only, because reading a whole file of several megabytes costs more
   than the map.
+- `Fonts::render` tries three sources of a glyph in order. A face with
+  `COLR` and `CPAL` tables draws the layers of a `COLR` version 0 glyph, each
+  in the color of the first palette or in gray when the layer names no
+  color, into one picture whose bounds hold every layer. A face with an
+  `sbix` table, or with `CBLC` and `CBDT` tables, takes the best fitting
+  strike from `swash`. Every other glyph is an outline, which `glyf.rs`
+  reads from `glyf` and `loca` and `cff.rs` from `CFF` or `CFF2`, and
+  `Mask::render` fills it with the nonzero rule into an alpha mask. The
+  scalers keep the 26.6 fixed point arithmetic of FreeType, shift a
+  TrueType outline by the left side bearing of `hmtx` as its phantom point
+  does, and `Mask` sweeps cells of 1/256 of a pixel, so each glyph has the
+  same placement and the same pixels that `swash` gave.
 - `Fonts::new` takes `font.ligatures`, and while it is on, reads the writing
   systems of the regular face once and sets `Fonts::ligatures` when the
   default or Latin script has the `calt`, `liga`, or `clig` feature. Without

@@ -1,8 +1,16 @@
+mod be;
+mod cff;
+mod color;
 mod database;
+mod face;
 mod fallback;
 mod families;
+mod fixed;
 #[cfg(not(target_os = "macos"))]
 mod fontconfig;
+mod glyf;
+mod mask;
+mod outline;
 mod raster;
 mod sfnt;
 mod shape;
@@ -20,6 +28,8 @@ use swash::shape::ShapeContext;
 use swash::{CacheKey, FontRef};
 
 use database::{BOLD, Database, NORMAL, Style};
+use face::Tables;
+use raster::Canvas;
 use shape::ligates;
 
 #[cfg(target_os = "macos")]
@@ -52,15 +62,28 @@ struct Face {
     data: Data,
     offset: u32,
     key: CacheKey,
+    tables: Tables,
 }
 
 impl Face {
+    fn bytes(&self) -> &[u8] {
+        (*self.data).as_ref()
+    }
+
     fn font(&self) -> FontRef<'_> {
         FontRef {
-            data: (*self.data).as_ref(),
+            data: self.bytes(),
             offset: self.offset,
             key: self.key,
         }
+    }
+
+    fn glyph(&self, c: char) -> u16 {
+        self.tables.glyph(self.bytes(), c)
+    }
+
+    fn advance(&self, glyph: u16, size: f32) -> f32 {
+        f32::from(self.tables.advance(self.bytes(), glyph)) * self.tables.factor(size)
     }
 }
 
@@ -113,6 +136,7 @@ pub struct Fonts {
     fallbacks: HashMap<char, Option<usize>>,
     emoji: HashMap<char, Option<usize>>,
     context: ScaleContext,
+    canvas: Canvas,
     shaper: ShapeContext,
     shapes: [HashMap<String, Box<[Ligature]>>; 4],
     sequences: [HashMap<String, Option<(usize, u16)>>; 4],
@@ -163,6 +187,7 @@ impl Fonts {
             fallbacks: HashMap::new(),
             emoji: HashMap::new(),
             context: ScaleContext::new(),
+            canvas: Canvas::default(),
             shaper: ShapeContext::new(),
             shapes: Default::default(),
             sequences: Default::default(),
@@ -227,6 +252,7 @@ impl Fonts {
             return Some(index);
         }
         let (data, index) = self.source(id)?;
+        let tables = Tables::read((*data).as_ref(), index)?;
         let (offset, key) = FontRef::from_index((*data).as_ref(), index as usize)
             .map(|font| (font.offset, font.key))?;
         self.faces.push(Face {
@@ -234,23 +260,18 @@ impl Fonts {
             data,
             offset,
             key,
+            tables,
         });
         Some(self.faces.len() - 1)
     }
 
     fn measure(&self) -> Metrics {
-        let font = self.faces[self.styles[REGULAR]].font();
-        let metrics = font.metrics(&[]).scale(self.size);
+        let face = &self.faces[self.styles[REGULAR]];
+        let metrics = face.tables.metrics(face.bytes()).scale(self.size);
         let [wider, taller] = self.cell;
         let rise = taller / 2;
         Metrics {
-            width: (font
-                .glyph_metrics(&[])
-                .scale(self.size)
-                .advance_width(font.charmap().map('M'))
-                .round() as i32
-                + wider)
-                .max(1) as u32,
+            width: (face.advance(face.glyph('M'), self.size).round() as i32 + wider).max(1) as u32,
             height: ((metrics.ascent + metrics.descent + metrics.leading).ceil() as i32 + taller)
                 .max(1) as u32,
             ascent: metrics.ascent.round() as i32 + rise,

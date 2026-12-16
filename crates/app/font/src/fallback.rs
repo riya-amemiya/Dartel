@@ -1,17 +1,12 @@
 use std::ops::ControlFlow;
 
-use swash::{FontRef, Tag, tag_from_bytes};
-
+use super::face::{Tables, Tag};
 use super::{FALLBACKS, Fonts, REGULAR, map};
 
-const COLORS: [Tag; 3] = [
-    tag_from_bytes(b"COLR"),
-    tag_from_bytes(b"sbix"),
-    tag_from_bytes(b"CBDT"),
-];
-
-fn colored(font: FontRef<'_>) -> bool {
-    COLORS.iter().any(|&tag| font.table(tag).is_some())
+fn colored(tables: &Tables, data: &[u8]) -> bool {
+    [Tag::Colr, Tag::Sbix, Tag::Cbdt]
+        .into_iter()
+        .any(|tag| tables.table(data, tag).is_some())
 }
 
 fn textual(c: char) -> bool {
@@ -21,7 +16,7 @@ fn textual(c: char) -> bool {
 impl Fonts {
     pub(super) fn resolve(&mut self, c: char, style: usize) -> Option<(usize, u16)> {
         for index in [self.styles[style], self.styles[REGULAR]] {
-            let glyph = self.faces[index].font().charmap().map(c);
+            let glyph = self.faces[index].glyph(c);
             if glyph != 0 {
                 return Some((index, glyph));
             }
@@ -33,7 +28,7 @@ impl Fonts {
             self.fallbacks.insert(c, found);
             found
         }?;
-        Some((index, self.faces[index].font().charmap().map(c)))
+        Some((index, self.faces[index].glyph(c)))
     }
 
     fn candidates(&self) -> impl Iterator<Item = usize> + '_ {
@@ -59,9 +54,9 @@ impl Fonts {
     fn covers(&self, id: usize, c: char) -> Option<bool> {
         let face = self.database.faces().get(id)?;
         let check = |data: &[u8]| {
-            FontRef::from_index(data, face.index as usize)
-                .filter(|font| font.charmap().map(c) != 0)
-                .map(colored)
+            Tables::read(data, face.index)
+                .filter(|tables| tables.glyph(data, c) != 0)
+                .map(|tables| colored(&tables, data))
         };
         match self.shared(face.file) {
             Some(data) => check((**data).as_ref()),
@@ -100,7 +95,7 @@ impl Fonts {
     pub(super) fn drawing(&self, c: char, style: usize) -> Option<usize> {
         [self.styles[style], self.styles[REGULAR]]
             .into_iter()
-            .find(|&index| self.faces[index].font().charmap().map(c) != 0)
+            .find(|&index| self.faces[index].glyph(c) != 0)
             .or_else(|| self.fallbacks.get(&c).copied().flatten())
     }
 }

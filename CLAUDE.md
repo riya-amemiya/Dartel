@@ -139,8 +139,10 @@ it, so open the one whose work matches the change.
   the split of ligature runs and the swap of glyph quads, `emoji.rs` the
   search for emoji sequences, `frame.rs` the scroll thumb, `popup.rs` the
   place of the context menu on each axis and its width in columns, and
-  `mod.rs` the leftover height of the grid. `fallback.rs` of `dartel-font` unit-tests the
-  check that picks the text form of a character, `database.rs` the choice
+  `mod.rs` the leftover height of the grid. `fixed.rs` of `dartel-font`
+  unit-tests the rounding of its 16.16 multiplication and division and the
+  scale of a size, `fallback.rs` the check that picks the text form of a
+  character, `database.rs` the choice
   of a face by width, style, and weight, `sfnt.rs` the families, weight,
   width, style, and pitch that it reads from font files that the tests
   write under the temporary directory, `fontconfig.rs` the directories and
