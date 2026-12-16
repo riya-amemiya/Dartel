@@ -351,12 +351,7 @@ impl Mask {
         }
         let mut at = 0;
         loop {
-            let mut split = draw & -draw;
-            loop {
-                split >>= 1;
-                if split == 0 {
-                    break;
-                }
+            for _ in 0..draw.trailing_zeros() {
                 split_quad(&mut arc[at..]);
                 at += 2;
             }
