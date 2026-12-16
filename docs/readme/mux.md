@@ -1,0 +1,72 @@
+# Terminal multiplexer
+
+`dartel mux` runs shells in sessions that live on after the terminal that shows them closes, puts several windows in a session and several panes side by side in a window, and shows a session in any terminal, such as one over ssh. It needs no Dartel window. Dartel puts no `dartel` command on `PATH`, so run it as `"$DARTEL_BIN" mux` or through the `dartel` function under [Control socket](control-socket.md).
+
+```sh
+dartel mux [new [NAME]]
+dartel mux attach [NAME]
+dartel mux list
+dartel mux kill NAME
+```
+
+## Sessions
+
+`dartel mux` and `dartel mux new` start a session and show it in the terminal that runs the command. `dartel mux new work` names the session `work`, and a session without a name takes the lowest number that no session has, such as `0`. A name has at most 255 bytes and no control characters, and a name that a session already has is refused.
+
+- The first session starts a server in the background, which holds every session of the user. The server runs in a session of its own, so closing the terminal or the ssh connection leaves the shells running. It ends when its last session ends, or 10 seconds after it started when no session came.
+- `dartel mux attach work` shows the session `work`. `dartel mux attach` shows the session used last among the sessions that no terminal shows, or the session used last when every session is shown.
+- A session shows in one terminal at a time. Attaching it in a second terminal detaches the first.
+- `dartel mux list` prints one line for each session, such as `work: 2 windows (attached)`, where `(attached)` marks a session that a terminal shows. It prints nothing when no server runs.
+- `dartel mux kill work` ends the session `work` and hangs up every shell in it.
+- The session takes the size of the terminal that shows it, and follows that terminal when it changes size.
+- When the terminal stops showing the session, the command prints why in brackets, such as `[detached from session work]`, `[session work exited]`, or `[session work was killed]`.
+
+## Keys
+
+Every key goes to the shell in the active pane, except Ctrl+B, which runs a command with the next key. Ctrl+B is recognized both as the byte it sends by default and in the form of the kitty keyboard protocol, and Ctrl+B inside a bracketed paste goes to the shell.
+
+| Keys after Ctrl+B | Command |
+| --- | --- |
+| `d` | Detach this terminal and leave the session running |
+| `c` | Open a window |
+| `n`, `p` | Show the next or the previous window |
+| `0` to `9` | Show the window of that number |
+| `%` | Split the pane side by side |
+| `"` | Split the pane top and bottom |
+| `o` | Move to the next pane |
+| Arrows | Move to the pane in that direction |
+| `x` | Hang up the shell in the pane, which closes the pane |
+| `[` | Scroll the history of the pane |
+| Ctrl+B | Send Ctrl+B to the shell |
+
+In the history, `k` and `j` or the up and down arrows move by one line, `b` and `f`, Ctrl+B and Ctrl+F, the space bar, or Page Up and Page Down move by a page, `g` goes to the top, `G` to the bottom, and `q` or Escape leave. Other keys do nothing while the history is shown.
+
+A pane closes when its shell exits, a window with its last pane, and a session with its last window. A pane keeps the number of lines of history that the `scrollback` setting names.
+
+## The screen
+
+The last line of the screen lists the windows of the session after its name in brackets, such as `[work] 0:zsh 1:vim*`. Each window shows its number and the title of its active pane, which is the title the program set or else the name of the program, cut to 24 characters, and a star marks the window shown. The right end of the line shows a notice until the next key, such as `the pane is too small to split`, and the position in the history while it is scrolled, such as `[12/840]`, the lines scrolled back and the lines of history.
+
+- A split gives each pane half of the space, and a line of `│` or `─` separates them. The border next to the active pane is green.
+- A pane splits side by side when it has 5 columns or more, and top and bottom when it has 3 lines or more.
+- Colors, attributes, wide characters, combining marks, the cursor with its shape, the bell, and copies through OSC 52 reach the terminal that shows the session. Application cursor keys, the application keypad, bracketed paste, focus events, and the kitty keyboard flags of the active pane are set in that terminal too.
+- Mouse reporting, images, and OSC 8 links stay inside the pane, so the terminal that shows the session keeps its own selection with the mouse.
+- The screen is sent as the cells that changed since the last frame, inside synchronized output, at most once every 8 milliseconds.
+
+## The shells
+
+A shell in a session is the shell named by `SHELL`, started as a login shell. The first shell of a session starts in the directory where `dartel mux` ran, and a new window or pane starts in the directory that the active pane reported through OSC 7, or in the home directory.
+
+- `DARTEL_MUX` holds the path of the socket of the server, and `dartel mux` refuses to show a session inside such a shell with `dartel: this shell runs in a session of dartel mux, as DARTEL_MUX says, so no session shows here; unset DARTEL_MUX to show one inside it anyway`.
+- `DARTEL_BIN` names the Dartel executable, and `TERM` is `xterm-256color` and `COLORTERM` is `truecolor`.
+- `DARTEL_SESSION` and `DARTEL_SOCKET` are unset, because no Dartel tab holds the shell.
+
+The socket is `mux.sock`, next to the kept settings in `$XDG_STATE_HOME/dartel`, or `~/.local/state/dartel` when the variable is unset. The directory has mode `0700` and the socket mode `0600`, so only the user reaches the server. A socket that no server listens on, left by a server that was killed, is removed by the next command.
+
+## Exit status
+
+| Status | Meaning |
+| --- | --- |
+| 0 | The session was detached or ended, the list was printed, or the session was killed |
+| 1 | The terminal cannot be opened, the server cannot start, no session has the name, or a session already has it, with one line on standard error |
+| 2 | The arguments are wrong, with the usage on standard error |

@@ -1,0 +1,17 @@
+[package]
+name = "dartel-mux"
+edition.workspace = true
+version.workspace = true
+repository.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+dartel-base64.workspace = true
+dartel-pty.workspace = true
+dartel-term.workspace = true
+dartel-tty.workspace = true
+dartel-vt.workspace = true
+dartel-width.workspace = true
+rustix.workspace = true
+
+[lints]
+workspace = true

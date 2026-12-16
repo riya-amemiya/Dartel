@@ -1,0 +1,948 @@
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::fmt::Write as _;
+use std::fs::{self, DirBuilder, Permissions};
+use std::io::{self, Write};
+use std::mem;
+use std::net::Shutdown;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use dartel_term::{Color, Style};
+
+use crate::VARIABLE;
+use crate::keys::{Command, Keys, Scroll};
+use crate::layout::{Layout, Rect, Side};
+use crate::pane::Pane;
+use crate::screen::{Cursor, Frame, Glyph, Outer, Painter};
+use crate::wire::{self, Ending, LIMIT, Message};
+
+pub const HELLO: Duration = Duration::from_secs(10);
+
+const FRAME: Duration = Duration::from_millis(8);
+const BATCH: usize = 256;
+const SENDS: usize = 16;
+const RETRY: Duration = Duration::from_millis(100);
+const TITLE: usize = 24;
+const VERTICAL: char = '\u{2502}';
+const HORIZONTAL: char = '\u{2500}';
+const BELL: u8 = 0x07;
+
+pub(crate) enum Event {
+    Hello(u64, UnixStream, Message),
+    Input(u64, Vec<u8>),
+    Resize(u64, u16, u16),
+    Gone(u64),
+    Output(u32, Vec<u8>),
+    Exited(u32),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Settings {
+    pub scrollback: usize,
+    pub shell: Option<OsString>,
+    pub executable: Option<PathBuf>,
+}
+
+#[derive(Debug)]
+pub struct Server {
+    listener: UnixListener,
+    path: PathBuf,
+    settings: Settings,
+}
+
+struct Window {
+    layout: Layout,
+    active: u32,
+}
+
+struct Session {
+    name: String,
+    windows: Vec<Window>,
+    active: usize,
+    client: Option<u64>,
+    cols: u16,
+    rows: u16,
+    used: u64,
+    notice: Option<String>,
+}
+
+struct Client {
+    session: String,
+    sender: SyncSender<Vec<u8>>,
+    stream: UnixStream,
+    painter: Painter,
+    keys: Keys,
+    dirty: bool,
+    alerts: Vec<u8>,
+}
+
+struct State {
+    settings: Settings,
+    socket: PathBuf,
+    host: String,
+    events: Sender<Event>,
+    sessions: Vec<Session>,
+    panes: HashMap<u32, Pane>,
+    clients: HashMap<u64, Client>,
+    next: u32,
+    clock: u64,
+    writers: Vec<JoinHandle<()>>,
+    ever: bool,
+}
+
+fn area(cols: u16, rows: u16) -> Rect {
+    Rect {
+        x: 0,
+        y: 0,
+        cols,
+        lines: rows.saturating_sub(1),
+    }
+}
+
+fn width(text: &str) -> u16 {
+    text.chars()
+        .map(|c| dartel_width::width(c).unwrap_or(1) as u16)
+        .fold(0, u16::saturating_add)
+}
+
+fn encode(bytes: &[u8]) -> Vec<u8> {
+    bytes
+        .chunks(LIMIT as usize)
+        .flat_map(|chunk| wire::encode(&Message::Output(chunk.to_vec())))
+        .collect()
+}
+
+fn clipboard(text: &str) -> Vec<u8> {
+    let mut out = b"\x1b]52;c;".to_vec();
+    out.extend(dartel_base64::encode(text.as_bytes()));
+    out.push(BELL);
+    out
+}
+
+fn touches(active: Rect, side: Side, x: u16, y: u16) -> bool {
+    let (x, y) = (u32::from(x), u32::from(y));
+    let left = u32::from(active.x);
+    let top = u32::from(active.y);
+    let right = left + u32::from(active.cols);
+    let bottom = top + u32::from(active.lines);
+    match side {
+        Side::Right => (top..bottom).contains(&y) && (x + 1 == left || x == right),
+        Side::Below => (left..right).contains(&x) && (y + 1 == top || y == bottom),
+    }
+}
+
+fn status(frame: &mut Frame, session: &Session, panes: &HashMap<u32, Pane>, right: &str) {
+    let Some(line) = session.rows.checked_sub(1) else {
+        return;
+    };
+    let style = Style {
+        foreground: Color::indexed(0),
+        background: Color::indexed(2),
+        ..Style::default()
+    };
+    frame.fill(
+        Rect {
+            x: 0,
+            y: line,
+            cols: session.cols,
+            lines: 1,
+        },
+        Glyph {
+            ch: ' ',
+            wide: false,
+            style,
+        },
+    );
+    let start = session.cols.saturating_sub(width(right));
+    let end = start.saturating_sub(1);
+    let mut at = frame.text(line, 0, &format!("[{}] ", session.name), style, end);
+    for (index, window) in session.windows.iter().enumerate() {
+        let title: String = panes
+            .get(&window.active)
+            .map_or("", Pane::title)
+            .chars()
+            .take(TITLE)
+            .collect();
+        let mark = if index == session.active { "*" } else { "" };
+        at = frame.text(line, at, &format!("{index}:{title}{mark} "), style, end);
+    }
+    frame.text(line, start, right, style, session.cols);
+}
+
+fn compose(session: &Session, panes: &HashMap<u32, Pane>, scrolling: bool) -> (Frame, Outer) {
+    let mut frame = Frame::new(session.cols, session.rows);
+    let Some(window) = session.windows.get(session.active) else {
+        return (frame, Outer::default());
+    };
+    let arrangement = window.layout.arrange(area(session.cols, session.rows));
+    let active = arrangement.rect(window.active).unwrap_or_default();
+    for (side, rect) in &arrangement.borders {
+        let ch = match side {
+            Side::Right => VERTICAL,
+            Side::Below => HORIZONTAL,
+        };
+        for y in rect.y..rect.y.saturating_add(rect.lines) {
+            for x in rect.x..rect.x.saturating_add(rect.cols) {
+                let style = Style {
+                    foreground: if touches(active, *side, x, y) {
+                        Color::indexed(2)
+                    } else {
+                        Color::DEFAULT
+                    },
+                    ..Style::default()
+                };
+                frame.put(
+                    y,
+                    x,
+                    Glyph {
+                        ch,
+                        wide: false,
+                        style,
+                    },
+                );
+            }
+        }
+    }
+    for (id, rect) in &arrangement.panes {
+        if let Some(pane) = panes.get(id) {
+            frame.pane(*rect, pane.term());
+        }
+    }
+    let term = panes.get(&window.active).map(Pane::term);
+    let right = match term {
+        Some(term) if scrolling => {
+            format!("[{}/{}]", term.display_offset(), term.grid().history())
+        }
+        _ => session.notice.clone().unwrap_or_default(),
+    };
+    status(&mut frame, session, panes, &right);
+    let Some(term) = term else {
+        return (frame, Outer::default());
+    };
+    let cursor = term.cursor();
+    if cursor.visible && !scrolling && active.cols > 0 && usize::from(active.lines) > cursor.line {
+        frame.cursor = Some(Cursor {
+            line: active.y + cursor.line as u16,
+            column: active.x + (cursor.column as u16).min(active.cols - 1),
+            shape: cursor.shape,
+            blinking: cursor.blinking,
+        });
+    }
+    (frame, Outer::of(term))
+}
+
+fn deliver(mut stream: &UnixStream, inbox: &Receiver<Vec<u8>>) {
+    for bytes in inbox {
+        if stream.write_all(&bytes).is_err() {
+            break;
+        }
+    }
+    let _ = stream.shutdown(Shutdown::Both);
+}
+
+fn listen(id: u64, stream: &UnixStream, events: &Sender<Event>) {
+    let hello = stream
+        .set_read_timeout(Some(HELLO))
+        .and_then(|()| wire::read(stream))
+        .and_then(|message| {
+            stream.set_read_timeout(None)?;
+            Ok((stream.try_clone()?, message))
+        });
+    let Ok((writer, message)) = hello else {
+        return;
+    };
+    if events.send(Event::Hello(id, writer, message)).is_err() {
+        return;
+    }
+    loop {
+        let event = match wire::read(stream) {
+            Ok(Message::Input(bytes)) => Event::Input(id, bytes),
+            Ok(Message::Resize { cols, rows }) => Event::Resize(id, cols, rows),
+            Ok(_) => continue,
+            Err(_) => break,
+        };
+        if events.send(event).is_err() {
+            return;
+        }
+    }
+    let _ = events.send(Event::Gone(id));
+}
+
+fn accept(listener: &UnixListener, events: &Sender<Event>, stopped: &AtomicBool) {
+    for (id, stream) in (1..).zip(listener.incoming()) {
+        if stopped.load(Ordering::Acquire) {
+            return;
+        }
+        let Ok(stream) = stream else {
+            thread::sleep(RETRY);
+            continue;
+        };
+        let events = events.clone();
+        let _ = thread::Builder::new()
+            .name("dartel-mux-client".into())
+            .spawn(move || listen(id, &stream, &events));
+    }
+}
+
+impl Server {
+    pub fn bind(path: &Path, settings: Settings) -> io::Result<Server> {
+        if let Some(directory) = path.parent() {
+            DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(directory)?;
+            fs::set_permissions(directory, Permissions::from_mode(0o700))?;
+        }
+        let listener = UnixListener::bind(path)?;
+        fs::set_permissions(path, Permissions::from_mode(0o600))?;
+        Ok(Server {
+            listener,
+            path: path.to_path_buf(),
+            settings,
+        })
+    }
+
+    pub fn run(self) -> io::Result<()> {
+        let Server {
+            listener,
+            path,
+            settings,
+        } = self;
+        let (events, inbox) = mpsc::channel();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let accepting = {
+            let events = events.clone();
+            let stopped = Arc::clone(&stopped);
+            thread::Builder::new()
+                .name("dartel-mux-accept".into())
+                .spawn(move || accept(&listener, &events, &stopped))
+        };
+        if let Err(error) = accepting {
+            let _ = fs::remove_file(&path);
+            return Err(error);
+        }
+        let mut state = State {
+            settings,
+            socket: path.clone(),
+            host: dartel_pty::host_name(),
+            events,
+            sessions: Vec::new(),
+            panes: HashMap::new(),
+            clients: HashMap::new(),
+            next: 0,
+            clock: 0,
+            writers: Vec::new(),
+            ever: false,
+        };
+        state.serve(&inbox);
+        stopped.store(true, Ordering::Release);
+        let _ = UnixStream::connect(&path);
+        let _ = fs::remove_file(&path);
+        state.finish();
+        Ok(())
+    }
+}
+
+impl State {
+    fn serve(&mut self, inbox: &Receiver<Event>) {
+        let started = Instant::now();
+        let mut drawn = Instant::now();
+        loop {
+            let wait = if self.clients.values().any(|client| client.dirty) {
+                Some(FRAME.saturating_sub(drawn.elapsed()))
+            } else if self.sessions.is_empty() {
+                Some(HELLO.saturating_sub(started.elapsed()))
+            } else {
+                None
+            };
+            let first = match wait.map_or_else(
+                || inbox.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                |wait| inbox.recv_timeout(wait),
+            ) {
+                Ok(event) => Some(event),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => return,
+            };
+            for event in first.into_iter().chain(inbox.try_iter().take(BATCH)) {
+                self.handle(event);
+            }
+            if self.sessions.is_empty() && (self.ever || started.elapsed() >= HELLO) {
+                return;
+            }
+            if drawn.elapsed() >= FRAME && self.clients.values().any(|client| client.dirty) {
+                self.draw();
+                drawn = Instant::now();
+            }
+        }
+    }
+
+    fn finish(&mut self) {
+        for client in self.clients.values() {
+            let _ = client.stream.set_write_timeout(Some(HELLO));
+        }
+        self.clients.clear();
+        for writer in self.writers.drain(..) {
+            let _ = writer.join();
+        }
+    }
+
+    fn handle(&mut self, event: Event) {
+        match event {
+            Event::Hello(client, stream, message) => self.hello(client, stream, message),
+            Event::Input(client, bytes) => self.input(client, &bytes),
+            Event::Resize(client, cols, rows) => self.resize(client, cols, rows),
+            Event::Gone(client) => self.gone(client),
+            Event::Output(pane, bytes) => self.output(pane, &bytes),
+            Event::Exited(pane) => self.exited(pane),
+        }
+    }
+
+    fn tick(&mut self) -> u64 {
+        self.clock += 1;
+        self.clock
+    }
+
+    fn index(&self, name: &str) -> Option<usize> {
+        self.sessions
+            .iter()
+            .position(|session| session.name == name)
+    }
+
+    fn locate(&self, pane: u32) -> Option<(usize, usize)> {
+        self.sessions
+            .iter()
+            .enumerate()
+            .find_map(|(index, session)| {
+                session
+                    .windows
+                    .iter()
+                    .position(|window| window.layout.contains(pane))
+                    .map(|window| (index, window))
+            })
+    }
+
+    fn free_name(&self) -> String {
+        (0..=self.sessions.len())
+            .map(|number| number.to_string())
+            .find(|name| self.index(name).is_none())
+            .unwrap_or_default()
+    }
+
+    fn directory(&self, index: usize) -> Option<PathBuf> {
+        let session = self.sessions.get(index)?;
+        let window = session.windows.get(session.active)?;
+        self.panes
+            .get(&window.active)?
+            .term()
+            .directory()
+            .filter(|(host, _)| {
+                host.is_empty() || *host == "localhost" || host.eq_ignore_ascii_case(&self.host)
+            })
+            .map(|(_, path)| PathBuf::from(path))
+    }
+
+    fn spawn(&mut self, directory: Option<PathBuf>, cols: u16, lines: u16) -> io::Result<u32> {
+        let id = self.next;
+        let mut command = match &self.settings.shell {
+            Some(shell) => dartel_pty::program(
+                shell,
+                directory,
+                self.settings.executable.clone(),
+                0,
+                None,
+                None,
+            ),
+            None => {
+                dartel_pty::login_shell(directory, self.settings.executable.clone(), 0, None, None)
+            }
+        };
+        command
+            .env_remove("DARTEL_SESSION")
+            .env(VARIABLE, &self.socket);
+        let pane = Pane::start(
+            id,
+            command,
+            cols,
+            lines,
+            self.settings.scrollback,
+            &self.events,
+        )?;
+        self.next += 1;
+        self.panes.insert(id, pane);
+        Ok(id)
+    }
+
+    fn keep(&mut self, writer: io::Result<JoinHandle<()>>) {
+        self.writers.retain(|writer| !writer.is_finished());
+        if let Ok(writer) = writer {
+            self.writers.push(writer);
+        }
+    }
+
+    fn reply(&mut self, stream: UnixStream, ending: Ending, text: String) {
+        let writer = thread::Builder::new()
+            .name("dartel-mux-reply".into())
+            .spawn(move || {
+                let _ = stream.set_write_timeout(Some(HELLO));
+                let _ = wire::write(&stream, &Message::End { ending, text });
+                let _ = stream.shutdown(Shutdown::Both);
+            });
+        self.keep(writer);
+    }
+
+    fn end(&mut self, id: u64, ending: Ending, text: String) {
+        self.release(id);
+        if let Some(client) = self.clients.remove(&id) {
+            let _ = client.stream.set_write_timeout(Some(HELLO));
+            let _ = client
+                .sender
+                .try_send(wire::encode(&Message::End { ending, text }));
+        }
+    }
+
+    fn release(&mut self, id: u64) {
+        let Some(client) = self.clients.get(&id) else {
+            return;
+        };
+        let scrolling = client.keys.scrolling();
+        let Some(index) = self.index(&client.session) else {
+            return;
+        };
+        let session = &mut self.sessions[index];
+        if session.client == Some(id) {
+            session.client = None;
+        }
+        if scrolling
+            && let Some(window) = session.windows.get(session.active)
+            && let Some(pane) = self.panes.get_mut(&window.active)
+        {
+            pane.term_mut().reset_display();
+        }
+    }
+
+    fn gone(&mut self, id: u64) {
+        self.release(id);
+        self.clients.remove(&id);
+    }
+
+    fn hello(&mut self, id: u64, stream: UnixStream, message: Message) {
+        match message {
+            Message::New {
+                cols,
+                rows,
+                name,
+                directory,
+            } => {
+                let name = if name.is_empty() {
+                    self.free_name()
+                } else {
+                    name
+                };
+                if self.index(&name).is_some() {
+                    return self.reply(
+                        stream,
+                        Ending::Refused,
+                        format!("a session is already named {name}"),
+                    );
+                }
+                match self.spawn(Some(directory), cols, rows.saturating_sub(1)) {
+                    Ok(pane) => {
+                        let used = self.tick();
+                        self.sessions.push(Session {
+                            name,
+                            windows: vec![Window {
+                                layout: Layout::Pane(pane),
+                                active: pane,
+                            }],
+                            active: 0,
+                            client: None,
+                            cols,
+                            rows,
+                            used,
+                            notice: None,
+                        });
+                        self.ever = true;
+                        self.attach(id, stream, self.sessions.len() - 1, cols, rows);
+                    }
+                    Err(error) => self.reply(
+                        stream,
+                        Ending::Refused,
+                        format!("the shell cannot start: {error}"),
+                    ),
+                }
+            }
+            Message::Attach { cols, rows, name } => {
+                let index = if name.is_empty() {
+                    self.sessions
+                        .iter()
+                        .enumerate()
+                        .max_by_key(|(_, session)| (session.client.is_none(), session.used))
+                        .map(|(index, _)| index)
+                } else {
+                    self.index(&name)
+                };
+                match index {
+                    Some(index) => self.attach(id, stream, index, cols, rows),
+                    None if name.is_empty() => {
+                        self.reply(stream, Ending::Refused, "no session runs".to_owned());
+                    }
+                    None => self.reply(
+                        stream,
+                        Ending::Refused,
+                        format!("no session is named {name}"),
+                    ),
+                }
+            }
+            Message::List => {
+                let mut text = String::new();
+                for session in &self.sessions {
+                    let _ = writeln!(
+                        text,
+                        "{}: {} {}{}",
+                        session.name,
+                        session.windows.len(),
+                        if session.windows.len() == 1 {
+                            "window"
+                        } else {
+                            "windows"
+                        },
+                        if session.client.is_some() {
+                            " (attached)"
+                        } else {
+                            ""
+                        }
+                    );
+                }
+                self.reply(stream, Ending::Answered, text);
+            }
+            Message::Kill { name } => match self.index(&name) {
+                Some(index) => {
+                    self.kill(index);
+                    self.reply(stream, Ending::Answered, String::new());
+                }
+                None => self.reply(
+                    stream,
+                    Ending::Refused,
+                    format!("no session is named {name}"),
+                ),
+            },
+            _ => {
+                let _ = stream.shutdown(Shutdown::Both);
+            }
+        }
+    }
+
+    fn kill(&mut self, index: usize) {
+        let session = self.sessions.remove(index);
+        for pane in session
+            .windows
+            .iter()
+            .flat_map(|window| window.layout.panes())
+        {
+            if let Some(pane) = self.panes.get(&pane) {
+                pane.hangup();
+            }
+        }
+        if let Some(client) = session.client {
+            self.end(
+                client,
+                Ending::Exited,
+                format!("session {} was killed", session.name),
+            );
+        }
+    }
+
+    fn attach(&mut self, id: u64, stream: UnixStream, index: usize, cols: u16, rows: u16) {
+        if let Some(old) = self.sessions[index].client {
+            let name = self.sessions[index].name.clone();
+            self.end(
+                old,
+                Ending::Detached,
+                format!("detached from session {name}"),
+            );
+        }
+        let Ok(writer) = stream.try_clone() else {
+            return;
+        };
+        let (sender, inbox) = mpsc::sync_channel(SENDS);
+        let delivering = thread::Builder::new()
+            .name("dartel-mux-send".into())
+            .spawn(move || deliver(&writer, &inbox));
+        if delivering.is_err() {
+            return;
+        }
+        self.keep(delivering);
+        let used = self.tick();
+        let session = &mut self.sessions[index];
+        session.client = Some(id);
+        session.used = used;
+        session.cols = cols;
+        session.rows = rows;
+        let name = session.name.clone();
+        self.clients.insert(
+            id,
+            Client {
+                session: name,
+                sender,
+                stream,
+                painter: Painter::default(),
+                keys: Keys::default(),
+                dirty: true,
+                alerts: Vec::new(),
+            },
+        );
+        self.fit(index);
+    }
+
+    fn fit(&mut self, index: usize) {
+        let Some(session) = self.sessions.get(index) else {
+            return;
+        };
+        let area = area(session.cols, session.rows);
+        for window in &session.windows {
+            for (pane, rect) in window.layout.arrange(area).panes {
+                if let Some(pane) = self.panes.get_mut(&pane) {
+                    pane.resize(rect.cols, rect.lines);
+                }
+            }
+        }
+        if let Some(client) = session.client.and_then(|id| self.clients.get_mut(&id)) {
+            client.dirty = true;
+        }
+    }
+
+    fn resize(&mut self, id: u64, cols: u16, rows: u16) {
+        let Some(index) = self
+            .clients
+            .get(&id)
+            .and_then(|client| self.index(&client.session))
+        else {
+            return;
+        };
+        let session = &mut self.sessions[index];
+        if session.client != Some(id) {
+            return;
+        }
+        session.cols = cols;
+        session.rows = rows;
+        self.fit(index);
+    }
+
+    fn input(&mut self, id: u64, bytes: &[u8]) {
+        let Some(client) = self.clients.get_mut(&id) else {
+            return;
+        };
+        client.dirty = true;
+        let commands = client.keys.feed(bytes);
+        let name = client.session.clone();
+        let Some(index) = self.index(&name) else {
+            return;
+        };
+        self.sessions[index].notice = None;
+        for command in commands {
+            if !self.clients.contains_key(&id) {
+                return;
+            }
+            self.command(id, index, command);
+        }
+    }
+
+    fn command(&mut self, id: u64, index: usize, command: Command) {
+        let session = &mut self.sessions[index];
+        let count = session.windows.len();
+        let Some(window) = session.windows.get_mut(session.active) else {
+            return;
+        };
+        let active = window.active;
+        match command {
+            Command::Send(bytes) => {
+                if let Some(pane) = self.panes.get(&active) {
+                    pane.send(bytes);
+                }
+            }
+            Command::Detach => {
+                let text = format!("detached from session {}", session.name);
+                self.end(id, Ending::Detached, text);
+            }
+            Command::NewWindow => self.open(index, None),
+            Command::NextWindow => session.active = (session.active + 1) % count,
+            Command::PreviousWindow => session.active = (session.active + count - 1) % count,
+            Command::Window(number) => {
+                if number < count {
+                    session.active = number;
+                }
+            }
+            Command::Split(side) => self.open(index, Some(side)),
+            Command::NextPane => {
+                let panes = window.layout.panes();
+                if let Some(position) = panes.iter().position(|pane| *pane == active) {
+                    window.active = panes[(position + 1) % panes.len()];
+                }
+            }
+            Command::Move(direction) => {
+                if let Some(pane) = window
+                    .layout
+                    .arrange(area(session.cols, session.rows))
+                    .neighbor(active, direction)
+                {
+                    window.active = pane;
+                }
+            }
+            Command::ClosePane => {
+                if let Some(pane) = self.panes.get(&active) {
+                    pane.hangup();
+                }
+            }
+            Command::Scroll(scroll) => {
+                if let Some(pane) = self.panes.get_mut(&active) {
+                    let term = pane.term_mut();
+                    let page = isize::try_from(term.lines().saturating_sub(1).max(1)).unwrap_or(1);
+                    match scroll {
+                        Scroll::Lines(lines) => term.scroll_display(lines),
+                        Scroll::Pages(pages) => term.scroll_display(pages.saturating_mul(page)),
+                        Scroll::Top => term.scroll_display(isize::MAX),
+                        Scroll::Bottom | Scroll::Leave => term.reset_display(),
+                    }
+                }
+            }
+        }
+    }
+
+    fn open(&mut self, index: usize, side: Option<Side>) {
+        let directory = self.directory(index);
+        let session = &self.sessions[index];
+        let area = area(session.cols, session.rows);
+        let Some(window) = session.windows.get(session.active) else {
+            return;
+        };
+        let rect = match side {
+            Some(side) => match window.layout.arrange(area).rect(window.active) {
+                Some(rect) if rect.fits(side) => rect,
+                _ => {
+                    self.sessions[index].notice = Some("the pane is too small to split".to_owned());
+                    return;
+                }
+            },
+            None => area,
+        };
+        let opened = self.spawn(directory, rect.cols, rect.lines);
+        let session = &mut self.sessions[index];
+        match opened {
+            Ok(pane) => {
+                if let Some(side) = side {
+                    if let Some(window) = session.windows.get_mut(session.active) {
+                        let active = window.active;
+                        window.layout.split(active, side, pane);
+                        window.active = pane;
+                    }
+                } else {
+                    session.windows.push(Window {
+                        layout: Layout::Pane(pane),
+                        active: pane,
+                    });
+                    session.active = session.windows.len() - 1;
+                }
+                self.fit(index);
+            }
+            Err(error) => session.notice = Some(format!("the shell cannot start: {error}")),
+        }
+    }
+
+    fn output(&mut self, id: u32, bytes: &[u8]) {
+        let Some(pane) = self.panes.get_mut(&id) else {
+            return;
+        };
+        pane.feed(bytes);
+        let term = pane.term_mut();
+        let bell = term.take_bell();
+        let copied = term.take_clipboard();
+        let titled = term.take_title_change();
+        let _ = term.take_progress_change();
+        let Some((index, window)) = self.locate(id) else {
+            return;
+        };
+        let session = &self.sessions[index];
+        let Some(client) = session
+            .client
+            .and_then(|client| self.clients.get_mut(&client))
+        else {
+            return;
+        };
+        if bell {
+            client.alerts.push(BELL);
+        }
+        if let Some(text) = copied {
+            client.alerts.extend(clipboard(&text));
+        }
+        if window == session.active || titled || !client.alerts.is_empty() {
+            client.dirty = true;
+        }
+    }
+
+    fn exited(&mut self, id: u32) {
+        if let Some(pane) = self.panes.remove(&id) {
+            pane.reap();
+        }
+        let Some((index, number)) = self.locate(id) else {
+            return;
+        };
+        let session = &mut self.sessions[index];
+        let window = &mut session.windows[number];
+        let current = number == session.active && window.active == id;
+        if window.layout.remove(id) {
+            if window.active == id {
+                window.active = window.layout.panes().first().copied().unwrap_or(id);
+            }
+        } else {
+            session.windows.remove(number);
+            if number < session.active || session.active >= session.windows.len() {
+                session.active = session.active.saturating_sub(1);
+            }
+        }
+        let client = session.client;
+        if session.windows.is_empty() {
+            let session = self.sessions.remove(index);
+            if let Some(client) = client {
+                self.end(
+                    client,
+                    Ending::Exited,
+                    format!("session {} exited", session.name),
+                );
+            }
+            return;
+        }
+        if current && let Some(client) = client.and_then(|client| self.clients.get_mut(&client)) {
+            client.keys.leave();
+        }
+        self.fit(index);
+    }
+
+    fn draw(&mut self) {
+        for client in self.clients.values_mut() {
+            if !client.dirty {
+                continue;
+            }
+            let Some(session) = self
+                .sessions
+                .iter()
+                .find(|session| session.name == client.session)
+            else {
+                continue;
+            };
+            let (frame, outer) = compose(session, &self.panes, client.keys.scrolling());
+            let mut bytes = mem::take(&mut client.alerts);
+            bytes.extend(client.painter.draw(frame, outer));
+            match client.sender.try_send(encode(&bytes)) {
+                Ok(()) | Err(TrySendError::Disconnected(_)) => client.dirty = false,
+                Err(TrySendError::Full(_)) => client.painter.invalidate(),
+            }
+        }
+    }
+}

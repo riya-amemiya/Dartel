@@ -26,6 +26,7 @@ members = [
     "crates/terminal/width",
     "crates/tools/clipboard",
     "crates/tools/grep",
+    "crates/tools/mux",
     "crates/tools/record",
     "crates/tools/showkey",
     "crates/tools/tty",
@@ -51,6 +52,7 @@ dartel-image = { path = "crates/image/core" }
 dartel-inflate = { path = "crates/image/inflate" }
 dartel-jpeg = { path = "crates/image/codec/jpeg" }
 dartel-keys = { path = "crates/terminal/keys" }
+dartel-mux = { path = "crates/tools/mux" }
 dartel-palette = { path = "crates/app/palette" }
 dartel-png = { path = "crates/image/codec/png" }
 dartel-pty = { path = "crates/terminal/pty" }

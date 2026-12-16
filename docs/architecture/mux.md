@@ -1,0 +1,154 @@
+# Terminal multiplexer
+
+`dartel mux` keeps shells in sessions of a server process and shows a session
+in any terminal. `dartel-mux` holds all of it: the messages between a terminal
+and the server in `wire`, the tree of panes in `layout`, the prefix key and
+scroll mode in `keys`, a shell with its terminal state in `pane`, the frame
+and its painter in `screen`, the server in `server`, the side of the terminal
+in `client`, and the arguments, the start of the server, and the subcommand in
+`lib`. The crate depends on `dartel-pty` for the shells, on `dartel-term` and
+`dartel-vt` for their terminal state, on `dartel-tty` for the terminal that
+shows a session, on `dartel-width` for the status line, on `dartel-base64` for
+OSC 52, and on `rustix` for `setsid`, and nothing else. It does not depend on
+the window or the GPU, and no Dartel window takes part.
+
+## Processes and the socket
+
+The first `dartel mux new` finds no socket and starts `dartel mux server` with
+standard input on `/dev/null` and standard output and standard error on pipes.
+The server calls `setsid`, so it leaves the session and the process group of
+the terminal, binds `mux.sock` in the directory of the state file with mode
+`0600` in a directory of mode `0700`, and writes `ready` on standard output.
+The command waits up to 10 seconds for that line, connects, and shows the
+session. A command that finds the socket connects to it, and a socket that
+refuses the connection is removed, as `dartel serve` does with `serve.sock`.
+
+```mermaid
+sequenceDiagram
+    participant C as dartel mux new
+    participant S as dartel mux server
+    participant P as shell in a pane
+    C->>S: start with stdout on a pipe
+    S->>S: setsid, bind mux.sock
+    S-->>C: ready
+    C->>S: New with the size, the name, and the directory
+    S->>P: spawn in a pseudo terminal
+    loop until detach or the end of the session
+        C->>S: Input and Resize
+        S->>P: typed bytes
+        P-->>S: output
+        S-->>C: Output with the changed cells
+    end
+    S-->>C: End with the reason
+```
+
+## Messages
+
+One message is one kind byte, a big-endian `u32` length, and that many bytes
+of payload, which `wire::read` refuses above 1 MiB. Every connection starts
+with one of the first four messages and the server answers each of them with
+`End` except a `New` or an `Attach` that it accepts, which `Output` follows.
+
+| Kind | Message | Payload |
+| --- | --- | --- |
+| `1` | `New` | `cols` and `rows` as `u16`, the name as a `u16` length and UTF-8 bytes, then the start directory |
+| `2` | `Attach` | `cols`, `rows`, then the name, empty for the session used last |
+| `3` | `List` | empty |
+| `4` | `Kill` | the name |
+| `5` | `Input` | the bytes the terminal read |
+| `6` | `Resize` | `cols` and `rows` |
+| `7` | `Output` | bytes for the terminal |
+| `8` | `End` | the reason, `0` detached, `1` exited, `2` refused, or `3` answered, then a text |
+
+## Threads of the server
+
+The state lives on the thread that runs `Server::run`, which reads one channel
+of events, so no lock guards it. Every other thread only reads or writes one
+stream and sends events.
+
+```mermaid
+flowchart LR
+    accept["dartel-mux-accept"] -->|"spawns"| client["dartel-mux-client, one per connection"]
+    client -->|"Hello, Input, Resize, Gone"| events(("events"))
+    reader["dartel-mux-pane, one per pane"] -->|"Output, Exited"| events
+    events --> state["Server::run, the state"]
+    state -->|"typed bytes"| input["dartel-mux-input, one per pane"]
+    state -->|"Output messages"| send["dartel-mux-send, one per terminal"]
+    state -->|"End"| reply["dartel-mux-reply"]
+```
+
+- A connection thread reads the first message with a 10 second timeout and
+  hands it over with a clone of the stream, then turns `Input` and `Resize`
+  into events until the stream ends.
+- A pane thread reads the pseudo terminal in 64 KiB reads, waits for the
+  shell, and sends `Exited`. A writer thread of the pane writes what the state
+  sends it, so a shell that reads slowly never blocks the state.
+- A send thread writes the messages of one terminal from a channel of 16. When
+  the channel is full, the state drops the frame and the painter of that
+  terminal forgets what it showed, so the next frame redraws everything.
+- The state takes up to 256 events after the first one it waits for, then
+  draws the terminals whose session changed, at most once every 8
+  milliseconds.
+
+The server ends when the last session ends, or 10 seconds after it started
+when no session came. It then stops the accept thread, removes the socket, and
+waits for the send and reply threads.
+
+## Sessions, windows, and panes
+
+A session holds windows, the index of the window shown, the terminal that
+shows it, and its size. A window holds a `Layout`, a binary tree whose leaves
+are pane ids and whose inner nodes split their area side by side or top and
+bottom, and the id of the active pane. `Layout::arrange` gives each pane its
+area and each split a border of one column or one line, with the first half
+taking `(n - 1) / 2` of the `n` columns or lines. The last line of the session
+is the status line, so the panes share the lines above it.
+
+A pane is a `Pane`: the pseudo terminal of `dartel-pty`, a `Term` and a
+`Parser` of its own, the program name for the status line, and the sender of
+its writer thread. The output of a pane always goes through its `Term`, also
+while no terminal shows the session, so an attach shows the current screen.
+The replies that the `Term` produces, such as the answer to a cursor position
+query, go back to the shell. A pane that is closed with Ctrl+B and `x` is hung
+up and leaves the layout when its shell exits, and `Layout::remove` gives its
+area to its sibling. A shell gets `DARTEL_MUX` with the path of the socket and
+no `DARTEL_SESSION`.
+
+## Keys
+
+`Keys` turns the bytes of one `Input` into commands. Outside a bracketed paste
+it looks for Ctrl+B as `0x02` or as the kitty sequence of code 98 with Ctrl,
+and passes the bytes around it to the active pane as they are. After the
+prefix it reads one key, as a UTF-8 character, an arrow in the CSI or SS3
+form, Page Up or Page Down, or a kitty key, whose shifted character it finds
+from the text, the shifted code, or the US layout, and skips releases and
+modifier keys. `[` enters scroll mode, which moves the display offset of the
+active `Term` until `q` or Escape.
+
+## Painting
+
+`compose` builds a `Frame` for the terminal of a session: the borders, the
+visible rows of every pane of the shown window copied into their areas with
+the styles of their `Term`, the status line, the cursor of the active pane,
+and the modes and kitty keyboard flags that the outer terminal should have.
+`Painter::draw` compares the frame with the frame it sent last and writes,
+inside synchronized output, a cursor move and the changed run of each line
+with full SGR sequences, an erase to the end of the line for a blank tail, the
+modes that changed, the cursor shape, and the cursor. A new size or a painter
+that forgot its frame clears the screen first. A wide character cut by the
+right edge of a pane becomes a space, a run starts one column early when it
+would start on the second half of a wide character, and the cursor moves
+again after every character that is not ASCII, so a terminal that measures a
+character differently cannot shift the rest of the line.
+
+## The terminal that shows a session
+
+`client::attach` sends `New` or `Attach` and reads the first answer. An `End`
+returns at once, before the terminal changes. Otherwise it puts the terminal
+into raw mode, switches to the alternate screen with autowrap off, and pushes
+kitty keyboard flags of zero. A scoped thread reads the terminal with a tenth
+of a second timeout, sends what it read as `Input` and a changed size as
+`Resize`, and the calling thread writes every `Output` to the terminal until
+`End`. On the way out it pops the keyboard flags, turns off the modes that a
+pane may have turned on, restores the cursor, leaves the alternate screen,
+and the raw mode guard restores the attributes of the terminal.

@@ -195,6 +195,15 @@ it, so open the one whose work matches the change.
   scratch directories under the temporary directory and a `Vec<u8>` writer.
   Only the test without a path searches the crate directory, the current
   directory of the test.
+- `server_test.rs` of `dartel-mux` runs `Server::run` on a thread with a
+  socket in a scratch directory under the temporary directory and `/bin/sh`
+  as the shell, connects to it as a terminal would, and reads the `Output`
+  messages into a `Term` to check the screen. `mux_test.rs` drives
+  `dartel_mux::run` with a `Tty` on the slave side of a pseudo terminal that
+  it opens with `rustix`, types from the master side, and passes a start
+  command and an opener of the terminal that the test chooses, so no test
+  starts `dartel mux server` or calls `setsid`. `screen_test.rs` feeds what
+  the painter writes into a `Term` and compares the cells.
 - `keys_test.rs` of `dartel-remote` passes scratch directories under the
   temporary directory to the functions of the key files, never the directory
   of the state file, and reads the modes of the files and directories they

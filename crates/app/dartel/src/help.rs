@@ -16,6 +16,7 @@ Commands:
   replay     Play a recording in the terminal
   clipboard  Put standard input on the clipboard, or print the clipboard
   grep       Search files for lines that match a pattern
+  mux        Run shells in sessions with windows and panes, shown in any terminal
   key        Print the public key of this machine for the remote mode
   serve      Host shells of this machine for the remote mode
 
@@ -248,6 +249,7 @@ pub fn text(words: &[&str]) -> Option<&'static str> {
             "icat" => Some(ICAT),
             "show-key" => Some(SHOW_KEY),
             "clipboard" => Some(CLIPBOARD),
+            "mux" => Some(dartel_mux::HELP),
             "key" => Some(KEY),
             "serve" => Some(SERVE),
             _ => None,
@@ -305,6 +307,8 @@ mod tests {
             (&["icat", "a.png", "--help"], ICAT),
             (&["show-key", "--kitty", "--help"], SHOW_KEY),
             (&["clipboard", "--help"], CLIPBOARD),
+            (&["mux", "--help"], dartel_mux::HELP),
+            (&["mux", "attach", "work", "--help"], dartel_mux::HELP),
             (&["key", "--help"], KEY),
             (&["serve", "--help"], SERVE),
             (&["serve", "allow", "--help"], SERVE),
@@ -341,6 +345,7 @@ mod tests {
             (ICAT, "Usage: dartel icat FILE"),
             (SHOW_KEY, "Usage: dartel show-key ["),
             (CLIPBOARD, "Usage: dartel clipboard copy\n"),
+            (dartel_mux::HELP, "Usage: dartel mux [new [NAME]]\n"),
             (KEY, "Usage: dartel key\n"),
             (SERVE, "Usage: dartel serve [--foreground]\n"),
         ] {
