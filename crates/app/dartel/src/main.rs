@@ -46,6 +46,9 @@ const USAGE: &str = "usage: dartel
        dartel replay FILE [--speed N] [--idle SECONDS]
        dartel clipboard copy | paste
        dartel grep [-i] [-F] [--] PATTERN [PATH...]
+       dartel mux [new [NAME]]
+       dartel mux attach [NAME]
+       dartel mux list | kill NAME
        dartel key
        dartel serve [--foreground]
        dartel serve stop | install
@@ -204,6 +207,44 @@ fn grep(arguments: &[OsString]) -> ExitCode {
     ExitCode::from(status)
 }
 
+fn multiplex(words: &[&str]) -> Result<(), Box<dyn Error>> {
+    let locations = locations()?;
+    let executable = env::current_exe()?;
+    let place = dartel_mux::Place {
+        directory: directory()?,
+        scrollback: dartel_config::active(&locations.state).scrollback as usize,
+        executable: Some(executable.clone()),
+        here: env::current_dir().unwrap_or_default(),
+        nested: env::var_os(dartel_mux::VARIABLE).is_some_and(|value| !value.is_empty()),
+    };
+    let start = || {
+        let mut command = Command::new(executable);
+        command.args(["mux", "server"]);
+        command
+    };
+    Ok(dartel_mux::run(
+        words,
+        &place,
+        start,
+        dartel_tty::Tty::open,
+        io::stdout(),
+    )?)
+}
+
+fn mux(words: &[&str]) -> ExitCode {
+    if let Err(dartel_mux::Error::Usage) = dartel_mux::parse(words) {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    }
+    match multiplex(words) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("dartel: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn key() -> Result<(), Box<dyn Error>> {
     Ok(dartel_remote::identity::show(
         locations()?
@@ -300,6 +341,7 @@ fn main() -> ExitCode {
         ["clipboard", "copy"] => clipboard(true),
         ["clipboard", "paste"] => clipboard(false),
         ["grep", ..] => return grep(&arguments[1..]),
+        ["mux", rest @ ..] => return mux(rest),
         ["key"] => key(),
         ["serve", rest @ ..] => return hosting(rest),
         [command, ..] if remote::COMMANDS.contains(command) => return remote::run(&arguments),

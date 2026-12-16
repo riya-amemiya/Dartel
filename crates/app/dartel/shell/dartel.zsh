@@ -54,6 +54,7 @@ __dartel_complete() {
     'replay:Play a recording'
     'clipboard:Copy to or paste from the clipboard'
     'grep:Search files for a pattern'
+    'mux:Run shells in sessions with windows and panes'
     'key:Print the public key of this machine'
     'serve:Host shells of this machine for the remote mode'
     'list:Print the tabs of every window'
@@ -83,6 +84,7 @@ __dartel_complete() {
             '--idle[Cut every pause to at most SECONDS]:seconds: ' '1:recording:_files'
           ;;
         clipboard) _arguments $help '1:action:(copy paste)' ;;
+        mux) _arguments $help '1:action:(new attach list kill)' '2:session: ' ;;
         key) _arguments $help ;;
         serve)
           _arguments $help '(1)--foreground[Run the host in this process]' \

@@ -131,7 +131,7 @@ Dartel/
 │   │       ├── skill/
 │   │       │   └── SKILL.md      # Claude Code skill on the dartel subcommands, embedded in the binary
 │   │       └── src/
-│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, key, serve, and control subcommands, font scan and event loop start
+│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, mux, key, serve, and control subcommands, font scan and event loop start
 │   │           ├── app/          # winit handler, windows, and tabs
 │   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action
@@ -155,7 +155,7 @@ Dartel/
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   └── link.rs   # Listener and request threads, the lines of list
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log
-│   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, key, and serve
+│   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, mux, key, and serve
 │           ├── hosting.rs    # Start and stop of the remote host from the window on the dartel-host thread, the outcome and its notice
 │   │           ├── input/        # Key event to byte sequence encoding
 │   │           │   ├── mod.rs    # Choice of the encoding, Meta of a key, escaped paths of dropped files
@@ -359,6 +359,23 @@ Dartel/
 │       │   │   └── lib.rs        # Arguments, help, parallel walk, search, output with OSC 8 links on a terminal, exit status
 │       │   └── tests/
 │       │       └── grep_test.rs
+│       ├── mux/                  # dartel-mux, the mux subcommand, depends on dartel-base64, dartel-pty, dartel-term, dartel-tty, dartel-vt, and dartel-width, Unix only
+│       │   ├── src/
+│       │   │   ├── lib.rs        # Help, arguments, errors, the socket in the directory of the state file, the probe and the start of the server, list and kill, and the session that a terminal shows
+│       │   │   ├── client.rs     # Raw mode and the alternate screen of the terminal that shows a session, the thread that sends keys and size changes, the screen writes, and the end
+│       │   │   ├── keys.rs       # Ctrl+B and the next key as a command, kitty Ctrl+B, bracketed paste, and the keys of scroll mode
+│       │   │   ├── layout.rs     # Tree of panes split side by side or top and bottom, their areas and borders, and the pane across a border
+│       │   │   ├── pane.rs       # Shell in a pseudo terminal with its Term, Parser, and reader and writer threads
+│       │   │   ├── screen.rs     # Frame of glyphs and the cursor, the copy of a Term into an area, and the painter that sends the changed cells with synchronized output
+│       │   │   ├── server.rs     # Socket, accept and connection threads, the event loop with sessions, windows, panes, and terminals, the status line, the borders, and the end with the last session
+│       │   │   └── wire.rs       # Messages between a terminal and the server, their encoding and limit
+│       │   └── tests/
+│       │       ├── keys_test.rs
+│       │       ├── layout_test.rs
+│       │       ├── mux_test.rs
+│       │       ├── screen_test.rs
+│       │       ├── server_test.rs
+│       │       └── wire_test.rs
 │       └── record/               # dartel-record, the record and replay subcommands, depends on dartel-pty and dartel-tty, Unix only
 │           ├── src/
 │           │   ├── lib.rs        # Errors, arguments, helps of record and replay, start and end of a recording, the exit status, replay of a file

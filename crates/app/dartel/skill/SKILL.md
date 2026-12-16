@@ -112,6 +112,17 @@ Hosts the shells of this machine for `dartel connect` on a guest. `serve` starts
 
 `replay` writes the output of a recording to standard output with its pauses. `--speed N` divides every pause by `N`, and `--idle SECONDS` cuts every pause longer than `SECONDS`, so `--idle 0` writes the whole output at once. A file that is not a recording is refused with the line number and status 1.
 
+### mux
+
+```sh
+"$DARTEL_BIN" mux [new [NAME]]
+"$DARTEL_BIN" mux attach [NAME]
+"$DARTEL_BIN" mux list
+"$DARTEL_BIN" mux kill NAME
+```
+
+Runs shells in sessions, like tmux, inside the terminal it runs in, which may be any terminal. `mux` and `mux new` start a session named `NAME`, or the lowest free number, and show it in raw mode until it is detached with Ctrl+B then d or its last shell exits, then print `[detached from session NAME]` or `[session NAME exited]`. The first session starts a server in the background that holds every session of the user and ends with the last one. `mux attach` shows the session named `NAME`, or the most recently used one that no terminal shows, and detaches it from any other terminal. `mux list` prints one line per session, `NAME: N windows`, with ` (attached)` when a terminal shows it, and prints nothing when no session runs. `mux kill` hangs up every shell of the session. Ctrl+B then c opens a window, n and p switch windows, % and " split the pane, o and the arrows move between panes, x closes a pane, and [ scrolls its history. A shell in a session has `DARTEL_MUX` set, and `mux` and `mux attach` exit with status 1 there, as for a name in use, an unknown name, or no controlling terminal.
+
 ### show-key
 
 ```sh
