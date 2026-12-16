@@ -136,7 +136,10 @@ fn socket_is_named_mux_sock_in_the_directory() {
 #[test]
 fn list_without_a_server_prints_nothing() {
     let directory = scratch();
-    assert!(run(&["list"], &directory, no_terminal).unwrap().is_empty());
+    assert_eq!(
+        run(&["list"], &directory, no_terminal).unwrap(),
+        Vec::<u8>::new()
+    );
     fs::remove_dir_all(&directory).unwrap();
 }
 

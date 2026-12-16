@@ -24,7 +24,7 @@ fn three() -> Layout {
 fn a_single_pane_takes_the_whole_area() {
     let arrangement = Layout::Pane(7).arrange(AREA);
     assert_eq!(arrangement.panes, [(7, AREA)]);
-    assert!(arrangement.borders.is_empty());
+    assert_eq!(arrangement.borders, Vec::<(Side, Rect)>::new());
 }
 
 #[test]

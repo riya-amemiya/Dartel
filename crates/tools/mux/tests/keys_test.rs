@@ -17,7 +17,7 @@ fn send(bytes: &[u8]) -> Command {
 
 fn scrolling() -> Keys {
     let mut keys = Keys::default();
-    assert!(keys.feed(b"\x02[").is_empty());
+    assert_eq!(keys.feed(b"\x02["), Vec::<Command>::new());
     assert!(keys.scrolling());
     keys
 }
@@ -73,7 +73,7 @@ fn ctrl_b_twice_sends_ctrl_b_to_the_pane() {
 #[test]
 fn an_unknown_key_after_the_prefix_is_dropped() {
     let mut keys = Keys::default();
-    assert!(keys.feed(b"\x02z").is_empty());
+    assert_eq!(keys.feed(b"\x02z"), Vec::<Command>::new());
     assert_eq!(keys.feed(b"z"), [send(b"z")]);
 }
 
@@ -149,7 +149,7 @@ fn scroll_mode_moves_by_line_and_by_page() {
 #[test]
 fn scroll_mode_drops_other_keys() {
     let mut keys = scrolling();
-    assert!(keys.feed(b"z").is_empty());
+    assert_eq!(keys.feed(b"z"), Vec::<Command>::new());
     assert!(keys.scrolling());
 }
 
