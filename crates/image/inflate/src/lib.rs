@@ -42,7 +42,7 @@ impl Bits<'_> {
         if let Some(word) = self.data.get(self.at..).and_then(<[u8]>::first_chunk::<8>) {
             self.hold |= u64::from_le_bytes(*word) << self.count;
             self.at += ((63 - self.count) / 8) as usize;
-            self.count |= 56;
+            self.count |= 0x38;
         } else {
             self.tail();
         }
