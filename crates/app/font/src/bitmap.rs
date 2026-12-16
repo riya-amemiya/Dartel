@@ -536,7 +536,12 @@ impl Resize {
             .zip(out.chunks_exact_mut(across * N))
         {
             self.scratch.gather(&mut self.sums, taps, length);
-            for (bytes, &sum) in out.chunks_exact_mut(N).zip(self.sums.as_chunks::<4>().0) {
+            for (bytes, &sum) in out
+                .as_chunks_mut::<N>()
+                .0
+                .iter_mut()
+                .zip(self.sums.as_chunks::<4>().0)
+            {
                 bytes.copy_from_slice(&settle(sum, taps.inverse)[4 - N..]);
             }
         }
