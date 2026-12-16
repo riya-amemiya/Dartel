@@ -13,8 +13,8 @@ server library under [Server](#server), and the process that runs it under
 `dartel-pty`, `dartel-term`, and `dartel-vt` for the sessions of the host, on
 `snow` 0.10.3, a Noise Protocol implementation built with BLAKE2s,
 ChaCha20-Poly1305, Curve25519, and the random numbers of the operating system,
-on `rustix` for the user id that `launchctl` takes, and on `umt_rust` for the
-escaping of the plist, and nothing else outside the workspace. It does not depend on the window or the GPU.
+and on `rustix` for the user id that `launchctl` takes, and nothing else
+outside the workspace. It does not depend on the window or the GPU.
 
 ## Frames
 
@@ -760,7 +760,7 @@ connection, so the running host needs no signal.
 `autostart` holds the start at login as pure functions. `plist` is the text
 of the LaunchAgent `com.tokidux.dartel.serve` that runs the executable with
 `serve --foreground` at load, with `&`, `<`, `>`, `"`, and `'` of the path
-escaped by `umt_escape_html`, and
+escaped as `&amp;`, `&lt;`, `&gt;`, `&quot;`, and `&#39;`, and
 `agent` its path under `~/Library/LaunchAgents`. `unit` is the text of the
 systemd user unit `dartel-serve.service`, whose `ExecStart` quotes the path and
 escapes `\`, `"`, `%`, and `$` for systemd, and `user_unit` its path under

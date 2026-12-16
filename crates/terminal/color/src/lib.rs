@@ -1,5 +1,3 @@
-use umt_rust::color::umt_hexa_to_rgba;
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Rgb {
     pub r: u8,
@@ -21,10 +19,14 @@ impl Rgb {
                 let rgb = Rgb::new(parts.next()??, parts.next()??, parts.next()??);
                 parts.next().is_none().then_some(rgb)
             }
-            None => umt_hexa_to_rgba(spec)
-                .ok()
-                .map(|rgba| Rgb::new(rgba.r as u8, rgba.g as u8, rgba.b as u8)),
+            None => hex(spec),
         }
+    }
+
+    #[must_use]
+    pub fn contrast(self, other: Rgb) -> f64 {
+        let [first, second] = [self, other].map(luminance);
+        (first.max(second) + 0.05) / (first.min(second) + 0.05)
     }
 
     #[must_use]
@@ -34,6 +36,37 @@ impl Rgb {
             self.r, self.g, self.b
         )
     }
+}
+
+fn hex(spec: &str) -> Option<Rgb> {
+    let digits = spec.strip_prefix('#')?;
+    if !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let channel =
+        |start: usize, width: usize| u8::from_str_radix(&digits[start..start + width], 16).ok();
+    match digits.len() {
+        3 => Some(Rgb::new(
+            channel(0, 1)? * 17,
+            channel(1, 1)? * 17,
+            channel(2, 1)? * 17,
+        )),
+        6 | 8 => Some(Rgb::new(channel(0, 2)?, channel(2, 2)?, channel(4, 2)?)),
+        _ => None,
+    }
+}
+
+fn linear(channel: u8) -> f64 {
+    let srgb = f64::from(channel) / 255.0;
+    if srgb <= 0.03928 {
+        srgb / 12.92
+    } else {
+        ((srgb + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn luminance(rgb: Rgb) -> f64 {
+    0.2126 * linear(rgb.r) + 0.7152 * linear(rgb.g) + 0.0722 * linear(rgb.b)
 }
 
 fn scaled(part: &str) -> Option<u8> {

@@ -1,10 +1,9 @@
 use std::fmt;
 
 use dartel_color::Rgb;
-use umt_rust::color::{RgbaInput, umt_get_contrast_ratio};
-use umt_rust::string::umt_fuzzy_search;
 
 use crate::Config;
+use crate::from_toml::edits;
 use crate::to_toml::quoted;
 
 const TEXT_CONTRAST: f64 = 4.5;
@@ -78,17 +77,8 @@ pub struct Parsed {
     pub warnings: Vec<Warning>,
 }
 
-fn rgba(rgb: Rgb) -> RgbaInput {
-    RgbaInput {
-        r: f64::from(rgb.r),
-        g: f64::from(rgb.g),
-        b: f64::from(rgb.b),
-        a: None,
-    }
-}
-
 fn contrast(key: &'static str, ink: Rgb, paper: Rgb, least: f64) -> Option<Warning> {
-    let ratio = umt_get_contrast_ratio(rgba(ink), rgba(paper)).ok()?;
+    let ratio = ink.contrast(paper);
     (ratio < least).then(|| Warning {
         line: None,
         issue: Issue::Contrast {
@@ -99,20 +89,31 @@ fn contrast(key: &'static str, ink: Rgb, paper: Rgb, least: f64) -> Option<Warni
     })
 }
 
+fn closest_family<'f>(name: &str, installed: &'f [String]) -> Option<&'f str> {
+    let length = name.chars().count();
+    let lower = name.to_lowercase();
+    installed
+        .iter()
+        .filter_map(|family| {
+            let longest = length.max(family.chars().count()) as f64;
+            let distance = edits(&lower, &family.to_lowercase(), false) as f64;
+            (distance <= longest * (1.0 - CLOSE_FAMILY))
+                .then_some((family.as_str(), 1.0 - distance / longest))
+        })
+        .min_by(|(_, first), (_, second)| second.total_cmp(first))
+        .map(|(family, _)| family)
+}
+
 fn missing(key: &'static str, name: &str, installed: &[String]) -> Option<Warning> {
     if installed.iter().any(|family| family == name) {
         return None;
     }
-    let families: Vec<&str> = installed.iter().map(String::as_str).collect();
     Some(Warning {
         line: None,
         issue: Issue::Missing {
             key,
             name: name.to_owned(),
-            closest: umt_fuzzy_search(name, &families, CLOSE_FAMILY)
-                .into_iter()
-                .next()
-                .map(|found| found.item),
+            closest: closest_family(name, installed).map(str::to_owned),
         },
     })
 }

@@ -176,4 +176,4 @@ Each topic has its own file in `docs/architecture/`.
 - [Rendering](architecture/rendering.md) covers `Scene`, quads, the glyph atlas, drawn box and block characters, ligatures, emoji sequences, fonts, and picture textures.
 - [Input](architecture/input.md) covers key encoding, shortcuts, selection, the mouse, paste, the IME, and dropped files.
 - [Platform differences](architecture/platform-differences.md) covers what differs between macOS and Linux.
-- [Code taken from happy-cracking and umt_rust](architecture/code-taken-from-happy-cracking-and-umt-rust.md) covers what comes from `hc-internal` and `umt_rust`.
+- [Code taken from happy-cracking](architecture/code-taken-from-happy-cracking.md) covers what comes from `hc-internal`.

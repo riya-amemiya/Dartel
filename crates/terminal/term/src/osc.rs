@@ -1,8 +1,6 @@
 use std::io::Write;
 use std::sync::Arc;
 
-use umt_rust::string::umt_from_base64;
-
 use super::row::{FAILED, OUTPUT, PROMPT};
 use super::{
     ClipboardQuery, ClipboardReads, MAX_COMMAND_BYTES, MAX_LINK_BYTES, Modes, Progress,
@@ -50,12 +48,6 @@ fn command_line(rest: &[&[u8]]) -> Option<Box<str>> {
         .map(|command| String::from_utf8_lossy(&command).into())
 }
 
-fn padded(data: &[u8]) -> Option<String> {
-    std::str::from_utf8(data)
-        .ok()
-        .map(|text| format!("{text}{}", "=".repeat((4 - text.len() % 4) % 4)))
-}
-
 impl Term {
     pub(super) fn operating_system_command(&mut self, params: &[&[u8]], bell_terminated: bool) {
         let terminator = if bell_terminated { "\x07" } else { "\x1b\\" };
@@ -92,7 +84,8 @@ impl Term {
                 self.palette.cursor = self.dynamic_color(12, self.palette.cursor, spec, terminator);
             }
             [b"52", _, data] if *data != b"?" => {
-                if let Some(text) = padded(data).and_then(|encoded| umt_from_base64(&encoded).ok())
+                if let Some(text) =
+                    dartel_base64::decode(data).and_then(|bytes| String::from_utf8(bytes).ok())
                 {
                     self.outbox.clipboard = Some(text);
                 }
