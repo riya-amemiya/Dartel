@@ -126,8 +126,8 @@ flowchart TD
   marks a solid quad. A tile placed at another cell size is drawn scaled, from
   the nearest texel.
 - The glyph atlas is one 2048 by 2048 RGBA texture filled shelf by shelf.
-  `Scene` picks the place of a new glyph and keeps its pixels until
-  `Scene::flush` uploads them, so `Scene::compose` takes no `Gpu`, and the
+  The `Atlas` of `Scene` picks the place of a new glyph and keeps its pixels
+  until `Scene::flush` uploads them, so `Scene::compose` takes no `Gpu`, and the
   upload runs after the UI thread has released the `Term`. When the atlas is
   full, the glyph cache and the kept pixels are dropped and the visible lines
   are rasterized again.
@@ -247,7 +247,7 @@ flowchart TD
   around it do not move, and a glyph that reaches into the previous cell draws
   there. Ligature glyphs are cached in a `HashMap` keyed by glyph id and the
   index of the loaded face, so a glyph of a fallback face never shares a key
-  with a glyph of the font family. They go through `Scene::place` and
+  with a glyph of the font family. They go through `Atlas::place` and
   `Scene::flush` like other glyphs, and are dropped with the glyph cache. The
   cursor, selection, and search read the cells and ignore ligatures.
 - Emoji sequences are joined by `Scene::unite_rows`, which runs after

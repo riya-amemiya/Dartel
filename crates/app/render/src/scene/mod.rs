@@ -13,9 +13,10 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
-use dartel_font::{Fonts, Library, Ligature, Metrics};
+use dartel_font::{Fonts, Library, Ligature, Metrics, Typeface};
 use dartel_term::{Attrs, Picture, Progress, Rgb, SELECTION, Selection, Span};
 
+use crate::atlas::Atlas;
 use crate::gpu::{Layer, Quad};
 
 pub use text::picker_caret;
@@ -126,12 +127,6 @@ struct Label<'a> {
     underlined: bool,
 }
 
-struct Patch {
-    origin: [u32; 2],
-    size: [u32; 2],
-    pixels: Vec<u8>,
-}
-
 #[derive(Clone, Copy, Debug, Default)]
 struct Seen {
     joiner: bool,
@@ -151,9 +146,7 @@ pub struct Scene {
     dot: Option<Glyph>,
     cross: Option<Glyph>,
     pad: Option<Glyph>,
-    pen: [u32; 2],
-    shelf: u32,
-    patches: Vec<Patch>,
+    atlas: Atlas,
     rows: Vec<Row>,
     quads: Vec<Quad>,
     layers: Vec<Layer>,
@@ -209,9 +202,7 @@ impl Scene {
             dot: None,
             cross: None,
             pad: None,
-            pen: [0; 2],
-            shelf: 0,
-            patches: Vec::new(),
+            atlas: Atlas::default(),
             rows: Vec::new(),
             quads: Vec::new(),
             layers: Vec::new(),
@@ -274,8 +265,8 @@ impl Scene {
         self.fonts.names()
     }
 
-    pub fn interface_fonts(&mut self) -> egui::FontDefinitions {
-        crate::form::definitions(self.fonts.interface())
+    pub fn interface_fonts(&mut self) -> [Vec<Typeface>; 2] {
+        self.fonts.interface()
     }
 
     pub fn rescale(&mut self, font_size: f32, padding: i32, cell: [i32; 2]) {

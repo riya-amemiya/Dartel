@@ -139,7 +139,9 @@ it, so open the one whose work matches the change.
   the split of ligature runs and the swap of glyph quads, `emoji.rs` the
   search for emoji sequences, `frame.rs` the scroll thumb, `popup.rs` the
   place of the context menu on each axis and its width in columns, and
-  `mod.rs` the leftover height of the grid. `fixed.rs` of `dartel-font`
+  `mod.rs` the leftover height of the grid. `form.rs` of `dartel-render`
+  unit-tests the lines that `wrap` breaks the messages of the settings window
+  into. `fixed.rs` of `dartel-font`
   unit-tests the rounding of its 16.16 multiplication and division and the
   scale of a size, `fallback.rs` the check that picks the text form of a
   character, `database.rs` the choice
@@ -164,7 +166,10 @@ it, so open the one whose work matches the change.
   the ends, `app/keyboard.rs` the line count and the control characters that
   make a paste ask first, `app/command_palette.rs` the tabs that offer Save
   This Host… and the list that the save writes, `settings/sections.rs` the
-  split of the host rows into complete rows and rows that wait, `reload.rs` the names of reload sockets and the connections of
+  split of the host rows into complete rows and rows that wait,
+  `settings/text.rs` the moves of the caret of a text field over characters
+  and words, the caret after a replacement, and the line breaks of a paste,
+  `reload.rs` the names of reload sockets and the connections of
   `notify` and `announce`, which skip the socket of their own process, remove
   a reload socket that refuses, and keep any other file, `words.rs` the text
   of each warning in both languages, whose English matches the line of

@@ -153,15 +153,15 @@ fn key(picture: &Arc<Picture>) -> usize {
     Arc::as_ptr(picture).addr()
 }
 
-pub(crate) struct Link {
-    pub surface: wgpu::Surface<'static>,
-    pub device: wgpu::Device,
-    pub queue: wgpu::Queue,
-    pub config: wgpu::SurfaceConfiguration,
+struct Link {
+    surface: wgpu::Surface<'static>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    config: wgpu::SurfaceConfiguration,
 }
 
 impl Link {
-    pub fn new(window: Arc<Window>) -> Result<Link, Box<dyn Error>> {
+    fn new(window: Arc<Window>) -> Result<Link, Box<dyn Error>> {
         let size = window.inner_size();
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(window)?;

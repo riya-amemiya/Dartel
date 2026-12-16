@@ -3,7 +3,7 @@ use dartel_term::{Attrs, PLACEHOLDER};
 
 use super::drawn::drawing;
 use super::emoji::linking;
-use super::{Glyph, JOINER, Patch, Pattern, SELECTOR, Scene, Seen};
+use super::{Glyph, JOINER, Pattern, SELECTOR, Scene, Seen};
 use crate::gpu::{ATLAS_SIZE, Gpu};
 
 pub(super) fn pattern_of(attrs: Attrs) -> Option<Pattern> {
@@ -136,18 +136,14 @@ impl Scene {
         self.dot = None;
         self.cross = None;
         self.pad = None;
-        self.pen = [0; 2];
-        self.shelf = 0;
-        self.patches.clear();
+        self.atlas.clear();
         self.colored.clear();
         self.rows.clear();
         self.stale = true;
     }
 
     pub fn flush(&mut self, gpu: &Gpu) {
-        for patch in self.patches.drain(..) {
-            gpu.upload(patch.origin, patch.size, &patch.pixels);
-        }
+        self.atlas.flush(gpu);
     }
 
     pub(super) fn glyph(&mut self, c: char, face: usize) -> Option<Glyph> {
@@ -194,7 +190,7 @@ impl Scene {
                 return Some(Glyph::default());
             }
             return Some(Glyph {
-                origin: self.place(size, rgba(alpha))?,
+                origin: self.atlas.place(size, rgba(alpha))?,
                 size: [size[0] as u16, size[1] as u16],
                 top: metrics.ascent as i16,
                 advance: size[0] as i16,
@@ -213,7 +209,9 @@ impl Scene {
         }) else {
             return Some(Glyph::default());
         };
-        let origin = self.place([raster.width, raster.height], raster.pixels)?;
+        let origin = self
+            .atlas
+            .place([raster.width, raster.height], raster.pixels)?;
         if raster.colored {
             self.colored.insert(origin);
         }
@@ -227,25 +225,6 @@ impl Scene {
         })
     }
 
-    fn place(&mut self, size: [u32; 2], pixels: Vec<u8>) -> Option<[u16; 2]> {
-        if self.pen[0] + size[0] > ATLAS_SIZE {
-            self.pen = [0, self.pen[1] + self.shelf];
-            self.shelf = 0;
-        }
-        if self.pen[1] + size[1] > ATLAS_SIZE {
-            return None;
-        }
-        self.patches.push(Patch {
-            origin: self.pen,
-            size,
-            pixels,
-        });
-        let origin = [self.pen[0] as u16, self.pen[1] as u16];
-        self.pen[0] += size[0];
-        self.shelf = self.shelf.max(size[1]);
-        Some(origin)
-    }
-
     pub(super) fn pattern(&mut self, pattern: Pattern) -> Option<Glyph> {
         if let Some(cached) = self.patterns[pattern as usize] {
             return Some(cached);
@@ -255,7 +234,9 @@ impl Scene {
         let size = [metrics.width, height];
         let glyph = if size.iter().all(|side| (1..=ATLAS_SIZE).contains(side)) {
             Glyph {
-                origin: self.place(size, rgba(mask(pattern, size, thickness)))?,
+                origin: self
+                    .atlas
+                    .place(size, rgba(mask(pattern, size, thickness)))?,
                 size: [size[0] as u16, size[1] as u16],
                 top: top as i16,
                 ..Glyph::default()
@@ -273,7 +254,7 @@ impl Scene {
         }
         let diameter = (self.fonts.metrics().height * 3 / 8).clamp(3, ATLAS_SIZE);
         let glyph = Glyph {
-            origin: self.place([diameter; 2], rgba(disc(diameter)))?,
+            origin: self.atlas.place([diameter; 2], rgba(disc(diameter)))?,
             size: [diameter as u16; 2],
             ..Glyph::default()
         };
@@ -289,7 +270,9 @@ impl Scene {
         let stroke = weight(metrics);
         let side = matched(metrics.height / 2, stroke).clamp(3, ATLAS_SIZE);
         let glyph = Glyph {
-            origin: self.place([side; 2], rgba(cross(side, (stroke as f32).max(1.5))))?,
+            origin: self
+                .atlas
+                .place([side; 2], rgba(cross(side, (stroke as f32).max(1.5))))?,
             size: [side as u16; 2],
             ..Glyph::default()
         };
@@ -304,7 +287,9 @@ impl Scene {
         let metrics = self.fonts.metrics();
         let side = matched(metrics.height * 15 / 16, weight(metrics)).clamp(3, ATLAS_SIZE);
         let glyph = Glyph {
-            origin: self.place([side; 2], rgba(rounded(side, side as f32 / 4.0)))?,
+            origin: self
+                .atlas
+                .place([side; 2], rgba(rounded(side, side as f32 / 4.0)))?,
             size: [side as u16; 2],
             ..Glyph::default()
         };

@@ -15,6 +15,7 @@ mod outline;
 mod raster;
 mod sfnt;
 mod shape;
+mod typeset;
 #[cfg(not(target_os = "macos"))]
 mod xml;
 
@@ -31,6 +32,8 @@ use database::{BOLD, Database, NORMAL, Style};
 use face::Tables;
 use raster::Canvas;
 use shape::ligates;
+
+pub use typeset::{Line, MONOSPACE, PROPORTIONAL, Typesetter};
 
 #[cfg(target_os = "macos")]
 const FAMILIES: &[&str] = &["Menlo", "Monaco"];
