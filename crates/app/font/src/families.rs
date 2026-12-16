@@ -1,8 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use fontdb::{Database, Family, ID, Query};
-
+use super::database::Database;
 use super::{FALLBACKS, Fonts, Library, REGULAR, Typeface};
 
 #[cfg(target_os = "macos")]
@@ -13,7 +12,8 @@ const INTERFACE: &[&str] = &["Noto Sans CJK JP", "DejaVu Sans", "Liberation Sans
 fn names(database: &Database) -> Vec<String> {
     database
         .faces()
-        .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
+        .iter()
+        .flat_map(|face| face.families.iter().cloned())
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()
@@ -36,7 +36,7 @@ impl Fonts {
     pub fn families(&self) -> Vec<(String, bool)> {
         let mut families = BTreeMap::new();
         for face in self.database.faces() {
-            if let Some((name, _)) = face.families.first()
+            if let Some(name) = face.families.first()
                 && !name.starts_with('.')
             {
                 families
@@ -48,19 +48,14 @@ impl Fonts {
         families.into_iter().collect()
     }
 
-    fn named(&self, names: &[&str]) -> Vec<ID> {
+    fn named(&self, names: &[&str]) -> Vec<usize> {
         names
             .iter()
-            .filter_map(|name| {
-                self.database.query(&Query {
-                    families: &[Family::Name(name)],
-                    ..Query::default()
-                })
-            })
+            .filter_map(|name| self.database.family(name))
             .collect()
     }
 
-    fn typefaces(&mut self, ids: &[ID]) -> Vec<Typeface> {
+    fn typefaces(&mut self, ids: &[usize]) -> Vec<Typeface> {
         let mut seen = Vec::new();
         ids.iter()
             .filter_map(|&id| {
@@ -71,7 +66,7 @@ impl Fonts {
                 let slot = self.load(id)?;
                 Some(Typeface {
                     data: Arc::clone(&self.faces[slot].data),
-                    index: self.database.face(id)?.index,
+                    index: self.database.faces().get(id)?.index,
                 })
             })
             .collect()
@@ -80,13 +75,13 @@ impl Fonts {
     pub fn interface(&mut self) -> [Vec<Typeface>; 2] {
         let regular = self.faces[self.styles[REGULAR]].id;
         let fallbacks = self.named(FALLBACKS);
-        let proportional: Vec<ID> = self
+        let proportional: Vec<usize> = self
             .named(INTERFACE)
             .into_iter()
             .chain([regular])
             .chain(fallbacks.iter().copied())
             .collect();
-        let monospace: Vec<ID> = [regular].into_iter().chain(fallbacks).collect();
+        let monospace: Vec<usize> = [regular].into_iter().chain(fallbacks).collect();
         [self.typefaces(&proportional), self.typefaces(&monospace)]
     }
 }

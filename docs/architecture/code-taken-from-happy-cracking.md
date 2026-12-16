@@ -1,8 +1,8 @@
 # Code taken from happy-cracking
 
 `hc-internal` is the search foundation of happy-cracking, published as a
-crate. `dartel-vt`, `dartel-search`, and `dartel-grep` depend on it for these
-items.
+crate. `dartel-vt`, `dartel-search`, `dartel-grep`, and `dartel-font` depend
+on it for these items.
 
 | `hc-internal` item | Dartel use |
 | --- | --- |
@@ -15,6 +15,7 @@ items.
 | `grep::regex::RegexMatcherBuilder` | Matcher of `dartel grep`, with `-i` as `case_insensitive` and `-F` as `fixed_strings` |
 | `grep::searcher::Searcher` | Line search of each file in `dartel grep`, stopped at a NUL byte by `BinaryDetection::quit` |
 | `grep::printer::StandardBuilder` | Output of `dartel grep` into one buffer per walker thread, `NoColor` or `Ansi` over a `Vec<u8>`, written to standard output under a lock once per file, with `ColorSpecs` and an OSC 8 `HyperlinkConfig` on a terminal |
+| `encoding::decode_all` with `MACINTOSH` | Family and PostScript names in Mac Roman, read by `sfnt.rs` of `dartel-font` |
 
 `decode` and the `memmem` path that `RegexMatcher` takes under smart case with
 an uppercase letter came from Dartel. Both were faster than what `hc-internal`

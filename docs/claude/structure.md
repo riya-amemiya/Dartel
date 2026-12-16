@@ -79,7 +79,11 @@ Dartel/
 │   │   │       └── transport_test.rs
 │   │   ├── font/                 # dartel-font, system fonts, fallback, shaping, and rasterization
 │   │   │   └── src/
-│   │   │       ├── lib.rs        # Library and its system font scan, Fonts, metrics
+│   │   │       ├── lib.rs        # Library, Fonts, memory maps of font files, metrics
+│   │   │       ├── database.rs   # System font scan, the list of faces, and the choice of a face
+│   │   │       ├── sfnt.rs       # Names, weight, width, style, and pitch from the tables of a font file
+│   │   │       ├── fontconfig.rs # Font directories and the monospace family from the fontconfig files of Linux
+│   │   │       ├── xml.rs        # XML reader of the fontconfig files
 │   │   │       ├── fallback.rs   # Face that holds a character, text faces and color faces
 │   │   │       ├── families.rs   # Font list, installed family names, and the fonts of the settings window
 │   │   │       ├── raster.rs     # Rasterization of a glyph

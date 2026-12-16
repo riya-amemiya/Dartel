@@ -1,0 +1,296 @@
+use std::cmp::Ordering;
+use std::collections::HashSet;
+use std::env;
+use std::ffi::OsStr;
+use std::fs::{self, DirEntry, FileType};
+use std::path::{Path, PathBuf};
+
+#[cfg(not(target_os = "macos"))]
+use super::fontconfig::{Fontconfig, Vars};
+use super::sfnt;
+
+pub(crate) const NORMAL: u16 = 400;
+pub(crate) const BOLD: u16 = 700;
+const STRETCH: u16 = 5;
+const EXTENSIONS: [&str; 8] = ["ttf", "ttc", "TTF", "TTC", "otf", "otc", "OTF", "OTC"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Style {
+    Normal,
+    Italic,
+    Oblique,
+}
+
+pub(crate) struct Info {
+    pub(crate) path: PathBuf,
+    pub(crate) file: usize,
+    pub(crate) index: u32,
+    pub(crate) families: Vec<String>,
+    pub(crate) style: Style,
+    pub(crate) weight: u16,
+    pub(crate) stretch: u16,
+    pub(crate) monospaced: bool,
+}
+
+pub(crate) struct Database {
+    faces: Vec<Info>,
+    monospace: String,
+}
+
+#[cfg(target_os = "macos")]
+fn directories() -> (Vec<PathBuf>, String) {
+    let mut directories = vec![
+        PathBuf::from("/Library/Fonts"),
+        PathBuf::from("/System/Library/Fonts"),
+    ];
+    if let Ok(assets) = fs::read_dir("/System/Library/AssetsV2") {
+        directories.extend(
+            assets
+                .flatten()
+                .filter(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with("com_apple_MobileAsset_Font")
+                })
+                .map(|entry| entry.path()),
+        );
+    }
+    directories.push(PathBuf::from("/Network/Library/Fonts"));
+    directories.extend(
+        env::var("HOME")
+            .ok()
+            .map(|home| Path::new(&home).join("Library/Fonts")),
+    );
+    (directories, String::from("Courier New"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn directories() -> (Vec<PathBuf>, String) {
+    let config = Fontconfig::read(&Vars::read());
+    let monospace = config
+        .monospace
+        .unwrap_or_else(|| String::from("Courier New"));
+    if !config.dirs.is_empty() {
+        return (config.dirs, monospace);
+    }
+    let mut directories = vec![
+        PathBuf::from("/usr/share/fonts/"),
+        PathBuf::from("/usr/local/share/fonts/"),
+    ];
+    if let Ok(home) = env::var("HOME") {
+        directories.push(Path::new(&home).join(".fonts"));
+        directories.push(Path::new(&home).join(".local/share/fonts"));
+    }
+    (directories, monospace)
+}
+
+fn resolve(entry: &DirEntry, seen: &mut HashSet<PathBuf>) -> Option<(PathBuf, FileType)> {
+    let path = entry.path();
+    let kind = entry.file_type().ok()?;
+    let (path, kind) = if kind.is_symlink() {
+        (
+            fs::canonicalize(&path).ok()?,
+            fs::metadata(&path).ok()?.file_type(),
+        )
+    } else {
+        (path, kind)
+    };
+    seen.insert(path.clone()).then_some((path, kind))
+}
+
+fn rank(face: &Info, weight: u16, style: Style) -> (u16, u8, u32) {
+    const FAR: u32 = 1 << 16;
+    let stretch = match face.stretch.cmp(&STRETCH) {
+        Ordering::Equal => 0,
+        Ordering::Less => 1 + STRETCH - face.stretch,
+        Ordering::Greater => 16 + face.stretch - STRETCH,
+    };
+    let slant = match (style, face.style) {
+        (Style::Normal, Style::Normal)
+        | (Style::Italic, Style::Italic)
+        | (Style::Oblique, Style::Oblique) => 0,
+        (Style::Normal | Style::Italic, Style::Oblique) | (Style::Oblique, Style::Italic) => 1,
+        (_, Style::Normal) | (Style::Normal, Style::Italic) => 2,
+    };
+    let found = face.weight;
+    let distance = u32::from(found.abs_diff(weight));
+    let near = if found == weight {
+        0
+    } else if ((400..450).contains(&weight) && found == 500)
+        || ((450..=500).contains(&weight) && found == 400)
+    {
+        1
+    } else if (weight <= 500) == (found < weight) {
+        2 + distance
+    } else {
+        2 + FAR + distance
+    };
+    (stretch, slant, near)
+}
+
+fn choose<'a>(
+    faces: impl Iterator<Item = (usize, &'a Info)>,
+    weight: u16,
+    style: Style,
+) -> Option<usize> {
+    faces
+        .min_by_key(|(_, face)| rank(face, weight, style))
+        .map(|(id, _)| id)
+}
+
+impl Database {
+    pub(crate) fn load() -> Database {
+        let (directories, monospace) = directories();
+        let mut database = Database {
+            faces: Vec::new(),
+            monospace,
+        };
+        let mut seen = HashSet::new();
+        for directory in &directories {
+            database.scan(directory, &mut seen);
+        }
+        database
+    }
+
+    fn scan(&mut self, directory: &Path, seen: &mut HashSet<PathBuf>) {
+        let Ok(entries) = fs::read_dir(directory) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let Some((path, kind)) = resolve(&entry, seen) else {
+                continue;
+            };
+            if kind.is_file()
+                && path
+                    .extension()
+                    .and_then(OsStr::to_str)
+                    .is_some_and(|extension| EXTENSIONS.contains(&extension))
+            {
+                self.faces.extend(sfnt::faces(&path, self.faces.len()));
+            } else if kind.is_dir() {
+                self.scan(&path, seen);
+            }
+        }
+    }
+
+    pub(crate) fn faces(&self) -> &[Info] {
+        &self.faces
+    }
+
+    pub(crate) fn monospace(&self) -> &str {
+        &self.monospace
+    }
+
+    pub(crate) fn query(&self, family: &str, weight: u16, style: Style) -> Option<usize> {
+        choose(
+            self.faces
+                .iter()
+                .enumerate()
+                .filter(|(_, face)| face.families.iter().any(|name| name == family)),
+            weight,
+            style,
+        )
+    }
+
+    pub(crate) fn family(&self, family: &str) -> Option<usize> {
+        self.query(family, NORMAL, Style::Normal)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::{BOLD, Info, NORMAL, Style, choose};
+
+    fn face(weight: u16, style: Style, stretch: u16) -> Info {
+        Info {
+            path: PathBuf::new(),
+            file: 0,
+            index: 0,
+            families: Vec::new(),
+            style,
+            weight,
+            stretch,
+            monospaced: false,
+        }
+    }
+
+    fn pick(faces: &[Info], weight: u16, style: Style) -> Option<usize> {
+        choose(faces.iter().enumerate(), weight, style)
+    }
+
+    #[test]
+    fn exact_weight_and_style_win() {
+        let faces = [
+            face(NORMAL, Style::Normal, 5),
+            face(BOLD, Style::Normal, 5),
+            face(NORMAL, Style::Italic, 5),
+            face(BOLD, Style::Italic, 5),
+        ];
+        assert_eq!(pick(&faces, NORMAL, Style::Normal), Some(0));
+        assert_eq!(pick(&faces, BOLD, Style::Normal), Some(1));
+        assert_eq!(pick(&faces, NORMAL, Style::Italic), Some(2));
+        assert_eq!(pick(&faces, BOLD, Style::Italic), Some(3));
+    }
+
+    #[test]
+    fn bold_takes_the_nearest_heavier_weight_before_a_lighter_one() {
+        let faces = [face(600, Style::Normal, 5), face(900, Style::Normal, 5)];
+        assert_eq!(pick(&faces, BOLD, Style::Normal), Some(1));
+        let faces = [face(300, Style::Normal, 5), face(600, Style::Normal, 5)];
+        assert_eq!(pick(&faces, BOLD, Style::Normal), Some(1));
+    }
+
+    #[test]
+    fn normal_takes_medium_then_the_nearest_lighter_weight() {
+        let faces = [face(300, Style::Normal, 5), face(500, Style::Normal, 5)];
+        assert_eq!(pick(&faces, NORMAL, Style::Normal), Some(1));
+        let faces = [
+            face(300, Style::Normal, 5),
+            face(200, Style::Normal, 5),
+            face(600, Style::Normal, 5),
+        ];
+        assert_eq!(pick(&faces, NORMAL, Style::Normal), Some(0));
+        let faces = [face(600, Style::Normal, 5), face(800, Style::Normal, 5)];
+        assert_eq!(pick(&faces, NORMAL, Style::Normal), Some(0));
+    }
+
+    #[test]
+    fn italic_falls_back_to_oblique_and_then_upright() {
+        let faces = [
+            face(NORMAL, Style::Normal, 5),
+            face(NORMAL, Style::Oblique, 5),
+        ];
+        assert_eq!(pick(&faces, NORMAL, Style::Italic), Some(1));
+        let faces = [face(NORMAL, Style::Normal, 5)];
+        assert_eq!(pick(&faces, NORMAL, Style::Italic), Some(0));
+    }
+
+    #[test]
+    fn normal_width_comes_before_a_narrower_and_then_a_wider_one() {
+        let faces = [
+            face(NORMAL, Style::Normal, 3),
+            face(NORMAL, Style::Normal, 5),
+        ];
+        assert_eq!(pick(&faces, BOLD, Style::Normal), Some(1));
+        let faces = [
+            face(NORMAL, Style::Normal, 7),
+            face(NORMAL, Style::Normal, 4),
+            face(NORMAL, Style::Normal, 3),
+        ];
+        assert_eq!(pick(&faces, NORMAL, Style::Normal), Some(1));
+        let faces = [
+            face(NORMAL, Style::Normal, 8),
+            face(NORMAL, Style::Normal, 7),
+        ];
+        assert_eq!(pick(&faces, NORMAL, Style::Normal), Some(1));
+    }
+
+    #[test]
+    fn first_of_equal_faces_wins() {
+        let faces = [face(BOLD, Style::Normal, 5), face(BOLD, Style::Normal, 5)];
+        assert_eq!(pick(&faces, NORMAL, Style::Normal), Some(0));
+    }
+}

@@ -6,7 +6,8 @@ repository.workspace = true
 
 [dependencies]
 dartel-width.workspace = true
-fontdb.workspace = true
+hc-internal.workspace = true
+memmap2.workspace = true
 swash.workspace = true
 
 [lints]

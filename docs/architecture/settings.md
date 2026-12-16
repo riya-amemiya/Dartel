@@ -276,8 +276,8 @@ flowchart LR
   equal scores, where the score is 1 minus the `edits` without swaps of the
   two lowercased names divided by the length of the longer name.
   `Library::names` and `Scene::names` list every family name of every face in
-  every language, because `fontdb` finds a family by any of its names, with
-  the same case.
+  every language, because `Database::query` of `dartel-font` finds a family
+  by any of its names, with the same case.
 - A `Warning` is a line, for a warning found in the text, and an `Issue`,
   which holds what its text names: the key of a color with an alpha channel,
   the key of a contrast with the ratio rounded down to two decimals and its
