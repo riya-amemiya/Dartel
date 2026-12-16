@@ -29,7 +29,6 @@ use std::sync::Arc;
 use charset::Charset;
 use graphics::Graphics;
 use style::StyleTable;
-use umt_rust::string::umt_to_base64;
 
 const MAX_SIZE: usize = (u16::MAX / 2) as usize;
 const TAB_STOP: usize = 8;
@@ -91,7 +90,7 @@ impl ClipboardQuery {
         };
         [
             b"\x1b]52;c;".as_slice(),
-            umt_to_base64(text).as_bytes(),
+            dartel_base64::encode(text.as_bytes()).as_slice(),
             terminator,
         ]
         .concat()

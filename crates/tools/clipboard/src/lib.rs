@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use dartel_tty::{Raw, Tty};
 use dartel_vt::MAX_OSC_BYTES;
-use umt_rust::string::umt_to_base64;
 
 pub const QUERY: &[u8] = b"\x1b]52;c;?\x1b\\";
 pub const TIMEOUT: Duration = Duration::from_secs(2);
@@ -73,7 +72,7 @@ pub fn encode(input: impl Read) -> Result<Vec<u8>, Error> {
         return Err(Error::TooLong);
     }
     let text = std::str::from_utf8(&text).map_err(|_| Error::NotUtf8)?;
-    Ok([HEAD, umt_to_base64(text).as_bytes(), END].concat())
+    Ok([HEAD, dartel_base64::encode(text.as_bytes()).as_slice(), END].concat())
 }
 
 pub fn copy(input: impl Read, open: impl FnOnce() -> io::Result<Tty>) -> Result<(), Error> {

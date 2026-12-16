@@ -109,5 +109,4 @@ flowchart TD
   `Term::set_cell_size`.
 - Relative placements, the indexed formats, feature queries, and transmission
   through files or shared memory are refused, with an `EINVAL` reply when the
-  command names an image. `umt_from_base64` returns a UTF-8 string, so image
-  payloads are decoded by `dartel-base64` instead.
+  command names an image. Image payloads are decoded by `dartel-base64`.

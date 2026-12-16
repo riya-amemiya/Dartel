@@ -57,7 +57,7 @@ Dartel/
 │   │   │   │   └── lib.rs        # Record of use, filtering, and ranking, output line filter
 │   │   │   └── tests/
 │   │   │       └── palette_test.rs
-│   │   ├── remote/               # dartel-remote, the frames, the key files, the encrypted transport, the guest steps, the server of the remote mode, and the serve subcommand, depends on dartel-base64, dartel-pty, dartel-term, dartel-vt, rustix, snow, and umt_rust, Unix only
+│   │   ├── remote/               # dartel-remote, the frames, the key files, the encrypted transport, the guest steps, the server of the remote mode, and the serve subcommand, depends on dartel-base64, dartel-pty, dartel-term, dartel-vt, rustix, and snow, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Modules
 │   │   │   │   ├── autostart.rs  # The LaunchAgent plist and the systemd user unit of serve install, their paths, the launchctl and systemctl commands, and their run
@@ -302,9 +302,9 @@ Dartel/
 │   │   │       ├── graphics_test.rs
 │   │   │       ├── snapshot_test.rs # Term::snapshot fed into a new Term
 │   │   │       └── term_test.rs
-│   │   ├── color/                # dartel-color, the colors of the terminal and the settings
+│   │   ├── color/                # dartel-color, the colors of the terminal and the settings, no dependency
 │   │   │   └── src/
-│   │   │       └── lib.rs        # Rgb, Color, Palette, xterm 256-color table
+│   │   │       └── lib.rs        # Rgb, its hex and rgb: parsing and contrast ratio, Color, Palette, xterm 256-color table
 │   │   ├── keys/                 # dartel-keys, no dependency
 │   │   │   ├── src/
 │   │   │   │   └── lib.rs        # Kitty keyboard protocol encoder
@@ -326,7 +326,7 @@ Dartel/
 │       │   │   └── lib.rs        # Readable form of the bytes of one read, exit keys, kitty keyboard flags, the loop and its start
 │       │   └── tests/
 │       │       └── showkey_test.rs
-│       ├── clipboard/            # dartel-clipboard, the clipboard subcommand, depends on dartel-tty, dartel-base64, dartel-vt, and umt_rust, Unix only
+│       ├── clipboard/            # dartel-clipboard, the clipboard subcommand, depends on dartel-tty, dartel-base64, and dartel-vt, Unix only
 │       │   ├── src/
 │       │   │   └── lib.rs        # OSC 52 sequence of standard input, its limit and UTF-8 check, the query, the scan of the answer, the copy and paste runs
 │       │   └── tests/

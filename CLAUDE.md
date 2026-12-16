@@ -384,12 +384,8 @@ it, so open the one whose work matches the change.
   Use what it exports instead of writing a copy. When Dartel has a faster
   version of something it exports, move that version into happy-cracking and
   take it from the next `hc-internal` release, so both projects run it.
-  `docs/architecture/code-taken-from-happy-cracking-and-umt-rust.md` lists
-  what comes from `hc-internal` and the one design that was ported instead.
-- `umt_rust` already provides hex color parsing, base64 decoding, edit
-  distances, fuzzy search, and contrast ratios. Prefer it over a new
-  dependency when it has the function. `umt_from_base64` returns a
-  UTF-8 string, so binary payloads go through `dartel-base64`.
+  `docs/architecture/code-taken-from-happy-cracking.md` lists what comes
+  from `hc-internal` and the one design that was ported instead.
 - The settings file has no parser dependency outside the workspace.
   `dartel-toml` parses TOML for `dartel-config`, and a new setting needs a
   field in `Config`, its key in `from_toml` and `to_toml`, a record with the

@@ -2,7 +2,6 @@ use std::net::IpAddr;
 use std::ops::RangeInclusive;
 
 use dartel_color::Rgb;
-use umt_rust::string::umt_damerau_levenshtein_distance;
 
 use crate::keys::{Action, Fault, KEY_NAMES, MODIFIER_NAMES, Shortcut, chord};
 use crate::to_toml::quoted;
@@ -70,16 +69,34 @@ impl Report {
     }
 }
 
+pub(crate) fn edits(first: &str, second: &str, swaps: bool) -> usize {
+    let first: Vec<char> = first.chars().collect();
+    let second: Vec<char> = second.chars().collect();
+    let mut rows: Vec<Vec<usize>> = vec![(0..=second.len()).collect()];
+    for (i, &left) in first.iter().enumerate() {
+        let mut row = vec![i + 1; second.len() + 1];
+        for (j, &right) in second.iter().enumerate() {
+            let above = &rows[i];
+            let swapped = swaps && i > 0 && j > 0 && left == second[j - 1] && first[i - 1] == right;
+            row[j + 1] = (above[j + 1] + 1)
+                .min(row[j] + 1)
+                .min(above[j] + usize::from(left != right))
+                .min(if swapped {
+                    rows[i - 1][j - 1] + 1
+                } else {
+                    usize::MAX
+                });
+        }
+        rows.push(row);
+    }
+    rows[first.len()][second.len()]
+}
+
 pub(crate) fn closest<'n>(name: &str, known: impl IntoIterator<Item = &'n str>) -> Option<&'n str> {
     let name = name.to_lowercase();
     known
         .into_iter()
-        .map(|candidate| {
-            (
-                umt_damerau_levenshtein_distance(&name, candidate),
-                candidate,
-            )
-        })
+        .map(|candidate| (edits(&name, candidate, true), candidate))
         .filter(|(distance, candidate)| *distance <= candidate.chars().count().div_ceil(3))
         .min_by_key(|(distance, _)| *distance)
         .map(|(_, candidate)| candidate)

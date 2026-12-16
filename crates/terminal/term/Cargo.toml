@@ -16,7 +16,6 @@ dartel-search.workspace = true
 dartel-sixel.workspace = true
 dartel-vt.workspace = true
 dartel-webp.workspace = true
-umt_rust.workspace = true
 unicode-width.workspace = true
 
 [[bench]]

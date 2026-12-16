@@ -255,20 +255,26 @@ flowchart LR
   it or without it.
 - `closest` suggests a known name for an unknown key, action, shade, modifier,
   key name, or language code. It compares the lowercased name with each
-  candidate through `umt_damerau_levenshtein_distance` from `umt_rust`, and
+  candidate through `edits`, which counts the insertions, deletions,
+  substitutions, and, when asked, the swaps of two adjacent characters that
+  turn one name into the other, editing no part twice, and
   takes the nearest one whose distance is at most a third of its length,
   rounded up, so a swapped pair of letters or one wrong letter finds it and a
   different word does not. The candidates of a key are the next part of the
   keys that `Config::settings` lists under the same section.
 - `Config::warnings` checks what the text does not show and gives warnings
-  without a line. `umt_get_contrast_ratio` measures `colors.foreground` and
+  without a line. `Rgb::contrast` of `dartel-color` measures the contrast
+  ratio of WCAG from the relative luminance of the two colors, and it is
+  taken of `colors.foreground` and
   `colors.cursor` on `colors.background` against 4.5:1 and 3:1, the
   thresholds of success criteria 1.4.3 and 1.4.11 of WCAG 2.2 at
   https://www.w3.org/TR/WCAG22/, and the ratio in the message is rounded
   down to two decimals, so a ratio below the threshold never reads as equal
   to it. The ANSI colors are not checked. Every font name is compared with
   the installed family names the caller passes, and a missing one gets the
-  first result of `umt_fuzzy_search` with a score of at least 0.6.
+  installed family with the highest score of at least 0.6, the first of
+  equal scores, where the score is 1 minus the `edits` without swaps of the
+  two lowercased names divided by the length of the longer name.
   `Library::names` and `Scene::names` list every family name of every face in
   every language, because `fontdb` finds a family by any of its names, with
   the same case.
