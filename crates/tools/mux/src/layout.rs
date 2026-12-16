@@ -183,16 +183,14 @@ fn beside(from: Rect, to: Rect, direction: Direction) -> bool {
                 && overlap(from.y, from.lines, to.y, to.lines)
         }
         Direction::Left => {
-            after(to.x, to.cols) == u32::from(from.x)
-                && overlap(from.y, from.lines, to.y, to.lines)
+            after(to.x, to.cols) == u32::from(from.x) && overlap(from.y, from.lines, to.y, to.lines)
         }
         Direction::Down => {
             u32::from(to.y) == after(from.y, from.lines)
                 && overlap(from.x, from.cols, to.x, to.cols)
         }
         Direction::Up => {
-            after(to.y, to.lines) == u32::from(from.y)
-                && overlap(from.x, from.cols, to.x, to.cols)
+            after(to.y, to.lines) == u32::from(from.y) && overlap(from.x, from.cols, to.x, to.cols)
         }
     }
 }

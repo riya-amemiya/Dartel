@@ -220,7 +220,10 @@ fn a_taken_name_is_refused() {
     guest.shown("work");
     assert_eq!(
         host.open("work").ending(),
-        (Ending::Refused, "a session is already named work".to_owned())
+        (
+            Ending::Refused,
+            "a session is already named work".to_owned()
+        )
     );
     guest.exit("work");
     host.ended();

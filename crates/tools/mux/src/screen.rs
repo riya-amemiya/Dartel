@@ -159,9 +159,10 @@ impl Frame {
                     }
                 };
                 if glyph.ch != ' ' {
-                    target
-                        .marks
-                        .extend(row.marks(column).map(|mark| ((start + column) as u16, mark)));
+                    target.marks.extend(
+                        row.marks(column)
+                            .map(|mark| ((start + column) as u16, mark)),
+                    );
                 }
             }
         }
@@ -259,13 +260,14 @@ fn shape(cursor: Cursor) -> u8 {
 fn span(line: &[Glyph], old: &[Glyph]) -> (usize, usize) {
     let differs = |column: &usize| line.get(*column) != old.get(*column);
     let from = (0..line.len()).find(differs).unwrap_or(line.len());
-    let to = (0..line.len()).rev().find(differs).map_or(from, |last| last + 1);
+    let to = (0..line.len())
+        .rev()
+        .find(differs)
+        .map_or(from, |last| last + 1);
     let spacer = |glyphs: &[Glyph], column: usize| {
         glyphs.get(column).is_some_and(|glyph| glyph.ch == SPACER)
     };
-    let wide = |glyphs: &[Glyph], column: usize| {
-        glyphs.get(column).is_some_and(|glyph| glyph.wide)
-    };
+    let wide = |glyphs: &[Glyph], column: usize| glyphs.get(column).is_some_and(|glyph| glyph.wide);
     let from = if spacer(line, from) || spacer(old, from) {
         from.saturating_sub(1)
     } else {
@@ -296,7 +298,10 @@ impl Brush {
     fn row(&mut self, index: usize, line: &Line, from: usize, to: usize) {
         let blank = Glyph::default();
         if line.glyphs[from..].iter().all(|glyph| *glyph == blank)
-            && line.marks.iter().all(|(column, _)| usize::from(*column) < from)
+            && line
+                .marks
+                .iter()
+                .all(|(column, _)| usize::from(*column) < from)
         {
             self.go(index, from);
             sgr(&mut self.out, &mut self.pen, blank.style);
@@ -365,11 +370,17 @@ impl Painter {
         }
         let mut out = brush.out;
         for (index, (_, on, off)) in FORWARDED.iter().enumerate() {
-            if self.outer.is_none_or(|shown| shown.modes[index] != outer.modes[index]) {
+            if self
+                .outer
+                .is_none_or(|shown| shown.modes[index] != outer.modes[index])
+            {
                 out.extend_from_slice(if outer.modes[index] { on } else { off });
             }
         }
-        if self.outer.is_none_or(|shown| shown.keyboard != outer.keyboard) {
+        if self
+            .outer
+            .is_none_or(|shown| shown.keyboard != outer.keyboard)
+        {
             let _ = write!(out, "\x1b[={};1u", outer.keyboard);
         }
         self.outer = Some(outer);

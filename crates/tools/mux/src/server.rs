@@ -409,17 +409,22 @@ impl State {
     }
 
     fn index(&self, name: &str) -> Option<usize> {
-        self.sessions.iter().position(|session| session.name == name)
+        self.sessions
+            .iter()
+            .position(|session| session.name == name)
     }
 
     fn locate(&self, pane: u32) -> Option<(usize, usize)> {
-        self.sessions.iter().enumerate().find_map(|(index, session)| {
-            session
-                .windows
-                .iter()
-                .position(|window| window.layout.contains(pane))
-                .map(|window| (index, window))
-        })
+        self.sessions
+            .iter()
+            .enumerate()
+            .find_map(|(index, session)| {
+                session
+                    .windows
+                    .iter()
+                    .position(|window| window.layout.contains(pane))
+                    .map(|window| (index, window))
+            })
     }
 
     fn free_name(&self) -> String {
@@ -453,13 +458,9 @@ impl State {
                 None,
                 None,
             ),
-            None => dartel_pty::login_shell(
-                directory,
-                self.settings.executable.clone(),
-                0,
-                None,
-                None,
-            ),
+            None => {
+                dartel_pty::login_shell(directory, self.settings.executable.clone(), 0, None, None)
+            }
         };
         command
             .env_remove("DARTEL_SESSION")
@@ -641,7 +642,11 @@ impl State {
 
     fn kill(&mut self, index: usize) {
         let session = self.sessions.remove(index);
-        for pane in session.windows.iter().flat_map(|window| window.layout.panes()) {
+        for pane in session
+            .windows
+            .iter()
+            .flat_map(|window| window.layout.panes())
+        {
             if let Some(pane) = self.panes.get(&pane) {
                 pane.hangup();
             }
@@ -799,8 +804,7 @@ impl State {
             Command::Scroll(scroll) => {
                 if let Some(pane) = self.panes.get_mut(&active) {
                     let term = pane.term_mut();
-                    let page = isize::try_from(term.lines().saturating_sub(1).max(1))
-                        .unwrap_or(1);
+                    let page = isize::try_from(term.lines().saturating_sub(1).max(1)).unwrap_or(1);
                     match scroll {
                         Scroll::Lines(lines) => term.scroll_display(lines),
                         Scroll::Pages(pages) => term.scroll_display(pages.saturating_mul(page)),

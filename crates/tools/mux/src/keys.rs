@@ -111,9 +111,7 @@ fn send(commands: &mut Vec<Command>, bytes: &[u8]) {
 
 fn csi(bytes: &[u8]) -> Option<(&[u8], u8, usize)> {
     let body = bytes.strip_prefix(b"\x1b[")?;
-    let end = body
-        .iter()
-        .position(|byte| (0x40..=0x7e).contains(byte))?;
+    let end = body.iter().position(|byte| (0x40..=0x7e).contains(byte))?;
     Some((&body[..end], body[end], end + 3))
 }
 

@@ -165,8 +165,7 @@ fn a_shell_inside_a_session_shows_no_session() {
         nested: true,
         ..place(&directory)
     };
-    let error =
-        dartel_mux::run(&["new"], &nested, no_server, no_terminal, Vec::new()).unwrap_err();
+    let error = dartel_mux::run(&["new"], &nested, no_server, no_terminal, Vec::new()).unwrap_err();
     assert!(matches!(error, Error::Nested));
     assert!(error.to_string().contains("DARTEL_MUX"));
     fs::remove_dir_all(&directory).unwrap();
