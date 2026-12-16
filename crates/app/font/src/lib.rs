@@ -1,6 +1,7 @@
 mod be;
 mod bitmap;
 mod cff;
+mod cluster;
 mod color;
 mod database;
 mod face;
@@ -10,7 +11,10 @@ mod fixed;
 #[cfg(not(target_os = "macos"))]
 mod fontconfig;
 mod glyf;
+mod glyphs;
+mod gsub;
 mod mask;
+mod morx;
 mod outline;
 mod raster;
 mod sfnt;
@@ -25,13 +29,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use memmap2::Mmap;
-use swash::shape::ShapeContext;
-use swash::{CacheKey, FontRef};
 
 use database::{BOLD, Database, NORMAL, Style};
 use face::Tables;
 use raster::Canvas;
-use shape::ligates;
+use shape::{Shaper, Substitution, ligates};
 
 pub use typeset::{Line, MONOSPACE, PROPORTIONAL, Typesetter};
 
@@ -63,22 +65,13 @@ fn map(path: &Path) -> Option<Mmap> {
 struct Face {
     id: usize,
     data: Data,
-    offset: u32,
-    key: CacheKey,
     tables: Tables,
+    substitution: Option<Substitution>,
 }
 
 impl Face {
     fn bytes(&self) -> &[u8] {
         (*self.data).as_ref()
-    }
-
-    fn font(&self) -> FontRef<'_> {
-        FontRef {
-            data: self.bytes(),
-            offset: self.offset,
-            key: self.key,
-        }
     }
 
     fn glyph(&self, c: char) -> u16 {
@@ -139,7 +132,7 @@ pub struct Fonts {
     fallbacks: HashMap<char, Option<usize>>,
     emoji: HashMap<char, Option<usize>>,
     canvas: Canvas,
-    shaper: ShapeContext,
+    shaper: Shaper,
     shapes: [HashMap<String, Box<[Ligature]>>; 4],
     sequences: [HashMap<String, Option<(usize, u16)>>; 4],
     ligatures: bool,
@@ -189,7 +182,7 @@ impl Fonts {
             fallbacks: HashMap::new(),
             emoji: HashMap::new(),
             canvas: Canvas::default(),
-            shaper: ShapeContext::new(),
+            shaper: Shaper::new(),
             shapes: Default::default(),
             sequences: Default::default(),
             ligatures: false,
@@ -211,7 +204,8 @@ impl Fonts {
             fonts.load(ids[3])?,
         ];
         fonts.metrics = fonts.measure();
-        fonts.ligatures = ligatures && ligates(fonts.faces[fonts.styles[REGULAR]].font());
+        let face = &fonts.faces[fonts.styles[REGULAR]];
+        fonts.ligatures = ligatures && ligates(face.bytes(), &face.tables);
         Some(fonts)
     }
 
@@ -254,14 +248,11 @@ impl Fonts {
         }
         let (data, index) = self.source(id)?;
         let tables = Tables::read((*data).as_ref(), index)?;
-        let (offset, key) = FontRef::from_index((*data).as_ref(), index as usize)
-            .map(|font| (font.offset, font.key))?;
         self.faces.push(Face {
             id,
             data,
-            offset,
-            key,
             tables,
+            substitution: None,
         });
         Some(self.faces.len() - 1)
     }

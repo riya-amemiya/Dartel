@@ -1,22 +1,90 @@
-use swash::text::cluster::{CharCluster, Parser, Token};
-use swash::text::{Codepoint, Script};
-use swash::{FontRef, Tag, tag_from_bytes};
+use super::cluster::{Cluster, Parser, Token};
+use super::face::{Tables, Tag};
+use super::glyphs::Buffer;
+use super::gsub::{self, Gdef, Store};
+use super::{Face, Fonts, Ligature, morx};
 
-use super::{Fonts, Ligature};
-
-const SCRIPTS: [Tag; 2] = [tag_from_bytes(b"DFLT"), tag_from_bytes(b"latn")];
-const LIGATING: [Tag; 3] = [
-    tag_from_bytes(b"calt"),
-    tag_from_bytes(b"liga"),
-    tag_from_bytes(b"clig"),
-];
 const SHAPES: usize = 4096;
 
-pub(super) fn ligates(font: FontRef<'_>) -> bool {
-    font.writing_systems()
-        .filter(|system| SCRIPTS.contains(&system.script_tag()))
-        .flat_map(|system| system.features())
-        .any(|feature| LIGATING.contains(&feature.tag()))
+pub(super) enum Substitution {
+    Nothing,
+    Gsub(Store),
+    Morx(u32),
+}
+
+impl Substitution {
+    pub(super) fn read(data: &[u8], tables: &Tables) -> Substitution {
+        let gsub = tables.offset(Tag::Gsub);
+        if gsub != 0 {
+            let gdef = Gdef::read(data, tables.offset(Tag::Gdef));
+            return Store::build(data, &gdef, gsub)
+                .map_or(Substitution::Nothing, Substitution::Gsub);
+        }
+        match tables.offset(Tag::Morx) {
+            0 => Substitution::Nothing,
+            morx => Substitution::Morx(morx),
+        }
+    }
+}
+
+pub(super) fn ligates(data: &[u8], tables: &Tables) -> bool {
+    let gsub = tables.offset(Tag::Gsub);
+    let gpos = tables.offset(Tag::Gpos);
+    if gsub != 0 || gpos != 0 {
+        return gsub::ligates(data, gsub, gpos);
+    }
+    match tables.offset(Tag::Morx) {
+        0 => false,
+        offset => morx::ligates(data, offset),
+    }
+}
+
+pub(super) struct Shaper {
+    cluster: Cluster,
+    buffer: Buffer,
+}
+
+impl Shaper {
+    pub(super) fn new() -> Shaper {
+        Shaper {
+            cluster: Cluster::new(),
+            buffer: Buffer::default(),
+        }
+    }
+
+    fn run(
+        &mut self,
+        face: &Face,
+        tokens: impl Iterator<Item = Token>,
+        f: impl FnMut((u32, u32), &[u16]),
+    ) {
+        self.buffer.clear();
+        let mut parser = Parser::new(tokens);
+        while parser.next(&mut self.cluster) {
+            self.cluster.map(|c| face.glyph(c));
+            self.buffer.push(
+                self.cluster.mapped(),
+                (self.cluster.start, self.cluster.end),
+            );
+        }
+        if !self.buffer.glyphs.is_empty() {
+            let data = face.bytes();
+            match &face.substitution {
+                Some(Substitution::Gsub(store)) => {
+                    let gdef = Gdef::read(data, face.tables.offset(Tag::Gdef));
+                    gdef.classify(&mut self.buffer);
+                    store.apply(data, &gdef, &mut self.buffer);
+                    self.buffer.settle(false);
+                }
+                Some(Substitution::Morx(offset)) => {
+                    morx::apply(data, *offset, &mut self.buffer);
+                    self.buffer.settle(true);
+                }
+                Some(Substitution::Nothing) | None => self.buffer.settle(false),
+            }
+        }
+        self.buffer.clusters(f);
+    }
 }
 
 impl Fonts {
@@ -31,36 +99,33 @@ impl Fonts {
         &self.shapes[style][text]
     }
 
-    fn substitute(&mut self, text: &str, style: usize) -> Box<[Ligature]> {
-        let font = self.faces[self.styles[style]].font();
-        let charmap = font.charmap();
-        let nominal: Vec<u16> = text.chars().map(|c| charmap.map(c)).collect();
-        let mut shaper = self.shaper.builder(font).script(Script::Latin).build();
-        let mut cluster = CharCluster::new();
-        let mut parser = Parser::new(
-            Script::Latin,
-            text.chars().enumerate().map(|(index, ch)| Token {
-                ch,
-                offset: index as u32,
-                len: 1,
-                info: ch.properties().into(),
-                data: 0,
-            }),
-        );
-        while parser.next(&mut cluster) {
-            cluster.map(|c| charmap.map(c));
-            shaper.add_cluster(&cluster);
+    fn prepare(&mut self, index: usize) {
+        let face = &mut self.faces[index];
+        if face.substitution.is_none() {
+            face.substitution = Some(Substitution::read(face.bytes(), &face.tables));
         }
+    }
+
+    fn substitute(&mut self, text: &str, style: usize) -> Box<[Ligature]> {
+        let index = self.styles[style];
+        self.prepare(index);
+        let face = &self.faces[index];
+        let nominal: Vec<u16> = text.chars().map(|c| face.glyph(c)).collect();
+        let tokens = text
+            .chars()
+            .zip(0..)
+            .map(|(ch, offset)| Token { ch, offset, len: 1 });
         let mut found = Vec::new();
-        shaper.shape_with(|cluster| {
-            let range = cluster.source.to_range();
-            if let Some(glyph) = cluster.glyphs.first()
-                && (range.len() > 1 || nominal.get(range.start) != Some(&glyph.id))
+        self.shaper.run(face, tokens, |(start, end), glyphs| {
+            let start = start as usize;
+            let cells = (end as usize).saturating_sub(start);
+            if let Some(&glyph) = glyphs.first()
+                && (cells > 1 || nominal.get(start) != Some(&glyph))
             {
                 found.push(Ligature {
-                    start: range.start,
-                    cells: range.len(),
-                    glyph: glyph.id,
+                    start,
+                    cells,
+                    glyph,
                 });
             }
         });
@@ -84,17 +149,20 @@ impl Fonts {
         let index = self
             .colorful(first)
             .or_else(|| self.drawing(first, style))?;
-        let mut shaper = self
-            .shaper
-            .builder(self.faces[index].font())
-            .script(Script::Latin)
-            .build();
-        shaper.add_str(text);
-        let mut glyphs = Vec::new();
-        shaper.shape_with(|cluster| glyphs.extend(cluster.glyphs.iter().map(|glyph| glyph.id)));
-        match glyphs[..] {
-            [glyph] if glyph != 0 => Some((index, glyph)),
-            _ => None,
-        }
+        self.prepare(index);
+        let tokens = text.char_indices().map(|(offset, ch)| Token {
+            ch,
+            offset: offset as u32,
+            len: ch.len_utf8() as u32,
+        });
+        let mut count = 0;
+        let mut last = 0;
+        self.shaper.run(&self.faces[index], tokens, |_, glyphs| {
+            count += glyphs.len();
+            if let Some(&glyph) = glyphs.last() {
+                last = glyph;
+            }
+        });
+        (count == 1 && last != 0).then_some((index, last))
     }
 }

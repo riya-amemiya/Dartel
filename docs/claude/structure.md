@@ -96,6 +96,10 @@ Dartel/
 │   │   │       ├── color.rs      # Layers and palette colors of COLR glyphs
 │   │   │       ├── bitmap.rs     # Strikes of sbix, CBLC, and CBDT, their images, and scaling to a size
 │   │   │       ├── raster.rs     # Rasterization of a glyph
+│   │   │       ├── cluster.rs    # Character clusters of shaping, their normal forms, and their nominal glyphs
+│   │   │       ├── glyphs.rs     # Glyph buffer of shaping, its substitutions, ligatures, insertions, and clusters
+│   │   │       ├── gsub.rs       # Lookups of GSUB and the writing systems that ligate
+│   │   │       ├── morx.rs       # Subtables of the AAT morx table and its ligature features
 │   │   │       ├── shape.rs      # Ligature shaping and joined emoji sequences
 │   │   │       └── typeset.rs    # Faces, line height, advances, and glyphs of the two families of the settings window
 │   │   ├── render/               # dartel-render, the GPU renderer
