@@ -55,6 +55,7 @@ __dartel_complete() {
     'clipboard:Copy to or paste from the clipboard'
     'grep:Search files for a pattern'
     'mux:Run shells in sessions with windows and panes'
+    'find:List files whose names match a pattern'
     'key:Print the public key of this machine'
     'serve:Host shells of this machine for the remote mode'
     'list:Print the tabs of every window'
@@ -94,6 +95,7 @@ __dartel_complete() {
           _arguments -S $help '-i[Ignore case]' '-F[Take the pattern as a fixed string]' \
             '1:pattern: ' '*:path:_files'
           ;;
+        find) _arguments $help '1:pattern: ' '*:path:_files' ;;
         list) _arguments $socket ;;
         read)
           _arguments $socket '(--output)--lines[Print the last N rows]:N: ' \

@@ -25,6 +25,7 @@ members = [
     "crates/terminal/vt",
     "crates/terminal/width",
     "crates/tools/clipboard",
+    "crates/tools/find",
     "crates/tools/grep",
     "crates/tools/mux",
     "crates/tools/record",
@@ -44,6 +45,7 @@ dartel-clipboard = { path = "crates/tools/clipboard" }
 dartel-color = { path = "crates/terminal/color" }
 dartel-config = { path = "crates/app/config" }
 dartel-control = { path = "crates/app/control" }
+dartel-find = { path = "crates/tools/find" }
 dartel-font = { path = "crates/app/font" }
 dartel-gif = { path = "crates/image/codec/gif" }
 dartel-grep = { path = "crates/tools/grep" }

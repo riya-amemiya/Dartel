@@ -15,9 +15,11 @@ own for the `record` subcommand and plays the recording back for `replay`,
 `dartel-clipboard`, which copies to and pastes from the clipboard of the
 terminal through OSC 52 for the `clipboard` subcommand, `dartel-grep`,
 which searches files with `hc-internal` for the `grep` subcommand and links
-each match to its file, and `dartel-mux`, which keeps shells in sessions of a
+each match to its file, `dartel-mux`, which keeps shells in sessions of a
 server in the background and shows a session with its windows and panes in
-any terminal for the `mux` subcommand.
+any terminal for the `mux` subcommand, and `dartel-find`, which lists files
+by name with the file walker of `hfd` from `hc-internal` for the `find`
+subcommand.
 `app` holds the settings, the TOML parser, the protocol and the clients of the
 control socket, the matching of the command palette, `dartel-remote`, which
 holds the frames, the key files, the encrypted transport, the steps of the
@@ -59,6 +61,7 @@ flowchart TD
     clipboard["dartel-clipboard"]
     grep["dartel-grep"]
     mux["dartel-mux"]
+    find["dartel-find"]
     tty["dartel-tty"]
     image["dartel-image"]
     base64["dartel-base64"]
@@ -85,6 +88,7 @@ flowchart TD
     dartel --> clipboard
     dartel --> grep
     dartel --> mux
+    dartel --> find
     dartel --> tty
     dartel --> keys
     dartel --> vt
@@ -156,6 +160,7 @@ flowchart TD
 | `dartel-clipboard` | `lib` | The `clipboard copy` and `clipboard paste` subcommands, the OSC 52 sequence of standard input with its limit and its check for UTF-8, the query, and the scan of the answer with its timeout, its limit, and the bytes around it |
 | `dartel-grep` | `lib` | The `grep` subcommand, a recursive search through the walker, searcher, and printer of `hc-internal` that links each match to its file with OSC 8 on a terminal |
 | `dartel-mux` | `lib`, `client`, `keys`, `layout`, `pane`, `screen`, `server`, `wire` | The `mux` subcommand with its arguments, help, and errors, the messages between a terminal and the server with their limit, the server in a session of its own on `mux.sock` with its accept, connection, pane, and send threads and its event loop, sessions with windows, the tree of panes with their borders, the prefix key and scroll mode, the status line, the painter that sends the changed cells of a frame, and the terminal that shows a session in raw mode on the alternate screen |
+| `dartel-find` | `lib` | The `find` subcommand, which runs the find and fd command lines of `hfd` through `hc-internal` under the name `dartel find`, with a bare first word as the pattern |
 | `dartel-term` | `lib`, `cell`, `grid`, `row`, `screen`, `perform`, `sgr`, `osc`, `style`, `find`, `graphics`, `placeholder`, `modes`, `charset`, `snapshot` | Screen, scrollback, styles, modes, images, Unicode placeholders, the stack of kitty keyboard flags, the `Perform` implementation, and the snapshot that rebuilds the state in a new `Term` |
 | `dartel-color` | `lib` | `Rgb` and its color specifications, the packed `Color` of a style, and `Palette` with the xterm 256-color table |
 | `dartel-keys` | `lib` | The kitty keyboard protocol encoding of one key stroke |
@@ -167,7 +172,7 @@ flowchart TD
 | `dartel-remote` | `lib`, `autostart`, `client`, `frame`, `identity`, `keys`, `serve`, `server`, `transport` | The frames of the remote mode with their wire format and limit, the public and secret keys with their base64 text, the identity, authorized-keys, and known-hosts files in the directory of the state file with their atomic writes, the generation of an identity, the Noise XX handshake with its deadline and verdict and the encrypted channel that splits into a reader and a writer, the Alive period and the silence timeout that both sides use, the guest steps that connect, check the key of the host, list and choose a session, read its output with Alive skipped, write Alive, and notice a silent host, the `key` subcommand that prints the public key of the identity and creates the identity on first use, the server of the host with its connection threads, handshake limit, Alive frames and silence timeout, session table, PTY reader and writer threads, attach with a snapshot, and stop, and the `serve` subcommand with its control socket `serve.sock`, the foreground host, the start in the background, stop, allow, and the LaunchAgent and systemd user unit of `serve install` |
 | `dartel-font` | `lib`, `database`, `sfnt`, `fontconfig`, `xml`, `fallback`, `families`, `be`, `face`, `fixed`, `outline`, `glyf`, `cff`, `mask`, `color`, `bitmap`, `raster`, `shape` | The scan of the system fonts with the fontconfig files of Linux, the tables of font files that give the names, weight, width, style, and pitch, the choice of a face, font discovery and fallback, the character map, metrics, and advances, the outlines of `glyf`, `CFF`, and `CFF2` glyphs, the coverage masks of outlines, the layers of `COLR` glyphs, the color bitmaps of `sbix` and `CBDT` and their scaling, ligature shaping, joined emoji sequences, rasterization, and the font list and fonts of the settings window |
 | `dartel-render` | `scene`, `gpu`, `form` | Conversion of terminal rows into quads, the tab bar, the context menu of Linux, the glyph cache, ligatures, emoji sequences, the wgpu surface, the picture textures, the draw calls, and the painter of the settings window |
-| `dartel` | `main`, `app`, `session`, `control`, `reload`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, `show-key`, `record`, `replay`, `clipboard`, `grep`, `mux`, `key`, and `serve` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the context menu, the settings window, the English and Japanese words, shortcuts, the threads around each PTY and each remote session, the control socket with its listener and request threads, the reload socket with its listener thread and the connections after a load or a settings change, key events, dropped files, the clipboard, the primary selection of Linux, the launch of links, the crash log, and the macOS menu bar |
+| `dartel` | `main`, `app`, `session`, `control`, `reload`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, `show-key`, `record`, `replay`, `clipboard`, `grep`, `mux`, `find`, `key`, and `serve` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the context menu, the settings window, the English and Japanese words, shortcuts, the threads around each PTY and each remote session, the control socket with its listener and request threads, the reload socket with its listener thread and the connections after a load or a settings change, key events, dropped files, the clipboard, the primary selection of Linux, the launch of links, the crash log, and the macOS menu bar |
 
 ## Topics
 

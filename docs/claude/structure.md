@@ -131,7 +131,7 @@ Dartel/
 │   │       ├── skill/
 │   │       │   └── SKILL.md      # Claude Code skill on the dartel subcommands, embedded in the binary
 │   │       └── src/
-│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, mux, key, serve, and control subcommands, font scan and event loop start
+│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, mux, find, key, serve, and control subcommands, font scan and event loop start
 │   │           ├── app/          # winit handler, windows, and tabs
 │   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action
@@ -376,6 +376,11 @@ Dartel/
 │       │       ├── screen_test.rs
 │       │       ├── server_test.rs
 │       │       └── wire_test.rs
+│       ├── find/                 # dartel-find, the find subcommand, the find and fd command lines of hfd, depends on hc-internal
+│       │   ├── src/
+│       │   │   └── lib.rs        # The run of the hfd command lines under the name dartel find, with a bare first word as the pattern
+│       │   └── tests/
+│       │       └── find_test.rs
 │       └── record/               # dartel-record, the record and replay subcommands, depends on dartel-pty and dartel-tty, Unix only
 │           ├── src/
 │           │   ├── lib.rs        # Errors, arguments, helps of record and replay, start and end of a recording, the exit status, replay of a file

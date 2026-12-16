@@ -56,10 +56,10 @@ __dartel_complete() {
     --socket|--cwd|--lines|--timeout|--speed|--idle) return ;;
   esac
   if (( COMP_CWORD == 1 )); then
-    words='config shell icat show-key record replay clipboard grep mux key serve list read send open wait focus close title connect --help --version'
+    words='config shell icat show-key record replay clipboard grep mux find key serve list read send open wait focus close title connect --help --version'
   elif [[ $current == -* ]]; then
     case ${COMP_WORDS[1]} in
-      config|shell|icat|clipboard|mux|key) words='--help' ;;
+      config|shell|icat|clipboard|mux|key|find) words='--help' ;;
       serve) (( COMP_CWORD == 2 )) && words='--foreground --help' || words='--help' ;;
       show-key) words='--kitty --help' ;;
       record) (( COMP_CWORD == 2 )) && words='--help' ;;
