@@ -1,6 +1,5 @@
 use dartel_font::REGULAR;
 use dartel_term::{Palette, Rgb};
-use unicode_width::UnicodeWidthChar;
 
 use super::paint::{blend, centering, solid, textured, tint};
 use super::text::cells_of;
@@ -28,7 +27,7 @@ impl Scene {
     fn write(&mut self, text: &str, [left, top]: [i32; 2], ink: Rgb) {
         let metrics = self.fonts.metrics();
         text.chars().fold(left, |pen, c| {
-            let advance = c.width().unwrap_or(0) as i32 * metrics.width as i32;
+            let advance = dartel_width::width(c).unwrap_or(0) as i32 * metrics.width as i32;
             if advance > 0
                 && let Some(glyph) = self.glyph(c, REGULAR)
                 && glyph.size[0] > 0

@@ -236,7 +236,7 @@ Dartel/
 │   │       │   └── lib.rs        # Window size of a terminal, choice between the PNG as it is and RGBA pixels, animation commands, chunked escape codes
 │   │       └── tests/
 │   │           └── icat_test.rs
-│   ├── terminal/             # Parser, terminal state, colors, search, and the PTY
+│   ├── terminal/             # Parser, terminal state, colors, search, character widths, and the PTY
 │   │   ├── vt/                   # dartel-vt, the VT parser, depends on hc-internal
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Perform trait, Parser, and Parser::advance
@@ -310,6 +310,12 @@ Dartel/
 │   │   │   │   └── lib.rs        # Kitty keyboard protocol encoder
 │   │   │   └── tests/
 │   │   │       └── keys_test.rs
+│   │   ├── width/                # dartel-width, the cell width of a character, no dependency
+│   │   │   ├── src/
+│   │   │   │   ├── lib.rs        # width and width_cjk, the lookup through the tables
+│   │   │   │   └── tables.rs     # Leaf index of each block of 128 code points for both widths, and the leaves of 2-bit widths
+│   │   │   └── tests/
+│   │   │       └── width_test.rs
 │   │   └── pty/                  # dartel-pty, Unix only
 │   │       ├── src/
 │   │       │   └── lib.rs        # PTY allocation, login shell or program spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and the LANG of the language or a UTF-8 LANG on macOS, the /bin/sh that reports a program that cannot start, the shell named by SHELL, window size of a terminal, resize, hangup, foreground job check and kill, Foreground that checks the job through a copy of the master, exit status of the shell without reaping it, host name

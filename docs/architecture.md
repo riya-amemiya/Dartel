@@ -1,9 +1,10 @@
 # Architecture
 
-Dartel is a terminal emulator split into twenty-eight crates, which sit in four
+Dartel is a terminal emulator split into twenty-nine crates, which sit in four
 groups under `crates/`. `terminal` holds the parser, the terminal state, the
 search, and the PTY, which turn the bytes a shell writes into terminal state,
-the colors and the palette, and the encoder of the kitty keyboard protocol.
+the colors and the palette, the cell width of a character, and the encoder of
+the kitty keyboard protocol.
 `image` holds the image type, base64, inflate, one decoder crate for each image
 format under `codec`, and the sender of the `icat` subcommand. `tools` holds
 the crates of subcommands that talk to the terminal they run in, `dartel-tty`,
@@ -49,6 +50,7 @@ flowchart TD
     pty["dartel-pty"]
     term["dartel-term"]
     search["dartel-search"]
+    width["dartel-width"]
     icat["dartel-icat"]
     showkey["dartel-showkey"]
     record["dartel-record"]
@@ -85,6 +87,8 @@ flowchart TD
     dartel --> remote
     render --> term
     render --> font
+    render --> width
+    font --> width
     config --> color
     config --> toml
     control --> config
@@ -94,6 +98,7 @@ flowchart TD
     remote --> term
     remote --> vt
     term --> search
+    term --> width
     term --> image
     term --> base64
     term --> inflate
@@ -124,6 +129,7 @@ flowchart TD
 | --- | --- | --- |
 | `dartel-vt` | `lib`, `ground`, `machine`, `strings`, `params`, `scan` | VT state machine that calls a `Perform` implementation, and the length of the leading run of printable ASCII with NEON, SSE2, and scalar implementations |
 | `dartel-search` | `lib` | Literal and regex search over a byte buffer, and the URL around a byte offset |
+| `dartel-width` | `lib`, `tables` | The cell width of a character, with the characters of ambiguous East Asian Width as one cell or as two |
 | `dartel-image` | `lib`, `scale` | RGBA pixels of an image, the frames of an animation, and scaling into premultiplied pixels or pixels with straight alpha |
 | `dartel-base64` | `lib` | Base64 decoding and encoding |
 | `dartel-inflate` | `lib` | Deflate and zlib decoding with an output limit |

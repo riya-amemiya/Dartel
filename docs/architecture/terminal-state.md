@@ -123,16 +123,17 @@ characters that end before the last column into the cursor row in one loop. A
 character that needs a wrap, reaches the last column, or has no width goes
 through `Term::write_char`, which handles width, wide characters at the right
 margin, and combining marks. A range check decides the width of the common
-CJK, Latin, Greek, Cyrillic, and box drawing characters before the
-`unicode-width` table is read.
+CJK, Latin, Greek, Cyrillic, and box drawing characters before the table of
+`dartel-width` is read.
 
 `Term::ambiguous` holds the width of the characters whose East Asian Width is
 ambiguous, which `Term::set_ambiguous` sets from `font.ambiguous-wide`.
 `Term::write_chars` and `Term::write_char` read it once per call and run
 `write_run`, `write_span`, and `write_one` with the const generic `WIDE`, so
 the loop over the characters has no extra branch. `WIDE` off reads `width`,
-the table that every earlier version used. `WIDE` on reads `wide_width`, which
-takes `width_cjk` of `unicode-width` after the same range check, except that
+which takes `dartel_width::width` after the range check. `WIDE` on reads
+`wide_width`, which takes `dartel_width::width_cjk` after the same range check,
+except that
 box drawing characters, block elements, and the Powerline arrows, the
 characters that `Scene` draws as masks of one cell, stay one cell. The
 `Wide` arm of `Term::write_chars` is marked as the cold path, so the loop of
@@ -144,6 +145,21 @@ lives only in the cells that a character takes, so the grid, reflow,
 selection, search, text extraction, and `Scene` follow it without reading
 the setting, and a change leaves the characters already written as they
 are.
+
+`dartel-width` holds no code from outside the workspace. Its `width` and
+`width_cjk` give `None` for the C0 and C1 control characters and DEL, one cell
+for printable ASCII, and read the rest from `tables.rs`. `NARROW` and `WIDE`
+hold one byte for each block of 128 code points, which picks one of 181
+leaves of 32 bytes in `LEAVES`, and each leaf byte packs the widths of four
+code points in 2 bits each, so a lookup is two loads and a shift. The tables
+were built from the `width` and `width_cjk` of `unicode-width` 0.2.3, which
+Dartel used before, for every character of Unicode 18.0.0, and give the same
+value for each of the 1,112,064 characters. `WIDE` counts the characters of
+ambiguous East Asian Width as two cells, except 193 of them, mostly Latin,
+Greek, and Cyrillic letters and modifier letters such as U+00C6 and U+0391,
+which `unicode-width` kept at one cell, and it also gives two cells to 55
+characters of other East Asian Widths, such as U+0387 and U+2150 to U+215A.
+U+17D8 is the only character of three cells.
 
 ```mermaid
 flowchart LR

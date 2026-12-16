@@ -11,6 +11,5 @@
 | `rustix` | PTY, termios, and process calls |
 | `snow` | Noise XX handshake and transport encryption of the remote mode, in `dartel-remote` |
 | `swash` | Glyph rasterization and ligature shaping |
-| `unicode-width` | Character cell width |
 | `wgpu` | GPU rendering |
 | `winit` | Window and input events |
