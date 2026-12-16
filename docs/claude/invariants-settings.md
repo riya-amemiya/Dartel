@@ -85,8 +85,7 @@
   settings window get the same `Config`. A string that a window shows goes in
   `Words` in both languages, warnings included, except error messages, which
   stay in English, and the titles of the macOS menus, which live in
-  `menu.rs`. `Form::draw` drains the texture deltas of egui on every path,
-  because egui panics on a dropped delta that still holds entries.
+  `menu.rs`.
 - `Config::changes` records the keys that the settings window changed since
   the last load or save. Only `App::adopt` adds to it, through
   `Config::tracked` against `App::config`, so every other path that applies

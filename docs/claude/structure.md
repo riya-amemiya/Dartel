@@ -96,13 +96,15 @@ Dartel/
 │   │   │       ├── color.rs      # Layers and palette colors of COLR glyphs
 │   │   │       ├── bitmap.rs     # Strikes of sbix, CBLC, and CBDT, their images, and scaling to a size
 │   │   │       ├── raster.rs     # Rasterization of a glyph
-│   │   │       └── shape.rs      # Ligature shaping and joined emoji sequences
+│   │   │       ├── shape.rs      # Ligature shaping and joined emoji sequences
+│   │   │       └── typeset.rs    # Faces, line height, advances, and glyphs of the two families of the settings window
 │   │   ├── render/               # dartel-render, the GPU renderer
 │   │   │   ├── benches/
 │   │   │   │   └── compose.rs    # Time of one Scene::compose call over generated screens
 │   │   │   └── src/
 │   │   │       ├── lib.rs        # Exports
-│   │   │       ├── form.rs       # egui painter and fonts of the settings window
+│   │   │       ├── atlas.rs      # Shelf packer of the glyph atlas and the pixels it keeps until an upload
+│   │   │       ├── form.rs       # Painter of the settings window, its glyph cache, clipping, and line breaks
 │   │   │       ├── gpu.rs        # wgpu surface, glyph atlas, picture textures, draw calls
 │   │   │       ├── scene/        # Terminal state to quads
 │   │   │       │   ├── mod.rs    # Scene, its shared types, cell geometry
@@ -164,9 +166,11 @@ Dartel/
 │   │           ├── reload.rs     # Reload socket and its listener thread, the connections after a load or a settings change
 │   │           ├── secure.rs     # Secure Input of macOS through Carbon, held while Dartel is active, macOS only
 │   │           ├── session.rs    # Reader and writer threads around the PTY or the connection of a remote session, the choice of a remote session, the Alive of a remote session, handles for the control socket, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read
-│   │           ├── settings/     # Settings window built with egui
+│   │           ├── settings/     # Settings window
 │   │           │   ├── mod.rs    # Window, events, redraw
-│   │           │   └── sections.rs # Controls of each section, the error and warnings at the bottom
+│   │           │   ├── sections.rs # Controls of each section, the error and warnings at the bottom
+│   │           │   ├── text.rs   # Caret of a text field, its moves over characters and words, pasted lines
+│   │           │   └── ui.rs     # Layout, input, focus, popups, and the controls of the settings window
 │   │           ├── skill.rs      # Export of the embedded Claude Code skill to the home directory
 │   │           └── words.rs      # English and Japanese strings, the text of a warning in either language
 │   ├── image/                # Image types, one crate per format, and the sender of the icat subcommand

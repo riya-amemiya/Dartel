@@ -25,7 +25,7 @@ flowchart TD
     any -- no --> exit
     any -- yes --> ask["Ask::Quit on the focused View"]
     ask -- Enter --> request
-    form["WindowEvent for the settings window"] --> settings["Settings runs egui"]
+    form["WindowEvent for the settings window"] --> settings["Settings draws its controls"]
     settings -- "a changed Config" --> keep["App keeps the state file and applies the config"]
     handle --> empty{"Tabs left in the View"}
     empty -- no --> remove["Remove the View"]
@@ -122,6 +122,6 @@ flowchart TD
   the menu titles in `menu.rs`. A change of `Config::language` builds the
   menu bar again, with the check mark it had.
 - While the settings window has focus, `App::command` gives Paste and Copy to
-  its text fields as egui events, Close Tab closes it, and Settings does
+  its text fields as input events, Close Tab closes it, and Settings does
   nothing. Key equivalents never reach that window, so without this a
   Command+V there would paste into a terminal.

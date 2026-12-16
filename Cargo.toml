@@ -66,9 +66,6 @@ dartel-tty = { path = "crates/tools/tty" }
 dartel-vt = { path = "crates/terminal/vt" }
 dartel-webp = { path = "crates/image/codec/webp" }
 dartel-width = { path = "crates/terminal/width" }
-egui = { version = "=0.38.0", default-features = false }
-egui-wgpu = { version = "=0.38.0", default-features = false }
-egui-winit = { version = "=0.38.0", default-features = false }
 hc-internal = "=1.7.0"
 memmap2 = "=0.9.12"
 muda = { version = "=0.22.2", default-features = false }

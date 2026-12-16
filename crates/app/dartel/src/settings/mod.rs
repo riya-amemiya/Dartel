@@ -1,4 +1,6 @@
 mod sections;
+mod text;
+mod ui;
 
 use std::error::Error;
 use std::path::PathBuf;
@@ -6,23 +8,20 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use dartel_config::{Action, Config, Host, Warning};
-use dartel_render::Form;
+use dartel_render::{Form, Typeface};
 use dartel_term::Rgb;
-use egui::{Context, FontDefinitions, OutputCommand, ViewportId};
-use winit::dpi::LogicalSize;
-use winit::event::WindowEvent;
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::event::{MouseButton, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
-use winit::keyboard::{Key, ModifiersState};
-use winit::window::{Window, WindowId};
+use winit::keyboard::ModifiersState;
+use winit::window::{CursorIcon, Window, WindowId};
 
+#[cfg(target_os = "macos")]
 use crate::clipboard;
 use crate::words::words;
+use ui::{Board, Input};
 
-pub struct Settings {
-    window: Arc<Window>,
-    form: Form,
-    context: Context,
-    state: egui_winit::State,
+struct Model {
     config: Config,
     draft: Config,
     keys: Vec<String>,
@@ -40,10 +39,20 @@ pub struct Settings {
     warnings: Vec<Warning>,
     home: Option<PathBuf>,
     exported: Option<Result<PathBuf, String>>,
+}
+
+pub struct Settings {
+    window: Arc<Window>,
+    form: Form,
+    board: Board,
+    input: Input,
+    model: Model,
     modifiers: ModifiersState,
     #[cfg(target_os = "macos")]
     focused: bool,
     deadline: Option<Instant>,
+    cursor: CursorIcon,
+    ime: Option<[f32; 4]>,
 }
 
 fn shortcut_texts(config: &Config) -> Vec<String> {
@@ -74,22 +83,13 @@ fn color_texts(config: &Config) -> Vec<String> {
         .collect()
 }
 
-fn pasting(key: &Key, modifiers: ModifiersState) -> bool {
-    matches!(key, Key::Character(text) if text.eq_ignore_ascii_case("v"))
-        && if cfg!(target_os = "macos") {
-            modifiers.super_key()
-        } else {
-            modifiers.control_key()
-        }
-}
-
 impl Settings {
     pub fn new(
         event_loop: &ActiveEventLoop,
         config: Config,
         families: Vec<(String, bool)>,
         installed: Vec<String>,
-        fonts: FontDefinitions,
+        fonts: [Vec<Typeface>; 2],
         home: Option<PathBuf>,
     ) -> Result<Settings, Box<dyn Error>> {
         let window = Arc::new(
@@ -99,48 +99,42 @@ impl Settings {
                     .with_inner_size(LogicalSize::new(560.0, 680.0)),
             )?,
         );
-        let form = Form::new(Arc::clone(&window))?;
-        let context = Context::default();
-        context.set_fonts(fonts);
-        let state = egui_winit::State::new(
-            context.clone(),
-            ViewportId::ROOT,
-            &window,
-            Some(window.scale_factor() as f32),
-            window.theme(),
-            Some(form.max_texture_side()),
-        );
+        let form = Form::new(Arc::clone(&window), fonts)?;
         window.request_redraw();
         Ok(Settings {
             window,
             form,
-            context,
-            state,
-            keys: shortcut_texts(&config),
-            colors: color_texts(&config),
-            warnings: config.warnings(&installed),
-            program: config.program.clone(),
-            arguments: config.arguments.clone(),
-            directory: config.directory.clone(),
-            bind: config.remote.bind.to_string(),
-            hosts: config.remote.hosts.clone(),
-            draft: config.clone(),
-            config,
-            families: families
-                .iter()
-                .filter(|(_, monospaced)| *monospaced)
-                .map(|(name, _)| name.clone())
-                .collect(),
-            fonts: families.into_iter().map(|(name, _)| name).collect(),
-            installed,
-            message: None,
-            typed: Vec::new(),
-            home,
-            exported: None,
+            board: Board::default(),
+            input: Input::default(),
+            model: Model {
+                keys: shortcut_texts(&config),
+                colors: color_texts(&config),
+                warnings: config.warnings(&installed),
+                program: config.program.clone(),
+                arguments: config.arguments.clone(),
+                directory: config.directory.clone(),
+                bind: config.remote.bind.to_string(),
+                hosts: config.remote.hosts.clone(),
+                draft: config.clone(),
+                config,
+                families: families
+                    .iter()
+                    .filter(|(_, monospaced)| *monospaced)
+                    .map(|(name, _)| name.clone())
+                    .collect(),
+                fonts: families.into_iter().map(|(name, _)| name).collect(),
+                installed,
+                message: None,
+                typed: Vec::new(),
+                home,
+                exported: None,
+            },
             modifiers: ModifiersState::empty(),
             #[cfg(target_os = "macos")]
             focused: true,
             deadline: None,
+            cursor: CursorIcon::Default,
+            ime: None,
         })
     }
 
@@ -168,38 +162,36 @@ impl Settings {
 
     pub fn adopt(&mut self, config: &Config) {
         self.window.set_title(words(config.language).title);
-        self.config = config.clone();
-        self.draft = config.clone();
-        self.keys = shortcut_texts(config);
-        self.colors = color_texts(config);
-        self.warnings = config.warnings(&self.installed);
-        self.program.clone_from(&config.program);
-        self.arguments.clone_from(&config.arguments);
-        self.directory.clone_from(&config.directory);
-        self.bind = config.remote.bind.to_string();
-        self.hosts.clone_from(&config.remote.hosts);
+        let model = &mut self.model;
+        model.config = config.clone();
+        model.draft = config.clone();
+        model.keys = shortcut_texts(config);
+        model.colors = color_texts(config);
+        model.warnings = config.warnings(&model.installed);
+        model.program.clone_from(&config.program);
+        model.arguments.clone_from(&config.arguments);
+        model.directory.clone_from(&config.directory);
+        model.bind = config.remote.bind.to_string();
+        model.hosts.clone_from(&config.remote.hosts);
         self.window.request_redraw();
     }
 
     pub fn notify(&mut self, message: String) {
-        self.message = Some(message);
+        self.model.message = Some(message);
         self.window.request_redraw();
     }
 
     #[cfg(target_os = "macos")]
     pub fn paste(&mut self) {
         if let Some(text) = clipboard::read() {
-            self.state
-                .egui_input_mut()
-                .events
-                .push(egui::Event::Paste(text));
+            self.input.push(ui::Event::Paste(text));
             self.window.request_redraw();
         }
     }
 
     #[cfg(target_os = "macos")]
     pub fn copy(&mut self) {
-        self.state.egui_input_mut().events.push(egui::Event::Copy);
+        self.input.push(ui::Event::Copy);
         self.window.request_redraw();
     }
 
@@ -210,55 +202,90 @@ impl Settings {
             #[cfg(target_os = "macos")]
             WindowEvent::Focused(focused) => self.focused = *focused,
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
-            WindowEvent::KeyboardInput { event, .. }
-                if event.state.is_pressed() && pasting(&event.logical_key, self.modifiers) =>
-            {
-                if let Some(text) = clipboard::read() {
-                    self.state.set_clipboard_text(text);
-                }
+            WindowEvent::KeyboardInput { event, .. } => self.input.key(event, self.modifiers),
+            WindowEvent::Ime(ime) => self.input.ime(ime),
+            WindowEvent::CursorMoved { position, .. } => self
+                .input
+                .point(Some([position.x as f32, position.y as f32])),
+            WindowEvent::CursorLeft { .. } => self.input.point(None),
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } => self.input.button(*state),
+            WindowEvent::MouseWheel { delta, .. } => {
+                self.input.scroll(*delta, self.window.scale_factor() as f32);
             }
-            _ => {}
+            WindowEvent::ThemeChanged(_) | WindowEvent::ScaleFactorChanged { .. } => {}
+            _ => return None,
         }
-        if self.state.on_window_event(&self.window, event).repaint {
-            self.window.request_redraw();
-        }
+        self.window.request_redraw();
         None
     }
 
     fn redraw(&mut self) -> Option<Config> {
-        let input = self.state.take_egui_input(&self.window);
-        let context = self.context.clone();
-        let mut output = context.run_ui(input, |ui| self.ui(ui));
-        for command in &output.platform_output.commands {
-            if let OutputCommand::CopyText(text) = command {
-                clipboard::write(text);
-            }
+        let theme = ui::theme(self.window.theme());
+        let scale = self.window.scale_factor() as f32;
+        let inner = self.window.inner_size();
+        let size = [inner.width as f32, inner.height as f32];
+        let input = std::mem::take(&mut self.input);
+        let model = &mut self.model;
+        ui::run(
+            &mut self.form,
+            &mut self.board,
+            &input,
+            theme,
+            scale,
+            size,
+            |ui| {
+                model.ui(ui);
+            },
+        );
+        self.input = input.rest();
+        if self.board.unsettled() {
+            self.form.discard();
+            ui::run(
+                &mut self.form,
+                &mut self.board,
+                &self.input,
+                theme,
+                scale,
+                size,
+                |ui| {
+                    model.ui(ui);
+                },
+            );
         }
-        self.state
-            .handle_platform_output(&self.window, output.platform_output);
-        let primitives = context.tessellate(output.shapes, output.pixels_per_point);
-        if !self.form.draw(
-            &mut output.textures_delta,
-            &primitives,
-            output.pixels_per_point,
-        ) {
-            self.window.request_redraw();
-        }
-        self.deadline = output
-            .viewport_output
-            .get(&ViewportId::ROOT)
-            .and_then(|viewport| Instant::now().checked_add(viewport.repaint_delay));
-        if self
-            .deadline
-            .is_some_and(|deadline| deadline <= Instant::now())
+        let unsettled = self.board.unsettled();
+        if !self
+            .form
+            .present([theme.panel.r, theme.panel.g, theme.panel.b])
+            || unsettled
         {
-            self.deadline = None;
             self.window.request_redraw();
         }
-        (self.draft != self.config && context.dragged_id().is_none()).then(|| {
-            self.config = self.draft.clone();
-            self.warnings = self.config.warnings(&self.installed);
-            self.draft.clone()
+        if self.board.cursor != self.cursor {
+            self.cursor = self.board.cursor;
+            self.window.set_cursor(self.cursor);
+        }
+        if self.board.ime != self.ime {
+            if self.board.ime.is_some() != self.ime.is_some() {
+                self.window.set_ime_allowed(self.board.ime.is_some());
+            }
+            if let Some([x, y, width, height]) = self.board.ime {
+                self.window.set_ime_cursor_area(
+                    PhysicalPosition::new(x, y),
+                    PhysicalSize::new(width, height),
+                );
+            }
+            self.ime = self.board.ime;
+        }
+        self.deadline = self.board.deadline();
+        let model = &mut self.model;
+        (model.draft != model.config && !self.board.dragging()).then(|| {
+            model.config = model.draft.clone();
+            model.warnings = model.config.warnings(&model.installed);
+            model.draft.clone()
         })
     }
 }
