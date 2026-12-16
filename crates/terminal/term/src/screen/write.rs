@@ -1,5 +1,3 @@
-use unicode_width::UnicodeWidthChar;
-
 use crate::{Ambiguous, Cursor, Modes, Term};
 
 #[inline]
@@ -16,7 +14,7 @@ fn width(c: char) -> Option<usize> {
         | '\u{3A3}'..='\u{3FF}'
         | '\u{400}'..='\u{482}'
         | '\u{2500}'..='\u{259F}' => Some(1),
-        _ => c.width(),
+        _ => dartel_width::width(c),
     }
 }
 
@@ -29,7 +27,7 @@ fn wide_width(c: char) -> Option<usize> {
         | '\u{AC00}'..='\u{D7A3}'
         | '\u{FF01}'..='\u{FF60}' => Some(2),
         '\u{2500}'..='\u{259F}' | '\u{E0B0}'..='\u{E0B3}' => Some(1),
-        _ => c.width_cjk(),
+        _ => dartel_width::width_cjk(c),
     }
 }
 
@@ -237,14 +235,12 @@ impl Term {
 
 #[cfg(test)]
 mod tests {
-    use unicode_width::UnicodeWidthChar;
-
     use super::{wide_width, width};
 
     #[test]
     fn width_matches_the_width_table_for_every_character() {
         for c in (0..=0x0010_FFFF).filter_map(char::from_u32) {
-            assert_eq!(width(c), c.width(), "{c:?}");
+            assert_eq!(width(c), dartel_width::width(c), "{c:?}");
         }
     }
 
@@ -254,7 +250,7 @@ mod tests {
             let expected = if matches!(c, '\u{2500}'..='\u{259F}' | '\u{E0B0}'..='\u{E0B3}') {
                 Some(1)
             } else {
-                c.width_cjk()
+                dartel_width::width_cjk(c)
             };
             assert_eq!(wide_width(c), expected, "{c:?}");
         }

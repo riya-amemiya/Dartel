@@ -16,7 +16,7 @@ dartel-search.workspace = true
 dartel-sixel.workspace = true
 dartel-vt.workspace = true
 dartel-webp.workspace = true
-unicode-width.workspace = true
+dartel-width.workspace = true
 
 [[bench]]
 name = "throughput"

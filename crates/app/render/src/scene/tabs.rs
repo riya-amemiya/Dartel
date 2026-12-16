@@ -1,6 +1,5 @@
 use dartel_font::REGULAR;
 use dartel_term::{Palette, Progress, ProgressState, Rgb};
-use unicode_width::UnicodeWidthChar;
 
 use super::glyphs::{matched, weight};
 use super::paint::{blend, centering, solid, textured, tint};
@@ -159,7 +158,7 @@ impl Scene {
             }
             let mut pen = left + width;
             for c in title.chars() {
-                let advance = c.width().unwrap_or(0) as i32 * width;
+                let advance = dartel_width::width(c).unwrap_or(0) as i32 * width;
                 if pen + advance > left + span - reach {
                     break;
                 }

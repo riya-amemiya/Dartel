@@ -2,7 +2,6 @@ use std::ops::ControlFlow;
 
 use fontdb::{Family, ID, Query};
 use swash::{FontRef, Tag, tag_from_bytes};
-use unicode_width::UnicodeWidthChar;
 
 use super::{FALLBACKS, Fonts, REGULAR};
 
@@ -17,7 +16,7 @@ fn colored(font: FontRef<'_>) -> bool {
 }
 
 fn textual(c: char) -> bool {
-    c.width() != Some(2)
+    dartel_width::width(c) != Some(2)
 }
 
 impl Fonts {

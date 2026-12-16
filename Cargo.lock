@@ -633,9 +633,9 @@ dependencies = [
 name = "dartel-font"
 version = "0.9.0"
 dependencies = [
+ "dartel-width",
  "fontdb",
  "swash",
- "unicode-width",
 ]
 
 [[package]]
@@ -735,9 +735,9 @@ dependencies = [
  "dartel-font",
  "dartel-term",
  "dartel-vt",
+ "dartel-width",
  "egui",
  "egui-wgpu",
- "unicode-width",
  "wgpu",
  "winit",
 ]
@@ -779,7 +779,7 @@ dependencies = [
  "dartel-sixel",
  "dartel-vt",
  "dartel-webp",
- "unicode-width",
+ "dartel-width",
 ]
 
 [[package]]
@@ -806,6 +806,10 @@ version = "0.9.0"
 dependencies = [
  "dartel-image",
 ]
+
+[[package]]
+name = "dartel-width"
+version = "0.9.0"
 
 [[package]]
 name = "der"

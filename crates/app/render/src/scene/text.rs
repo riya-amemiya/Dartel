@@ -1,6 +1,5 @@
 use dartel_font::REGULAR;
 use dartel_term::Term;
-use unicode_width::UnicodeWidthChar;
 
 use super::paint::{blend, centering, solid, textured, tint};
 use super::{Banner, Label, Picker, Scene};
@@ -14,7 +13,7 @@ fn tail(text: &str, cells: usize) -> &str {
     text.char_indices()
         .rev()
         .take_while(|(_, c)| {
-            used += c.width().unwrap_or(0);
+            used += dartel_width::width(*c).unwrap_or(0);
             used <= cells
         })
         .last()
@@ -26,7 +25,7 @@ fn head(text: &str, cells: usize) -> &str {
     let end = text
         .char_indices()
         .find(|(_, c)| {
-            used += c.width().unwrap_or(0);
+            used += dartel_width::width(*c).unwrap_or(0);
             used > cells
         })
         .map_or(text.len(), |(index, _)| index);
@@ -34,7 +33,9 @@ fn head(text: &str, cells: usize) -> &str {
 }
 
 pub(super) fn cells_of(text: &str) -> usize {
-    text.chars().map(|c| c.width().unwrap_or(0)).sum()
+    text.chars()
+        .map(|c| dartel_width::width(c).unwrap_or(0))
+        .sum()
 }
 
 fn line_end(text: &str, cells: usize) -> usize {
@@ -248,7 +249,7 @@ impl Scene {
         let top = self.top() + label.line as i32 * height;
         let mut column = label.column;
         for c in label.text.chars() {
-            let cells = c.width().unwrap_or(0);
+            let cells = dartel_width::width(c).unwrap_or(0);
             if cells == 0 || column + cells > term.cols() {
                 continue;
             }
