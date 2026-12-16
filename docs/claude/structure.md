@@ -94,6 +94,7 @@ Dartel/
 │   │   │       ├── cff.rs        # Charstrings of CFF and CFF2 glyphs
 │   │   │       ├── mask.rs       # Coverage mask of a path and its placement
 │   │   │       ├── color.rs      # Layers and palette colors of COLR glyphs
+│   │   │       ├── bitmap.rs     # Strikes of sbix, CBLC, and CBDT, their images, and scaling to a size
 │   │   │       ├── raster.rs     # Rasterization of a glyph
 │   │   │       └── shape.rs      # Ligature shaping and joined emoji sequences
 │   │   ├── render/               # dartel-render, the GPU renderer

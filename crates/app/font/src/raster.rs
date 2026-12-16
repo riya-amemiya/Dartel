@@ -1,7 +1,4 @@
-use swash::scale::image::Content;
-use swash::scale::{Render, Source, StrikeWith};
-use swash::zeno::Format;
-
+use super::bitmap::Bitmaps;
 use super::color::Layers;
 use super::face::Tag;
 use super::mask::{Mask, Placement};
@@ -14,6 +11,7 @@ pub(super) struct Canvas {
     mask: Mask,
     coverage: Vec<u8>,
     layers: Layers,
+    bitmaps: Bitmaps,
 }
 
 fn premultiplied(mut pixels: Vec<u8>) -> Vec<u8> {
@@ -73,7 +71,6 @@ impl Fonts {
         let Fonts {
             faces,
             canvas,
-            context,
             size,
             ..
         } = self;
@@ -94,27 +91,15 @@ impl Fonts {
             return Some(raster(placement, advance, true, premultiplied(pixels)));
         }
         if bitmaps(face)
-            && let Some(image) = Render::new(&[Source::ColorBitmap(StrikeWith::BestFit)])
-                .format(Format::Alpha)
-                .render(
-                    &mut context.builder(face.font()).size(size).hint(false).build(),
-                    glyph,
-                )
+            && let Some((placement, colored, pixels)) =
+                canvas.bitmaps.render(data, &face.tables, glyph, size)
         {
-            return Some(Raster {
-                left: image.placement.left,
-                top: image.placement.top,
-                width: image.placement.width,
-                height: image.placement.height,
-                advance,
-                colored: image.content == Content::Color,
-                pixels: match image.content {
-                    Content::Color => premultiplied(image.data),
-                    Content::Mask | Content::SubpixelMask => {
-                        image.data.iter().flat_map(|&alpha| [alpha; 4]).collect()
-                    }
-                },
-            });
+            let pixels = if colored {
+                premultiplied(pixels)
+            } else {
+                pixels.iter().flat_map(|&alpha| [alpha; 4]).collect()
+            };
+            return Some(raster(placement, advance, colored, pixels));
         }
         canvas.path.clear();
         outline(face, glyph, size, &mut canvas.path)?;
