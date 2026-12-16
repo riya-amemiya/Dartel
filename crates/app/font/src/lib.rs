@@ -1,4 +1,5 @@
 mod be;
+mod bitmap;
 mod cff;
 mod color;
 mod database;
@@ -23,7 +24,6 @@ use std::path::Path;
 use std::sync::Arc;
 
 use memmap2::Mmap;
-use swash::scale::ScaleContext;
 use swash::shape::ShapeContext;
 use swash::{CacheKey, FontRef};
 
@@ -135,7 +135,6 @@ pub struct Fonts {
     preferred: Vec<usize>,
     fallbacks: HashMap<char, Option<usize>>,
     emoji: HashMap<char, Option<usize>>,
-    context: ScaleContext,
     canvas: Canvas,
     shaper: ShapeContext,
     shapes: [HashMap<String, Box<[Ligature]>>; 4],
@@ -186,7 +185,6 @@ impl Fonts {
             preferred,
             fallbacks: HashMap::new(),
             emoji: HashMap::new(),
-            context: ScaleContext::new(),
             canvas: Canvas::default(),
             shaper: ShapeContext::new(),
             shapes: Default::default(),

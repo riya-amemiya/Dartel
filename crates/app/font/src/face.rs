@@ -32,11 +32,12 @@ pub(crate) enum Tag {
     Sbix,
     Cbdt,
     Cblc,
+    Name,
 }
 
-const TAGS: [[u8; 4]; 16] = [
+const TAGS: [[u8; 4]; 17] = [
     *b"head", *b"hhea", *b"hmtx", *b"maxp", *b"OS/2", *b"post", *b"cmap", *b"glyf", *b"loca",
-    *b"CFF ", *b"CFF2", *b"COLR", *b"CPAL", *b"sbix", *b"CBDT", *b"CBLC",
+    *b"CFF ", *b"CFF2", *b"COLR", *b"CPAL", *b"sbix", *b"CBDT", *b"CBLC", *b"name",
 ];
 
 #[derive(Clone, Copy)]

@@ -304,6 +304,16 @@ pub fn decode_within(data: &[u8], side: u32) -> Option<Image> {
             .map(|(columns, rows)| rows * (1 + header.stride(columns)))
             .sum(),
     )?;
+    let mut colors = [[0, 0, 0, u8::MAX]; 256];
+    for ((color, entry), index) in colors.iter_mut().zip(palette.as_chunks::<3>().0).zip(0..) {
+        *color = [
+            entry[0],
+            entry[1],
+            entry[2],
+            alpha.get(index).copied().unwrap_or(u8::MAX),
+        ];
+    }
+    let entries = palette.len() / 3;
     let blank = vec![0; header.stride(header.width)];
     let mut pixels = vec![0; header.width * header.height * 4];
     let mut rest = raw.as_mut_slice();
@@ -318,6 +328,14 @@ pub fn decode_within(data: &[u8], side: u32) -> Option<Image> {
             let start = ((pass[1] + row * pass[3]) * header.width + pass[0]) * 4;
             if header.color == 6 && header.depth == 8 && pass[2] == 1 {
                 pixels[start..start + line.len()].copy_from_slice(line);
+            } else if header.color == 3 && header.depth == 8 && pass[2] == 1 {
+                if usize::from(line.iter().copied().fold(0, u8::max)) >= entries {
+                    return None;
+                }
+                let row = pixels[start..start + line.len() * 4].as_chunks_mut::<4>().0;
+                for (pixel, &index) in row.iter_mut().zip(line.iter()) {
+                    *pixel = colors[usize::from(index)];
+                }
             } else {
                 for column in 0..columns {
                     pixels[start + column * pass[2] * 4..][..4]

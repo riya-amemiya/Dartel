@@ -190,7 +190,7 @@ flowchart TD
   first of equal faces.
 - `Fonts::load` maps a font file with `memmap2`, reads the table directory,
   the character map, and the face metrics of the face with `Tables::read`,
-  and keeps a `swash` font of the map for shaping and color bitmaps. Every
+  and keeps a `swash` font of the map for shaping. Every
   face of a file that a loaded face comes from shares its map. A
   face that `Fonts::covers` checks without loading it is mapped for that
   check only, because reading a whole file of several megabytes costs more
@@ -199,8 +199,14 @@ flowchart TD
   `COLR` and `CPAL` tables draws the layers of a `COLR` version 0 glyph, each
   in the color of the first palette or in gray when the layer names no
   color, into one picture whose bounds hold every layer. A face with an
-  `sbix` table, or with `CBLC` and `CBDT` tables, takes the best fitting
-  strike from `swash`. Every other glyph is an outline, which `glyf.rs`
+  `sbix` table, or with `CBLC` and `CBDT` tables, draws a bitmap with
+  `bitmap.rs`. It walks the strikes in table order and takes the first that
+  holds the glyph at or above the size, else the last that holds it. It
+  decodes the PNG images of `sbix` and of `CBDT` formats 17, 18, and 19 with
+  `dartel-png`, and unpacks the bit-aligned and byte-aligned images of
+  formats 1, 2, 5, 6, and 7. A strike of another size is scaled with a
+  Mitchell filter, across in strips of 16 rows and then down. Every other
+  glyph is an outline, which `glyf.rs`
   reads from `glyf` and `loca` and `cff.rs` from `CFF` or `CFF2`, and
   `Mask::render` fills it with the nonzero rule into an alpha mask. The
   scalers keep the 26.6 fixed point arithmetic of FreeType, shift a

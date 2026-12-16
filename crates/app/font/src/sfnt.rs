@@ -256,6 +256,15 @@ fn families(table: &[u8]) -> Option<Vec<String>> {
     (!found.is_empty()).then(|| found.into_iter().map(|(name, _)| name).collect())
 }
 
+pub(crate) fn family(table: &[u8]) -> Option<String> {
+    let names = names(table)?;
+    names
+        .clone()
+        .find(|name| name.id == FAMILY && name.platform == 0)
+        .or_else(|| names.clone().find(|name| name.id == FAMILY))?
+        .decode()
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;

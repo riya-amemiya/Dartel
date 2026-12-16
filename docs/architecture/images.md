@@ -26,9 +26,13 @@ flowchart TD
 - The crates under `crates/image` depend on nothing outside it. Each decoder
   is a crate named after its format, such as `dartel-png`, and returns the
   `Image` of `dartel-image`. `dartel-inflate` reads stored, fixed, and dynamic
-  blocks and stops at an output limit. `png` checks the checksum of every
-  chunk and reads every color type and bit depth, the five filters, and Adam7
-  interlacing, and it keeps the high byte of 16-bit samples. `sixel` paints
+  blocks and stops at an output limit. It decodes each symbol with one lookup
+  in a table of the code, which links a code longer than 10 bits to a second
+  table, and copies a match 16 bytes at a time. `png` checks the checksum of
+  every chunk and reads every color type and bit depth, the five filters, and
+  Adam7 interlacing, and it keeps the high byte of 16-bit samples. It turns
+  the rows of an 8-bit palette image into colors through a table of the
+  palette and its transparency. `sixel` paints
   into rows that grow as the data moves right and down. `gif` expands LZW
   codes through a table that keeps the first eight bytes, the link to the
   prefix, and the length of every string, so a short string is one write of
