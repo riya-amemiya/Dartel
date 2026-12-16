@@ -747,7 +747,6 @@ name = "dartel-search"
 version = "0.9.0"
 dependencies = [
  "hc-internal",
- "memchr",
 ]
 
 [[package]]
@@ -799,7 +798,6 @@ name = "dartel-vt"
 version = "0.9.0"
 dependencies = [
  "hc-internal",
- "memchr",
 ]
 
 [[package]]

@@ -73,7 +73,7 @@ impl Parser {
         let mut count = 0;
         let mut rest = self.osc.as_slice();
         while count < MAX_OSC_PARAMS - 1
-            && let Some(split) = memchr::memchr(b';', rest)
+            && let Some(split) = rest.iter().position(|&byte| byte == b';')
         {
             params[count] = &rest[..split];
             rest = &rest[split + 1..];

@@ -237,7 +237,7 @@ Dartel/
 │   │       └── tests/
 │   │           └── icat_test.rs
 │   ├── terminal/             # Parser, terminal state, colors, search, and the PTY
-│   │   ├── vt/                   # dartel-vt, the VT parser, depends on memchr and hc-internal
+│   │   ├── vt/                   # dartel-vt, the VT parser, depends on hc-internal
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Perform trait, Parser, and Parser::advance
 │   │   │   │   ├── ground.rs     # Fast paths for printable runs, CSI sequences, and UTF-8

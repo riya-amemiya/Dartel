@@ -8,17 +8,20 @@ use hc_internal::grep::regex::{Error, RegexMatcher, RegexMatcherBuilder};
 use hc_internal::grep::searcher::split_chunks;
 use hc_internal::re::Regex;
 use hc_internal::walker::tree_threads;
-use memchr::{memchr, memchr_iter};
 
 const PARALLEL_THRESHOLD: usize = 1 << 20;
 
 static URL: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r#"(?:https?|ftp|file)://[^\s<>"'`\\^{}|]+"#).ok());
 
+fn occurrences(bytes: &[u8], wanted: u8) -> usize {
+    bytes.iter().map(|&byte| usize::from(byte == wanted)).sum()
+}
+
 fn trimmed(url: &[u8]) -> usize {
     let mut end = url.len();
     loop {
-        let count = |wanted: u8| memchr_iter(wanted, &url[..end]).count();
+        let count = |wanted: u8| occurrences(&url[..end], wanted);
         match url[..end].last() {
             Some(b'.' | b',' | b';' | b':' | b'!' | b'?') => end -= 1,
             Some(b')') if count(b')') > count(b'(') => end -= 1,
@@ -87,7 +90,7 @@ fn find_in(query: &Query, haystack: &[u8], range: Range<usize>, limit: usize) ->
         && let Some(hit) = query.find_at(&haystack[..range.end], at)
     {
         at = hit.end().max(hit.start() + 1);
-        if !hit.is_empty() && memchr(b'\n', &haystack[hit.range()]).is_none() {
+        if !hit.is_empty() && !haystack[hit.range()].contains(&b'\n') {
             found.push(hit);
         }
     }
