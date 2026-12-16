@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::fmt::Write as _;
 use std::fs::{self, DirBuilder, Permissions};
 use std::io::{self, Write};
 use std::mem;
@@ -600,27 +601,25 @@ impl State {
                 }
             }
             Message::List => {
-                let text = self
-                    .sessions
-                    .iter()
-                    .map(|session| {
-                        format!(
-                            "{}: {} {}{}\n",
-                            session.name,
-                            session.windows.len(),
-                            if session.windows.len() == 1 {
-                                "window"
-                            } else {
-                                "windows"
-                            },
-                            if session.client.is_some() {
-                                " (attached)"
-                            } else {
-                                ""
-                            }
-                        )
-                    })
-                    .collect();
+                let mut text = String::new();
+                for session in &self.sessions {
+                    let _ = writeln!(
+                        text,
+                        "{}: {} {}{}",
+                        session.name,
+                        session.windows.len(),
+                        if session.windows.len() == 1 {
+                            "window"
+                        } else {
+                            "windows"
+                        },
+                        if session.client.is_some() {
+                            " (attached)"
+                        } else {
+                            ""
+                        }
+                    );
+                }
                 self.reply(stream, Ending::Answered, text);
             }
             Message::Kill { name } => match self.index(&name) {
@@ -837,21 +836,18 @@ impl State {
         let session = &mut self.sessions[index];
         match opened {
             Ok(pane) => {
-                match side {
-                    Some(side) => {
-                        if let Some(window) = session.windows.get_mut(session.active) {
-                            let active = window.active;
-                            window.layout.split(active, side, pane);
-                            window.active = pane;
-                        }
+                if let Some(side) = side {
+                    if let Some(window) = session.windows.get_mut(session.active) {
+                        let active = window.active;
+                        window.layout.split(active, side, pane);
+                        window.active = pane;
                     }
-                    None => {
-                        session.windows.push(Window {
-                            layout: Layout::Pane(pane),
-                            active: pane,
-                        });
-                        session.active = session.windows.len() - 1;
-                    }
+                } else {
+                    session.windows.push(Window {
+                        layout: Layout::Pane(pane),
+                        active: pane,
+                    });
+                    session.active = session.windows.len() - 1;
                 }
                 self.fit(index);
             }

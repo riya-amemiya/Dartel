@@ -59,8 +59,7 @@ impl Pane {
     ) -> io::Result<Pane> {
         let program = Path::new(command.get_program())
             .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|name| name.to_string_lossy().into_owned());
         let pty = Pty::spawn(command, size(cols, lines))?;
         let (input, inbox) = mpsc::channel::<Vec<u8>>();
         let started = pty.reader().and_then(|reader| {

@@ -17,7 +17,7 @@ Commands:
   clipboard  Put standard input on the clipboard, or print the clipboard
   grep       Search files for lines that match a pattern
   mux        Run shells in sessions with windows and panes, shown in any terminal
-  key       Print the public key of this machine for the remote mode
+  key        Print the public key of this machine for the remote mode
   serve      Host shells of this machine for the remote mode
 
 Commands for a running Dartel, while its control socket is open:
