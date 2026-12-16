@@ -1,30 +1,31 @@
+mod database;
 mod fallback;
 mod families;
+#[cfg(not(target_os = "macos"))]
+mod fontconfig;
 mod raster;
+mod sfnt;
 mod shape;
+#[cfg(not(target_os = "macos"))]
+mod xml;
 
 use std::collections::HashMap;
+use std::fs::File;
+use std::path::Path;
 use std::sync::Arc;
 
-use fontdb::{Database, Family, ID, Query, Stretch, Style, Weight};
+use memmap2::Mmap;
 use swash::scale::ScaleContext;
 use swash::shape::ShapeContext;
 use swash::{CacheKey, FontRef};
 
+use database::{BOLD, Database, NORMAL, Style};
 use shape::ligates;
 
 #[cfg(target_os = "macos")]
-const FAMILIES: &[Family<'static>] = &[
-    Family::Name("Menlo"),
-    Family::Name("Monaco"),
-    Family::Monospace,
-];
+const FAMILIES: &[&str] = &["Menlo", "Monaco"];
 #[cfg(not(target_os = "macos"))]
-const FAMILIES: &[Family<'static>] = &[
-    Family::Name("DejaVu Sans Mono"),
-    Family::Name("Liberation Mono"),
-    Family::Monospace,
-];
+const FAMILIES: &[&str] = &["DejaVu Sans Mono", "Liberation Mono"];
 
 #[cfg(target_os = "macos")]
 const FALLBACKS: &[&str] = &["Hiragino Sans", "Apple Color Emoji", "Apple Symbols"];
@@ -39,9 +40,16 @@ const FALLBACKS: &[&str] = &[
 
 pub const REGULAR: usize = 0;
 
+type Data = Arc<dyn AsRef<[u8]> + Send + Sync>;
+
+fn map(path: &Path) -> Option<Mmap> {
+    let file = File::open(path).ok()?;
+    unsafe { Mmap::map(&file) }.ok()
+}
+
 struct Face {
-    id: ID,
-    data: Arc<dyn AsRef<[u8]> + Send + Sync>,
+    id: usize,
+    data: Data,
     offset: u32,
     key: CacheKey,
 }
@@ -93,9 +101,7 @@ pub struct Library(Database);
 impl Library {
     #[must_use]
     pub fn load() -> Library {
-        let mut database = Database::new();
-        database.load_system_fonts();
-        Library(database)
+        Library(Database::load())
     }
 }
 
@@ -103,7 +109,7 @@ pub struct Fonts {
     database: Database,
     faces: Vec<Face>,
     styles: [usize; 4],
-    preferred: Vec<ID>,
+    preferred: Vec<usize>,
     fallbacks: HashMap<char, Option<usize>>,
     emoji: HashMap<char, Option<usize>>,
     context: ScaleContext,
@@ -127,48 +133,27 @@ impl Fonts {
         ligatures: bool,
     ) -> Option<Fonts> {
         let regular = database
-            .query(&Query {
-                families: &[Family::Name(family)],
-                ..Query::default()
-            })
+            .family(family)
             .or_else(|| {
-                database.query(&Query {
-                    families: FAMILIES,
-                    ..Query::default()
-                })
+                FAMILIES
+                    .iter()
+                    .copied()
+                    .chain([database.monospace()])
+                    .find_map(|name| database.family(name))
             })
-            .or_else(|| {
-                database
-                    .faces()
-                    .find(|face| face.monospaced)
-                    .map(|face| face.id)
-            })
-            .or_else(|| database.faces().next().map(|face| face.id))?;
-        let family = database.face(regular)?.families.first()?.0.clone();
-        let variant = |weight, style| {
-            database
-                .query(&Query {
-                    families: &[Family::Name(&family)],
-                    weight,
-                    stretch: Stretch::Normal,
-                    style,
-                })
-                .unwrap_or(regular)
-        };
+            .or_else(|| database.faces().iter().position(|face| face.monospaced))
+            .or_else(|| (!database.faces().is_empty()).then_some(0))?;
+        let family = database.faces()[regular].families.first()?.clone();
+        let variant = |weight, style| database.query(&family, weight, style).unwrap_or(regular);
         let ids = [
             regular,
-            variant(Weight::BOLD, Style::Normal),
-            variant(Weight::NORMAL, Style::Italic),
-            variant(Weight::BOLD, Style::Italic),
+            variant(BOLD, Style::Normal),
+            variant(NORMAL, Style::Italic),
+            variant(BOLD, Style::Italic),
         ];
         let preferred = fallback
             .iter()
-            .filter_map(|name| {
-                database.query(&Query {
-                    families: &[Family::Name(name)],
-                    ..Query::default()
-                })
-            })
+            .filter_map(|name| database.family(name))
             .collect();
         let mut fonts = Fonts {
             database,
@@ -220,11 +205,28 @@ impl Fonts {
         self.metrics = self.measure();
     }
 
-    fn load(&mut self, id: ID) -> Option<usize> {
+    fn shared(&self, file: usize) -> Option<&Data> {
+        let faces = self.database.faces();
+        self.faces
+            .iter()
+            .find(|loaded| faces[loaded.id].file == file)
+            .map(|loaded| &loaded.data)
+    }
+
+    fn source(&self, id: usize) -> Option<(Data, u32)> {
+        let face = self.database.faces().get(id)?;
+        let data = match self.shared(face.file) {
+            Some(data) => Arc::clone(data),
+            None => Arc::new(map(&face.path)?),
+        };
+        Some((data, face.index))
+    }
+
+    fn load(&mut self, id: usize) -> Option<usize> {
         if let Some(index) = self.faces.iter().position(|face| face.id == id) {
             return Some(index);
         }
-        let (data, index) = unsafe { self.database.make_shared_face_data(id) }?;
+        let (data, index) = self.source(id)?;
         let (offset, key) = FontRef::from_index((*data).as_ref(), index as usize)
             .map(|font| (font.offset, font.key))?;
         self.faces.push(Face {

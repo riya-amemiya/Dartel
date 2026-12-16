@@ -1,9 +1,8 @@
 use std::ops::ControlFlow;
 
-use fontdb::{Family, ID, Query};
 use swash::{FontRef, Tag, tag_from_bytes};
 
-use super::{FALLBACKS, Fonts, REGULAR};
+use super::{FALLBACKS, Fonts, REGULAR, map};
 
 const COLORS: [Tag; 3] = [
     tag_from_bytes(b"COLR"),
@@ -37,33 +36,37 @@ impl Fonts {
         Some((index, self.faces[index].font().charmap().map(c)))
     }
 
-    fn candidates(&self) -> impl Iterator<Item = ID> + '_ {
+    fn candidates(&self) -> impl Iterator<Item = usize> + '_ {
+        let faces = self.database.faces();
         self.preferred
             .iter()
             .copied()
-            .chain(FALLBACKS.iter().filter_map(|name| {
-                self.database.query(&Query {
-                    families: &[Family::Name(name)],
-                    ..Query::default()
-                })
-            }))
             .chain(
-                self.database
-                    .faces()
-                    .filter(|face| face.monospaced)
-                    .map(|face| face.id),
+                FALLBACKS
+                    .iter()
+                    .filter_map(|name| self.database.family(name)),
             )
-            .chain(self.database.faces().map(|face| face.id))
+            .chain(
+                faces
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, face)| face.monospaced)
+                    .map(|(id, _)| id),
+            )
+            .chain(0..faces.len())
     }
 
-    fn covers(&self, id: ID, c: char) -> Option<bool> {
-        self.database
-            .with_face_data(id, |data, index| {
-                FontRef::from_index(data, index as usize)
-                    .filter(|font| font.charmap().map(c) != 0)
-                    .map(colored)
-            })
-            .flatten()
+    fn covers(&self, id: usize, c: char) -> Option<bool> {
+        let face = self.database.faces().get(id)?;
+        let check = |data: &[u8]| {
+            FontRef::from_index(data, face.index as usize)
+                .filter(|font| font.charmap().map(c) != 0)
+                .map(colored)
+        };
+        match self.shared(face.file) {
+            Some(data) => check((**data).as_ref()),
+            None => check(&map(&face.path)?),
+        }
     }
 
     #[cold]

@@ -177,7 +177,22 @@ flowchart TD
   `Library::load` builds it by scanning the system font directories.
   `Fonts::new` takes a `Library` and keeps it, so the caller chooses the
   thread of the scan. Each `Scene` has a `Library` of its own, because
-  loading a face changes its entry in the list.
+  `Fonts::new` takes it by value.
+- `Database::load` in `database.rs` scans the directories of macOS in a fixed
+  order, and on Linux the `dir` elements of the fontconfig files that
+  `fontconfig.rs` reads with the XML reader of `xml.rs`, or four fixed
+  directories when the files name none. It follows symbolic links once,
+  skips a path it has seen, and reads the files ending in `ttf`, `ttc`, `otf`,
+  or `otc`. `sfnt.rs` reads only the table directory and the `name`, `OS/2`,
+  and `post` tables of each face with positioned reads, for the family names,
+  the weight, the width, the style, and the fixed pitch. `Database::query`
+  picks a face of a family by width, then style, then weight, and takes the
+  first of equal faces.
+- `Fonts::load` maps a font file with `memmap2` and gives the map to `swash`,
+  and every face of a file that a loaded face comes from shares its map. A
+  face that `Fonts::covers` checks without loading it is mapped for that
+  check only, because reading a whole file of several megabytes costs more
+  than the map.
 - `Fonts::new` takes `font.ligatures`, and while it is on, reads the writing
   systems of the regular face once and sets `Fonts::ligatures` when the
   default or Latin script has the `calt`, `liga`, or `clig` feature. Without

@@ -5,6 +5,8 @@
 | Printable ASCII scan | NEON | SSE2 |
 | wgpu backend | Metal | Vulkan or GLES |
 | Default font family | Menlo, then Monaco | DejaVu Sans Mono, then Liberation Mono |
+| System font directories | `/Library/Fonts`, `/System/Library/Fonts`, the font assets under `/System/Library/AssetsV2`, `/Network/Library/Fonts`, and `~/Library/Fonts` | The `dir` elements of the fontconfig files, or `/usr/share/fonts`, `/usr/local/share/fonts`, `~/.fonts`, and `~/.local/share/fonts` when they name none |
+| Monospace family after the default ones | Courier New | The first family of the last `monospace` alias of the fontconfig files, or Courier New |
 | Clipboard | `pbpaste`, `pbcopy`, both with `LC_ALL=en_US.UTF-8` | `wl-paste` and `wl-copy`, then `xclip` |
 | Primary selection | None | Set when a selection ends, through `wl-copy --primary`, then `xclip -selection primary`, and pasted with the middle button |
 | `LANG` of the shell without any locale variable, in English | `en_US.UTF-8` | Left unset |

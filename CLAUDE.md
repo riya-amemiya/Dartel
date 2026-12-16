@@ -140,7 +140,13 @@ it, so open the one whose work matches the change.
   search for emoji sequences, `frame.rs` the scroll thumb, `popup.rs` the
   place of the context menu on each axis and its width in columns, and
   `mod.rs` the leftover height of the grid. `fallback.rs` of `dartel-font` unit-tests the
-  check that picks the text form of a character. In the `dartel` crate,
+  check that picks the text form of a character, `database.rs` the choice
+  of a face by width, style, and weight, `sfnt.rs` the families, weight,
+  width, style, and pitch that it reads from font files that the tests
+  write under the temporary directory, `fontconfig.rs` the directories and
+  the monospace family that it reads from fontconfig files that the tests
+  write there, and `xml.rs` the tree that its reader builds and the
+  documents that it refuses. In the `dartel` crate,
   `control/link.rs` unit-tests the lines
   of `list` and the message for an id that names no open tab, `app/calls.rs`
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
