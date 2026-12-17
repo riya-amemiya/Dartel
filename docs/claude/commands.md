@@ -14,6 +14,12 @@ cargo fmt
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
+`.cargo/config.toml` builds every crate for `x86_64-unknown-linux-gnu` with
+`target-cpu=x86-64-v3`, so the compiler vectorizes the ChaCha20 of
+`hc_internal::noise` with AVX2 registers and its Poly1305 takes the 16-lane
+path on Linux. A `RUSTFLAGS` variable replaces those flags, so
+add `-C target-cpu=x86-64-v3` to it when setting it on that target.
+
 Run the terminal, or build the optimized binary:
 
 ```sh
