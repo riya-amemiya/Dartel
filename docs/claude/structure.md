@@ -405,10 +405,14 @@ Dartel/
 │   ├── claude/               # Parts of CLAUDE.md, each read for one kind of work
 │   └── readme/               # User documentation, one file per topic
 └── .github/
+    ├── bench/
+    │   ├── remote/           # remote-bench, a program outside the workspace that times the transport of dartel-remote over loopback TCP
+    │   └── remote.py         # Runs the remote-bench of the base and the head in turn and prints the best of each
     ├── dependabot.yml        # Weekly cargo and GitHub Actions updates
     ├── ISSUE_TEMPLATE/       # Bug report and feature request forms
     ├── PULL_REQUEST_TEMPLATE.md
     └── workflows/
+        ├── bench.yml         # Transport timings of dartel-remote on macOS when the benchmark label is put on a pull request
         ├── codeql.yml        # CodeQL for Rust and workflow files
         ├── pr-body.yml       # Removes the attribution lines from the body of a pull request
         ├── release.yml       # Release notes and packaged builds on a version tag

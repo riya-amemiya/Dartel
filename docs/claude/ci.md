@@ -12,6 +12,14 @@
   workflow, because the GitHub proxy of Claude Code appends the Claude Code
   footer to every body it sends, after the PreToolUse hook has run. It is
   not a check that gates merging.
+- `bench.yml` runs when the `benchmark` label is put on a pull request to
+  `main`, and again on every push while the label stays. Its `remote` job runs
+  on `macos-latest`, so on aarch64. It checks out the head and the base side by
+  side, copies the program of `.github/bench/remote` from the head into both
+  with the `Cargo.lock` of each side, builds it against the `dartel-remote` of
+  each side, and runs the two in turn nine times with `.github/bench/remote.py`,
+  which prints the best value of each side and their ratio as a table in the
+  log and the job summary. It is not a check that gates merging.
 - `release.yml` runs when a tag shaped like `1.2.3` is pushed. It packages
   `Dartel.app` for `aarch64-apple-darwin` and the `dartel` binary for
   `x86_64-unknown-linux-gnu`, then creates a GitHub Release with generated
