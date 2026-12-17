@@ -31,7 +31,10 @@ mod tests {
     use std::iter;
     use std::process;
 
+    use hc_internal::args::HIDE;
+
     use super::*;
+    use crate::arguments::DARTEL;
 
     fn scratch(name: &str) -> PathBuf {
         let path = env::temp_dir().join(format!("dartel-skill-{}-{name}", process::id()));
@@ -40,30 +43,19 @@ mod tests {
         path
     }
 
-    fn names(line: &str) -> Vec<String> {
-        let words: Vec<&str> = line
-            .trim_start()
-            .trim_start_matches("usage:")
-            .split_whitespace()
-            .skip(1)
-            .take_while(|word| {
-                *word == "|"
-                    || word
-                        .chars()
-                        .all(|character| character.is_ascii_lowercase() || character == '-')
-                        && word.starts_with(|character: char| character.is_ascii_lowercase())
+    fn names() -> Vec<String> {
+        DARTEL
+            .subcommands
+            .iter()
+            .flat_map(|command| {
+                iter::once(command.name.to_owned()).chain(
+                    command
+                        .subcommands
+                        .iter()
+                        .filter(|sub| !sub.has(HIDE))
+                        .map(|sub| format!("{} {}", command.name, sub.name)),
+                )
             })
-            .collect();
-        let joined = words.join(" ");
-        let groups: Vec<&str> = joined.split(" | ").collect();
-        let stem = groups[0].rsplit_once(' ').map_or("", |(stem, _)| stem);
-        iter::once(groups[0].to_owned())
-            .chain(
-                groups[1..]
-                    .iter()
-                    .map(|other| format!("{stem} {other}").trim_start().to_owned()),
-            )
-            .filter(|name| !name.is_empty())
             .collect()
     }
 
@@ -135,29 +127,24 @@ mod tests {
     }
 
     #[test]
-    fn usage_names_split_alternatives_into_their_own_commands() {
-        assert_eq!(
-            names("       dartel clipboard copy | paste"),
-            ["clipboard copy", "clipboard paste"]
-        );
+    fn names_hold_each_command_and_its_visible_subcommands() {
+        let names = names();
+        for name in [
+            "config save",
+            "config",
+            "mux attach",
+            "serve allow",
+            "find",
+            "connect",
+        ] {
+            assert!(names.iter().any(|known| known == name), "{name}");
+        }
+        assert!(!names.iter().any(|known| known == "mux server"));
     }
 
     #[test]
-    fn usage_names_stop_at_the_first_argument() {
-        assert_eq!(
-            names("       dartel read ID [--lines N | --output] [--socket PATH]"),
-            ["read"]
-        );
-    }
-
-    #[test]
-    fn usage_names_skip_the_line_without_a_subcommand() {
-        assert_eq!(names("usage: dartel"), Vec::<String>::new());
-    }
-
-    #[test]
-    fn text_names_every_subcommand_of_usage() {
-        for name in crate::USAGE.lines().flat_map(names) {
+    fn text_names_every_subcommand_of_the_table() {
+        for name in names() {
             assert!(
                 TEXT.contains(&format!("\"$DARTEL_BIN\" {name}")),
                 "the skill has no line for {name}"

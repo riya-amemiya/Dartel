@@ -574,6 +574,7 @@ dependencies = [
  "dartel-term",
  "dartel-tty",
  "dartel-vt",
+ "hc-internal",
  "muda",
  "winit",
 ]
@@ -609,6 +610,7 @@ name = "dartel-control"
 version = "0.9.0"
 dependencies = [
  "dartel-config",
+ "hc-internal",
 ]
 
 [[package]]
@@ -686,6 +688,7 @@ dependencies = [
  "dartel-tty",
  "dartel-vt",
  "dartel-width",
+ "hc-internal",
  "rustix 1.1.6",
 ]
 
@@ -717,6 +720,7 @@ version = "0.9.0"
 dependencies = [
  "dartel-pty",
  "dartel-tty",
+ "hc-internal",
  "rustix 1.1.6",
 ]
 
@@ -728,6 +732,7 @@ dependencies = [
  "dartel-pty",
  "dartel-term",
  "dartel-vt",
+ "hc-internal",
  "rustix 1.1.6",
  "snow",
 ]

@@ -23,6 +23,7 @@ dartel-showkey.workspace = true
 dartel-term.workspace = true
 dartel-tty.workspace = true
 dartel-vt.workspace = true
+hc-internal.workspace = true
 winit.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

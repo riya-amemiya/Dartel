@@ -13,10 +13,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use dartel_record::{
-    Error, Kind, Pace, RECORD_HELP, REPLAY_HELP, Replay, captured, command, exit_code, read,
-    record, replay, replay_options,
+    Error, Kind, Pace, RECORD, RECORD_HELP, REPLAY, REPLAY_HELP, Replay, captured, command,
+    exit_code, read, record, record_arguments, replay, replaying,
 };
 use dartel_tty::Tty;
+use hc_internal::args::help::{self, Paint};
+use hc_internal::args::{self, Stop};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::{LocalModes, Termios, Winsize, tcgetattr, tcsetwinsize};
 
@@ -176,23 +178,28 @@ fn command_without_words_or_a_shell_is_the_default_shell() {
     assert_eq!(command(&[], None).get_program(), DEFAULT_SHELL);
 }
 
+fn replaying_of(arguments: Vec<OsString>) -> Replay {
+    let Ok(matches) = args::parse(&REPLAY, "dartel replay", arguments) else {
+        panic!("the arguments were refused");
+    };
+    replaying(matches)
+}
+
 #[test]
 fn replay_options_take_the_file() {
     assert_eq!(
-        replay_options(&words(&["demo.cast"])).unwrap(),
-        Some(Replay {
+        replaying_of(words(&["demo.cast"])),
+        Replay {
             file: "demo.cast".into(),
             pace: Pace::default(),
-        })
+        }
     );
 }
 
 #[test]
 fn replay_options_take_the_speed() {
     assert_eq!(
-        replay_options(&words(&["demo.cast", "--speed", "4"]))
-            .unwrap()
-            .unwrap()
+        replaying_of(words(&["demo.cast", "--speed", "4"]))
             .pace
             .speed,
         4.0
@@ -202,9 +209,7 @@ fn replay_options_take_the_speed() {
 #[test]
 fn replay_options_take_the_idle_limit() {
     assert_eq!(
-        replay_options(&words(&["--idle", "0.5", "demo.cast"]))
-            .unwrap()
-            .unwrap()
+        replaying_of(words(&["--idle", "0.5", "demo.cast"]))
             .pace
             .idle,
         Some(Duration::from_millis(500))
@@ -214,11 +219,7 @@ fn replay_options_take_the_idle_limit() {
 #[test]
 fn replay_options_take_an_idle_limit_of_zero() {
     assert_eq!(
-        replay_options(&words(&["demo.cast", "--idle", "0"]))
-            .unwrap()
-            .unwrap()
-            .pace
-            .idle,
+        replaying_of(words(&["demo.cast", "--idle", "0"])).pace.idle,
         Some(Duration::ZERO)
     );
 }
@@ -226,13 +227,7 @@ fn replay_options_take_an_idle_limit_of_zero() {
 #[test]
 fn replay_options_take_a_file_that_is_not_utf8() {
     let file = OsString::from_vec(b"demo-\xff.cast".to_vec());
-    assert_eq!(
-        replay_options(std::slice::from_ref(&file))
-            .unwrap()
-            .unwrap()
-            .file,
-        PathBuf::from(file)
-    );
+    assert_eq!(replaying_of(vec![file.clone()]).file, PathBuf::from(file));
 }
 
 #[test]
@@ -242,88 +237,132 @@ fn replay_options_ask_for_the_help_before_or_after_the_file() {
         &["demo.cast", "--help"],
         &["--speed", "2", "--help", "demo.cast"],
     ] {
-        assert_eq!(replay_options(&words(arguments)).unwrap(), None);
+        assert!(matches!(
+            args::parse(&REPLAY, "dartel replay", words(arguments)),
+            Err(Stop::Help { .. })
+        ));
     }
 }
 
-#[test]
-fn replay_with_help_writes_the_help() {
-    let mut output = Vec::new();
-    replay(&words(&["--help"]), &mut output).unwrap();
-    assert_eq!(output, REPLAY_HELP.as_bytes());
+fn usage_line(command: &'static args::Command, name: &str) -> String {
+    help::render(command, name, true, 0, Paint::new(false))
+        .lines()
+        .find(|line| line.starts_with("Usage: "))
+        .map(|line| format!("{line}\n"))
+        .unwrap()
 }
 
 #[test]
-fn helps_start_with_their_usage() {
-    assert!(RECORD_HELP.starts_with("Usage: dartel record FILE "));
-    assert!(REPLAY_HELP.starts_with("Usage: dartel replay FILE "));
+fn helps_start_with_the_usage_lines_of_their_option_tables() {
+    assert!(RECORD_HELP.starts_with(&usage_line(&RECORD, "dartel record")));
+    assert!(REPLAY_HELP.starts_with(&usage_line(&REPLAY, "dartel replay")));
+}
+
+fn record_words(arguments: &[&str]) -> Vec<OsString> {
+    let Ok(matches) = args::parse(&RECORD, "dartel record", words(arguments)) else {
+        panic!("{arguments:?} was refused");
+    };
+    record_arguments(matches)
+}
+
+#[test]
+fn record_takes_the_file_and_the_words_of_the_command() {
+    assert_eq!(
+        record_words(&["demo.cast", "ls", "-la", "--help"]),
+        words(&["demo.cast", "ls", "-la", "--help"])
+    );
+}
+
+#[test]
+fn record_takes_a_command_that_starts_with_a_dash() {
+    assert_eq!(
+        record_words(&["demo.cast", "-x"]),
+        words(&["demo.cast", "-x"])
+    );
+}
+
+#[test]
+fn record_asks_for_the_help_before_the_command() {
+    for arguments in [["--help"].as_slice(), &["demo.cast", "--help"]] {
+        assert!(matches!(
+            args::parse(&RECORD, "dartel record", words(arguments)),
+            Err(Stop::Help { .. })
+        ));
+    }
 }
 
 fn usage(arguments: &[&str]) -> String {
-    match replay_options(&words(arguments)) {
-        Err(Error::Usage(message)) => message,
-        other => panic!("not refused: {other:?}"),
+    match args::parse(&REPLAY, "dartel replay", words(arguments)) {
+        Err(Stop::Error(message)) => message,
+        _ => panic!("{arguments:?} was not refused"),
     }
 }
 
 #[test]
 fn replay_options_refuse_a_speed_without_a_value() {
-    assert_eq!(usage(&["demo.cast", "--speed"]), "`--speed` needs a value");
+    assert!(
+        usage(&["demo.cast", "--speed"])
+            .starts_with("error: a value is required for '--speed <N>' but none was supplied")
+    );
 }
 
 #[test]
 fn replay_options_refuse_an_idle_limit_without_a_value() {
-    assert_eq!(usage(&["demo.cast", "--idle"]), "`--idle` needs a value");
+    assert!(
+        usage(&["demo.cast", "--idle"])
+            .starts_with("error: a value is required for '--idle <SECONDS>' but none was supplied")
+    );
 }
 
 #[test]
 fn replay_options_refuse_a_speed_that_is_not_a_number() {
-    assert_eq!(
-        usage(&["demo.cast", "--speed", "fast"]),
-        "`fast` is not a value of --speed"
+    assert!(
+        usage(&["demo.cast", "--speed", "fast"])
+            .starts_with("error: invalid value 'fast' for '--speed <N>': not a number above zero")
     );
 }
 
 #[test]
 fn replay_options_refuse_a_negative_idle_limit() {
-    assert_eq!(
-        usage(&["demo.cast", "--idle", "-1"]),
-        "`-1` is not a value of --idle"
-    );
+    assert!(usage(&["demo.cast", "--idle", "-1"]).starts_with(
+        "error: invalid value '-1' for '--idle <SECONDS>': not a number of seconds from zero up"
+    ));
 }
 
 #[test]
 fn replay_options_refuse_an_infinite_speed() {
-    assert_eq!(
-        usage(&["demo.cast", "--speed", "inf"]),
-        "`inf` is not a value of --speed"
+    assert!(
+        usage(&["demo.cast", "--speed", "inf"])
+            .starts_with("error: invalid value 'inf' for '--speed <N>': not a number above zero")
     );
 }
 
 #[test]
 fn replay_options_refuse_a_speed_of_zero() {
-    assert_eq!(
-        usage(&["demo.cast", "--speed", "0"]),
-        "the speed is not above zero"
+    assert!(
+        usage(&["demo.cast", "--speed", "0"])
+            .starts_with("error: invalid value '0' for '--speed <N>': not a number above zero")
     );
 }
 
 #[test]
 fn replay_options_refuse_an_unknown_option() {
-    assert_eq!(
-        usage(&["demo.cast", "--loop"]),
-        "`--loop` is not an option of replay"
+    assert!(
+        usage(&["demo.cast", "--loop"]).starts_with("error: unexpected argument '--loop' found")
     );
 }
 
 #[test]
 fn replay_options_refuse_a_second_file() {
-    assert_eq!(usage(&["a.cast", "b.cast"]), "replay takes one file");
+    assert!(usage(&["a.cast", "b.cast"]).starts_with("error: unexpected argument 'b.cast' found"));
 }
 
 #[test]
 fn replay_options_refuse_no_file() {
-    assert_eq!(usage(&["--speed", "2"]), "replay needs a file");
+    assert!(
+        usage(&["--speed", "2"])
+            .starts_with("error: the following required arguments were not provided:\n  <FILE>")
+    );
 }
 
 #[test]
@@ -335,7 +374,7 @@ fn replay_writes_the_output_of_a_recording() {
     )
     .unwrap();
     let mut output = Vec::new();
-    replay(&[file.into_os_string()], &mut output).unwrap();
+    replay(&replaying_of(vec![file.into_os_string()]), &mut output).unwrap();
     assert_eq!(output, b"hi\r\n");
 }
 
@@ -347,7 +386,11 @@ fn replay_refuses_a_damaged_recording_with_the_line_number() {
         "{\"version\": 2, \"width\": 80, \"height\": 24}\n[0.0, \"o\"]\n",
     )
     .unwrap();
-    let error = replay(&[file.clone().into_os_string()], io::sink()).unwrap_err();
+    let error = replay(
+        &replaying_of(vec![file.clone().into_os_string()]),
+        io::sink(),
+    )
+    .unwrap_err();
     assert_eq!(
         error.to_string(),
         format!(
@@ -360,19 +403,14 @@ fn replay_refuses_a_damaged_recording_with_the_line_number() {
 #[test]
 fn replay_reports_a_missing_file_with_its_name() {
     assert!(
-        replay(&words(&["/nonexistent/dartel.cast"]), io::sink())
-            .unwrap_err()
-            .to_string()
-            .starts_with("/nonexistent/dartel.cast: ")
+        replay(
+            &replaying_of(words(&["/nonexistent/dartel.cast"])),
+            io::sink()
+        )
+        .unwrap_err()
+        .to_string()
+        .starts_with("/nonexistent/dartel.cast: ")
     );
-}
-
-#[test]
-fn replay_refuses_bad_options_before_reading_the_file() {
-    assert!(matches!(
-        replay(&words(&["/nonexistent/dartel.cast", "--speed"]), io::sink()),
-        Err(Error::Usage(_))
-    ));
 }
 
 #[test]

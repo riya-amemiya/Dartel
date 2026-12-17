@@ -3,37 +3,23 @@ mod help;
 mod parse;
 
 use std::env;
-use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use dartel_config::Locations;
+use hc_internal::args::Matches;
 
 use crate::{Reply, Request};
 use connection::{exchange, socket};
 use parse::parse;
 
-pub const COMMANDS: [&str; 9] = [
-    "list", "read", "send", "open", "wait", "focus", "close", "title", "connect",
-];
+pub use parse::{CLOSE, COMMANDS, CONNECT, FOCUS, LIST, OPEN, READ, SEND, TITLE, WAIT};
 
 #[derive(Debug, PartialEq, Eq)]
 struct Command {
     socket: Option<PathBuf>,
     request: Request,
-}
-
-#[derive(Default)]
-struct Options<'a> {
-    socket: Option<&'a OsStr>,
-    lines: Option<&'a OsStr>,
-    cwd: Option<&'a OsStr>,
-    timeout: Option<&'a OsStr>,
-    output: bool,
-    enter: bool,
-    help: bool,
-    words: Vec<&'a OsStr>,
 }
 
 fn print(payload: &[u8], code: ExitCode) -> ExitCode {
@@ -46,20 +32,23 @@ fn print(payload: &[u8], code: ExitCode) -> ExitCode {
     }
 }
 
-pub fn run(arguments: &[OsString]) -> ExitCode {
-    if let Some(text) = parse::help(arguments) {
-        return print(text.as_bytes(), ExitCode::SUCCESS);
-    }
-    let reply = parse(arguments, env::var_os("DARTEL_SESSION").as_deref()).and_then(|command| {
-        exchange(
-            &socket(
-                command.socket,
-                env::var_os("DARTEL_SOCKET"),
-                Locations::from_env().as_ref(),
-            )?,
-            &command.request,
-        )
-    });
+#[must_use]
+pub fn help(command: &str) -> Option<&'static str> {
+    help::text(command)
+}
+
+pub fn run(word: &str, matches: Matches) -> ExitCode {
+    let reply =
+        parse(word, matches, env::var_os("DARTEL_SESSION").as_deref()).and_then(|command| {
+            exchange(
+                &socket(
+                    command.socket,
+                    env::var_os("DARTEL_SOCKET"),
+                    Locations::from_env().as_ref(),
+                )?,
+                &command.request,
+            )
+        });
     match reply {
         Ok(Reply::Success(payload)) => print(&payload, ExitCode::SUCCESS),
         Ok(Reply::Timeout(payload)) => print(&payload, ExitCode::from(2)),

@@ -123,7 +123,8 @@ starts the server, which listens on `mux.sock` in the directory of the state
 file and ends with the last session. Ctrl+B and `d` detach the terminal:
 
 ```sh
-cargo run -p dartel -- mux [new [NAME]]
+cargo run -p dartel -- mux
+cargo run -p dartel -- mux new [NAME]
 cargo run -p dartel -- mux attach [NAME]
 cargo run -p dartel -- mux list
 cargo run -p dartel -- mux kill NAME

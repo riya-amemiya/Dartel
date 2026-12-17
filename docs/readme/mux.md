@@ -3,7 +3,8 @@
 `dartel mux` runs shells in sessions that live on after the terminal that shows them closes, puts several windows in a session and several panes side by side in a window, and shows a session in any terminal, such as one over ssh. It needs no Dartel window. Dartel puts no `dartel` command on `PATH`, so run it as `"$DARTEL_BIN" mux` or through the `dartel` function under [Control socket](control-socket.md).
 
 ```sh
-dartel mux [new [NAME]]
+dartel mux
+dartel mux new [NAME]
 dartel mux attach [NAME]
 dartel mux list
 dartel mux kill NAME
