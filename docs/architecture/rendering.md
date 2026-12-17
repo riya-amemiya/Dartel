@@ -190,7 +190,8 @@ flowchart TD
   first of equal faces.
 - `Fonts::load` maps a font file with `memmap2`, reads the table directory,
   the character map, and the face metrics of the face with `Tables::read`,
-  and keeps a `swash` font of the map for shaping. Every
+  which also records where the `GDEF`, `GSUB`, `GPOS`, and `morx` tables
+  start for shaping. Every
   face of a file that a loaded face comes from shares its map. A
   face that `Fonts::covers` checks without loading it is mapped for that
   check only, because reading a whole file of several megabytes costs more
@@ -212,10 +213,14 @@ flowchart TD
   scalers keep the 26.6 fixed point arithmetic of FreeType, shift a
   TrueType outline by the left side bearing of `hmtx` as its phantom point
   does, and `Mask` sweeps cells of 1/256 of a pixel, so each glyph has the
-  same placement and the same pixels that `swash` gave.
+  same placement and the same pixels that the `swash` crate gave before
+  `dartel-font` replaced it.
 - `Fonts::new` takes `font.ligatures`, and while it is on, reads the writing
   systems of the regular face once and sets `Fonts::ligatures` when the
-  default or Latin script has the `calt`, `liga`, or `clig` feature. Without
+  default or Latin script has the `calt`, `liga`, or `clig` feature.
+  `shape::ligates` reads the scripts and languages of `GSUB` and `GPOS` when
+  the face has either table, and otherwise the default settings of the
+  ligature features in the chains of `morx`. Without
   it, `Scene::compose` does no ligature work, and `Scene::compose_row` is the
   same code for every font. A change of `font.ligatures` builds a new `Scene`.
 - `Fonts::measure` adds the cell adjustments, `font.cell-width` and
@@ -234,11 +239,27 @@ flowchart TD
   the same rebuilt lines. `Scene::ligate` splits the cells of a line into
   runs of at least two cells of one style, and a run ends at a default cell, a
   wide character, its spacer, a cell with combining marks, and a character
-  that `Scene` draws itself. `Fonts::shape` shapes each run with swash and
+  that `Scene` draws itself. `Fonts::shape` shapes each run with `Shaper` and
   keeps a `Ligature` for every cluster whose first glyph differs from the
   glyph of its character, or that covers more than one character. The result
   is cached per face in a `HashMap` keyed by the text of the run, which is
   cleared when it reaches 4096 entries.
+- `Shaper` gives the same glyphs as the `swash` crate did. `cluster.rs`
+  splits the text into grapheme clusters with the classes of `hc_internal::ucd`
+  and maps each cluster to glyphs in its first form that the face holds
+  whole, trying the composed and decomposed forms of `ucd::compose` and
+  `ucd::decompose`. `glyphs.rs` keeps the glyphs with their cluster. A face
+  with `GSUB` runs, in lookup order, the lookups of the `calt`, `ccmp`,
+  `clig`, `liga`, `locl`, `rvrn`, `curs`, `dist`, `kern`, `mark`, and `mkmk`
+  features that the default language of the Latin script lists, or that of
+  the default script without it, with the glyph classes of `GDEF`. A face with `morx` and no `GSUB` runs the subtables of every
+  chain with its default flags. `Store::build` reads the lookups of a face
+  once, when it is first shaped, and keeps for each lookup a bitset of the
+  glyphs its subtables cover and a signature of 256 bits of those glyphs. A
+  lookup runs only when its signature meets the signature of the glyphs in
+  the buffer, and then tries its subtables only on a glyph in its bitset, so
+  JetBrains Mono, whose `calt` holds 154 lookups, shapes a run in less time
+  than `swash` did.
 - `Scene::join_glyphs` edits the glyph quads that `Scene::compose_row` built.
   For each cell of a ligature it rebuilds the quad of the cell's own glyph,
   finds it after the previous edit, and replaces it with the ligature glyph

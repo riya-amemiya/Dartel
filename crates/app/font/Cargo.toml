@@ -9,7 +9,6 @@ dartel-png.workspace = true
 dartel-width.workspace = true
 hc-internal.workspace = true
 memmap2.workspace = true
-swash.workspace = true
 
 [lints]
 workspace = true

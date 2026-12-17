@@ -17,6 +17,8 @@ crate. `dartel-vt`, `dartel-search`, `dartel-grep`, `dartel-find`, and
 | `grep::printer::StandardBuilder` | Output of `dartel grep` into one buffer per walker thread, `NoColor` or `Ansi` over a `Vec<u8>`, written to standard output under a lock once per file, with `ColorSpecs` and an OSC 8 `HyperlinkConfig` on a terminal |
 | `find::run` with `Positionals::Pattern` | `dartel find`, which runs the find and fd command lines of `hfd` under the name `dartel find`, so a bare first word is the pattern |
 | `encoding::decode_all` with `MACINTOSH` | Family and PostScript names in Mac Roman, read by `sfnt.rs` of `dartel-font` |
+| `ucd::grapheme_break` and `ucd::general_category` | Cluster boundaries and the characters that shaping ignores, in `cluster.rs` of `dartel-font` |
+| `ucd::decompose` and `ucd::compose` | Decomposed and composed forms of a cluster that `cluster.rs` of `dartel-font` maps to glyphs |
 
 `decode` and the `memmem` path that `RegexMatcher` takes under smart case with
 an uppercase letter came from Dartel. Both were faster than what `hc-internal`

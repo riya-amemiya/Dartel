@@ -33,11 +33,16 @@ pub(crate) enum Tag {
     Cbdt,
     Cblc,
     Name,
+    Gdef,
+    Gsub,
+    Gpos,
+    Morx,
 }
 
-const TAGS: [[u8; 4]; 17] = [
+const TAGS: [[u8; 4]; 21] = [
     *b"head", *b"hhea", *b"hmtx", *b"maxp", *b"OS/2", *b"post", *b"cmap", *b"glyf", *b"loca",
-    *b"CFF ", *b"CFF2", *b"COLR", *b"CPAL", *b"sbix", *b"CBDT", *b"CBLC", *b"name",
+    *b"CFF ", *b"CFF2", *b"COLR", *b"CPAL", *b"sbix", *b"CBDT", *b"CBLC", *b"name", *b"GDEF",
+    *b"GSUB", *b"GPOS", *b"morx",
 ];
 
 #[derive(Clone, Copy)]
@@ -229,6 +234,10 @@ impl Tables {
             return None;
         }
         data.get(span.range())
+    }
+
+    pub(crate) fn offset(&self, tag: Tag) -> u32 {
+        self.spans[tag as usize].start
     }
 
     pub(crate) fn units_per_em(&self) -> u16 {
