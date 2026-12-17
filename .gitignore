@@ -1,1 +1,3 @@
 /target
+/.github/bench/remote/target
+/.github/bench/remote/Cargo.lock

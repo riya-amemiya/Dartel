@@ -46,6 +46,16 @@ cargo bench -p dartel-render --bench compose
 cargo bench -p dartel-render --bench compose -- lines=50 cols=200 only=seq
 ```
 
+Time the encrypted transport of `dartel-remote` over loopback TCP. The program
+prints MB/s for 256 MiB written in 64 KiB pieces, 32 MiB in flushed 1000-byte
+pieces, and 4 MiB in flushed 64-byte pieces, and the microseconds of one
+handshake. `bench.yml` runs it for the base and the head of a pull request:
+
+```sh
+cp Cargo.lock .github/bench/remote/
+cargo run --release --manifest-path .github/bench/remote/Cargo.toml
+```
+
 Print the overview of the subcommands, the help of one subcommand with its
 options and exit status, or the version:
 
