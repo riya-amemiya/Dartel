@@ -17,7 +17,7 @@ Dartel puts no `dartel` command on `PATH`. A shell that Dartel starts has these 
 
 On macOS the executable is `Dartel.app/Contents/MacOS/dartel`.
 
-A subcommand that fails prints one line that starts with `dartel:` on standard error and exits with status 1, unless its section below says otherwise. A subcommand this executable does not know prints an error with the usage and exits with status 2, and so does a command line that does not fit the usage of a subcommand, except that `record`, `replay`, and the subcommands of the control socket exit with status 1. `"$DARTEL_BIN" --help` prints every subcommand, and `--help` among the options of a subcommand prints its arguments, options, and exit status on standard output and exits with status 0. `"$DARTEL_BIN" --version` prints `dartel` and the version of the executable on one line on standard output and exits with status 0.
+A subcommand that fails prints one line that starts with `dartel:` on standard error and exits with status 1, unless its section below says otherwise. A subcommand this executable does not know prints the usage and exits with status 2. `"$DARTEL_BIN" --help` prints every subcommand, and `--help` among the options of a subcommand prints its arguments, options, and exit status on standard output and exits with status 0. `"$DARTEL_BIN" --version` prints `dartel` and the version of the executable on one line on standard output and exits with status 0.
 
 ## Tabs through the control socket
 
@@ -36,7 +36,7 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 These talk to the running Dartel through a Unix domain socket, which is closed by default. The user opens it with Control socket under General in the settings window, or with `enabled = true` under `[control]` in a settings file loaded with `config load`. While it is open, any program of the user can read every tab and type into it, so ask the user before turning it on.
 
 - The socket is found through `--socket PATH`, then `DARTEL_SOCKET`, and otherwise as the only `control-*.sock` in `$XDG_STATE_HOME/dartel` or `~/.local/state/dartel`. With none or several there, the command stops and asks for `DARTEL_SOCKET`.
-- An unknown id, a closed tab, a closed socket, and a malformed request print one line on standard error and exit with status 1. A command line that does not fit the usage prints an error with the usage on standard error and exits with status 1.
+- An unknown id, a closed tab, a closed socket, and a malformed request print one line on standard error and exit with status 1.
 - Options of `send`, `open`, and `title` come before the text and the command, and `--` ends the options.
 
 `list` prints one line per tab of every window, with fields separated by tabs: the tab id, the window number counted from 1, the tab number in its window counted from 1, `1` for the active tab of its window or `0`, `1` while a command runs in the tab or `0`, the working directory the shell reported with OSC 7 or nothing, and the title. A command runs while the foreground process group of the terminal is not the shell, so a program such as `vim` counts without shell integration, and with shell integration also from `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`. A tab whose shell has exited and that stays open shows `0` there.
@@ -123,8 +123,7 @@ Hosts the shells of this machine for `dartel connect` on a guest. `serve` starts
 ### mux
 
 ```sh
-"$DARTEL_BIN" mux
-"$DARTEL_BIN" mux new [NAME]
+"$DARTEL_BIN" mux [new [NAME]]
 "$DARTEL_BIN" mux attach [NAME]
 "$DARTEL_BIN" mux list
 "$DARTEL_BIN" mux kill NAME

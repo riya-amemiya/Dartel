@@ -14,14 +14,13 @@ in $XDG_STATE_HOME/dartel or ~/.local/state/dartel.
 macro_rules! failure {
     () => {
         r"  1  The tab is unknown or closed, the socket was not found or did not
-     answer, or an argument is wrong, with one line on standard error, or the
-     command line does not fit the usage, with the usage on standard error
+     answer, or an argument is wrong, with one line on standard error
 "
     };
 }
 
 const LIST: &str = concat!(
-    r"Usage: dartel list [OPTIONS]
+    r"Usage: dartel list [--socket PATH]
 
 Print one line for each tab of every window of the running Dartel, with these
 fields separated by tabs:
@@ -50,14 +49,13 @@ Options:
     r"
 Exit status:
   0  The tabs were printed
-  1  The socket was not found or did not answer, with one line on standard
-     error, or the command line does not fit the usage, with the usage on
-     standard error
+  1  The socket was not found or did not answer, or an argument is wrong, with
+     one line on standard error
 "
 );
 
 const READ: &str = concat!(
-    r"Usage: dartel read [OPTIONS] <ID>
+    r"Usage: dartel read ID [--lines N | --output] [--socket PATH]
 
 Print the text of the tab ID. Without an option, the last lines of the tab are
 printed, as many as its screen has, and blank lines at the bottom of the screen
@@ -85,7 +83,7 @@ Exit status:
 );
 
 const SEND: &str = concat!(
-    r#"Usage: dartel send [OPTIONS] <ID> [TEXT]...
+    r#"Usage: dartel send ID [--enter] [--socket PATH] TEXT...
 
 Type TEXT into the tab ID as if it were typed on the keyboard, byte for byte,
 with the words joined by single spaces. Control characters go in as they are,
@@ -112,7 +110,7 @@ Exit status:
 );
 
 const OPEN: &str = concat!(
-    r"Usage: dartel open [OPTIONS] [COMMAND]...
+    r"Usage: dartel open [--cwd DIR] [--socket PATH] [COMMAND...]
 
 Open a tab and print its id. The tab opens in the window that holds the tab
 named by DARTEL_SESSION, and otherwise in the window that had the focus last.
@@ -134,13 +132,12 @@ Example:
 Exit status:
   0  The tab was opened
   1  DIR is not a directory, the socket was not found or did not answer, or an
-     argument is wrong, with one line on standard error, or the command line
-     does not fit the usage, with the usage on standard error
+     argument is wrong, with one line on standard error
 "
 );
 
 const WAIT: &str = concat!(
-    r"Usage: dartel wait [OPTIONS] <ID>
+    r"Usage: dartel wait ID [--timeout SECONDS] [--socket PATH]
 
 Wait until no command runs in the tab ID, looking every 100 ms, and print the
 exit code that the shell reported for the last command, or nothing when it
@@ -179,7 +176,7 @@ Exit status:
 );
 
 const FOCUS: &str = concat!(
-    r"Usage: dartel focus [OPTIONS] <ID>
+    r"Usage: dartel focus ID [--socket PATH]
 
 Make the tab ID the active tab of its window, and ask the system to bring that
 window to the front. Nothing is printed.
@@ -197,7 +194,7 @@ Exit status:
 );
 
 const CLOSE: &str = concat!(
-    r"Usage: dartel close [OPTIONS] <ID>
+    r"Usage: dartel close ID [--socket PATH]
 
 Close the tab ID as Close Tab closes the active tab, without the question that
 Close Tab asks while a command runs, so a running command is killed. The window
@@ -216,7 +213,7 @@ Exit status:
 );
 
 const TITLE: &str = concat!(
-    r"Usage: dartel title [OPTIONS] <ID> [TEXT]...
+    r"Usage: dartel title ID [--socket PATH] [TEXT...]
 
 Set the title that the tab bar shows for the tab ID to TEXT, with the words
 joined by single spaces. The window shows it while the tab is active, and it
@@ -239,7 +236,7 @@ Exit status:
 );
 
 const CONNECT: &str = concat!(
-    r"Usage: dartel connect [OPTIONS] <HOST[:PORT]>
+    r"Usage: dartel connect [--socket PATH] HOST[:PORT]
 
 Open a tab whose terminal shows a shell on HOST, a machine that runs
 dartel serve, and print its id. The tab opens in the window that holds the tab
@@ -265,8 +262,7 @@ Options:
 Exit status:
   0  The tab was opened
   1  The socket was not found or did not answer, or an argument is wrong, with
-     one line on standard error, or the command line does not fit the usage,
-     with the usage on standard error
+     one line on standard error
 "
 );
 

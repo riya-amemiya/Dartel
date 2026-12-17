@@ -4,9 +4,7 @@ use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use dartel_grep::{COMMAND, HELP, Options, Output, search};
-use hc_internal::args::help::{self, Paint};
-use hc_internal::args::{self, Matches, Stop};
+use dartel_grep::{HELP, Options, Output, USAGE, parse, run, search};
 
 const MARKER: &str = "current_directory_marker";
 
@@ -35,25 +33,10 @@ fn arguments(words: &[&str]) -> Vec<OsString> {
     words.iter().map(OsString::from).collect()
 }
 
-fn parsed(arguments: Vec<OsString>) -> Result<Matches, Stop> {
-    args::parse(&COMMAND, "dartel grep", arguments)
-}
-
-fn options(words: &[&str]) -> Options {
-    let Ok(matches) = parsed(arguments(words)) else {
-        panic!("{words:?} was refused");
-    };
-    dartel_grep::options(matches)
-}
-
-fn refused(arguments: Vec<OsString>) -> bool {
-    matches!(parsed(arguments), Err(Stop::Error(_)))
-}
-
 fn grep(words: &[&str], output: &Output) -> (u8, String, String) {
     let mut out = Vec::new();
     let mut errors = Vec::new();
-    let status = search(&options(words), output, &mut out, &mut errors);
+    let status = run(&arguments(words), output, &mut out, &mut errors);
     (
         status,
         String::from_utf8(out).unwrap(),
@@ -73,61 +56,97 @@ fn sorted(out: &str) -> Vec<String> {
 
 #[test]
 fn i_option_ignores_case() {
-    assert!(options(&["-i", "x"]).ignore_case);
+    assert!(parse(&arguments(&["-i", "x"])).unwrap().ignore_case);
 }
 
 #[test]
 fn f_option_takes_the_pattern_as_a_fixed_string() {
-    assert!(options(&["-F", "x"]).fixed);
+    assert!(parse(&arguments(&["-F", "x"])).unwrap().fixed);
 }
 
 #[test]
 fn options_are_off_unless_given() {
     assert_eq!(
-        options(&["x", "a", "b"]),
+        parse(&arguments(&["x", "a", "b"])).unwrap(),
         Options {
             pattern: "x".to_owned(),
             paths: vec![PathBuf::from("a"), PathBuf::from("b")],
             ignore_case: false,
             fixed: false,
+            help: false,
         }
     );
 }
 
 #[test]
-fn options_after_the_pattern_are_options() {
-    let options = options(&["x", "-i", "a"]);
+fn help_option_asks_for_the_help_before_or_after_other_options() {
+    assert!(parse(&arguments(&["--help"])).unwrap().help);
+    assert!(parse(&arguments(&["-i", "--help"])).unwrap().help);
+}
+
+#[test]
+fn help_after_the_pattern_is_a_path() {
+    let options = parse(&arguments(&["x", "--help"])).unwrap();
     assert_eq!(
-        (options.ignore_case, options.paths),
-        (true, vec![PathBuf::from("a")])
+        (options.paths, options.help),
+        (vec![PathBuf::from("--help")], false)
     );
 }
 
 #[test]
-fn help_option_asks_for_the_help_before_or_after_other_words() {
-    for words in [["--help"].as_slice(), &["-i", "--help"], &["x", "--help"]] {
-        assert!(matches!(parsed(arguments(words)), Err(Stop::Help { .. })));
-    }
-}
-
-#[test]
 fn help_after_a_double_dash_is_the_pattern() {
-    assert_eq!(options(&["--", "--help"]).pattern, "--help");
+    let options = parse(&arguments(&["--", "--help"])).unwrap();
+    assert_eq!((options.pattern.as_str(), options.help), ("--help", false));
 }
 
 #[test]
-fn help_starts_with_the_usage_line_of_the_option_table() {
-    let table = help::render(&COMMAND, "dartel grep", true, 0, Paint::new(false));
-    let usage = table
-        .lines()
-        .find(|line| line.starts_with("Usage: "))
-        .unwrap();
-    assert!(HELP.starts_with(&format!("{usage}\n")));
+fn help_is_printed_to_standard_output_with_status_zero() {
+    assert_eq!(
+        grep(&["--help"], &Output::Plain),
+        (0, HELP.to_owned(), String::new())
+    );
+}
+
+#[test]
+fn help_starts_with_the_usage() {
+    assert!(HELP.starts_with(&USAGE.replacen("usage", "Usage", 1)));
+}
+
+#[test]
+fn help_into_a_closed_pipe_exits_quietly_with_zero() {
+    let mut errors = Vec::new();
+    let status = run(
+        &arguments(&["--help"]),
+        &Output::Plain,
+        &mut Failing(ErrorKind::BrokenPipe),
+        &mut errors,
+    );
+    assert_eq!((status, errors.is_empty()), (0, true));
+}
+
+#[test]
+fn help_that_cannot_be_written_exits_with_two() {
+    let mut errors = Vec::new();
+    let status = run(
+        &arguments(&["--help"]),
+        &Output::Plain,
+        &mut Failing(ErrorKind::Other),
+        &mut errors,
+    );
+    assert_eq!(
+        (
+            status,
+            String::from_utf8(errors)
+                .unwrap()
+                .starts_with("dartel grep: ")
+        ),
+        (2, true)
+    );
 }
 
 #[test]
 fn double_dash_ends_the_options() {
-    let options = options(&["--", "-i", "-F"]);
+    let options = parse(&arguments(&["--", "-i", "-F"])).unwrap();
     assert_eq!(
         (options.pattern.as_str(), options.paths, options.ignore_case),
         ("-i", vec![PathBuf::from("-F")], false)
@@ -136,29 +155,54 @@ fn double_dash_ends_the_options() {
 
 #[test]
 fn lone_dash_is_a_pattern() {
-    assert_eq!(options(&["-"]).pattern, "-");
+    assert_eq!(parse(&arguments(&["-"])).unwrap().pattern, "-");
 }
 
 #[test]
 fn no_path_leaves_the_path_list_empty() {
-    assert_eq!(options(&["x"]).paths, Vec::<PathBuf>::new());
+    assert_eq!(
+        parse(&arguments(&["x"])).unwrap().paths,
+        Vec::<PathBuf>::new()
+    );
 }
 
 #[test]
-fn unknown_option_is_refused() {
-    assert!(refused(arguments(&["-x", "pattern"])));
+fn unknown_option_exits_with_two_and_prints_the_usage() {
+    let (status, out, errors) = grep(&["-x", "pattern"], &Output::Plain);
+    assert_eq!(
+        (status, out.as_str(), errors),
+        (2, "", format!("dartel grep: unknown option -x\n{USAGE}\n"))
+    );
 }
 
 #[test]
-fn missing_pattern_is_refused() {
-    assert!(refused(arguments(&["-i"])));
+fn missing_pattern_exits_with_two() {
+    let (status, _, errors) = grep(&["-i"], &Output::Plain);
+    assert_eq!(
+        (status, errors),
+        (2, format!("dartel grep: no pattern was given\n{USAGE}\n"))
+    );
 }
 
 #[cfg(unix)]
 #[test]
-fn pattern_that_is_not_utf8_is_refused() {
+fn pattern_that_is_not_utf8_exits_with_two() {
     use std::os::unix::ffi::OsStringExt;
-    assert!(refused(vec![OsString::from_vec(vec![0xFF])]));
+    let mut out = Vec::new();
+    let mut errors = Vec::new();
+    let status = run(
+        &[OsString::from_vec(vec![0xFF])],
+        &Output::Plain,
+        &mut out,
+        &mut errors,
+    );
+    assert_eq!(
+        (status, String::from_utf8(errors).unwrap()),
+        (
+            2,
+            format!("dartel grep: the pattern is not UTF-8\n{USAGE}\n")
+        )
+    );
 }
 
 #[test]
@@ -386,7 +430,7 @@ fn closed_pipe_stops_the_search_quietly() {
     fs::write(dir.join("a.txt"), "needle\n").unwrap();
     fs::write(dir.join("b.txt"), "needle\n").unwrap();
     let mut errors = Vec::new();
-    let options = options(&["needle", text(&dir)]);
+    let options = parse(&arguments(&["needle", text(&dir)])).unwrap();
     let status = search(
         &options,
         &Output::Plain,
@@ -401,7 +445,7 @@ fn write_error_exits_with_two_and_names_the_file() {
     let dir = scratch("write");
     fs::write(dir.join("a.txt"), "needle\n").unwrap();
     let mut errors = Vec::new();
-    let options = options(&["needle", text(&dir)]);
+    let options = parse(&arguments(&["needle", text(&dir)])).unwrap();
     let status = search(
         &options,
         &Output::Plain,

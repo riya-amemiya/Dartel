@@ -1,130 +1,87 @@
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use dartel_config::split_host;
-use hc_internal::args::{
-    self, Action, HYPHEN, Matches, REQUIRED, Spec, Value, flag, opt, positional,
-};
 
-use super::Command;
+use super::{Command, Options};
 use crate::{Connecting, Opening, Request};
 
-const HEADING: &str = "Commands for a running Dartel, while its control socket is open";
+const FLAGS: [&str; 3] = ["enter", "output", "help"];
 
-const SOCKET: Spec = opt("socket", "socket", "PATH")
-    .bits(HYPHEN)
-    .kind(args::Kind::Path);
-
-const HELP: Spec = flag("help", "help").act(Action::Help);
-
-const ID: Spec = positional("ID", 1).bits(REQUIRED);
-
-const TEXT: Spec = positional("TEXT", 2)
-    .append()
-    .bits(HYPHEN)
-    .kind(args::Kind::Path);
-
-static LISTED: &[Spec] = &[SOCKET, HELP];
-
-static TAB: &[Spec] = &[SOCKET, HELP, ID];
-
-static READING: &[Spec] = &[
-    opt("lines", "lines", "N")
-        .bits(HYPHEN)
-        .conflicts(&["output"]),
-    flag("output", "output"),
-    SOCKET,
-    HELP,
-    ID,
-];
-
-static SENDING: &[Spec] = &[flag("enter", "enter"), SOCKET, HELP, ID, TEXT];
-
-static OPENING: &[Spec] = &[
-    opt("cwd", "cwd", "DIR").bits(HYPHEN).kind(args::Kind::Path),
-    SOCKET,
-    HELP,
-    positional("COMMAND", 1)
-        .append()
-        .bits(HYPHEN)
-        .kind(args::Kind::Path),
-];
-
-static WAITING: &[Spec] = &[
-    opt("timeout", "timeout", "SECONDS").bits(HYPHEN),
-    SOCKET,
-    HELP,
-    ID,
-];
-
-static TITLED: &[Spec] = &[SOCKET, HELP, ID, TEXT];
-
-static CONNECTING: &[Spec] = &[
-    SOCKET,
-    HELP,
-    Spec {
-        value: "HOST[:PORT]",
-        ..positional("HOST", 1).bits(REQUIRED)
-    },
-];
-
-pub static LIST: args::Command =
-    args::Command::new("list", "Print the tabs of every window", LISTED).heading(HEADING);
-
-pub static READ: args::Command =
-    args::Command::new("read", "Print the text of a tab", READING).heading(HEADING);
-
-pub static SEND: args::Command =
-    args::Command::new("send", "Type text into a tab", SENDING).heading(HEADING);
-
-pub static OPEN: args::Command = args::Command::new("open", "Open a tab", OPENING).heading(HEADING);
-
-pub static WAIT: args::Command =
-    args::Command::new("wait", "Wait until the command in a tab ends", WAITING).heading(HEADING);
-
-pub static FOCUS: args::Command =
-    args::Command::new("focus", "Bring a tab to the front", TAB).heading(HEADING);
-
-pub static CLOSE: args::Command = args::Command::new("close", "Close a tab", TAB).heading(HEADING);
-
-pub static TITLE: args::Command =
-    args::Command::new("title", "Set the title of a tab", TITLED).heading(HEADING);
-
-pub static CONNECT: args::Command = args::Command::new(
-    "connect",
-    "Open a tab on a shell of another machine",
-    CONNECTING,
-)
-.heading(HEADING);
-
-pub static COMMANDS: [&args::Command; 9] = [
-    &LIST, &READ, &SEND, &OPEN, &WAIT, &FOCUS, &CLOSE, &TITLE, &CONNECT,
-];
-
-fn identifier(text: &str) -> Result<u64, String> {
-    text.parse()
-        .map_err(|_| format!("`{text}` is not a tab id"))
+fn options<'a>(
+    command: &str,
+    arguments: &'a [OsString],
+    allowed: &[&str],
+    fixed: usize,
+) -> Result<Options<'a>, String> {
+    let mut options = Options::default();
+    let mut rest = arguments.iter().map(OsString::as_os_str);
+    while let Some(argument) = rest.next() {
+        let name = argument
+            .as_bytes()
+            .strip_prefix(b"--")
+            .filter(|_| options.words.len() <= fixed);
+        match name {
+            None => options.words.push(argument),
+            Some(b"") => options.words.extend(rest.by_ref()),
+            Some(name) => {
+                let name = str::from_utf8(name)
+                    .ok()
+                    .filter(|name| *name == "help" || allowed.contains(name))
+                    .ok_or_else(|| {
+                        format!(
+                            "`{}` is not an option of {command}",
+                            argument.to_string_lossy()
+                        )
+                    })?;
+                if FLAGS.contains(&name) {
+                    options.output |= name == "output";
+                    options.enter |= name == "enter";
+                    options.help |= name == "help";
+                    continue;
+                }
+                let value = Some(
+                    rest.next()
+                        .ok_or_else(|| format!("`--{name}` needs a value"))?,
+                );
+                match name {
+                    "socket" => options.socket = value,
+                    "lines" => options.lines = value,
+                    "cwd" => options.cwd = value,
+                    _ => options.timeout = value,
+                }
+            }
+        }
+    }
+    Ok(options)
 }
 
-fn count(text: &str) -> Result<usize, String> {
-    text.parse()
-        .map_err(|_| format!("`{text}` is not a number of lines"))
+fn identifier(word: &OsStr) -> Result<u64, String> {
+    word.to_str()
+        .and_then(|text| text.parse().ok())
+        .ok_or_else(|| format!("`{}` is not a tab id", word.to_string_lossy()))
 }
 
-fn seconds(text: &str) -> Result<Duration, String> {
-    text.parse()
-        .ok()
+fn count(word: &OsStr) -> Result<usize, String> {
+    word.to_str()
+        .and_then(|text| text.parse().ok())
+        .ok_or_else(|| format!("`{}` is not a number of lines", word.to_string_lossy()))
+}
+
+fn seconds(word: &OsStr) -> Result<Duration, String> {
+    word.to_str()
+        .and_then(|text| text.parse().ok())
         .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
-        .ok_or_else(|| format!("`{text}` is not a number of seconds"))
+        .ok_or_else(|| format!("`{}` is not a number of seconds", word.to_string_lossy()))
 }
 
-fn directory(path: &Path) -> Result<PathBuf, String> {
-    std::path::absolute(path)
+fn directory(word: &OsStr) -> Result<PathBuf, String> {
+    std::path::absolute(word)
         .ok()
-        .filter(|absolute| absolute.is_dir())
-        .ok_or_else(|| format!("`{}` is not a directory", path.display()))
+        .filter(|path| path.is_dir())
+        .ok_or_else(|| format!("`{}` is not a directory", word.to_string_lossy()))
 }
 
 fn near(session: Option<&OsStr>) -> Option<u64> {
@@ -133,10 +90,16 @@ fn near(session: Option<&OsStr>) -> Option<u64> {
         .and_then(|id| id.parse().ok())
 }
 
-fn typed(words: &[PathBuf], enter: bool) -> Vec<u8> {
+fn address(word: &OsStr) -> Result<(String, Option<u16>), String> {
+    word.to_str()
+        .ok_or_else(|| format!("`{}` is not a host", word.to_string_lossy()))
+        .and_then(split_host)
+}
+
+fn typed(words: &[&OsStr], enter: bool) -> Vec<u8> {
     let mut bytes = words
         .iter()
-        .map(|word| word.as_os_str().as_bytes())
+        .map(|word| word.as_bytes())
         .collect::<Vec<_>>()
         .join(&b' ');
     if enter {
@@ -145,123 +108,99 @@ fn typed(words: &[PathBuf], enter: bool) -> Vec<u8> {
     bytes
 }
 
-fn text(matches: &mut Matches, id: &str) -> Option<String> {
-    matches.one(id).and_then(Value::text)
+fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
+    match name {
+        "list" | "focus" | "close" | "connect" => Ok((&["socket"], usize::MAX)),
+        "read" => Ok((&["socket", "lines", "output"], usize::MAX)),
+        "send" => Ok((&["socket", "enter"], 1)),
+        "open" => Ok((&["socket", "cwd"], 0)),
+        "wait" => Ok((&["socket", "timeout"], usize::MAX)),
+        "title" => Ok((&["socket"], 1)),
+        _ => Err(format!("`{name}` is not a command")),
+    }
 }
 
-fn tab(matches: &mut Matches) -> Result<u64, String> {
-    identifier(&text(matches, "ID").unwrap_or_default())
+pub(super) fn help(arguments: &[OsString]) -> Option<&'static str> {
+    let (name, rest) = arguments.split_first()?;
+    let name = name.to_str()?;
+    let (allowed, fixed) = grammar(name).ok()?;
+    options(name, rest, allowed, fixed)
+        .ok()
+        .filter(|options| options.help)
+        .and(super::help::text(name))
 }
 
-pub(super) fn parse(
-    word: &str,
-    mut matches: Matches,
-    session: Option<&OsStr>,
-) -> Result<Command, String> {
-    let socket = matches.paths("socket").pop();
-    let request = match word {
-        "list" => Request::List,
-        "read" if matches.has("output") => Request::Output {
-            id: tab(&mut matches)?,
+pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<Command, String> {
+    let (name, rest) = arguments.split_first().ok_or("a command is missing")?;
+    let name = name.to_str().unwrap_or_default();
+    let (allowed, fixed) = grammar(name)?;
+    let options = options(name, rest, allowed, fixed)?;
+    let request = match (name, options.words.as_slice()) {
+        ("list", []) => Request::List,
+        ("read", [id]) => match (options.output, options.lines) {
+            (true, Some(_)) => return Err("read takes --lines or --output, not both".to_owned()),
+            (true, None) => Request::Output {
+                id: identifier(id)?,
+            },
+            (false, lines) => Request::Read {
+                id: identifier(id)?,
+                lines: lines.map(count).transpose()?,
+            },
         },
-        "read" => Request::Read {
-            id: tab(&mut matches)?,
-            lines: text(&mut matches, "lines")
-                .as_deref()
-                .map(count)
-                .transpose()?,
+        ("send", [id, text @ ..]) if !text.is_empty() || options.enter => Request::Send {
+            id: identifier(id)?,
+            text: typed(text, options.enter),
         },
-        "send" => {
-            let enter = matches.has("enter");
-            let words = matches.paths("TEXT");
-            if words.is_empty() && !enter {
-                return Err("send takes a tab id and the text to type".to_owned());
-            }
-            Request::Send {
-                id: tab(&mut matches)?,
-                text: typed(&words, enter),
-            }
-        }
-        "open" => {
-            let command = matches.paths("COMMAND");
-            Request::Open(Opening {
-                directory: matches
-                    .paths("cwd")
-                    .first()
-                    .map(|path| directory(path))
-                    .transpose()?,
-                near: near(session),
-                input: typed(&command, !command.is_empty()),
-            })
-        }
-        "wait" => Request::Wait {
-            id: tab(&mut matches)?,
-            timeout: text(&mut matches, "timeout")
-                .as_deref()
-                .map(seconds)
-                .transpose()?,
+        ("open", command) => Request::Open(Opening {
+            directory: options.cwd.map(directory).transpose()?,
+            near: near(session),
+            input: typed(command, !command.is_empty()),
+        }),
+        ("wait", [id]) => Request::Wait {
+            id: identifier(id)?,
+            timeout: options.timeout.map(seconds).transpose()?,
         },
-        "focus" => Request::Focus {
-            id: tab(&mut matches)?,
+        ("focus", [id]) => Request::Focus {
+            id: identifier(id)?,
         },
-        "close" => Request::Close {
-            id: tab(&mut matches)?,
+        ("close", [id]) => Request::Close {
+            id: identifier(id)?,
         },
-        "title" => Request::Title {
-            id: tab(&mut matches)?,
-            text: String::from_utf8_lossy(&typed(&matches.paths("TEXT"), false)).into_owned(),
+        ("title", [id, text @ ..]) => Request::Title {
+            id: identifier(id)?,
+            text: String::from_utf8_lossy(&typed(text, false)).into_owned(),
         },
-        _ => {
-            let (host, port) = split_host(&text(&mut matches, "HOST").unwrap_or_default())?;
+        ("connect", [word]) => {
+            let (host, port) = address(word)?;
             Request::Connect(Connecting {
                 host,
                 port,
                 near: near(session),
             })
         }
+        ("connect", _) => return Err("connect takes one host".to_owned()),
+        ("list", _) => return Err("list takes no arguments".to_owned()),
+        ("send", _) => return Err("send takes a tab id and the text to type".to_owned()),
+        ("title", _) => return Err("title takes a tab id and the words of the title".to_owned()),
+        _ => return Err(format!("{name} takes one tab id")),
     };
-    Ok(Command { socket, request })
+    Ok(Command {
+        socket: options.socket.map(PathBuf::from),
+        request,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::env;
-    use std::ffi::OsString;
-
-    use hc_internal::args::Stop;
-    use hc_internal::args::help::{self, Paint};
 
     use super::*;
 
-    fn table(word: &OsString) -> &'static args::Command {
-        COMMANDS
-            .into_iter()
-            .find(|command| word == command.name)
-            .unwrap()
-    }
-
-    fn matched(arguments: &[OsString]) -> Result<Matches, Stop> {
-        let (word, rest) = arguments.split_first().unwrap();
-        args::parse(
-            table(word),
-            &format!("dartel {}", word.display()),
-            rest.to_vec(),
-        )
-    }
-
-    fn words(arguments: &[&str]) -> Vec<OsString> {
-        arguments.iter().map(OsString::from).collect()
-    }
-
-    fn within(arguments: &[OsString], session: Option<&OsStr>) -> Result<Command, String> {
-        let Ok(matches) = matched(arguments) else {
-            panic!("{arguments:?} was refused");
-        };
-        parse(table(&arguments[0]).name, matches, session)
-    }
-
     fn parsed(arguments: &[&str]) -> Result<Command, String> {
-        within(&words(arguments), None)
+        parse(
+            &arguments.iter().map(OsString::from).collect::<Vec<_>>(),
+            None,
+        )
     }
 
     fn request(arguments: &[&str]) -> Request {
@@ -272,18 +211,14 @@ mod tests {
         parsed(arguments).unwrap_err()
     }
 
-    fn refused(arguments: &[&str]) -> bool {
-        matches!(matched(&words(arguments)), Err(Stop::Error(_)))
-    }
-
-    fn helped(arguments: &[&str]) -> bool {
-        matches!(matched(&words(arguments)), Err(Stop::Help { .. }))
+    fn helped(arguments: &[&str]) -> Option<&'static str> {
+        help(&arguments.iter().map(OsString::from).collect::<Vec<_>>())
     }
 
     #[test]
     fn list_takes_no_arguments() {
         assert_eq!(request(&["list"]), Request::List);
-        assert!(refused(&["list", "1"]));
+        assert_eq!(refusal(&["list", "1"]), "list takes no arguments");
     }
 
     #[test]
@@ -320,8 +255,10 @@ mod tests {
 
     #[test]
     fn read_refuses_lines_and_output_together() {
-        assert!(refused(&["read", "3", "--output", "--lines", "2"]));
-        assert!(refused(&["read", "3", "--lines", "2", "--output"]));
+        assert_eq!(
+            refusal(&["read", "3", "--output", "--lines", "2"]),
+            "read takes --lines or --output, not both"
+        );
     }
 
     #[test]
@@ -334,8 +271,8 @@ mod tests {
 
     #[test]
     fn read_needs_one_id() {
-        assert!(refused(&["read"]));
-        assert!(refused(&["read", "1", "2"]));
+        assert_eq!(refusal(&["read"]), "read takes one tab id");
+        assert_eq!(refusal(&["read", "1", "2"]), "read takes one tab id");
         assert_eq!(refusal(&["read", "x"]), "`x` is not a tab id");
     }
 
@@ -411,7 +348,10 @@ mod tests {
             refusal(&["send", "2"]),
             "send takes a tab id and the text to type"
         );
-        assert!(refused(&["send"]));
+        assert_eq!(
+            refusal(&["send"]),
+            "send takes a tab id and the text to type"
+        );
     }
 
     #[test]
@@ -441,7 +381,7 @@ mod tests {
     #[test]
     fn open_takes_the_window_of_the_session_variable() {
         assert_eq!(
-            within(&words(&["open"]), Some(OsStr::new("7")))
+            parse(&[OsString::from("open")], Some(OsStr::new("7")))
                 .unwrap()
                 .request,
             Request::Open(Opening {
@@ -455,7 +395,7 @@ mod tests {
     #[test]
     fn open_ignores_a_session_variable_that_is_not_a_number() {
         assert_eq!(
-            within(&words(&["open"]), Some(OsStr::new("x")))
+            parse(&[OsString::from("open")], Some(OsStr::new("x")))
                 .unwrap()
                 .request,
             request(&["open"])
@@ -516,8 +456,8 @@ mod tests {
 
     #[test]
     fn focus_needs_one_id() {
-        assert!(refused(&["focus"]));
-        assert!(refused(&["focus", "1", "2"]));
+        assert_eq!(refusal(&["focus"]), "focus takes one tab id");
+        assert_eq!(refusal(&["focus", "1", "2"]), "focus takes one tab id");
         assert_eq!(refusal(&["focus", "x"]), "`x` is not a tab id");
     }
 
@@ -528,10 +468,9 @@ mod tests {
 
     #[test]
     fn close_needs_one_id() {
-        assert!(refused(&["close"]));
-        assert!(refused(&["close", "1", "2"]));
-        assert!(refused(&["close", "-1"]));
-        assert_eq!(refusal(&["close", "x"]), "`x` is not a tab id");
+        assert_eq!(refusal(&["close"]), "close takes one tab id");
+        assert_eq!(refusal(&["close", "1", "2"]), "close takes one tab id");
+        assert_eq!(refusal(&["close", "-1"]), "`-1` is not a tab id");
     }
 
     #[test]
@@ -570,7 +509,7 @@ mod tests {
     #[test]
     fn title_replaces_bytes_that_are_not_utf8() {
         assert_eq!(
-            within(
+            parse(
                 &[
                     OsString::from("title"),
                     OsString::from("2"),
@@ -589,19 +528,11 @@ mod tests {
 
     #[test]
     fn title_needs_a_tab_id() {
-        assert!(refused(&["title"]));
-        assert_eq!(refusal(&["title", "x", "name"]), "`x` is not a tab id");
-    }
-
-    #[test]
-    fn title_takes_a_dash_word_that_is_no_option_of_title_as_text() {
         assert_eq!(
-            request(&["title", "1", "--lines"]),
-            Request::Title {
-                id: 1,
-                text: "--lines".to_owned()
-            }
+            refusal(&["title"]),
+            "title takes a tab id and the words of the title"
         );
+        assert_eq!(refusal(&["title", "x", "name"]), "`x` is not a tab id");
     }
 
     fn connect(host: &str, port: Option<u16>) -> Request {
@@ -646,9 +577,12 @@ mod tests {
     #[test]
     fn connect_takes_the_window_of_the_session_variable() {
         assert_eq!(
-            within(&words(&["connect", "box"]), Some(OsStr::new("4")))
-                .unwrap()
-                .request,
+            parse(
+                &[OsString::from("connect"), OsString::from("box")],
+                Some(OsStr::new("4"))
+            )
+            .unwrap()
+            .request,
             Request::Connect(Connecting {
                 host: "box".to_owned(),
                 port: None,
@@ -706,8 +640,8 @@ mod tests {
 
     #[test]
     fn connect_needs_one_host() {
-        assert!(refused(&["connect"]));
-        assert!(refused(&["connect", "a", "b"]));
+        assert_eq!(refusal(&["connect"]), "connect takes one host");
+        assert_eq!(refusal(&["connect", "a", "b"]), "connect takes one host");
     }
 
     #[test]
@@ -732,35 +666,47 @@ mod tests {
 
     #[test]
     fn option_of_another_command_is_refused_by_the_new_commands() {
-        for arguments in [["focus", "1", "--enter"], ["close", "1", "--output"]] {
-            assert!(refused(&arguments), "{arguments:?}");
+        for (arguments, message) in [
+            (
+                ["focus", "1", "--enter"],
+                "`--enter` is not an option of focus",
+            ),
+            (
+                ["close", "1", "--output"],
+                "`--output` is not an option of close",
+            ),
+            (
+                ["title", "1", "--lines"],
+                "`--lines` is not an option of title",
+            ),
+        ] {
+            assert_eq!(refusal(&arguments), message);
         }
     }
 
     #[test]
     fn option_of_another_command_is_refused() {
-        assert!(refused(&["wait", "1", "--enter"]));
+        assert_eq!(
+            refusal(&["wait", "1", "--enter"]),
+            "`--enter` is not an option of wait"
+        );
     }
 
     #[test]
     fn option_without_its_value_is_refused() {
-        assert!(refused(&["read", "1", "--lines"]));
+        assert_eq!(
+            refusal(&["read", "1", "--lines"]),
+            "`--lines` needs a value"
+        );
     }
 
     #[test]
-    fn every_command_prints_a_help_that_starts_with_the_usage_of_its_table() {
-        for command in COMMANDS {
-            let name = format!("dartel {}", command.name);
-            let table = help::render(command, &name, false, 0, Paint::new(false));
-            let usage = table
-                .lines()
-                .find(|line| line.starts_with("Usage: "))
-                .unwrap();
+    fn every_command_prints_a_help_that_starts_with_its_usage() {
+        for command in super::super::COMMANDS {
             assert!(
-                super::super::help(command.name)
+                helped(&[command, "--help"])
                     .unwrap()
-                    .starts_with(&format!("{usage}\n")),
-                "{name}"
+                    .starts_with(&format!("Usage: dartel {command} "))
             );
         }
     }
@@ -774,15 +720,15 @@ mod tests {
             &["title", "2", "--help"],
             &["open", "--cwd", "/", "--help"],
         ] {
-            assert!(helped(arguments), "{arguments:?}");
+            assert!(helped(arguments).is_some());
         }
     }
 
     #[test]
     fn help_inside_the_typed_text_is_text() {
-        assert!(!helped(&["send", "2", "ls", "--help"]));
-        assert!(!helped(&["open", "man", "--help"]));
-        assert!(!helped(&["title", "2", "logs", "--help"]));
+        assert_eq!(helped(&["send", "2", "ls", "--help"]), None);
+        assert_eq!(helped(&["open", "man", "--help"]), None);
+        assert_eq!(helped(&["title", "2", "logs", "--help"]), None);
         assert_eq!(
             request(&["send", "2", "ls", "--help"]),
             Request::Send {
@@ -794,22 +740,20 @@ mod tests {
 
     #[test]
     fn help_after_a_double_dash_is_a_word() {
-        assert!(!helped(&["open", "--", "--help"]));
-        assert!(!helped(&["send", "2", "--", "--help"]));
+        assert_eq!(helped(&["open", "--", "--help"]), None);
+        assert_eq!(helped(&["send", "2", "--", "--help"]), None);
     }
 
     #[test]
     fn help_of_an_unknown_command_is_not_printed() {
-        assert_eq!(super::super::help("lists"), None);
+        assert_eq!(helped(&["lists", "--help"]), None);
+        assert_eq!(helped(&[]), None);
     }
 
     #[test]
     fn typed_words_are_joined_by_single_spaces() {
         assert_eq!(
-            typed(
-                &[PathBuf::from("a"), PathBuf::new(), PathBuf::from("b")],
-                false
-            ),
+            typed(&[OsStr::new("a"), OsStr::new(""), OsStr::new("b")], false),
             b"a  b"
         );
         assert_eq!(typed(&[], true), b"\r");

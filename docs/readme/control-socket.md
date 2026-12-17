@@ -15,7 +15,7 @@ While the socket is open, any program that runs as your user can read every tab 
 - macOS allows 104 bytes in the path of a socket and Linux 108, so a long `XDG_STATE_HOME` keeps the socket from opening, and the error names the path.
 - A shell that Dartel starts has `DARTEL_SESSION` set to the id of its tab. While the socket is open, it also has `DARTEL_SOCKET` set to the path of the socket. A shell that started before the socket opened has no `DARTEL_SOCKET`.
 - The subcommands find the socket through `--socket PATH`, then `DARTEL_SOCKET`, and otherwise take the only `control-*.sock` in the directory above. With none or several there, they stop and ask for `DARTEL_SOCKET`.
-- An unknown id, a closed tab, a closed socket, and a malformed request print one line on standard error and exit with status 1. A command line that does not fit the usage prints an error with the usage on standard error and exits with status 1.
+- An unknown id, a closed tab, a closed socket, and a malformed request print one line on standard error and exit with status 1.
 
 ```sh
 dartel list
