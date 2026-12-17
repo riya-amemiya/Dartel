@@ -1,0 +1,47 @@
+name: Noise measure
+
+on:
+  push:
+    branches: [noise-measure]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  remote:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: base
+
+      - name: Install toolchain
+        run: rustup toolchain install stable --profile minimal --no-self-update
+
+      - name: Build
+        run: |
+          cp -R head/.github/bench/remote program
+          for side in base head; do
+            rm -rf "$side/.github/bench/remote"
+            cp -R program "$side/.github/bench/remote"
+            cp "$side/Cargo.lock" "$side/.github/bench/remote/Cargo.lock"
+            cargo build --manifest-path "$side/.github/bench/remote/Cargo.toml" --release
+          done
+
+      - name: Compare
+        run: python3 head/.github/bench/remote.py base/.github/bench/remote/target/release/remote-bench head/.github/bench/remote/target/release/remote-bench 9 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare again
+        run: python3 head/.github/bench/remote.py base/.github/bench/remote/target/release/remote-bench head/.github/bench/remote/target/release/remote-bench 9 | tee -a "$GITHUB_STEP_SUMMARY"
