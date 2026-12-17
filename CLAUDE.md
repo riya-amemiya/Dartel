@@ -214,7 +214,8 @@ it, so open the one whose work matches the change.
   create. `frame_test.rs` builds the refused frames byte by byte in the test
   file. `transport_test.rs` drives both ends of a connection over loopback TCP
   on `127.0.0.1` with a thread for the other end, and builds a peer that breaks
-  the protocol from `snow` in the test file, or relays the bytes through a
+  the protocol from the `Handshake` and `Transport` of `hc_internal::noise` in
+  the test file, or relays the bytes through a
   thread that flips a bit or cuts the stream. `identity_test.rs` runs
   `identity::load` and `identity::show` against scratch directories under the temporary directory
   and a `Vec<u8>` writer, refuses the write of `identity.key` by putting a

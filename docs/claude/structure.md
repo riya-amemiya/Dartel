@@ -4,6 +4,8 @@
 Dartel/
 ├── Cargo.toml                # Workspace manifest, pinned dependencies, lint table
 ├── rustfmt.toml              # Formatting options that stable rustfmt accepts
+├── .cargo/
+│   └── config.toml           # Builds x86_64-unknown-linux-gnu with target-cpu x86-64-v3, so AVX2 is on at compile time
 ├── .mergify.yml              # Merge protection and merge queue rules
 ├── .claude/
 │   ├── settings.json         # Hooks of Claude Code for this repository
@@ -57,7 +59,7 @@ Dartel/
 │   │   │   │   └── lib.rs        # Record of use, filtering, and ranking, output line filter
 │   │   │   └── tests/
 │   │   │       └── palette_test.rs
-│   │   ├── remote/               # dartel-remote, the frames, the key files, the encrypted transport, the guest steps, the server of the remote mode, and the serve subcommand, depends on dartel-base64, dartel-pty, dartel-term, dartel-vt, rustix, and snow, Unix only
+│   │   ├── remote/               # dartel-remote, the frames, the key files, the encrypted transport, the guest steps, the server of the remote mode, and the serve subcommand, depends on dartel-base64, dartel-pty, dartel-term, dartel-vt, hc-internal, and rustix, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Modules
 │   │   │   │   ├── autostart.rs  # The LaunchAgent plist and the systemd user unit of serve install, their paths, the launchctl and systemctl commands, and their run

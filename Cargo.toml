@@ -74,7 +74,6 @@ hc-internal = "=1.8.0"
 memmap2 = "=0.9.12"
 muda = { version = "=0.22.2", default-features = false }
 rustix = { version = "=1.1.6", features = ["process", "pty", "stdio", "system", "termios"] }
-snow = { version = "=0.10.3", default-features = false, features = ["std", "use-blake2", "use-chacha20poly1305", "use-curve25519", "use-getrandom"] }
 wgpu = { version = "=30.0.2", default-features = false, features = [
     "gles",
     "metal",
