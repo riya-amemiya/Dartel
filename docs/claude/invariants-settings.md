@@ -124,10 +124,10 @@
   failure, so a load or a change never fails on a socket.
 - `crates/app/dartel/skill/SKILL.md` is the Claude Code skill that the
   Export button of the settings window writes, embedded with `include_str!`.
-  It has a line `"$DARTEL_BIN" NAME` for every command of the `DARTEL` table
-  in `arguments.rs` and every subcommand that its help shows, and
-  `text_names_every_subcommand_of_the_table` in `skill.rs` fails without it,
-  so a new subcommand adds its section to the skill in the same change. The button writes no setting, so it changes neither `Config`
+  It has a line `"$DARTEL_BIN" NAME` for every subcommand that `USAGE` in
+  `main.rs` names, and `text_names_every_subcommand_of_usage` in `skill.rs`
+  fails without it, so a new subcommand adds its section to the skill in the
+  same change. The button writes no setting, so it changes neither `Config`
   nor the state file.
 - `Config::option_as_meta` is read only on macOS, in two places that must
   name the same Option keys: the `OptionAsAlt` that `view::attributes` gives

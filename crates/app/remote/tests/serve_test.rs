@@ -1,7 +1,6 @@
 #![cfg(unix)]
 
 use std::env;
-use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufRead, BufReader, ErrorKind, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -17,12 +16,11 @@ use std::time::Duration;
 use dartel_remote::identity;
 use dartel_remote::keys::{self, AUTHORIZED, IDENTITY, Identity, PublicKey, Reason};
 use dartel_remote::serve::{
-    Action, COMMAND, Error, IDLE, Refusal, Request, SOCKET, STOPPED, Start, action, allow, allowed,
-    already, foreground, listening, prepare, running, settings, socket, start, start_within, stop,
+    Action, Error, IDLE, Refusal, Request, SOCKET, STOPPED, Start, allow, allowed, already,
+    foreground, listening, parse, prepare, running, settings, socket, start, start_within, stop,
 };
 use dartel_remote::server::{HANDSHAKES, Settings};
 use dartel_remote::transport::{self, ALIVE, SILENCE};
-use hc_internal::args::{self, Matches, Stop};
 
 const WAIT: Duration = Duration::from_secs(10);
 const KEY: &str = "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=";
@@ -170,25 +168,6 @@ fn ordinary(directory: &Path) -> PathBuf {
     path
 }
 
-fn matches(words: &[&str]) -> Result<Matches, Stop> {
-    args::parse(
-        &COMMAND,
-        "dartel serve",
-        words.iter().map(OsString::from).collect(),
-    )
-}
-
-fn parse(words: &[&str]) -> Result<Action, Refusal> {
-    let Ok(matches) = matches(words) else {
-        panic!("{words:?} was refused");
-    };
-    action(matches)
-}
-
-fn refused(words: &[&str]) -> bool {
-    matches!(matches(words), Err(Stop::Error(_)))
-}
-
 #[test]
 fn parse_takes_no_words_as_a_start_in_the_background() {
     assert_eq!(parse(&[]), Ok(Action::Start));
@@ -249,12 +228,15 @@ fn parse_refuses_a_key_of_another_length() {
 
 #[test]
 fn parse_refuses_allow_without_a_key() {
-    assert!(refused(&["allow"]));
+    assert_eq!(parse(&["allow"]), Err(Refusal::Usage));
 }
 
 #[test]
 fn parse_refuses_allow_with_words_after_the_name() {
-    assert!(refused(&["allow", KEY, "laptop", "extra"]));
+    assert_eq!(
+        parse(&["allow", KEY, "laptop", "extra"]),
+        Err(Refusal::Usage)
+    );
 }
 
 #[test]
@@ -264,17 +246,10 @@ fn parse_refuses_unknown_words_and_words_after_a_form() {
         &["--background"],
         &["stop", "now"],
         &["install", "--force"],
+        &["--foreground", "stop"],
     ] {
-        assert!(refused(words), "{words:?}");
+        assert_eq!(parse(words), Err(Refusal::Usage));
     }
-}
-
-#[test]
-fn parse_refuses_a_subcommand_after_foreground() {
-    let Err(Refusal::Usage(text)) = parse(&["--foreground", "stop"]) else {
-        panic!("--foreground stop was taken");
-    };
-    assert!(text.contains("the subcommand 'stop' cannot be used with '--foreground'"));
 }
 
 #[test]

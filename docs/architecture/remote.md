@@ -168,10 +168,10 @@ line, and the `Reason`. `Generate` carries the `transport::Error` of the
 generation, `Write` the path and the `io::Error` of the write, which covers a
 directory that cannot be created, and `Output` the `io::Error` of the writer.
 The binary prints the error after `dartel:` and exits with status 1, and
-`dartel key` with an argument other than `--help` prints an error with the
-usage and exits with status 2, as the other subcommands do. Two first runs at
-the same moment each generate a key pair, and the rename of the later one
-wins, so the earlier run prints a key that is no longer in the file.
+`dartel key` with an argument other than `--help` prints the usage and exits
+with status 2, as the other subcommands do. Two first runs at the same moment
+each generate a key pair, and the rename of the later one wins, so the earlier
+run prints a key that is no longer in the file.
 
 ## Transport
 
@@ -615,15 +615,12 @@ that comes after the table is closed gets `Error`.
 
 `serve` turns the server library into the `dartel serve` subcommand, and
 `main.rs` only reads the environment, the settings, and the locations and
-calls in. `serve::COMMAND` is the table of `serve` for `hc_internal::args`,
-which refuses other words with an error and the usage, and `serve::action`
-reads what it parsed: no subcommand is `Action::Start`, `--foreground`
-`Action::Foreground`, `stop` `Action::Stop`, `install` `Action::Install`, and
-`allow KEY [NAME]` `Action::Allow` with the parsed `PublicKey`. A key that
-does not parse gives `Refusal::Key` with its `Reason`, which the binary prints
-with status 1, and `--foreground` with a subcommand gives `Refusal::Usage`
-with an error and the usage, which the binary prints with status 2, as it
-does for the words that the table refuses. `serve::settings` is
+calls in. `serve::parse` takes the words after `serve`: none is
+`Action::Start`, `--foreground` `Action::Foreground`, `stop` `Action::Stop`,
+`install` `Action::Install`, and `allow KEY [NAME]` `Action::Allow` with the
+parsed `PublicKey`. A key that does not parse gives `Refusal::Key` with its
+`Reason`, which the binary prints with status 1, and any other words give
+`Refusal::Usage`, which prints the usage with status 2. `serve::settings` is
 the one place that builds `server::Settings`, with `authorized-keys.txt` of the
 directory, the scrollback of the settings, the login shell,
 `server::HANDSHAKES`, and `transport::ALIVE` and `transport::SILENCE`.

@@ -21,16 +21,14 @@ use std::time::Duration;
 
 use dartel_pty::Size;
 use dartel_tty::Tty;
-use hc_internal::args::{self, Action, HIDE, Matches, REQUIRED, Spec, Value, flag, positional};
 
 use server::{HELLO, Server, Settings};
 use wire::{Ending, Message};
 
-pub const HELP: &str = r#"Usage: dartel mux [COMMAND]
-       dartel mux new [NAME]
+pub const HELP: &str = r#"Usage: dartel mux [new [NAME]]
        dartel mux attach [NAME]
        dartel mux list
-       dartel mux kill <NAME>
+       dartel mux kill NAME
 
 Run shells in sessions that live on after the terminal that shows them
 closes, with windows and panes side by side, and show a session in any
@@ -91,46 +89,6 @@ const LINE: u64 = 4096;
 const COLS: u16 = 80;
 const ROWS: u16 = 24;
 
-static PLAIN: &[Spec] = &[flag("help", "help").act(Action::Help)];
-
-static NAMED: &[Spec] = &[
-    flag("help", "help").act(Action::Help),
-    positional("NAME", 1),
-];
-
-static KILLED: &[Spec] = &[
-    flag("help", "help").act(Action::Help),
-    positional("NAME", 1).bits(REQUIRED),
-];
-
-static NEW: args::Command =
-    args::Command::new("new", "Start a session and show it in this terminal", NAMED);
-
-static ATTACH: args::Command =
-    args::Command::new("attach", "Show a session in this terminal", NAMED);
-
-static LIST: args::Command = args::Command::new(
-    "list",
-    "Print every session with its number of windows",
-    PLAIN,
-);
-
-static KILL: args::Command = args::Command::new(
-    "kill",
-    "End a session and hang up every shell in it",
-    KILLED,
-);
-
-static SERVER: args::Command =
-    args::Command::new("server", "Hold every session of this user", PLAIN).bits(HIDE);
-
-pub static COMMAND: args::Command = args::Command::new(
-    "mux",
-    "Run shells in sessions with windows and panes, shown in any terminal",
-    PLAIN,
-)
-.subcommands(&[&NEW, &ATTACH, &LIST, &KILL, &SERVER]);
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     New(String),
@@ -142,6 +100,7 @@ pub enum Request {
 
 #[derive(Debug)]
 pub enum Error {
+    Usage,
     Name,
     Nested,
     Terminal(io::Error),
@@ -168,6 +127,7 @@ pub struct Place {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Error::Usage => formatter.write_str("the arguments are wrong"),
             Error::Name => write!(
                 formatter,
                 "a session name has at most {NAME} bytes and no control characters"
@@ -198,25 +158,24 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-fn named(name: String) -> Result<String, Error> {
+fn named(name: &str) -> Result<String, Error> {
     if name.len() > NAME || name.chars().any(char::is_control) {
         Err(Error::Name)
     } else {
-        Ok(name)
+        Ok(name.to_owned())
     }
 }
 
-pub fn request(mut matches: Matches) -> Result<Request, Error> {
-    let Some((word, mut words)) = matches.subcommand() else {
-        return Ok(Request::New(String::new()));
-    };
-    let mut name = || named(words.one("NAME").and_then(Value::text).unwrap_or_default());
-    match word {
-        "new" => name().map(Request::New),
-        "attach" => name().map(Request::Attach),
-        "kill" => name().map(Request::Kill),
-        "list" => Ok(Request::List),
-        _ => Ok(Request::Server),
+pub fn parse(words: &[&str]) -> Result<Request, Error> {
+    match words {
+        [] | ["new"] => Ok(Request::New(String::new())),
+        ["new", name] => named(name).map(Request::New),
+        ["attach"] => Ok(Request::Attach(String::new())),
+        ["attach", name] => named(name).map(Request::Attach),
+        ["list"] => Ok(Request::List),
+        ["kill", name] => named(name).map(Request::Kill),
+        ["server"] => Ok(Request::Server),
+        _ => Err(Error::Usage),
     }
 }
 
@@ -368,13 +327,13 @@ fn session(
 }
 
 pub fn run(
-    request: Request,
+    words: &[&str],
     place: &Place,
     start: impl FnOnce() -> Command,
     open: impl FnOnce() -> io::Result<Tty>,
     output: impl Write,
 ) -> Result<(), Error> {
-    match request {
+    match parse(words)? {
         Request::New(name) => session(place, start, open, output, name, true),
         Request::Attach(name) => session(place, start, open, output, name, false),
         Request::List => {

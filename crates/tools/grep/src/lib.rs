@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::fmt::Display;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -5,7 +6,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
 
-use hc_internal::args::{Action, Command, Kind, Matches, REQUIRED, Spec, Value, flag, positional};
 use hc_internal::grep::printer::termcolor::{Ansi, NoColor, WriteColor};
 use hc_internal::grep::printer::{
     ColorSpecs, HyperlinkConfig, HyperlinkEnvironment, HyperlinkFormat, Standard, StandardBuilder,
@@ -15,7 +15,9 @@ use hc_internal::grep::regex::{RegexMatcher, RegexMatcherBuilder};
 use hc_internal::grep::searcher::{BinaryDetection, Searcher};
 use hc_internal::walker::{FileType, WalkBuilder, WalkState, tree_threads};
 
-pub const HELP: &str = r"Usage: dartel grep [OPTIONS] <PATTERN> [PATH]...
+pub const USAGE: &str = "usage: dartel grep [-i] [-F] [--] PATTERN [PATH...]";
+
+pub const HELP: &str = r"Usage: dartel grep [-i] [-F] [--] PATTERN [PATH...]
 
 Search the files under each PATH, or under the current directory, for lines
 that match the regular expression PATTERN, and print each line as
@@ -45,23 +47,13 @@ Exit status:
 
 pub const LINK_FORMAT: &str = "file://{host}{path}";
 
-static SPECS: &[Spec] = &[
-    flag("ignore_case", "i").short_only('i'),
-    flag("fixed", "F").short_only('F'),
-    flag("help", "help").act(Action::Help),
-    positional("PATTERN", 1).bits(REQUIRED),
-    positional("PATH", 2).append().kind(Kind::Path),
-];
-
-pub static COMMAND: Command =
-    Command::new("grep", "Search files for lines that match a pattern", SPECS);
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
     pub pattern: String,
     pub paths: Vec<PathBuf>,
     pub ignore_case: bool,
     pub fixed: bool,
+    pub help: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,16 +62,71 @@ pub enum Output {
     Terminal { host: String },
 }
 
-#[must_use]
-pub fn options(mut matches: Matches) -> Options {
-    Options {
-        pattern: matches
-            .one("PATTERN")
-            .and_then(Value::text)
-            .unwrap_or_default(),
-        paths: matches.paths("PATH"),
-        ignore_case: matches.has("ignore_case"),
-        fixed: matches.has("fixed"),
+pub fn parse(arguments: &[OsString]) -> Result<Options, String> {
+    read(arguments, Options::default())
+}
+
+fn read(arguments: &[OsString], options: Options) -> Result<Options, String> {
+    match arguments {
+        [first, rest @ ..] if first.as_os_str() == "--" => finish(rest, &options),
+        [first, rest @ ..] if first.as_os_str() == "-i" => read(
+            rest,
+            Options {
+                ignore_case: true,
+                ..options
+            },
+        ),
+        [first, rest @ ..] if first.as_os_str() == "-F" => read(
+            rest,
+            Options {
+                fixed: true,
+                ..options
+            },
+        ),
+        [first, ..] if first.as_os_str() == "--help" => Ok(Options {
+            help: true,
+            ..options
+        }),
+        [first, ..] if first.len() > 1 && first.as_encoded_bytes().starts_with(b"-") => {
+            Err(format!("unknown option {}", first.display()))
+        }
+        _ => finish(arguments, &options),
+    }
+}
+
+fn finish(arguments: &[OsString], options: &Options) -> Result<Options, String> {
+    let [pattern, paths @ ..] = arguments else {
+        return Err("no pattern was given".to_owned());
+    };
+    let pattern = pattern
+        .to_str()
+        .ok_or_else(|| "the pattern is not UTF-8".to_owned())?;
+    Ok(Options {
+        pattern: pattern.to_owned(),
+        paths: paths.iter().map(PathBuf::from).collect(),
+        ..*options
+    })
+}
+
+pub fn run(
+    arguments: &[OsString],
+    output: &Output,
+    out: &mut (dyn Write + Send),
+    errors: &mut (dyn Write + Send),
+) -> u8 {
+    match parse(arguments) {
+        Ok(options) if options.help => match out.write_all(HELP.as_bytes()) {
+            Err(error) if error.kind() != ErrorKind::BrokenPipe => {
+                let _ = writeln!(errors, "dartel grep: {error}");
+                2
+            }
+            _ => 0,
+        },
+        Ok(options) => search(&options, output, out, errors),
+        Err(message) => {
+            let _ = writeln!(errors, "dartel grep: {message}\n{USAGE}");
+            2
+        }
     }
 }
 

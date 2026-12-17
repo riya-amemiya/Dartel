@@ -11,8 +11,6 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::Duration;
 
-use hc_internal::args::{self, Matches, REQUIRED, Spec, Stop, Value, flag, positional};
-
 use crate::identity::{self, Load};
 use crate::keys::{self, AUTHORIZED, IDENTITY, PublicKey, Reason};
 use crate::server::{self, Server, Settings, Stopper};
@@ -35,43 +33,11 @@ pub enum Action {
     Install,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    Usage(String),
+    Usage,
     Key(Reason),
 }
-
-static PLAIN: &[Spec] = &[flag("help", "help").act(args::Action::Help)];
-
-static ALLOWED: &[Spec] = &[
-    flag("help", "help").act(args::Action::Help),
-    positional("KEY", 1).bits(REQUIRED),
-    positional("NAME", 2),
-];
-
-static HOSTED: &[Spec] = &[
-    flag("foreground", "foreground"),
-    flag("help", "help").act(args::Action::Help),
-];
-
-static STOP: args::Command = args::Command::new(
-    "stop",
-    "Stop the running host and every shell it started",
-    PLAIN,
-);
-
-static ALLOW: args::Command =
-    args::Command::new("allow", "Let in the guest whose public key is KEY", ALLOWED);
-
-static INSTALL: args::Command =
-    args::Command::new("install", "Start the host at every login", PLAIN);
-
-pub static COMMAND: args::Command = args::Command::new(
-    "serve",
-    "Host shells of this machine for the remote mode",
-    HOSTED,
-)
-.subcommands(&[&STOP, &ALLOW, &INSTALL]);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Request {
@@ -155,27 +121,19 @@ impl Request {
     }
 }
 
-fn text(matches: &mut Matches, id: &str) -> String {
-    matches.one(id).and_then(Value::text).unwrap_or_default()
-}
-
-pub fn action(mut matches: Matches) -> Result<Action, Refusal> {
-    let foreground = matches.has("foreground");
-    match matches.subcommand() {
-        None if foreground => Ok(Action::Foreground),
-        None => Ok(Action::Start),
-        Some((word, _)) if foreground => match matches.error(&format!(
-            "the subcommand '{word}' cannot be used with '--foreground'"
-        )) {
-            Stop::Error(text) => Err(Refusal::Usage(text)),
-            Stop::Help { .. } | Stop::Version => Err(Refusal::Usage(String::new())),
-        },
-        Some(("stop", _)) => Ok(Action::Stop),
-        Some(("install", _)) => Ok(Action::Install),
-        Some((_, mut allow)) => Ok(Action::Allow {
-            key: text(&mut allow, "KEY").parse().map_err(Refusal::Key)?,
-            name: text(&mut allow, "NAME"),
+pub fn parse(words: &[&str]) -> Result<Action, Refusal> {
+    match words {
+        [] => Ok(Action::Start),
+        ["--foreground"] => Ok(Action::Foreground),
+        ["stop"] => Ok(Action::Stop),
+        ["install"] => Ok(Action::Install),
+        ["allow", key, rest @ ..] if rest.len() < 2 => Ok(Action::Allow {
+            key: key.parse().map_err(Refusal::Key)?,
+            name: rest
+                .first()
+                .map_or_else(String::new, |name| (*name).to_owned()),
         }),
+        _ => Err(Refusal::Usage),
     }
 }
 

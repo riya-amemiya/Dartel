@@ -1,7 +1,7 @@
 #![cfg(unix)]
 
 use std::env;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -14,10 +14,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use dartel_mux::server::{Server, Settings};
-use dartel_mux::{COMMAND, Error, HELP, NAME, Place, Request};
+use dartel_mux::{Error, NAME, Place, Request};
 use dartel_tty::Tty;
-use hc_internal::args::help::{self, Paint};
-use hc_internal::args::{self, HIDE, Matches, Stop};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -77,47 +75,18 @@ fn no_terminal() -> io::Result<Tty> {
     Err(io::Error::other("no terminal"))
 }
 
-fn matches(words: &[&str]) -> Result<Matches, Stop> {
-    args::parse(
-        &COMMAND,
-        "dartel mux",
-        words.iter().map(OsString::from).collect(),
-    )
-}
-
-fn parse(words: &[&str]) -> Result<Request, Error> {
-    let Ok(matches) = matches(words) else {
-        panic!("{words:?} was refused");
-    };
-    dartel_mux::request(matches)
-}
-
 fn run(
     words: &[&str],
     directory: &Path,
     open: impl FnOnce() -> io::Result<Tty>,
 ) -> Result<Vec<u8>, Error> {
     let mut output = Vec::new();
-    dartel_mux::run(
-        parse(words)?,
-        &place(directory),
-        no_server,
-        open,
-        &mut output,
-    )?;
+    dartel_mux::run(words, &place(directory), no_server, open, &mut output)?;
     Ok(output)
 }
 
 fn refused(words: &[&str]) -> Error {
-    parse(words).unwrap_err()
-}
-
-fn usage(command: &args::Command, name: &str) -> String {
-    help::render(command, name, false, 0, Paint::new(false))
-        .lines()
-        .find_map(|line| line.strip_prefix("Usage: "))
-        .unwrap()
-        .to_owned()
+    dartel_mux::parse(words).unwrap_err()
 }
 
 #[test]
@@ -133,7 +102,7 @@ fn parse_reads_every_request() {
         (&["server"], Request::Server),
     ];
     for (words, request) in requests {
-        assert_eq!(parse(words).unwrap(), request, "{words:?}");
+        assert_eq!(dartel_mux::parse(words).unwrap(), request, "{words:?}");
     }
 }
 
@@ -141,7 +110,7 @@ fn parse_reads_every_request() {
 fn parse_refuses_wrong_arguments() {
     let wrong: [&[&str]; 4] = [&["kill"], &["list", "work"], &["new", "a", "b"], &["start"]];
     for words in wrong {
-        assert!(matches!(matches(words), Err(Stop::Error(_))), "{words:?}");
+        assert!(matches!(refused(words), Error::Usage), "{words:?}");
     }
 }
 
@@ -151,35 +120,9 @@ fn parse_refuses_a_long_name_or_a_control_character() {
     assert!(matches!(refused(&["new", &long]), Error::Name));
     assert!(matches!(refused(&["kill", "a\u{7}"]), Error::Name));
     assert_eq!(
-        parse(&["attach", &"a".repeat(NAME)]).unwrap(),
+        dartel_mux::parse(&["attach", &"a".repeat(NAME)]).unwrap(),
         Request::Attach("a".repeat(NAME))
     );
-}
-
-#[test]
-fn help_option_asks_for_the_help_after_any_word() {
-    for words in [["--help"].as_slice(), &["attach", "work", "--help"]] {
-        assert!(
-            matches!(matches(words), Err(Stop::Help { .. })),
-            "{words:?}"
-        );
-    }
-}
-
-#[test]
-fn help_starts_with_the_usage_lines_of_the_command_table() {
-    let mut lines = vec![usage(&COMMAND, "dartel mux")];
-    for command in COMMAND.subcommands.iter().filter(|sub| !sub.has(HIDE)) {
-        lines.push(usage(command, &format!("dartel mux {}", command.name)));
-    }
-    assert!(HELP.starts_with(&format!("Usage: {}\n", lines.join("\n       "))));
-}
-
-#[test]
-fn table_help_leaves_out_the_server() {
-    let text = help::render(&COMMAND, "dartel mux", true, 0, Paint::new(false));
-    assert!(text.contains("attach"));
-    assert!(!text.contains("server"));
 }
 
 #[test]
@@ -225,14 +168,7 @@ fn a_shell_inside_a_session_shows_no_session() {
         nested: true,
         ..place(&directory)
     };
-    let error = dartel_mux::run(
-        Request::New(String::new()),
-        &nested,
-        no_server,
-        no_terminal,
-        Vec::new(),
-    )
-    .unwrap_err();
+    let error = dartel_mux::run(&["new"], &nested, no_server, no_terminal, Vec::new()).unwrap_err();
     assert!(matches!(error, Error::Nested));
     assert!(error.to_string().contains("DARTEL_MUX"));
     fs::remove_dir_all(&directory).unwrap();

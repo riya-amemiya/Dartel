@@ -1,5 +1,4 @@
 mod app;
-mod arguments;
 mod clipboard;
 mod control;
 mod crash;
@@ -32,11 +31,38 @@ use dartel_control::remote;
 use dartel_icat::Window;
 use dartel_remote::autostart;
 use dartel_remote::serve::{self, Action, Refusal};
-use hc_internal::args::{self, Matches, Stop, Value};
 use winit::event_loop::EventLoop;
 
 use app::App;
 use session::Signal;
+
+const USAGE: &str = "usage: dartel
+       dartel config save [FILE]
+       dartel config load [FILE]
+       dartel shell zsh | bash | fish
+       dartel icat FILE...
+       dartel show-key [--kitty]
+       dartel record FILE [COMMAND...]
+       dartel replay FILE [--speed N] [--idle SECONDS]
+       dartel clipboard copy | paste
+       dartel grep [-i] [-F] [--] PATTERN [PATH...]
+       dartel mux [new [NAME]]
+       dartel mux attach [NAME]
+       dartel mux list | kill NAME
+       dartel find [OPTIONS] [PATTERN] [PATH...]
+       dartel key
+       dartel serve [--foreground]
+       dartel serve stop | install
+       dartel serve allow KEY [NAME]
+       dartel list [--socket PATH]
+       dartel read ID [--lines N | --output] [--socket PATH]
+       dartel send ID [--enter] [--socket PATH] TEXT...
+       dartel open [--cwd DIR] [--socket PATH] [COMMAND...]
+       dartel wait ID [--timeout SECONDS] [--socket PATH]
+       dartel focus ID [--socket PATH]
+       dartel close ID [--socket PATH]
+       dartel title ID [--socket PATH] [TEXT...]
+       dartel connect [--socket PATH] HOST[:PORT]";
 
 const ZSH: &str = include_str!("../shell/dartel.zsh");
 const BASH: &str = include_str!("../shell/dartel.bash");
@@ -61,9 +87,9 @@ fn run() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn save(file: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
+fn save(file: Option<&OsString>) -> Result<(), Box<dyn Error>> {
     let locations = locations()?;
-    let file = file.unwrap_or(locations.file);
+    let file = file.map_or(locations.file, PathBuf::from);
     let config = dartel_config::active(&locations.state);
     dartel_config::save(&config, &file)?;
     if !config.changes.is_empty() {
@@ -86,9 +112,9 @@ fn save(file: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn load(file: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
+fn load(file: Option<&OsString>) -> Result<(), Box<dyn Error>> {
     let locations = locations()?;
-    let file = file.unwrap_or(locations.file);
+    let file = file.map_or(locations.file, PathBuf::from);
     let library = app::scan()?;
     let current = dartel_config::active(&locations.state);
     let Parsed { config, warnings } =
@@ -123,10 +149,10 @@ fn print(text: &str) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn icat(files: &[PathBuf]) -> Result<(), Box<dyn Error>> {
+fn icat(files: &[OsString]) -> Result<(), Box<dyn Error>> {
     let window = Window::of(io::stdout());
     for file in files {
-        let named = |error: &dyn Display| format!("{}: {error}", file.display());
+        let named = |error: &dyn Display| format!("{}: {error}", Path::new(file).display());
         let data = fs::read(file).map_err(|error| named(&error))?;
         io::stdout()
             .write_all(&dartel_icat::render(&data, window).map_err(|error| named(&error))?)?;
@@ -152,11 +178,8 @@ fn record(arguments: &[OsString]) -> ExitCode {
     }
 }
 
-fn replay(matches: Matches) -> Result<(), Box<dyn Error>> {
-    Ok(dartel_record::replay(
-        &dartel_record::replaying(matches),
-        io::stdout(),
-    )?)
+fn replay(arguments: &[OsString]) -> Result<(), Box<dyn Error>> {
+    Ok(dartel_record::replay(arguments, io::stdout())?)
 }
 
 fn clipboard(copy: bool) -> Result<(), Box<dyn Error>> {
@@ -173,7 +196,7 @@ fn clipboard(copy: bool) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn grep(matches: Matches) -> ExitCode {
+fn grep(arguments: &[OsString]) -> ExitCode {
     let output = if io::IsTerminal::is_terminal(&io::stdout()) {
         dartel_grep::Output::Terminal {
             host: dartel_pty::host_name(),
@@ -181,16 +204,11 @@ fn grep(matches: Matches) -> ExitCode {
     } else {
         dartel_grep::Output::Plain
     };
-    ExitCode::from(dartel_grep::search(
-        &dartel_grep::options(matches),
-        &output,
-        &mut io::stdout(),
-        &mut io::stderr(),
-    ))
+    let status = dartel_grep::run(arguments, &output, &mut io::stdout(), &mut io::stderr());
+    ExitCode::from(status)
 }
 
-fn mux(matches: Matches) -> Result<(), Box<dyn Error>> {
-    let request = dartel_mux::request(matches)?;
+fn multiplex(words: &[&str]) -> Result<(), Box<dyn Error>> {
     let locations = locations()?;
     let executable = env::current_exe()?;
     let place = dartel_mux::Place {
@@ -206,12 +224,26 @@ fn mux(matches: Matches) -> Result<(), Box<dyn Error>> {
         command
     };
     Ok(dartel_mux::run(
-        request,
+        words,
         &place,
         start,
         dartel_tty::Tty::open,
         io::stdout(),
     )?)
+}
+
+fn mux(words: &[&str]) -> ExitCode {
+    if let Err(dartel_mux::Error::Usage) = dartel_mux::parse(words) {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    }
+    match multiplex(words) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("dartel: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn key() -> Result<(), Box<dyn Error>> {
@@ -271,11 +303,15 @@ fn host(action: Action) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn file(mut matches: Matches) -> Option<PathBuf> {
-    matches.paths("FILE").pop()
-}
-
-fn finish(outcome: Result<(), Box<dyn Error>>) -> ExitCode {
+fn hosting(words: &[&str]) -> ExitCode {
+    let outcome = match serve::parse(words) {
+        Ok(action) => host(action),
+        Err(Refusal::Usage) => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+        Err(Refusal::Key(reason)) => Err(reason.to_string().into()),
+    };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -285,57 +321,42 @@ fn finish(outcome: Result<(), Box<dyn Error>>) -> ExitCode {
     }
 }
 
-fn stopped(stop: Stop, status: u8) -> ExitCode {
-    match stop {
-        Stop::Help { name, .. } => finish(print(help::text(&name))),
-        Stop::Version => finish(print(help::VERSION)),
-        Stop::Error(text) => {
-            eprint!("{text}");
-            ExitCode::from(status)
-        }
-    }
-}
-
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
-    let status = arguments::status(arguments.first().and_then(|word| word.to_str()));
-    let mut matches = match args::parse(&arguments::DARTEL, "dartel", arguments) {
-        Ok(matches) => matches,
-        Err(stop) => return stopped(stop, status),
+    let words: Vec<&str> = arguments
+        .iter()
+        .map(|argument| argument.to_str().unwrap_or_default())
+        .collect();
+    let outcome = match words.as_slice() {
+        [] => run(),
+        _ if let Some(text) = help::text(&words) => print(text),
+        ["config", "save"] | ["config", "save", _] => save(arguments.get(2)),
+        ["config", "load"] | ["config", "load", _] => load(arguments.get(2)),
+        ["shell", "zsh"] => print(ZSH),
+        ["shell", "bash"] => print(BASH),
+        ["shell", "fish"] => print(FISH),
+        ["icat", _, ..] => icat(&arguments[1..]),
+        ["show-key"] | ["show-key", "--kitty"] => show_key(words.len() == 2),
+        ["record", _, ..] => return record(&arguments[1..]),
+        ["replay", _, ..] => replay(&arguments[1..]),
+        ["clipboard", "copy"] => clipboard(true),
+        ["clipboard", "paste"] => clipboard(false),
+        ["grep", ..] => return grep(&arguments[1..]),
+        ["mux", rest @ ..] => return mux(rest),
+        ["find", ..] => return dartel_find::run(&arguments[1..]),
+        ["key"] => key(),
+        ["serve", rest @ ..] => return hosting(rest),
+        [command, ..] if remote::COMMANDS.contains(command) => return remote::run(&arguments),
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
     };
-    finish(match matches.subcommand() {
-        None => run(),
-        Some(("config", mut words)) => match words.subcommand() {
-            Some(("save", words)) => save(file(words)),
-            other => load(other.and_then(|(_, words)| file(words))),
-        },
-        Some(("shell", mut words)) => print(
-            [ZSH, BASH, FISH][words
-                .one("SHELL")
-                .and_then(Value::choice)
-                .unwrap_or_default()],
-        ),
-        Some(("icat", mut words)) => icat(&words.paths("FILE")),
-        Some(("show-key", words)) => show_key(words.has("kitty")),
-        Some(("record", words)) => {
-            return record(&dartel_record::record_arguments(words));
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("dartel: {error}");
+            ExitCode::FAILURE
         }
-        Some(("replay", words)) => replay(words),
-        Some(("clipboard", mut words)) => {
-            clipboard(matches!(words.subcommand(), Some(("copy", _))))
-        }
-        Some(("grep", words)) => return grep(words),
-        Some(("mux", words)) => mux(words),
-        Some(("find", mut words)) => return dartel_find::run(&words.raw()),
-        Some(("key", _)) => key(),
-        Some(("serve", words)) => match serve::action(words) {
-            Ok(action) => host(action),
-            Err(Refusal::Key(reason)) => Err(reason.to_string().into()),
-            Err(Refusal::Usage(text)) => {
-                eprint!("{text}");
-                return ExitCode::from(2);
-            }
-        },
-        Some((word, words)) => return remote::run(word, words),
-    })
+    }
 }

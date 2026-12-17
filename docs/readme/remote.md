@@ -11,7 +11,7 @@ $ dartel key
 EY9jo4s72BDXASIt8ZNa3CsqSdYIBemDLd2hlp5LpH4=
 ```
 
-The line is the form that a line of `authorized-keys.txt` on the host starts with, so the host adds it with `dartel serve allow` as it is. The command never prints the secret key. It takes no arguments, and any argument other than `--help` prints an error with the usage and exits with status 2. No running Dartel is needed.
+The line is the form that a line of `authorized-keys.txt` on the host starts with, so the host adds it with `dartel serve allow` as it is. The command never prints the secret key. It takes no arguments, and any argument other than `--help` prints the usage and exits with status 2. No running Dartel is needed.
 
 The key pair lives in `identity.key`, next to the kept settings in `$XDG_STATE_HOME/dartel`, or `~/.local/state/dartel` when the variable is unset. The file holds the secret key on its first line and the public key on its second, in base64. When the file is missing, `dartel key` makes a new key pair, creates the directory with mode `0700` when it is missing, writes the file with mode `0600`, and prints the new public key, so every later run prints the same key. Deleting the file makes a new key pair on the next run, and every host has to let in the new public key again.
 
@@ -66,6 +66,6 @@ While the active tab is a remote tab, the palette also offers Save This Host…,
 
 ## Exit status
 
-`dartel serve` and its forms exit with status 0 when the host started or already ran, stopped or was not running, when the key was added, and when the start at login was installed. They exit with status 1 and print one line on standard error when the host cannot start, such as for a port in use, with the reason, when the key is not a public key or is already authorized, when a file cannot be read or written, when `launchctl` or `systemctl` fails, or when the home directory is unknown. Wrong arguments print an error with the usage and exit with status 2.
+`dartel serve` and its forms exit with status 0 when the host started or already ran, stopped or was not running, when the key was added, and when the start at login was installed. They exit with status 1 and print one line on standard error when the host cannot start, such as for a port in use, with the reason, when the key is not a public key or is already authorized, when a file cannot be read or written, when `launchctl` or `systemctl` fails, or when the home directory is unknown. Wrong arguments print the usage and exit with status 2.
 
 `dartel key` exits with status 0 when it printed the key. It exits with status 1 and prints one line on standard error when the home directory is unknown, or when `identity.key` cannot be read, cannot be parsed, or cannot be written. A file that cannot be parsed is named with the line and the fault, as in `dartel: /home/user/.local/state/dartel/identity.key: line 1: the key is not base64`, and is left as it is.
