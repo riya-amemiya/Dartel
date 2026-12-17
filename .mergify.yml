@@ -31,6 +31,7 @@ merge_protections:
 queue_rules:
   - name: default
     merge_method: squash
+    batch_size: 20
     queue_conditions:
       - and: *ci_checks
     merge_conditions:

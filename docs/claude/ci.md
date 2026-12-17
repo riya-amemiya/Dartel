@@ -39,4 +39,6 @@
   into a pull request that conflicts with it and push that merge commit to the
   branch of the pull request when its strategies settle every conflicting
   file. It pushes nothing to a draft, a queued pull request, or a Dependabot
-  pull request.
+  pull request. `batch_size: 20` lets the queue test up to 20 queued pull
+  requests in one CI run, so a stack of pull requests up to that length is
+  tested in one batch.
