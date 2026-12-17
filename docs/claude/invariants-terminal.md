@@ -36,7 +36,9 @@
   adding one. That is why `Term::last_status` keeps an `Option<i32>`, which
   sorts after the table, and not an `Option<i64>`.
 - The NEON and SSE2 implementations of `scan::printable_run` return the same
-  value as the scalar one for every input.
+  value as the scalar one for every input. Both read each chunk of 16 bytes
+  as a little-endian `u128`, so the NEON one is built only on little-endian
+  aarch64, and big-endian aarch64 takes the scalar one.
 - `Term::ambiguous` is read once per `Term::write_chars` and `Term::write_char`
   call, which pick the instantiation of `write_run` or `write_one` for its
   value, so the setting costs two instructions per call. The `Wide` arm of
