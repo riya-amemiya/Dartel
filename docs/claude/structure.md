@@ -48,7 +48,7 @@ Dartel/
 │   │   │   │   │   ├── mod.rs    # Run of a subcommand and its output
 │   │   │   │   │   ├── connection.rs # Socket discovery and the exchange with the socket
 │   │   │   │   │   ├── help.rs   # Help of each subcommand
-│   │   │   │   │   └── parse.rs  # Argument parsing, connect through split_host of dartel-config, --help in the options
+│   │   │   │   │   └── parse.rs  # Tables of the subcommands for hc_internal::args, the checks after the parse, connect through split_host of dartel-config
 │   │   │   │   └── wire.rs       # Wire format of requests and replies
 │   │   │   └── tests/
 │   │   │       └── wire_test.rs
@@ -150,12 +150,13 @@ Dartel/
 │   │           │   ├── tabs.rs   # Tabs of a window, their order, labels, and states
 │   │           │   ├── view.rs   # Creation of a window, resize, zoom, focus
 │   │           │   └── windows.rs # App, its windows, the menu bar, the context menu of macOS, the settings window
+│   │           ├── arguments.rs  # DARTEL table of every subcommand for hc_internal::args, the exit status of a command line that does not fit the usage
 │   │           ├── clipboard.rs  # Clipboard and the primary selection of Linux through the platform commands, the thread that runs OSC 52 writes and queries and primary selection writes in order
 │   │           ├── control/      # Control socket
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   └── link.rs   # Listener and request threads, the lines of list
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log
-│   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, mux, key, and serve
+│   │           ├── help.rs       # Overview, the version line, the help of config, shell, icat, show-key, clipboard, key, and serve, and the help that the name of each subcommand chooses
 │           ├── hosting.rs    # Start and stop of the remote host from the window on the dartel-host thread, the outcome and its notice
 │   │           ├── input/        # Key event to byte sequence encoding
 │   │           │   ├── mod.rs    # Choice of the encoding, Meta of a key, escaped paths of dropped files

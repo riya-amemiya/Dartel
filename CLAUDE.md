@@ -186,13 +186,19 @@ it, so open the one whose work matches the change.
   of the remote host read from a line, a starter, or `serve.sock` in a
   scratch directory, the thread that hands it over, and its notice in both
   languages.
+  `arguments.rs` unit-tests the exit status of a command line that does not
+  fit the usage, and `help.rs` the help and the version that `--help` and
+  `--version` choose through the `DARTEL` table of `arguments.rs`, the usage
+  lines that start each help, and the commands of the overview.
   `skill.rs` unit-tests the path of the skill file under a
   home directory, the export into missing directories, over an existing
   file, and to a destination that cannot be created, the refusal of a
   missing or relative home directory, the front matter and the length of the
-  skill text, and that the text names every subcommand of `USAGE`.
-- `grep_test.rs` runs `dartel_grep::run` and `dartel_grep::search` against
-  scratch directories under the temporary directory and a `Vec<u8>` writer.
+  skill text, and that the text names every command of the `DARTEL` table and
+  every subcommand that its help shows.
+- `grep_test.rs` parses arguments through `dartel_grep::COMMAND` and runs
+  `dartel_grep::search` against scratch directories under the temporary
+  directory and a `Vec<u8>` writer.
   Only the test without a path searches the crate directory, the current
   directory of the test.
 - `server_test.rs` of `dartel-mux` runs `Server::run` on a thread with a

@@ -19,6 +19,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dartel_pty::{Pty, Size, user_shell};
 use dartel_tty::{Raw, Tty};
+use hc_internal::args::{self, Action, HYPHEN, Matches, REQUIRED, Spec, flag, opt, positional};
 
 pub use cast::{Cast, Header, decode, event_line, header_line, quote, seconds};
 pub use play::{Pace, pause, play};
@@ -28,7 +29,7 @@ pub use relay::{Inner, Outer, relay};
 pub const TICK: Duration = Duration::from_millis(100);
 const CAPTURED: [&str; 2] = ["SHELL", "TERM"];
 
-pub const RECORD_HELP: &str = r"Usage: dartel record FILE [COMMAND...]
+pub const RECORD_HELP: &str = r"Usage: dartel record <FILE> [COMMAND]...
 
 Run the shell named by SHELL, or COMMAND with its arguments, in a pseudo
 terminal of its own with the size of this terminal, and save what it prints to
@@ -44,15 +45,16 @@ FILE is in the asciicast v2 format of asciinema, so asciinema plays it too, and
 dartel replay plays it in a terminal. An existing FILE is never replaced.
 
 Options:
-  --help  Print this help, when it comes before FILE
+  --help  Print this help, when it comes before COMMAND
 
 Exit status:
   The exit status of the shell, or 128 plus the number of the signal that ended
   it. 1 when FILE exists, the command cannot start, or the terminal cannot be
-  opened, with one line on standard error.
+  opened, with one line on standard error, and when the command line does not
+  fit the usage, with the usage on standard error.
 ";
 
-pub const REPLAY_HELP: &str = r"Usage: dartel replay FILE [--speed N] [--idle SECONDS]
+pub const REPLAY_HELP: &str = r"Usage: dartel replay [OPTIONS] <FILE>
 
 Write the output of the recording FILE to standard output, and wait the
 recorded pause before each event. Only the output is written, and the size of
@@ -69,8 +71,9 @@ Options:
 
 Exit status:
   0  The recording was played
-  1  The file cannot be read, is not a recording, or an argument is wrong, with
-     one line on standard error
+  1  The file cannot be read or is not a recording, with one line on standard
+     error, or the command line does not fit the usage, such as a wrong N or
+     SECONDS, with the usage on standard error
 ";
 
 #[derive(Debug)]
@@ -143,56 +146,68 @@ pub fn command(words: &[OsString], shell: Option<OsString>) -> Command {
     }
 }
 
-fn number(option: &str, value: Option<&OsString>) -> Result<f64, Error> {
-    let value = value.ok_or_else(|| Error::Usage(format!("`--{option}` needs a value")))?;
-    value
-        .to_str()
-        .and_then(|text| text.parse::<f64>().ok())
-        .filter(|number| number.is_finite() && *number >= 0.0)
-        .ok_or_else(|| {
-            Error::Usage(format!(
-                "`{}` is not a value of --{option}",
-                value.to_string_lossy()
-            ))
-        })
-}
-
-pub fn replay_options(arguments: &[OsString]) -> Result<Option<Replay>, Error> {
-    let mut file = None;
-    let mut pace = Pace::default();
-    let mut rest = arguments.iter();
-    while let Some(argument) = rest.next() {
-        match argument.to_str() {
-            Some("--speed") => {
-                pace.speed = Some(number("speed", rest.next())?)
-                    .filter(|speed| *speed > 0.0)
-                    .ok_or_else(|| Error::Usage("the speed is not above zero".into()))?;
-            }
-            Some("--idle") => {
-                pace.idle = Some(Duration::from_secs_f64(number("idle", rest.next())?));
-            }
-            Some("--help") => return Ok(None),
-            Some(option) if option.starts_with("--") => {
-                return Err(Error::Usage(format!(
-                    "`{option}` is not an option of replay"
-                )));
-            }
-            _ if file.is_some() => {
-                return Err(Error::Usage("replay takes one file".into()));
-            }
-            _ => file = Some(PathBuf::from(argument)),
-        }
+fn speed(text: &str) -> Result<(), String> {
+    match text.parse::<f64>() {
+        Ok(speed) if speed.is_finite() && speed > 0.0 => Ok(()),
+        _ => Err("not a number above zero".to_owned()),
     }
-    Ok(Some(Replay {
-        file: file.ok_or_else(|| Error::Usage("replay needs a file".into()))?,
-        pace,
-    }))
 }
 
-pub fn replay(arguments: &[OsString], mut output: impl Write) -> Result<(), Error> {
-    let Some(options) = replay_options(arguments)? else {
-        return Ok(output.write_all(REPLAY_HELP.as_bytes())?);
-    };
+fn idle(text: &str) -> Result<(), String> {
+    match text.parse::<f64>() {
+        Ok(idle) if idle.is_finite() && idle >= 0.0 => Ok(()),
+        _ => Err("not a number of seconds from zero up".to_owned()),
+    }
+}
+
+static RECORD_SPECS: &[Spec] = &[
+    flag("help", "help").act(Action::Help),
+    positional("FILE", 1).bits(REQUIRED).kind(args::Kind::Path),
+    positional("COMMAND", 2)
+        .append()
+        .bits(HYPHEN)
+        .kind(args::Kind::Path),
+];
+
+pub static RECORD: args::Command =
+    args::Command::new("record", "Save what a shell prints to a file", RECORD_SPECS);
+
+static REPLAY_SPECS: &[Spec] = &[
+    opt("speed", "speed", "N")
+        .bits(HYPHEN)
+        .kind(args::Kind::Checked(speed)),
+    opt("idle", "idle", "SECONDS")
+        .bits(HYPHEN)
+        .kind(args::Kind::Checked(idle)),
+    flag("help", "help").act(Action::Help),
+    positional("FILE", 1).bits(REQUIRED).kind(args::Kind::Path),
+];
+
+pub static REPLAY: args::Command =
+    args::Command::new("replay", "Play a recording in the terminal", REPLAY_SPECS);
+
+#[must_use]
+pub fn record_arguments(mut matches: Matches) -> Vec<OsString> {
+    matches
+        .paths("FILE")
+        .into_iter()
+        .chain(matches.paths("COMMAND"))
+        .map(PathBuf::into_os_string)
+        .collect()
+}
+
+#[must_use]
+pub fn replaying(mut matches: Matches) -> Replay {
+    Replay {
+        file: matches.paths("FILE").into_iter().next().unwrap_or_default(),
+        pace: Pace {
+            speed: matches.parsed("speed").unwrap_or(Pace::default().speed),
+            idle: matches.parsed::<f64>("idle").map(Duration::from_secs_f64),
+        },
+    }
+}
+
+pub fn replay(options: &Replay, output: impl Write) -> Result<(), Error> {
     let recording = fs::read(&options.file)
         .map_err(Error::Io)
         .and_then(|bytes| read(&bytes))

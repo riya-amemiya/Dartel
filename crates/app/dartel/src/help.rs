@@ -1,4 +1,6 @@
-const DARTEL: &str = r#"Usage: dartel [COMMAND [ARGUMENTS...]]
+use dartel_control::remote;
+
+const DARTEL: &str = r#"Usage: dartel [COMMAND]
 
 Without a command, open the terminal window. With a command, do one job in the
 terminal that runs it, or drive the tabs of a running Dartel. Run
@@ -37,9 +39,10 @@ Options:
   --version  Print the version
 "#;
 
-const VERSION: &str = concat!("dartel ", env!("CARGO_PKG_VERSION"), "\n");
+pub const VERSION: &str = concat!("dartel ", env!("CARGO_PKG_VERSION"), "\n");
 
-const CONFIG: &str = r#"Usage: dartel config save [FILE]
+const CONFIG: &str = r#"Usage: dartel config <COMMAND>
+       dartel config save [FILE]
        dartel config load [FILE]
 
 save writes the settings in use to the TOML file FILE, with every key, and
@@ -81,12 +84,12 @@ Exit status:
      directory is unknown, with one line on standard error for each error
 "#;
 
-const SHELL: &str = r#"Usage: dartel shell zsh | bash | fish
+const SHELL: &str = r#"Usage: dartel shell <SHELL>
 
-Print the shell integration script for zsh, bash, or fish. The script makes
-the shell mark each prompt and command with OSC 133 and report its working
-directory with OSC 7, which the prompt shortcuts, Copy Output, Run Command
-Again, new tabs, and dartel wait rely on.
+Print the shell integration script for SHELL, which is zsh, bash, or fish. The
+script makes the shell mark each prompt and command with OSC 133 and report its
+working directory with OSC 7, which the prompt shortcuts, Copy Output, Run
+Command Again, new tabs, and dartel wait rely on.
 
 A shell that Dartel starts has DARTEL_BIN set, so this line in the startup file
 of the shell loads the script only inside Dartel:
@@ -112,7 +115,7 @@ Exit status:
   0  The script was printed
 "#;
 
-const ICAT: &str = r"Usage: dartel icat FILE...
+const ICAT: &str = r"Usage: dartel icat <FILE>...
 
 Show PNG, GIF, JPEG, and WebP files one below the other in the terminal that
 runs the command, with the kitty graphics protocol. The command reads no reply,
@@ -134,7 +137,7 @@ Exit status:
      error. The files before it were shown.
 ";
 
-const SHOW_KEY: &str = r"Usage: dartel show-key [--kitty]
+const SHOW_KEY: &str = r"Usage: dartel show-key [OPTIONS]
 
 Print the bytes that the terminal sends for each key press, one line for each
 read. A byte from ! to ~ is shown as it is, except the backslash, which is
@@ -152,7 +155,8 @@ Exit status:
   1  Standard input is not a terminal, with one line on standard error
 ";
 
-const CLIPBOARD: &str = r"Usage: dartel clipboard copy
+const CLIPBOARD: &str = r"Usage: dartel clipboard <COMMAND>
+       dartel clipboard copy
        dartel clipboard paste
 
 copy reads standard input to its end and puts it on the clipboard. paste writes
@@ -200,9 +204,10 @@ Exit status:
      unknown, with one line on standard error
 ";
 
-const SERVE: &str = r"Usage: dartel serve [--foreground]
-       dartel serve stop | install
-       dartel serve allow KEY [NAME]
+const SERVE: &str = r"Usage: dartel serve [OPTIONS] [COMMAND]
+       dartel serve stop
+       dartel serve allow <KEY> [NAME]
+       dartel serve install
 
 Host shells of this machine for the remote mode, so that a guest Dartel opens
 tabs on them with dartel connect. No running Dartel is needed.
@@ -239,59 +244,104 @@ Exit status:
   2  The arguments are wrong, with the usage on standard error
 ";
 
-pub fn text(words: &[&str]) -> Option<&'static str> {
-    match words {
-        ["--help", ..] => Some(DARTEL),
-        ["--version", ..] => Some(VERSION),
-        ["record", "--help", ..] => Some(dartel_record::RECORD_HELP),
-        [command, rest @ ..] if rest.contains(&"--help") => match *command {
-            "config" => Some(CONFIG),
-            "shell" => Some(SHELL),
-            "icat" => Some(ICAT),
-            "show-key" => Some(SHOW_KEY),
-            "clipboard" => Some(CLIPBOARD),
-            "mux" => Some(dartel_mux::HELP),
-            "key" => Some(KEY),
-            "serve" => Some(SERVE),
-            _ => None,
-        },
-        _ => None,
+pub fn text(name: &str) -> &'static str {
+    match name.split(' ').nth(1) {
+        None => DARTEL,
+        Some("config") => CONFIG,
+        Some("shell") => SHELL,
+        Some("icat") => ICAT,
+        Some("show-key") => SHOW_KEY,
+        Some("record") => dartel_record::RECORD_HELP,
+        Some("replay") => dartel_record::REPLAY_HELP,
+        Some("clipboard") => CLIPBOARD,
+        Some("grep") => dartel_grep::HELP,
+        Some("mux") => dartel_mux::HELP,
+        Some("key") => KEY,
+        Some("serve") => SERVE,
+        Some(word) => remote::help(word).unwrap_or(DARTEL),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+    use std::iter;
+
+    use hc_internal::args::help::{Paint, render};
+    use hc_internal::args::{self, Command, HIDE, HYPHEN, Matches, Stop};
+
     use super::*;
+    use crate::arguments;
+
+    fn parsed(words: &[&str]) -> Result<Matches, Stop> {
+        args::parse(
+            &arguments::DARTEL,
+            "dartel",
+            words.iter().map(OsString::from).collect(),
+        )
+    }
+
+    fn helped(words: &[&str]) -> Option<&'static str> {
+        match parsed(words) {
+            Err(Stop::Help { name, .. }) => Some(text(&name)),
+            _ => None,
+        }
+    }
+
+    fn versioned(words: &[&str]) -> bool {
+        matches!(parsed(words), Err(Stop::Version))
+    }
+
+    fn refused(words: &[&str]) -> bool {
+        matches!(parsed(words), Err(Stop::Error(_)))
+    }
+
+    fn usage(command: &Command, name: &str) -> String {
+        render(command, name, false, 0, Paint::new(false))
+            .lines()
+            .find_map(|line| line.strip_prefix("Usage: "))
+            .unwrap()
+            .to_owned()
+    }
 
     #[test]
     fn help_alone_or_first_prints_the_overview() {
-        assert_eq!(text(&["--help"]), Some(DARTEL));
-        assert_eq!(text(&["--help", "list"]), Some(DARTEL));
+        assert_eq!(helped(&["--help"]), Some(DARTEL));
+        assert_eq!(helped(&["--help", "list"]), Some(DARTEL));
     }
 
     #[test]
     fn version_alone_or_first_prints_the_version() {
-        assert_eq!(text(&["--version"]), Some(VERSION));
-        assert_eq!(text(&["--version", "list"]), Some(VERSION));
-        assert_eq!(text(&["--version", "--help"]), Some(VERSION));
+        assert!(versioned(&["--version"]));
+        assert!(versioned(&["--version", "list"]));
+        assert!(versioned(&["--version", "--help"]));
     }
 
     #[test]
     fn help_before_version_prints_the_overview() {
-        assert_eq!(text(&["--help", "--version"]), Some(DARTEL));
+        assert_eq!(helped(&["--help", "--version"]), Some(DARTEL));
     }
 
     #[test]
-    fn version_after_a_command_is_not_the_version_option() {
+    fn version_after_a_command_is_refused() {
         for words in [
             ["config", "--version"].as_slice(),
             &["shell", "zsh", "--version"],
             &["list", "--version"],
             &["grep", "--version"],
-            &["find", "--version"],
         ] {
-            assert_eq!(text(words), None);
+            assert!(refused(words), "{words:?}");
         }
+    }
+
+    #[test]
+    fn find_takes_every_word_after_it_as_it_is() {
+        let (word, mut words) = parsed(&["find", "--version", "-e", "rs"])
+            .ok()
+            .and_then(|mut matches| matches.subcommand())
+            .unwrap();
+        assert_eq!(word, "find");
+        assert_eq!(words.raw(), ["--version", "-e", "rs"]);
     }
 
     #[test]
@@ -308,50 +358,67 @@ mod tests {
             (&["shell", "zsh", "--help"], SHELL),
             (&["icat", "a.png", "--help"], ICAT),
             (&["show-key", "--kitty", "--help"], SHOW_KEY),
+            (&["record", "--help"], dartel_record::RECORD_HELP),
+            (&["replay", "--help"], dartel_record::REPLAY_HELP),
             (&["clipboard", "--help"], CLIPBOARD),
+            (&["grep", "--help"], dartel_grep::HELP),
             (&["mux", "--help"], dartel_mux::HELP),
             (&["mux", "attach", "work", "--help"], dartel_mux::HELP),
             (&["key", "--help"], KEY),
             (&["serve", "--help"], SERVE),
             (&["serve", "allow", "--help"], SERVE),
-            (&["record", "--help"], dartel_record::RECORD_HELP),
+            (&["list", "--help"], remote::help("list").unwrap()),
+            (&["send", "1", "--help"], remote::help("send").unwrap()),
         ] {
-            assert_eq!(text(words), Some(help));
+            assert_eq!(helped(words), Some(help), "{words:?}");
         }
     }
 
     #[test]
     fn help_after_the_file_of_record_is_part_of_the_command() {
-        assert_eq!(text(&["record", "demo.cast", "man", "--help"]), None);
+        assert!(parsed(&["record", "demo.cast", "man", "--help"]).is_ok());
     }
 
     #[test]
-    fn commands_that_parse_their_own_options_get_no_help_here() {
-        for command in ["grep", "find", "replay", "list", "send", "open"] {
-            assert_eq!(text(&[command, "--help"]), None);
+    fn every_help_starts_with_the_usage_lines_of_its_table() {
+        assert!(DARTEL.starts_with(&format!("Usage: {}\n", usage(&arguments::DARTEL, "dartel"))));
+        for command in arguments::DARTEL
+            .subcommands
+            .iter()
+            .filter(|command| !command.has(HYPHEN))
+        {
+            let name = format!("dartel {}", command.name);
+            let lines: Vec<String> = iter::once(usage(command, &name))
+                .chain(
+                    command
+                        .subcommands
+                        .iter()
+                        .filter(|sub| !sub.has(HIDE))
+                        .map(|sub| usage(sub, &format!("{name} {}", sub.name))),
+                )
+                .collect();
+            assert!(
+                text(&name).starts_with(&format!("Usage: {}\n", lines.join("\n       "))),
+                "{name}"
+            );
         }
     }
 
     #[test]
-    fn words_without_help_get_no_help() {
-        assert_eq!(text(&[]), None);
-        assert_eq!(text(&["shell", "zsh"]), None);
-    }
-
-    #[test]
-    fn every_help_starts_with_its_usage() {
-        for (help, usage) in [
-            (DARTEL, "Usage: dartel ["),
-            (CONFIG, "Usage: dartel config save "),
-            (SHELL, "Usage: dartel shell zsh "),
-            (ICAT, "Usage: dartel icat FILE"),
-            (SHOW_KEY, "Usage: dartel show-key ["),
-            (CLIPBOARD, "Usage: dartel clipboard copy\n"),
-            (dartel_mux::HELP, "Usage: dartel mux [new [NAME]]\n"),
-            (KEY, "Usage: dartel key\n"),
-            (SERVE, "Usage: dartel serve [--foreground]\n"),
-        ] {
-            assert!(help.starts_with(usage));
+    fn overview_lists_every_command_of_the_table_under_its_heading() {
+        for command in arguments::DARTEL.subcommands {
+            assert!(
+                DARTEL.contains(&format!("\n  {:<11}{}\n", command.name, command.about)),
+                "{}",
+                command.name
+            );
+        }
+        for heading in arguments::DARTEL
+            .subcommands
+            .iter()
+            .filter_map(|command| command.heading)
+        {
+            assert!(DARTEL.contains(&format!("\n{heading}:\n")), "{heading}");
         }
     }
 }
