@@ -35,3 +35,6 @@ queue_rules:
       - and: *ci_checks
     merge_conditions:
       - and: *ci_checks
+
+conflict_resolvers:
+  - auto: true

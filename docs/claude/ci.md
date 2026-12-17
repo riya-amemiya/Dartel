@@ -27,4 +27,8 @@
   review and enters the merge queue once the checks pass, as long as every
   commit is verified, authored by Dependabot or Mergify, and committed by
   `noreply@github.com`. A commit pushed by anyone else puts it back under the
-  review rule.
+  review rule. `conflict_resolvers` with `auto: true` has Mergify merge `main`
+  into a pull request that conflicts with it and push that merge commit to the
+  branch of the pull request when its strategies settle every conflicting
+  file. It pushes nothing to a draft, a queued pull request, or a Dependabot
+  pull request.
