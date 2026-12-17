@@ -353,9 +353,11 @@ it, so open the one whose work matches the change.
   by a force push when the branch needs one, and a second pull request with
   the same work is never opened beside one that is still open, because the
   one left behind is a leftover that nobody asked for. A pull request is
-  opened as soon as its change is written and, for a hot path, measured. CI
-  runs the tests, the lints, and the builds, so they are not run here first,
-  and a check that fails is repaired by a push to the same pull request.
+  opened as soon as its change is written and, for a hot path, measured.
+  Before a pull request is opened and before every push to it, `cargo fmt`
+  and `cargo clippy --workspace --all-targets -- -D warnings` run here. CI
+  runs the tests and the builds, so they are not run here first, and a check
+  that fails is repaired by a push to the same pull request.
   Nothing else is pushed to it that the maintainer did not order. A rule of
   this file binds this repository only and is never given as the reason for
   work in another repository. A check, a hook, or a setting that the
