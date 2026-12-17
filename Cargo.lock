@@ -383,6 +383,7 @@ name = "dartel-control"
 version = "1.0.0"
 dependencies = [
  "dartel-config",
+ "hc-internal",
 ]
 
 [[package]]

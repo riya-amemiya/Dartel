@@ -41,6 +41,7 @@ The file is in the asciicast v2 format of asciinema, so asciinema and the other 
 
 - `--speed N` divides every pause by `N`, which is a number above zero. `--speed 4` plays four times as fast.
 - `--idle SECONDS` cuts every pause longer than `SECONDS` to `SECONDS` before the speed divides it. `--idle 0` writes the whole output without pauses.
+- `--` ends the options, so a file whose name starts with `--` can follow it.
 - The command writes only `o` events. It leaves the size of the terminal as it is, writes nothing for `r`, `i`, and `m` events, skips events with a code it does not know, and ignores header keys it does not know, such as `title` and `idle_time_limit`.
 - Ctrl+C ends the command.
 - A file that is not a recording, or a damaged line, is refused before anything is played. The command prints the file, the line number, and the reason, such as `dartel: demo.cast: line 8: the line is not valid JSON`, and exits with status 1. A line is refused when it is not UTF-8 or not JSON, when the first line is not an object with `version` 2 and whole numbers from 0 to 65535 as `width` and `height`, when an event is not an array of a number of seconds that is not negative, a string, and a string, when its time is earlier than the time of the line before, and when the size of an `r` event is not columns, `x`, and lines.

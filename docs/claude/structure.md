@@ -43,14 +43,14 @@ Dartel/
 │   │   │   │       └── tables.rs # Tables that dotted keys and headers open
 │   │   │   └── tests/
 │   │   │       └── toml_test.rs
-│   │   ├── control/              # dartel-control, the protocol and the clients of the control socket, Unix only
+│   │   ├── control/              # dartel-control, the protocol and the clients of the control socket, depends on hc-internal, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Requests and replies
 │   │   │   │   ├── remote/       # list, read, send, open, wait, focus, close, title, and connect subcommands
 │   │   │   │   │   ├── mod.rs    # Run of a subcommand and its output
 │   │   │   │   │   ├── connection.rs # Socket discovery and the exchange with the socket
 │   │   │   │   │   ├── help.rs   # Help of each subcommand
-│   │   │   │   │   └── parse.rs  # Argument parsing, connect through split_host of dartel-config, --help in the options
+│   │   │   │   │   └── parse.rs  # Argument parsing on the Reader of hc_internal::args, connect through split_host of dartel-config, --help in the options
 │   │   │   │   └── wire.rs       # Wire format of requests and replies
 │   │   │   └── tests/
 │   │   │       └── wire_test.rs

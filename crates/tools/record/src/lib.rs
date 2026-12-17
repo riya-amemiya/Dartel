@@ -6,7 +6,7 @@ mod reader;
 mod relay;
 
 use std::env;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
@@ -18,6 +18,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dartel_pty::{Pty, Size, user_shell};
 use dartel_tty::{Raw, Tty};
+use hc_internal::args::{Reader, Token};
 
 pub use cast::{Cast, Header, decode, event_line, header_line, quote, seconds};
 pub use play::{Pace, pause, play};
@@ -64,6 +65,7 @@ Options:
                   --speed 4 plays four times as fast.
   --idle SECONDS  Cut every pause longer than SECONDS to SECONDS before the
                   speed divides it. --idle 0 writes the output without pauses.
+  --              End the options, so FILE can start with --
   --help          Print this help
 
 Exit status:
@@ -142,7 +144,7 @@ pub fn command(words: &[OsString], shell: Option<OsString>) -> Command {
     }
 }
 
-fn number(option: &str, value: Option<&OsString>) -> Result<f64, Error> {
+fn number(option: &str, value: Option<&OsStr>) -> Result<f64, Error> {
     let value = value.ok_or_else(|| Error::Usage(format!("`--{option}` needs a value")))?;
     value
         .to_str()
@@ -159,27 +161,37 @@ fn number(option: &str, value: Option<&OsString>) -> Result<f64, Error> {
 pub fn replay_options(arguments: &[OsString]) -> Result<Option<Replay>, Error> {
     let mut file = None;
     let mut pace = Pace::default();
-    let mut rest = arguments.iter();
-    while let Some(argument) = rest.next() {
-        match argument.to_str() {
-            Some("--speed") => {
-                pace.speed = Some(number("speed", rest.next())?)
-                    .filter(|speed| *speed > 0.0)
-                    .ok_or_else(|| Error::Usage("the speed is not above zero".into()))?;
-            }
-            Some("--idle") => {
-                pace.idle = Some(Duration::from_secs_f64(number("idle", rest.next())?));
-            }
-            Some("--help") => return Ok(None),
-            Some(option) if option.starts_with("--") => {
-                return Err(Error::Usage(format!(
-                    "`{option}` is not an option of replay"
-                )));
-            }
+    let mut reader = Reader::new(arguments);
+    while let Some(token) = reader.next() {
+        let word = reader.word().unwrap_or_default();
+        match token {
+            Ok(Token::Long(name)) => match (name, reader.attached()) {
+                ("speed", None) => {
+                    pace.speed = Some(number("speed", reader.value().as_deref())?)
+                        .filter(|speed| *speed > 0.0)
+                        .ok_or_else(|| Error::Usage("the speed is not above zero".into()))?;
+                }
+                ("idle", None) => {
+                    pace.idle = Some(Duration::from_secs_f64(number(
+                        "idle",
+                        reader.value().as_deref(),
+                    )?));
+                }
+                ("help", None) => return Ok(None),
+                _ => {
+                    return Err(Error::Usage(format!(
+                        "`{}` is not an option of replay",
+                        word.to_string_lossy()
+                    )));
+                }
+            },
             _ if file.is_some() => {
                 return Err(Error::Usage("replay takes one file".into()));
             }
-            _ => file = Some(PathBuf::from(argument)),
+            _ => {
+                reader.attached();
+                file = Some(PathBuf::from(word));
+            }
         }
     }
     Ok(Some(Replay {
