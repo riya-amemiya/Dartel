@@ -20,3 +20,12 @@ A right click over what a click would open adds Open Link and Copy Link to the [
 $ "$DARTEL_BIN" grep -i todo src
 src/main.rs:12:    // TODO: handle resize
 ```
+
+## dartel find
+
+`dartel find [OPTIONS] [PATTERN] [PATH...]` lists the entries under each path, or under the current directory, whose name matches a regular expression, with the command line of fd 10.4.2. It runs the file walker of `hfd` from happy-cracking and reads a command line the way `hfd` does, so [the guide of hfind](https://github.com/riya-amemiya/happy-cracking/blob/main/docs/readme/hfind.md) describes every option. It needs no running Dartel and works in any terminal. Without `-H` and `-I`, hidden entries and the paths that `.ignore`, `.fdignore`, and inside a Git repository `.gitignore` name are skipped. A pattern with an uppercase letter is case sensitive, and a directory is printed with a trailing `/`. A command line that holds a find primary such as `-name` or `-type` is read as find syntax instead, so `dartel find src -type f -name '*.rs'` works too, and `--` before a word searches for it as a pattern. `--hyperlink` makes each result an OSC 8 link to its file while the output is colored, so a click opens it. `--help` prints every option, and `--version` prints `dartel find` and the version of the `hc-find` package of happy-cracking. In fd syntax the exit status is 0 when the search finished, also without results, 1 after an error or when `-q` found nothing, and 2 when the options do not parse. Dartel puts no `dartel` command on `PATH`, so run it as `"$DARTEL_BIN" find` from a shell that Dartel started.
+
+```console
+$ "$DARTEL_BIN" find -e rs main src
+src/main.rs
+```

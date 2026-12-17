@@ -49,6 +49,7 @@ const USAGE: &str = "usage: dartel
        dartel mux [new [NAME]]
        dartel mux attach [NAME]
        dartel mux list | kill NAME
+       dartel find [OPTIONS] [PATTERN] [PATH...]
        dartel key
        dartel serve [--foreground]
        dartel serve stop | install
@@ -342,6 +343,7 @@ fn main() -> ExitCode {
         ["clipboard", "paste"] => clipboard(false),
         ["grep", ..] => return grep(&arguments[1..]),
         ["mux", rest @ ..] => return mux(rest),
+        ["find", ..] => return dartel_find::run(&arguments[1..]),
         ["key"] => key(),
         ["serve", rest @ ..] => return hosting(rest),
         [command, ..] if remote::COMMANDS.contains(command) => return remote::run(&arguments),

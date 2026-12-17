@@ -36,6 +36,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - `dartel clipboard copy` and `dartel clipboard paste` copy standard input to the clipboard and paste the clipboard to standard output through OSC 52, in any terminal that speaks it, also from a shell on another machine
 - `dartel grep` searches files recursively and links each match to its file, so a click opens it
 - `dartel mux` keeps shells running in sessions after the terminal closes, with windows and panes split side by side, and shows a session again in any terminal, also over ssh, with Ctrl+B as the prefix key
+- `dartel find` lists the files whose names match a pattern, with the command line of fd or the expressions of find
 - `dartel key` prints the public key of this machine for the remote mode, and creates the key pair on first use
 - `dartel serve` hosts the shells of this machine for the remote mode in the background until `dartel serve stop`, `dartel serve allow` lets in the public key of a guest, and `dartel serve install` starts the host at every login, and the command palette starts and stops the host too
 - `dartel --help` lists the subcommands, `--help` after a subcommand prints its arguments, options, and exit status, and `dartel --version` prints the version
@@ -75,7 +76,7 @@ On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-
 - [Shell integration](docs/readme/shell-integration.md) lists the OSC 133 and OSC 7 sequences and the startup lines for zsh, bash, and fish, and explains the completion of the `dartel` subcommands.
 - [Commands](docs/readme/commands.md) explains Copy Output, Filter Output, and Run Command Again.
 - [Control socket](docs/readme/control-socket.md) explains the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, `title`, and `connect` subcommands and the socket they use, and how `connect` opens a tab on a shell of another machine.
-- [Links](docs/readme/links.md) explains what a click on a link, a URL, or a path opens, and `dartel grep`, its options, output, and exit status.
+- [Links](docs/readme/links.md) explains what a click on a link, a URL, or a path opens, and `dartel grep` and `dartel find`, their options, output, and exit status.
 - [Keyboard](docs/readme/keyboard.md) covers the kitty keyboard protocol, the Option key, and Secure Keyboard Entry on macOS.
 - [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, the iTerm2 inline image protocol, and `dartel icat`.
 - [Recording](docs/readme/recording.md) explains `dartel record` and `dartel replay`, their options and exit status, and what the asciicast v2 file holds.

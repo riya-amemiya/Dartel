@@ -204,6 +204,10 @@ it, so open the one whose work matches the change.
   command and an opener of the terminal that the test chooses, so no test
   starts `dartel mux server` or calls `setsid`. `screen_test.rs` feeds what
   the painter writes into a `Term` and compares the cells.
+- `find_test.rs` runs `dartel_find::run` against scratch directories under
+  the temporary directory and checks the exit status alone, with `-q` or a
+  pattern that matches nothing, because `hc-internal` writes the results to
+  standard output.
 - `keys_test.rs` of `dartel-remote` passes scratch directories under the
   temporary directory to the functions of the key files, never the directory
   of the state file, and reads the modes of the files and directories they

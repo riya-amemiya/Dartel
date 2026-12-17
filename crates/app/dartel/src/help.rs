@@ -17,6 +17,7 @@ Commands:
   clipboard  Put standard input on the clipboard, or print the clipboard
   grep       Search files for lines that match a pattern
   mux        Run shells in sessions with windows and panes, shown in any terminal
+  find       List the files whose names match a pattern
   key        Print the public key of this machine for the remote mode
   serve      Host shells of this machine for the remote mode
 
@@ -287,6 +288,7 @@ mod tests {
             &["shell", "zsh", "--version"],
             &["list", "--version"],
             &["grep", "--version"],
+            &["find", "--version"],
         ] {
             assert_eq!(text(words), None);
         }
@@ -325,7 +327,7 @@ mod tests {
 
     #[test]
     fn commands_that_parse_their_own_options_get_no_help_here() {
-        for command in ["grep", "replay", "list", "send", "open"] {
+        for command in ["grep", "find", "replay", "list", "send", "open"] {
             assert_eq!(text(&[command, "--help"]), None);
         }
     }

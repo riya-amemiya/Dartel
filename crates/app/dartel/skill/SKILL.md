@@ -1,6 +1,6 @@
 ---
 name: dartel
-description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, type into them, open new tabs, wait for their commands, and focus, close, or name them. Also covers showing images, copying to the clipboard, searching files, recording a shell, and the settings and shell integration commands.
+description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, type into them, open new tabs, wait for their commands, and focus, close, or name them. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
 ---
 
 # Dartel
@@ -81,6 +81,14 @@ Both talk to the controlling terminal through OSC 52. `clipboard copy` puts its 
 ```
 
 Searches the files under each `PATH`, or under the current directory, for lines that match the regular expression `PATTERN`, and prints each match as `path:line:text`. Hidden files and the files that `.ignore` and, inside a Git repository, `.gitignore` name are skipped. `-i` ignores case, `-F` takes the pattern as a fixed string, and `--` ends the options. When standard output is a terminal, the path and line number of each match are an OSC 8 `file://` link that a click opens, and in a pipe the output is plain text. The order of files can change from one run to the next, and the lines of one file stay together. It exits with 0 for a match, 1 for none, and 2 for an error.
+
+### find
+
+```sh
+"$DARTEL_BIN" find [OPTIONS] [PATTERN] [PATH...]
+```
+
+Lists the entries under each `PATH`, or under the current directory, whose name matches the regular expression `PATTERN`, with the options of fd 10.4.2, such as `-e EXT` for an extension, `-t f` or `-t d` for files or directories, `-H` for hidden entries, `-I` to read no ignore file, and `-x COMMAND` to run a command for each result. Without `-H` and `-I`, hidden entries and the paths that `.ignore`, `.fdignore`, and, inside a Git repository, `.gitignore` name are skipped. A pattern with an uppercase letter is case sensitive, and a directory is printed with a trailing `/`. A command line that holds a find primary such as `-name` or `-type` is read as find syntax, as in `"$DARTEL_BIN" find src -type f -name '*.rs'`, and `--` before a word searches for it as a pattern. `--help` prints every option. In fd syntax it exits with 0 when the search finished, also without results, 1 after an error or when `-q` found nothing, and 2 when the options do not parse.
 
 ### key
 

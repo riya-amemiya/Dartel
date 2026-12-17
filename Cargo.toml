@@ -25,6 +25,7 @@ members = [
     "crates/terminal/vt",
     "crates/terminal/width",
     "crates/tools/clipboard",
+    "crates/tools/find",
     "crates/tools/grep",
     "crates/tools/mux",
     "crates/tools/record",
@@ -44,6 +45,7 @@ dartel-clipboard = { path = "crates/tools/clipboard" }
 dartel-color = { path = "crates/terminal/color" }
 dartel-config = { path = "crates/app/config" }
 dartel-control = { path = "crates/app/control" }
+dartel-find = { path = "crates/tools/find" }
 dartel-font = { path = "crates/app/font" }
 dartel-gif = { path = "crates/image/codec/gif" }
 dartel-grep = { path = "crates/tools/grep" }
@@ -68,7 +70,7 @@ dartel-tty = { path = "crates/tools/tty" }
 dartel-vt = { path = "crates/terminal/vt" }
 dartel-webp = { path = "crates/image/codec/webp" }
 dartel-width = { path = "crates/terminal/width" }
-hc-internal = "=1.7.0"
+hc-internal = "=1.8.0"
 memmap2 = "=0.9.12"
 muda = { version = "=0.22.2", default-features = false }
 rustix = { version = "=1.1.6", features = ["process", "pty", "stdio", "system", "termios"] }

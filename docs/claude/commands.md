@@ -129,6 +129,13 @@ cargo run -p dartel -- mux list
 cargo run -p dartel -- mux kill NAME
 ```
 
+List the files whose names match a pattern, with the command line of fd, or
+with find syntax when the line holds a find primary such as `-name`:
+
+```sh
+cargo run -p dartel -- find [OPTIONS] [PATTERN] [PATH...]
+```
+
 Print the public key of this machine for the remote mode, and create
 `identity.key` in the directory of the state file first when it is missing:
 
