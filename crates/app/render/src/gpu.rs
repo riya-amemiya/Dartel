@@ -47,6 +47,7 @@ pub struct Gpu {
     globals: wgpu::Buffer,
     instances: wgpu::Buffer,
     capacity: u64,
+    bytes: Vec<u8>,
     atlas: wgpu::Texture,
     pictures: HashMap<usize, Canvas>,
     frame: u64,
@@ -72,8 +73,15 @@ fn instance_buffer(device: &wgpu::Device, capacity: u64) -> wgpu::Buffer {
     })
 }
 
-fn bytes(quads: &[Quad]) -> &[u8] {
-    unsafe { std::slice::from_raw_parts(quads.as_ptr().cast::<u8>(), size_of_val(quads)) }
+fn quad_bytes(quad: &Quad) -> [[u8; 2]; 10] {
+    let Quad {
+        rect,
+        source,
+        color: [red, green, blue, alpha],
+    } = *quad;
+    let [a, b, c, d] = rect.map(i16::to_ne_bytes);
+    let [e, f, g, h] = source.map(u16::to_ne_bytes);
+    [a, b, c, d, e, f, g, h, [red, green], [blue, alpha]]
 }
 
 fn texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
@@ -277,6 +285,7 @@ impl Gpu {
         let gpu = Gpu {
             instances: instance_buffer(&device, INITIAL_CAPACITY),
             capacity: INITIAL_CAPACITY,
+            bytes: Vec::new(),
             bindings: bind(&device, &layout, &globals, &atlas),
             surface,
             device,
@@ -374,7 +383,10 @@ impl Gpu {
             self.capacity = (quads.len() as u64).next_power_of_two();
             self.instances = instance_buffer(&self.device, self.capacity);
         }
-        self.queue.write_buffer(&self.instances, 0, bytes(quads));
+        self.bytes.clear();
+        self.bytes
+            .extend(quads.iter().flat_map(quad_bytes).flatten());
+        self.queue.write_buffer(&self.instances, 0, &self.bytes);
         self.prepare_pictures(layers);
         let mut encoder = self
             .device
