@@ -22,6 +22,7 @@ sequenceDiagram
     Read->>Term: lock and run Parser advance
     Read->>Write: replies to queries
     Read->>UI: Signal Wake
+    UI->>UI: wait until no read arrived for 1 ms, at most 8 ms
     UI->>Term: lock, compose the scene, reset damage
     UI->>UI: draw
     Read->>Clip: OSC 52 write and query jobs, in that order
@@ -39,9 +40,12 @@ sequenceDiagram
 - `frame_waiting` is set by the UI thread while it waits for the lock. The
   reader thread yields while the flag is set, so a flood of output cannot
   starve a frame.
+- `fed` counts the reads that the reader thread has parsed. The UI thread
+  reads it to see whether output arrived since it last looked.
 - `wake_pending` collapses wake-ups. The reader thread sends `Signal::Wake`
   only when the flag was clear, and the UI thread clears it when it starts a
-  frame. A wake-up of the active tab only asks for a redraw, so when another
+  frame. A wake-up of the active tab only starts the wait below and draws
+  nothing by itself, so when another
   tab becomes active before that frame, `View::select` reads the tab that
   left the way `View::wake` reads a background tab. Without that read the
   flag would stay set and the tab would send no wake-up again.
@@ -85,9 +89,22 @@ middle click read with `clipboard::read` and `clipboard::read_primary` on
 the UI thread, because the text goes to the shell or the search prompt of
 that key or click.
 
+A program that redraws part of the screen without synchronized update mode,
+such as a progress bar that erases its lines and prints them again, often
+writes the erase and the new text with separate writes, and a frame drawn
+between two of them shows the erased lines. A wake-up of the active tab
+therefore puts a `Settle` in `View::quiet` instead of asking for a frame.
+`Settle` keeps the time of that wake-up, the value of `fed`, and a deadline
+1 ms later. At the deadline `View::rest` reads `fed` again: when it is
+unchanged, or 8 ms have passed since the wake-up, it clears `View::quiet`
+and asks for the frame, and otherwise it waits 1 ms more. Output that
+arrives in one piece is therefore drawn 1 ms after it was parsed, and a
+flood of output is drawn every 8 ms. A frame that anything else asks for,
+such as a key or a blink, is drawn at once and shows what was parsed so far.
+
 The UI thread sleeps in `ControlFlow::Wait`. It switches to
-`ControlFlow::WaitUntil` only while a cursor blink, a synchronized-update
-timeout, a notice, the next frame of a running animation on the screen, or the
+`ControlFlow::WaitUntil` only while the wait of a `Settle`, a cursor blink,
+a synchronized-update timeout, a notice, the next frame of a running animation on the screen, or the
 next scroll of a selecting drag past the text is pending. A frame is skipped
 while the application holds synchronized update mode, for at most 150 ms.
 
@@ -103,7 +120,7 @@ sleeps.
 
 A key press that is sent to the shell requests no frame by itself. The echo
 comes back through the reader thread, and its `Signal::Wake` draws the one
-frame that shows it. The key press requests a frame only when it changes
+frame that shows it, after the wait of its `Settle`. The key press requests a frame only when it changes
 something on the UI thread: it clears a selection, returns a scrolled view to
 the bottom, or restarts the blink while the cursor is hidden.
 

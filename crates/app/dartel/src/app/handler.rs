@@ -5,6 +5,7 @@ use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::window::WindowId;
 
+use super::draw::Settle;
 use super::{App, Grip, View};
 use crate::session::Signal;
 use crate::settings::Settings;
@@ -19,7 +20,8 @@ impl ApplicationHandler<Signal> for App {
                 if matches!(view.grip, Some(Grip::Waiting(due)) if due <= Instant::now()) {
                     view.grab();
                 }
-                if view.deadline().is_some() {
+                view.rest();
+                if view.deadline().is_some_and(|due| due <= Instant::now()) {
                     view.animation = None;
                     view.window.request_redraw();
                 }
@@ -115,7 +117,12 @@ impl ApplicationHandler<Signal> for App {
         event_loop.set_control_flow(
             self.views
                 .iter()
-                .filter_map(View::deadline)
+                .filter_map(|view| {
+                    view.deadline()
+                        .into_iter()
+                        .chain(view.quiet.as_ref().map(Settle::due))
+                        .min()
+                })
                 .chain(self.settings.as_ref().and_then(Settings::deadline))
                 .min()
                 .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),

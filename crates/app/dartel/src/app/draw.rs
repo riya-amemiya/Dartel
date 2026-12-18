@@ -10,8 +10,52 @@ use crate::words::words;
 
 const SYNC_TIMEOUT: Duration = Duration::from_millis(150);
 const NOTICE: Duration = Duration::from_secs(4);
+const SETTLE: Duration = Duration::from_millis(1);
+const SETTLE_LIMIT: Duration = Duration::from_millis(8);
+
+pub(super) struct Settle {
+    since: Instant,
+    due: Instant,
+    fed: u64,
+}
+
+impl Settle {
+    pub(super) fn new(now: Instant, fed: u64) -> Settle {
+        Settle {
+            since: now,
+            due: now + SETTLE,
+            fed,
+        }
+    }
+
+    pub(super) fn due(&self) -> Instant {
+        self.due
+    }
+
+    fn waits(&mut self, now: Instant, fed: u64) -> bool {
+        if now < self.due {
+            return true;
+        }
+        if fed == self.fed || now.duration_since(self.since) >= SETTLE_LIMIT {
+            return false;
+        }
+        self.fed = fed;
+        self.due = now + SETTLE;
+        true
+    }
+}
 
 impl View {
+    pub(super) fn rest(&mut self) {
+        let fed = self.tabs[self.active].session.fed();
+        if let Some(settle) = &mut self.quiet
+            && !settle.waits(Instant::now(), fed)
+        {
+            self.quiet = None;
+            self.window.request_redraw();
+        }
+    }
+
     pub(super) fn redraw(&mut self) {
         if self
             .notice
@@ -242,5 +286,41 @@ impl View {
                 .filter_map(|tab| tab.progress.map(|(_, since)| since + PROGRESS_TIMEOUT)),
         )
         .min()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use super::{SETTLE, SETTLE_LIMIT, Settle};
+
+    #[test]
+    fn frame_waits_until_the_pause_has_passed() {
+        let start = Instant::now();
+        let mut settle = Settle::new(start, 1);
+        assert!(settle.waits(start + SETTLE / 2, 1));
+    }
+
+    #[test]
+    fn frame_is_drawn_when_no_output_arrived_during_the_pause() {
+        let start = Instant::now();
+        let mut settle = Settle::new(start, 1);
+        assert!(!settle.waits(start + SETTLE, 1));
+    }
+
+    #[test]
+    fn frame_waits_one_more_pause_when_output_arrived_during_the_pause() {
+        let start = Instant::now();
+        let mut settle = Settle::new(start, 1);
+        assert!(settle.waits(start + SETTLE, 2));
+        assert_eq!(settle.due(), start + SETTLE * 2);
+    }
+
+    #[test]
+    fn frame_is_drawn_at_the_limit_while_output_keeps_arriving() {
+        let start = Instant::now();
+        let mut settle = Settle::new(start, 1);
+        assert!(!settle.waits(start + SETTLE_LIMIT, 2));
     }
 }
