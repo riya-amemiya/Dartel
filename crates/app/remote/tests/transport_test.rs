@@ -101,10 +101,10 @@ fn respond(stream: &mut TcpStream) -> Transport {
     noise.into_transport().unwrap()
 }
 
-fn send_verdict(stream: &mut TcpStream, state: &Transport, nonce: u64, verdict: u8) {
+fn send_verdict(stream: &mut TcpStream, state: &Transport, counter: u64, verdict: u8) {
     let mut message = [0; 17];
     let length = state
-        .write_message(nonce, &[verdict], &mut message)
+        .write_message(counter, &[verdict], &mut message)
         .unwrap();
     put(stream, &message[..length]);
 }
