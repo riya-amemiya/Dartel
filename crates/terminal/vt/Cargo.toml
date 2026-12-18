@@ -3,6 +3,8 @@ name = "dartel-vt"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+license.workspace = true
+description = "VT state machine of the Dartel terminal emulator"
 
 [dependencies]
 hc-internal.workspace = true

@@ -3,6 +3,8 @@ name = "dartel-width"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+license.workspace = true
+description = "Character cell widths for the Dartel terminal emulator"
 
 [lints]
 workspace = true

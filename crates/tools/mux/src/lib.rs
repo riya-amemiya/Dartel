@@ -8,6 +8,7 @@ pub mod screen;
 pub mod server;
 pub mod wire;
 
+use std::ffi::OsString;
 use std::fmt;
 use std::fs;
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
@@ -84,6 +85,7 @@ pub const VARIABLE: &str = "DARTEL_MUX";
 pub const SOCKET: &str = "mux.sock";
 pub const READY: &str = "ready";
 pub const NAME: usize = 255;
+pub const SCROLLBACK: usize = 10_000;
 
 const LINE: u64 = 4096;
 const COLS: u16 = 80;
@@ -177,6 +179,26 @@ pub fn parse(words: &[&str]) -> Result<Request, Error> {
         ["server"] => Ok(Request::Server),
         _ => Err(Error::Usage),
     }
+}
+
+#[must_use]
+pub fn directory(home: Option<OsString>, state_home: Option<OsString>) -> Option<PathBuf> {
+    state_home
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| {
+            home.filter(|home| !home.is_empty())
+                .map(|home| PathBuf::from(home).join(".local/state"))
+        })
+        .map(|base| base.join("dartel"))
+}
+
+#[must_use]
+pub fn alone(text: &str) -> String {
+    text.replace("dartel mux", "dartel-mux").replace(
+        "the number of lines of history that the\nscrollback setting names",
+        &format!("{SCROLLBACK} lines of history"),
+    )
 }
 
 #[must_use]

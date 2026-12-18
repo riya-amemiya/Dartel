@@ -3,6 +3,8 @@ name = "dartel-tty"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+license.workspace = true
+description = "The controlling terminal and its raw mode for the tools of the Dartel terminal emulator"
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true

@@ -3,6 +3,7 @@ name = "dartel-clipboard"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+publish = false
 
 [target.'cfg(unix)'.dependencies]
 dartel-base64.workspace = true

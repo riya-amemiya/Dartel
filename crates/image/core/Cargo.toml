@@ -3,6 +3,8 @@ name = "dartel-image"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+license.workspace = true
+description = "RGBA images, animation frames, and scaling for the Dartel terminal emulator"
 
 [lints]
 workspace = true

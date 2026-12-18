@@ -3,6 +3,7 @@ name = "dartel-toml"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+publish = false
 
 [lints]
 workspace = true

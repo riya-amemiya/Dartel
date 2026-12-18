@@ -3,6 +3,7 @@ name = "dartel-showkey"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+publish = false
 
 [target.'cfg(unix)'.dependencies]
 dartel-tty.workspace = true

@@ -3,6 +3,7 @@ name = "dartel-remote"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+publish = false
 
 [dependencies]
 dartel-base64.workspace = true

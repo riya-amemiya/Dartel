@@ -3,6 +3,8 @@ name = "dartel-pty"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+license.workspace = true
+description = "PTY allocation and shell spawn for the Dartel terminal emulator"
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
