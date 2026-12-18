@@ -70,8 +70,16 @@ impl View {
                 lines,
             });
         } else {
-            self.type_text(text);
+            self.pour(self.active, text);
         }
+    }
+
+    pub(super) fn pour(&mut self, index: usize, text: &str) {
+        self.settle_tab(index);
+        let session = &self.tabs[index].session;
+        session.term().reset_display();
+        send_text(session, text);
+        self.window.request_redraw();
     }
 
     pub(super) fn type_text(&self, text: &str) {

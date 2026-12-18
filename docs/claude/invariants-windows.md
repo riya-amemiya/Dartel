@@ -129,8 +129,9 @@
   `Ask::Paste` with the text and its line count in `View::ask` instead of
   sending text that `unsafe_lines` finds a control character other than `\t`
   in, unless the active tab has `Modes::BRACKETED_PASTE`. Enter sends the
-  text to that tab through `send_text`, which reads the mode again, and
-  Escape drops it. While `View::ask` holds `Ask::Paste`, `View::paste_text`
+  text to that tab through `View::pour`, whose `send_text` reads the mode
+  again, and Escape drops it. `View::pour` is the one place where a paste
+  reaches a tab, and it returns the view of that tab to the bottom first. While `View::ask` holds `Ask::Paste`, `View::paste_text`
   returns at its start, so a second paste never replaces the question and
   never reaches a tab before Enter or Escape. A new way to paste calls
   `View::paste_text`. `View::type_text` and

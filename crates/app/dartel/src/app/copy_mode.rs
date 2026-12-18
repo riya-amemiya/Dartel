@@ -297,7 +297,11 @@ impl CopyMode {
 
 impl View {
     pub(super) fn settle(&mut self) {
-        let tab = &mut self.tabs[self.active];
+        self.settle_tab(self.active);
+    }
+
+    pub(super) fn settle_tab(&mut self, index: usize) {
+        let tab = &mut self.tabs[index];
         if let Some(Mode::Copy(copy)) = &mut tab.mode {
             copy.hold(&mut tab.selection, &mut tab.session.term());
         }
