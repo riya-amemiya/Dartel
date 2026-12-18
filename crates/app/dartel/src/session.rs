@@ -48,6 +48,7 @@ struct Shared {
     foreground: Option<Foreground>,
     frame_waiting: AtomicBool,
     wake_pending: AtomicBool,
+    fed: AtomicU64,
     ended: AtomicBool,
     hold: AtomicU8,
     held: OnceLock<Exit>,
@@ -130,6 +131,7 @@ impl Shared {
             foreground,
             frame_waiting: AtomicBool::new(false),
             wake_pending: AtomicBool::new(false),
+            fed: AtomicU64::new(0),
             ended: AtomicBool::new(false),
             hold: AtomicU8::new(Hold::Never as u8),
             held: OnceLock::new(),
@@ -162,6 +164,7 @@ impl Shared {
                 term.take_clipboard_query(),
             )
         };
+        self.fed.fetch_add(1, Ordering::Release);
         if !reply.is_empty() {
             let _ = input.send(reply);
         }
@@ -540,6 +543,10 @@ impl Session {
         let term = lock(&self.shared.term);
         self.shared.frame_waiting.store(false, Ordering::Release);
         term
+    }
+
+    pub fn fed(&self) -> u64 {
+        self.shared.fed.load(Ordering::Acquire)
     }
 
     pub fn frame(&self) -> MutexGuard<'_, Term> {

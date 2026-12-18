@@ -50,6 +50,14 @@
   `cfg(not(target_os = "macos"))`, because macOS has none.
 - Every tab is resized with the window, and `Scene::invalidate` runs when the
   active tab changes, because `Scene` caches the rows of one `Term`.
+- A `Signal::Wake` of the active tab never asks for a frame directly.
+  `View::wake` puts a `Settle` in `View::quiet`, and `View::rest`, which
+  `new_events` runs when a timer is reached, asks for the frame once
+  `Session::fed` stayed the same for 1 ms or 8 ms have passed, so a redraw
+  that a program sends in several writes is shown in one frame.
+  `View::deadline` leaves `View::quiet` out, and `about_to_wait` adds it, so
+  `new_events` asks for a frame only for a view whose own deadline is due
+  and the timer of a `Settle` draws nothing early.
 - The blink of the cursor lives in `View`, because `Term` has no clock.
   `View::redraw` sets `View::blinking` only while the window has the focus
   and the cursor of the active tab is visible and blinking, and
@@ -121,8 +129,9 @@
   `Ask::Paste` with the text and its line count in `View::ask` instead of
   sending text that `unsafe_lines` finds a control character other than `\t`
   in, unless the active tab has `Modes::BRACKETED_PASTE`. Enter sends the
-  text to that tab through `send_text`, which reads the mode again, and
-  Escape drops it. While `View::ask` holds `Ask::Paste`, `View::paste_text`
+  text to that tab through `View::pour`, whose `send_text` reads the mode
+  again, and Escape drops it. `View::pour` is the one place where a paste
+  reaches a tab, and it returns the view of that tab to the bottom first. While `View::ask` holds `Ask::Paste`, `View::paste_text`
   returns at its start, so a second paste never replaces the question and
   never reaches a tab before Enter or Escape. A new way to paste calls
   `View::paste_text`. `View::type_text` and

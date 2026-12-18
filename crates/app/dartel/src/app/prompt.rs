@@ -6,7 +6,6 @@ use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
 use super::calls::named;
-use super::keyboard::send_text;
 use super::{Ask, Request, Transfer, View};
 use crate::reload;
 use crate::words::words;
@@ -102,7 +101,7 @@ impl View {
                 Some(Ask::Window) => self.close_tabs(),
                 Some(Ask::Paste { id, text, .. }) => {
                     if let Some(index) = self.position(id) {
-                        send_text(&self.tabs[index].session, &text);
+                        self.pour(index, &text);
                     }
                 }
                 #[cfg(target_os = "macos")]

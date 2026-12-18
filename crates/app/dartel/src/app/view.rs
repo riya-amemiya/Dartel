@@ -133,6 +133,7 @@ impl View {
             blinking: false,
             animation: None,
             drift: None,
+            quiet: None,
             grip: None,
             caret: None,
             clicks: None,

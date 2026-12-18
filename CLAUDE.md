@@ -158,7 +158,9 @@ it, so open the one whose work matches the change.
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
   paths, `app/selection.rs` the rows that a selecting drag past the text
   scrolls, `app/mouse.rs` the shape of the pointer over a link, the text,
-  and the parts of the tab bar, `app/tabs.rs` the tab that leaves the
+  and the parts of the tab bar, `app/draw.rs` the wait of a frame for output to
+  pause, which a pause without output and the limit end, `app/tabs.rs` the
+  tab that leaves the
   foreground when another is selected, the place where a new tab opens, and
   the order of the tabs after one moves, `app/copy_mode.rs` the
   keys of copy mode, the moves of its caret, the offset that shows the

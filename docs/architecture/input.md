@@ -129,7 +129,11 @@
 - When the application enabled bracketed paste, paste removes `ESC` from the
   text and wraps it in the markers. Otherwise it converts line breaks to
   carriage returns. `send_text` does both for one session, and
-  `View::type_text` calls it for the active tab.
+  `View::type_text` calls it for the active tab. A paste goes through
+  `View::pour`, which runs `View::settle_tab` for the tab, returns its view
+  to the bottom with `Term::reset_display`, calls `send_text`, and asks for a
+  frame, so text pasted while the view shows the scrollback is seen where
+  the shell puts it.
 - `View::paste_text` is the one function that every paste reaches: the Paste
   action, whether it comes from the shortcut, the menu bar, the context
   menu, or the command palette, reads the clipboard in `View::paste`, and the
@@ -145,10 +149,10 @@
   the session id of the tab, the text, and its number of lines, where
   `\r\n`, `\n`, and a lone `\r` each end a line and a line break at the end
   starts no new line. The banner shows the count, Enter sends the text to
-  the tab with that id through `send_text`, and Escape drops it, so a tab
+  the tab with that id through `View::pour`, and Escape drops it, so a tab
   switch in between never pastes into another tab. Text whose only control
   characters are tab characters, text without control characters, a tab
-  with bracketed paste, and the setting off go to `View::type_text` at once.
+  with bracketed paste, and the setting off go to `View::pour` at once.
   `dartel send`, Run Command Again, and a dropped file do not pass
   `View::paste_text` and never ask.
 - While the search prompt is open and neither the command palette nor a

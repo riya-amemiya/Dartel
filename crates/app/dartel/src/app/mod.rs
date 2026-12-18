@@ -39,6 +39,7 @@ use winit::window::WindowId;
 use winit::window::{CursorIcon, Window};
 
 use self::copy_mode::CopyMode;
+use self::draw::Settle;
 use crate::control::{Call, Control};
 use crate::hosting::Job;
 use crate::reload::Reload;
@@ -261,6 +262,7 @@ struct View {
     blinking: bool,
     animation: Option<Instant>,
     drift: Option<Instant>,
+    quiet: Option<Settle>,
     grip: Option<Grip>,
     caret: Option<(usize, usize)>,
     clicks: Option<(Instant, Point, u8)>,

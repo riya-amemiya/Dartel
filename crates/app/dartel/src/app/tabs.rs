@@ -10,6 +10,7 @@ use dartel_render::{Part, Scene, TabState};
 use dartel_term::{Modes, Progress, Term};
 use winit::dpi::PhysicalSize;
 
+use super::draw::Settle;
 use super::{Ask, Mode, PROGRESS_TIMEOUT, Tab, View};
 use crate::session::Session;
 use crate::words::{Words, words};
@@ -251,7 +252,9 @@ impl View {
 
     pub(super) fn wake(&mut self, index: usize) {
         if index == self.active {
-            self.window.request_redraw();
+            if self.quiet.is_none() {
+                self.quiet = Some(Settle::new(Instant::now(), self.tabs[index].session.fed()));
+            }
             return;
         }
         let tab = &mut self.tabs[index];
