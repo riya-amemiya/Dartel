@@ -331,25 +331,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "crossbeam-deque"
-version = "0.8.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a"
-dependencies = [
- "crossbeam-epoch",
- "crossbeam-utils",
-]
-
-[[package]]
-name = "crossbeam-epoch"
-version = "0.9.21"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
-dependencies = [
- "crossbeam-utils",
-]
-
-[[package]]
 name = "crossbeam-utils"
 version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -674,12 +655,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
-name = "either"
-version = "1.19.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
-
-[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -880,21 +855,21 @@ dependencies = [
 
 [[package]]
 name = "hc-args"
-version = "1.8.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06213e8eeffe879a403ed434760b31043af60125e03f3ee4f3d8e6afb9aa551b"
+checksum = "c5f0e7829ae65e955039fd61296f3054d71a1b98d4a7a42f1d5bc05cc34a4500"
 
 [[package]]
 name = "hc-charset"
-version = "1.8.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cd334cd7a5366038c0f5110ecf4848f7f0edc81a871698afe8966dd5f7839c96"
+checksum = "9e7bcb4f931c47a30ee32ccbccc052489c0f1937010768c4551cad62d43da38a"
 
 [[package]]
 name = "hc-find"
-version = "1.8.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6267fb65e6b9a4dd0532ff49396ceb895ead5b3f0107f9430fca65b96d75e217"
+checksum = "e6ac69344b9cfd763f9d80b71b3396639e0adf2d646f36bacf00964fc01a71c5"
 dependencies = [
  "hc-args",
  "hc-fs",
@@ -906,44 +881,49 @@ dependencies = [
 
 [[package]]
 name = "hc-fs"
-version = "1.8.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5a86416781a8a04b035eded221c8853ab6c3c67ec8aa658f75e674f21cca282"
+checksum = "dedfaf025f6e6b86cacc4ae1b9908bcdd4aa4dece6efca7c7425b9728add2af4"
 dependencies = [
+ "hc-memchr",
  "hc-re",
- "memchr",
- "unicode-normalization",
+ "hc-ucd",
 ]
 
 [[package]]
 name = "hc-gnu"
-version = "1.8.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dfdf750d9f5695074322cbad4a530c9d6e7a402c6f975c95fa8ddeac4ead1048"
+checksum = "cc526cab5e39f02eaa17fc32c6ebb836eb7afcf7f497a24887c730257cf4d144"
 dependencies = [
+ "hc-memchr",
  "hc-re",
- "memchr",
 ]
 
 [[package]]
 name = "hc-grep"
-version = "1.8.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70572e13a3d23f10b64f2897be364288bc79855886bde69abe4c4b7cc892744b"
+checksum = "a29aeba8788601599a4b74a3f5598e9b2c4f875879cc91eb85742ac762d38abf"
 dependencies = [
+ "hc-json",
+ "hc-memchr",
+ "hc-par",
  "hc-re",
- "memchr",
  "memmap2",
- "rayon",
- "serde",
- "serde_json",
 ]
 
 [[package]]
-name = "hc-internal"
-version = "1.8.0"
+name = "hc-inflate"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa6c42b7646b61eef614d1223e0c56599f22dd2362b6982ad62d8007e917ab67"
+checksum = "02031843d04a28417a5f9a6f5ac5fbf8f4c6635cd5f93b9887e3ad1ebe22ca0c"
+
+[[package]]
+name = "hc-internal"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4465f0700dd8e2fe4288b3bbad957892b9abfa9828838b6b6a883439f267547"
 dependencies = [
  "hc-args",
  "hc-charset",
@@ -951,55 +931,86 @@ dependencies = [
  "hc-fs",
  "hc-gnu",
  "hc-grep",
+ "hc-inflate",
+ "hc-json",
+ "hc-memchr",
  "hc-noise",
+ "hc-par",
  "hc-pcre",
  "hc-re",
  "hc-ucd",
+ "hc-url",
  "hc-walker",
 ]
 
 [[package]]
-name = "hc-noise"
-version = "1.8.0"
+name = "hc-json"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "92e653138dd6fca14cbc2065412ca628163d45a4efae5d742fc2c33a4b923174"
+checksum = "1056f05ecbc665b4abfa5884aa585961c283c51691c8718241af2b96ee6736d0"
+
+[[package]]
+name = "hc-memchr"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "81cddc83c1fa5b363a85ae4557f6002dbcb7dd5ca78b121a7236aa15cceb74f4"
+
+[[package]]
+name = "hc-noise"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fdf9ac6fd08eee97bb0ac51317a7feaeae0fbb82de0a9e5ab2006b06616915d1"
+
+[[package]]
+name = "hc-par"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1baa81778d80a9631fc1567d0ab9248fe423d6884ec02b2efe19d72b415a84fc"
 
 [[package]]
 name = "hc-pcre"
-version = "1.8.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "13c52fe107bf016f839470e5a517b861f9ddfa8af7ae331f8697c9a25b5bc7ff"
+checksum = "252cb8396a03ad0b5f30a141d0d4f63e4736edc9cce19caf9b2b27f7592e915f"
 dependencies = [
+ "hc-memchr",
  "hc-re",
  "hc-ucd",
- "memchr",
 ]
 
 [[package]]
 name = "hc-re"
-version = "1.8.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a460a158e88a7d8d2b8689e53c07244831d5f49b0da037da764f15d198b6aa1"
+checksum = "2e7f34472d9ac8c0fce16d879f07d7544519cfc12ba15674cfa90dce3858ef36"
 dependencies = [
+ "hc-memchr",
  "hc-ucd",
- "memchr",
 ]
 
 [[package]]
 name = "hc-ucd"
-version = "1.8.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d4500573ca5a47979a165ff71550584c3b5016712d127852352894e0f0897d7"
+checksum = "73b408796197ba63314311ba0384fc5a49afc6a9f1ba37f77f2e8d7c1b3566a3"
+
+[[package]]
+name = "hc-url"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d4ed46c192240b7e78f7ed29913e2dd970e03a6ae8a05617b35889c58590c4a3"
+dependencies = [
+ "hc-ucd",
+]
 
 [[package]]
 name = "hc-walker"
-version = "1.8.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "427c830f20da978c948a49022c97b7813a26dc4aa6b1161506b4ae3c1a6f1232"
+checksum = "d723b38fb9b7209a4e7c2b4eebb411b84d31399fe409be7b3313c76da98138ee"
 dependencies = [
+ "hc-memchr",
  "hc-re",
- "memchr",
- "rustix 1.1.6",
 ]
 
 [[package]]
@@ -1017,12 +1028,6 @@ dependencies = [
  "equivalent",
  "hashbrown 0.17.2",
 ]
-
-[[package]]
-name = "itoa"
-version = "1.0.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "jni"
@@ -1877,26 +1882,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rayon"
-version = "1.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d"
-dependencies = [
- "either",
- "rayon-core",
-]
-
-[[package]]
-name = "rayon-core"
-version = "1.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
-dependencies = [
- "crossbeam-deque",
- "crossbeam-utils",
-]
-
-[[package]]
 name = "redox_syscall"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2044,19 +2029,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "serde_json"
-version = "1.0.157"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
-dependencies = [
- "itoa",
- "memchr",
- "serde",
- "serde_core",
- "zmij",
 ]
 
 [[package]]
@@ -2251,12 +2223,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tinyvec"
-version = "1.13.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
-
-[[package]]
 name = "tokio"
 version = "1.54.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2322,15 +2288,6 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
-
-[[package]]
-name = "unicode-normalization"
-version = "0.1.26"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
-dependencies = [
- "tinyvec",
-]
 
 [[package]]
 name = "unicode-segmentation"
@@ -3071,9 +3028,3 @@ name = "zlib-rs"
 version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
-
-[[package]]
-name = "zmij"
-version = "1.0.23"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
