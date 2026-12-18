@@ -5,12 +5,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use snow::error::InitStage;
-use snow::{Builder, HandshakeState, StatelessTransportState};
+use hc_internal::noise::noise::{self, Handshake, Keypair, Role, Transport};
 
 use crate::keys::{Identity, PublicKey, SecretKey};
 
-pub const PATTERN: &str = "Noise_XX_25519_ChaChaPoly_BLAKE2s";
 pub const PROLOGUE: &[u8] = b"dartel-remote 1";
 pub const DEADLINE: Duration = Duration::from_secs(10);
 pub const ALIVE: Duration = Duration::from_secs(5);
@@ -30,7 +28,7 @@ const REFUSED: u8 = 0;
 #[derive(Debug)]
 pub enum Error {
     Io(io::Error),
-    Noise(snow::Error),
+    Noise(noise::Error),
     Timeout,
     Closed,
     Oversized(usize),
@@ -77,8 +75,8 @@ impl From<io::Error> for Error {
     }
 }
 
-impl From<snow::Error> for Error {
-    fn from(error: snow::Error) -> Error {
+impl From<noise::Error> for Error {
+    fn from(error: noise::Error) -> Error {
         Error::Noise(error)
     }
 }
@@ -92,18 +90,12 @@ impl From<Error> for io::Error {
     }
 }
 
-fn key(bytes: &[u8]) -> Result<[u8; KEY], Error> {
-    bytes
-        .try_into()
-        .map_err(|_| Error::Noise(InitStage::ValidateKeyLengths.into()))
-}
-
 impl Identity {
     pub fn generate() -> Result<Identity, Error> {
-        let pair = Builder::new(PATTERN.parse()?).generate_keypair()?;
+        let pair = Keypair::generate()?;
         Ok(Identity {
-            secret: SecretKey(key(&pair.private)?),
-            public: PublicKey(key(&pair.public)?),
+            secret: SecretKey(*pair.secret()),
+            public: PublicKey(*pair.public()),
         })
     }
 }
@@ -184,7 +176,7 @@ fn outgoing(stream: &mut TcpStream, message: &[u8], end: Instant) -> Result<(), 
     stream.write_all(message).map_err(interrupted)
 }
 
-fn send(stream: &mut TcpStream, noise: &mut HandshakeState, end: Instant) -> Result<(), Error> {
+fn send(stream: &mut TcpStream, noise: &mut Handshake, end: Instant) -> Result<(), Error> {
     let mut message = [0; 2 + SECOND];
     let length = noise.write_message(&[], &mut message[2..])?;
     outgoing(stream, framed(&mut message, length), end)
@@ -192,7 +184,7 @@ fn send(stream: &mut TcpStream, noise: &mut HandshakeState, end: Instant) -> Res
 
 fn receive(
     stream: &mut TcpStream,
-    noise: &mut HandshakeState,
+    noise: &mut Handshake,
     size: usize,
     end: Instant,
 ) -> Result<(), Error> {
@@ -204,25 +196,16 @@ fn receive(
     Ok(())
 }
 
-fn builder(secret: &SecretKey) -> Result<Builder<'_>, Error> {
-    Ok(Builder::new(PATTERN.parse()?)
-        .prologue(PROLOGUE)?
-        .local_private_key(&secret.0)?)
+fn handshake(role: Role, secret: &SecretKey) -> Result<Handshake, Error> {
+    Ok(Handshake::new(
+        role,
+        &Keypair::from_secret(secret.0),
+        Keypair::generate()?,
+        PROLOGUE,
+    ))
 }
 
-fn remote(state: &StatelessTransportState) -> Result<PublicKey, Error> {
-    state
-        .get_remote_static()
-        .and_then(|remote| remote.try_into().ok())
-        .map(PublicKey)
-        .ok_or(Error::Malformed)
-}
-
-fn verdict(
-    stream: &mut TcpStream,
-    state: &StatelessTransportState,
-    end: Instant,
-) -> Result<u8, Error> {
+fn verdict(stream: &mut TcpStream, state: &Transport, end: Instant) -> Result<u8, Error> {
     let mut message = [0; VERDICT];
     exact(stream, &mut message, end)?;
     let mut verdict = [0];
@@ -242,12 +225,12 @@ pub fn connect_within(
     deadline: Duration,
 ) -> Result<(Channel, PublicKey), Error> {
     let end = Instant::now() + deadline;
-    let mut noise = builder(&identity.secret)?.build_initiator()?;
+    let mut noise = handshake(Role::Initiator, &identity.secret)?;
     send(&mut stream, &mut noise, end)?;
     receive(&mut stream, &mut noise, SECOND, end)?;
     send(&mut stream, &mut noise, end)?;
-    let state = noise.into_stateless_transport_mode()?;
-    let host = remote(&state)?;
+    let state = noise.into_transport()?;
+    let host = PublicKey(*state.remote_static());
     match verdict(&mut stream, &state, end)? {
         ACCEPTED => Ok((Channel::open(stream, state, 0, 1)?, host)),
         REFUSED => Err(Error::Refused),
@@ -270,12 +253,12 @@ pub fn accept_within(
     deadline: Duration,
 ) -> Result<(Channel, PublicKey), Error> {
     let end = Instant::now() + deadline;
-    let mut noise = builder(&identity.secret)?.build_responder()?;
+    let mut noise = handshake(Role::Responder, &identity.secret)?;
     receive(&mut stream, &mut noise, FIRST, end)?;
     send(&mut stream, &mut noise, end)?;
     receive(&mut stream, &mut noise, THIRD, end)?;
-    let state = noise.into_stateless_transport_mode()?;
-    let guest = remote(&state)?;
+    let state = noise.into_transport()?;
+    let guest = PublicKey(*state.remote_static());
     let accepted = allowed(&guest);
     let mut message = [0; 2 + VERDICT];
     let length = state.write_message(
@@ -292,7 +275,7 @@ pub fn accept_within(
 }
 
 struct Shared {
-    state: StatelessTransportState,
+    state: Transport,
     broken: AtomicBool,
 }
 
@@ -340,7 +323,7 @@ pub struct Writer {
 impl Channel {
     fn open(
         stream: TcpStream,
-        state: StatelessTransportState,
+        state: Transport,
         sent: u64,
         received: u64,
     ) -> Result<Channel, Error> {

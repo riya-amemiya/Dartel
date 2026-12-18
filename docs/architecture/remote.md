@@ -11,10 +11,10 @@ The `dartel connect` tab on the guest is described under [Guest](#guest), the
 server library under [Server](#server), and the process that runs it under
 [dartel serve](#dartel-serve). The crate depends on `dartel-base64`, on
 `dartel-pty`, `dartel-term`, and `dartel-vt` for the sessions of the host, on
-`snow` 0.10.3, a Noise Protocol implementation built with BLAKE2s,
-ChaCha20-Poly1305, Curve25519, and the random numbers of the operating system,
-and on `rustix` for the user id that `launchctl` takes, and nothing else
-outside the workspace. It does not depend on the window or the GPU.
+`hc-internal` for `hc_internal::noise`, the BLAKE2s, ChaCha20-Poly1305,
+X25519, and Noise XX handshake code of happy-cracking, which reads its random
+numbers from `/dev/urandom`, and on `rustix` for the user id that `launchctl`
+takes, and nothing else outside the workspace. It does not depend on the window or the GPU.
 
 ## Frames
 
@@ -114,9 +114,9 @@ a line without its key and `Extra` for text after it.
 
 - `read_identity` returns `None` when the file is missing, and
   `write_identity` replaces it. `Identity::generate`, which sits in
-  `transport` so that `keys` stays free of `snow`, makes a new key pair with
-  `Builder::generate_keypair` of `snow` for the Noise parameters of the
-  transport, so the file can be created on first use.
+  `transport` so that `keys` stays free of the Noise code, makes a new X25519
+  key pair with `Keypair::generate` of `hc_internal::noise::noise`, so the
+  file can be created on first use.
 - `read_authorized` returns `Authorized`, empty for a missing file, and
   `Authorized::contains` checks a guest key. `authorize` appends a key with
   its comment, in which control characters become spaces, and refuses a key
@@ -176,8 +176,9 @@ run prints a key that is no longer in the file.
 ## Transport
 
 `transport` encrypts the connection between a guest and a host with the Noise
-Protocol through `snow`. The parameters are `Noise_XX_25519_ChaChaPoly_BLAKE2s`,
-in `transport::PATTERN`. The guest is the initiator and the host is the
+Protocol through the `Handshake` and `Transport` of `hc_internal::noise::noise`.
+The parameters are `Noise_XX_25519_ChaChaPoly_BLAKE2s`, the only ones that
+`Handshake` runs. The guest is the initiator and the host is the
 responder. Both sides mix the prologue `dartel-remote 1`, in
 `transport::PROLOGUE`, into the handshake, so a peer of another version of the
 protocol fails the handshake instead of misreading the frames.
@@ -230,9 +231,10 @@ nothing is allocated from a length that the peer sends.
 
 ### Nonces and the split halves
 
-After the handshake the channel holds the `StatelessTransportState` of `snow`
-behind an `Arc`, which keeps no nonce of its own, and the counters live in the
-halves. The verdict is the message of nonce 0 from the host to the guest, so
+After the handshake the channel holds the `Transport` of
+`hc_internal::noise::noise` behind an `Arc`, which keeps no nonce of its own
+and takes the nonce of each message as an argument, and the counters live in
+the halves. The verdict is the message of nonce 0 from the host to the guest, so
 the `Writer` of the host and the `Reader` of the guest start at 1, and the
 other direction starts at 0. `Channel::split` returns a `Reader`, which
 implements `std::io::Read`, and a `Writer`, which implements
@@ -284,7 +286,7 @@ the tests use with a short one.
 | `Decrypt` | a transport message fails to decrypt |
 | `Broken` | the channel failed before |
 | `Exhausted` | a nonce counter reached `u64::MAX` |
-| `Io` and `Noise` | any other failure of the socket or of `snow` |
+| `Io` and `Noise` | any other failure of the socket, of `/dev/urandom`, or of the Noise code |
 
 The `Reader` and the `Writer` return these errors inside a `std::io::Error` of
 kind `InvalidData`, which `frame::read` and `frame::write` pass on as

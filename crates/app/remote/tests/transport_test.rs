@@ -8,10 +8,9 @@ use std::time::Duration;
 use dartel_remote::frame::{self, Frame};
 use dartel_remote::keys::{Identity, PublicKey};
 use dartel_remote::transport::{
-    Channel, Error, MESSAGE, PATTERN, PLAIN, PROLOGUE, accept, accept_within, connect,
-    connect_within,
+    Channel, Error, MESSAGE, PLAIN, PROLOGUE, accept, accept_within, connect, connect_within,
 };
-use snow::{Builder, HandshakeState, TransportState};
+use hc_internal::noise::noise::{Handshake, Keypair, Role, Transport};
 
 const SHORT: Duration = Duration::from_millis(200);
 const HANDSHAKE_TO_GUEST: usize = 2 + 96 + 2 + 17;
@@ -57,21 +56,13 @@ fn failure(error: &io::Error) -> &Error {
         .unwrap()
 }
 
-fn noise(initiator: bool, prologue: &[u8]) -> HandshakeState {
-    let secret = Builder::new(PATTERN.parse().unwrap())
-        .generate_keypair()
-        .unwrap()
-        .private;
-    let builder = Builder::new(PATTERN.parse().unwrap())
-        .prologue(prologue)
-        .unwrap()
-        .local_private_key(&secret)
-        .unwrap();
-    if initiator {
-        builder.build_initiator().unwrap()
-    } else {
-        builder.build_responder().unwrap()
-    }
+fn noise(role: Role, prologue: &[u8]) -> Handshake {
+    Handshake::new(
+        role,
+        &Keypair::generate().unwrap(),
+        Keypair::generate().unwrap(),
+        prologue,
+    )
 }
 
 fn put(stream: &mut TcpStream, message: &[u8]) {
@@ -88,13 +79,13 @@ fn take(stream: &mut TcpStream) -> Vec<u8> {
     message
 }
 
-fn write_step(noise: &mut HandshakeState, stream: &mut TcpStream) {
+fn write_step(noise: &mut Handshake, stream: &mut TcpStream) {
     let mut message = vec![0; MESSAGE];
     let length = noise.write_message(&[], &mut message).unwrap();
     put(stream, &message[..length]);
 }
 
-fn read_step(noise: &mut HandshakeState, stream: &mut TcpStream) {
+fn read_step(noise: &mut Handshake, stream: &mut TcpStream) {
     noise.read_message(&take(stream), &mut []).unwrap();
 }
 
@@ -102,17 +93,19 @@ fn drain(mut stream: TcpStream) {
     let _ = stream.read_to_end(&mut Vec::new());
 }
 
-fn respond(stream: &mut TcpStream) -> TransportState {
-    let mut noise = noise(false, PROLOGUE);
+fn respond(stream: &mut TcpStream) -> Transport {
+    let mut noise = noise(Role::Responder, PROLOGUE);
     read_step(&mut noise, stream);
     write_step(&mut noise, stream);
     read_step(&mut noise, stream);
-    noise.into_transport_mode().unwrap()
+    noise.into_transport().unwrap()
 }
 
-fn send_verdict(stream: &mut TcpStream, state: &mut TransportState, verdict: u8) {
+fn send_verdict(stream: &mut TcpStream, state: &Transport, nonce: u64, verdict: u8) {
     let mut message = [0; 17];
-    let length = state.write_message(&[verdict], &mut message).unwrap();
+    let length = state
+        .write_message(nonce, &[verdict], &mut message)
+        .unwrap();
     put(stream, &message[..length]);
 }
 
@@ -283,7 +276,7 @@ fn refused_guest_gets_the_refusal_and_the_host_gets_its_key() {
 fn host_with_another_prologue_fails_the_handshake() {
     assert!(matches!(
         guest_against(|mut stream| {
-            let mut noise = noise(false, b"dartel-remote 2");
+            let mut noise = noise(Role::Responder, b"dartel-remote 2");
             read_step(&mut noise, &mut stream);
             write_step(&mut noise, &mut stream);
             drain(stream);
@@ -332,7 +325,7 @@ fn guest_that_closes_before_its_first_message_closes_the_handshake() {
 fn guest_that_closes_before_its_last_message_closes_the_handshake() {
     assert!(matches!(
         host_against(|mut stream| {
-            let mut noise = noise(true, PROLOGUE);
+            let mut noise = noise(Role::Initiator, PROLOGUE);
             write_step(&mut noise, &mut stream);
             read_step(&mut noise, &mut stream);
         }),
@@ -389,8 +382,8 @@ fn handshake_message_shorter_than_its_step_is_malformed() {
 fn verdict_other_than_accepted_or_refused_is_malformed() {
     assert!(matches!(
         guest_against(|mut stream| {
-            let mut state = respond(&mut stream);
-            send_verdict(&mut stream, &mut state, 2);
+            let state = respond(&mut stream);
+            send_verdict(&mut stream, &state, 0, 2);
             drain(stream);
         }),
         Err(Error::Malformed)
@@ -401,9 +394,8 @@ fn verdict_other_than_accepted_or_refused_is_malformed() {
 fn verdict_that_does_not_decrypt_is_unverified() {
     assert!(matches!(
         guest_against(|mut stream| {
-            let mut state = respond(&mut stream);
-            state.write_message(&[1], &mut [0; 17]).unwrap();
-            send_verdict(&mut stream, &mut state, 1);
+            let state = respond(&mut stream);
+            send_verdict(&mut stream, &state, 1, 1);
             drain(stream);
         }),
         Err(Error::Unverified)

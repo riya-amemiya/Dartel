@@ -64,7 +64,7 @@ cargo build --release -p dartel
 ./target/release/dartel
 ```
 
-On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-copy` and `wl-paste` or `xclip`.
+On Linux, Dartel needs an x86-64-v3 CPU, one with AVX2, and a Vulkan or OpenGL ES driver, and copy and paste use `wl-copy` and `wl-paste` or `xclip`.
 
 ## Documentation
 

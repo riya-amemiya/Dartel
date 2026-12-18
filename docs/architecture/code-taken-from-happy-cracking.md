@@ -1,8 +1,8 @@
 # Code taken from happy-cracking
 
 `hc-internal` is the search foundation of happy-cracking, published as a
-crate. `dartel-vt`, `dartel-search`, `dartel-grep`, `dartel-find`, and
-`dartel-font` depend on it for these items.
+crate. `dartel-vt`, `dartel-search`, `dartel-grep`, `dartel-find`,
+`dartel-font`, and `dartel-remote` depend on it for these items.
 
 | `hc-internal` item | Dartel use |
 | --- | --- |
@@ -19,6 +19,7 @@ crate. `dartel-vt`, `dartel-search`, `dartel-grep`, `dartel-find`, and
 | `encoding::decode_all` with `MACINTOSH` | Family and PostScript names in Mac Roman, read by `sfnt.rs` of `dartel-font` |
 | `ucd::grapheme_break` and `ucd::general_category` | Cluster boundaries and the characters that shaping ignores, in `cluster.rs` of `dartel-font` |
 | `ucd::decompose` and `ucd::compose` | Decomposed and composed forms of a cluster that `cluster.rs` of `dartel-font` maps to glyphs |
+| `noise::noise::Handshake`, `Transport`, and `Keypair` | Noise XX handshake, transport encryption, and key pairs of `transport.rs` in `dartel-remote` |
 
 `decode` and the `memmem` path that `RegexMatcher` takes under smart case with
 an uppercase letter came from Dartel. Both were faster than what `hc-internal`
