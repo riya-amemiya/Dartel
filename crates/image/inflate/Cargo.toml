@@ -3,6 +3,8 @@ name = "dartel-inflate"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+license.workspace = true
+description = "Deflate and zlib decoding with an output limit for the Dartel terminal emulator"
 
 [lints]
 workspace = true

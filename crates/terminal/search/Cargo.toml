@@ -3,6 +3,8 @@ name = "dartel-search"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+license.workspace = true
+description = "Literal and regex search over a byte buffer for the Dartel terminal emulator"
 
 [dependencies]
 hc-internal.workspace = true

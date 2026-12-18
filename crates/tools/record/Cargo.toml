@@ -3,6 +3,7 @@ name = "dartel-record"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+publish = false
 
 [target.'cfg(unix)'.dependencies]
 dartel-pty.workspace = true

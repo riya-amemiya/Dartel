@@ -3,6 +3,7 @@ name = "dartel-config"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+publish = false
 
 [dependencies]
 dartel-color.workspace = true

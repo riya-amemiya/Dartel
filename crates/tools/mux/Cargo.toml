@@ -3,6 +3,9 @@ name = "dartel-mux"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+license.workspace = true
+description = "Terminal multiplexer that keeps shells in sessions of a background server and shows a session with windows and split panes in any terminal"
+readme = "../../../docs/readme/mux.md"
 
 [target.'cfg(unix)'.dependencies]
 dartel-base64.workspace = true

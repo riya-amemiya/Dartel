@@ -35,7 +35,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - `dartel record` saves what a shell prints to an asciicast v2 file, and `dartel replay` plays it back with its pauses, faster or with long pauses cut
 - `dartel clipboard copy` and `dartel clipboard paste` copy standard input to the clipboard and paste the clipboard to standard output through OSC 52, in any terminal that speaks it, also from a shell on another machine
 - `dartel grep` searches files recursively and links each match to its file, so a click opens it
-- `dartel mux` keeps shells running in sessions after the terminal closes, with windows and panes split side by side, and shows a session again in any terminal, also over ssh, with Ctrl+B as the prefix key
+- `dartel mux` keeps shells running in sessions after the terminal closes, with windows and panes split side by side, and shows a session again in any terminal, also over ssh, with Ctrl+B as the prefix key, and `cargo install dartel-mux` installs it alone as `dartel-mux` on a machine without Dartel
 - `dartel find` lists the files whose names match a pattern, with the command line of fd or the expressions of find
 - `dartel key` prints the public key of this machine for the remote mode, and creates the key pair on first use
 - `dartel serve` hosts the shells of this machine for the remote mode in the background until `dartel serve stop`, `dartel serve allow` lets in the public key of a guest, and `dartel serve install` starts the host at every login, and the command palette starts and stops the host too

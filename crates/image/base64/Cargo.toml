@@ -3,6 +3,8 @@ name = "dartel-base64"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+license.workspace = true
+description = "Base64 decoding and encoding for the Dartel terminal emulator"
 
 [lints]
 workspace = true

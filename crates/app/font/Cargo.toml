@@ -3,6 +3,7 @@ name = "dartel-font"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+publish = false
 
 [dependencies]
 dartel-png.workspace = true

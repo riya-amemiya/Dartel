@@ -3,6 +3,8 @@ name = "dartel-jpeg"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+license.workspace = true
+description = "JPEG decoding into RGBA pixels for the Dartel terminal emulator"
 
 [dependencies]
 dartel-image.workspace = true

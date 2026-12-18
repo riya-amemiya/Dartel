@@ -3,6 +3,8 @@ name = "dartel-color"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+license.workspace = true
+description = "Colors and the xterm 256-color palette of the Dartel terminal emulator"
 
 [lints]
 workspace = true

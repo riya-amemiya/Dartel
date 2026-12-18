@@ -12,6 +12,20 @@ shows a session, on `dartel-width` for the status line, on `dartel-base64` for
 OSC 52, and on `rustix` for `setsid`, and nothing else. It does not depend on
 the window or the GPU, and no Dartel window takes part.
 
+The crate also builds the `dartel-mux` command from `main.rs`, which
+`cargo install dartel-mux` installs from crates.io on a machine without
+Dartel. It calls the same `run` as the `mux` subcommand of the `dartel`
+crate with three differences. `directory` resolves the directory of the
+socket from `HOME` and `XDG_STATE_HOME` by the rule of `Locations::resolve`
+of `dartel-config`, because the command does not depend on `dartel-config`.
+For the same reason it reads no state file and gives every pane the
+`SCROLLBACK` of 10000 lines, the default of the `scrollback` setting. It
+starts the server as `dartel-mux server`, and passes no executable in
+`Place`, so `DARTEL_BIN` is unset in its shells. `alone` rewrites the help,
+the usage, and the errors for the name `dartel-mux`. Both commands listen
+on and connect to the same `mux.sock`, so either shows the sessions of the
+other.
+
 ## Processes and the socket
 
 The first `dartel mux new` finds no socket and starts `dartel mux server` with

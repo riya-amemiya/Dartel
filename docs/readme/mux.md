@@ -9,6 +9,31 @@ dartel mux list
 dartel mux kill NAME
 ```
 
+## Without Dartel
+
+The multiplexer is also the `dartel-mux` crate on crates.io, for a machine
+without Dartel, such as a server reached over ssh. It runs on macOS and
+Linux.
+
+```sh
+cargo install dartel-mux
+dartel-mux [new [NAME]]
+dartel-mux attach [NAME]
+dartel-mux list
+dartel-mux kill NAME
+```
+
+`dartel-mux` takes the same arguments as `dartel mux`, and everything below
+holds for it with three differences.
+
+- It reads no settings of Dartel, so a pane keeps 10000 lines of history.
+- `DARTEL_BIN` is unset in its shells, because no Dartel executable starts
+  them.
+- Its messages start with `dartel-mux:`.
+
+Both commands use the same socket, so a session that one of them started
+shows in the other.
+
 ## Sessions
 
 `dartel mux` and `dartel mux new` start a session and show it in the terminal that runs the command. `dartel mux new work` names the session `work`, and a session without a name takes the lowest number that no session has, such as `0`. A name has at most 255 bytes and no control characters, and a name that a session already has is refused.

@@ -368,6 +368,7 @@ Dartel/
 │       ├── mux/                  # dartel-mux, the mux subcommand, depends on dartel-base64, dartel-pty, dartel-term, dartel-tty, dartel-vt, and dartel-width, Unix only
 │       │   ├── src/
 │       │   │   ├── lib.rs        # Help, arguments, errors, the socket in the directory of the state file, the probe and the start of the server, list and kill, and the session that a terminal shows
+│       │   │   ├── main.rs       # The dartel-mux command of cargo install dartel-mux, with the state directory from the environment, a fixed scrollback, and its own name in the help and the errors
 │       │   │   ├── client.rs     # Raw mode and the alternate screen of the terminal that shows a session, the thread that sends keys and size changes, the screen writes, and the end
 │       │   │   ├── keys.rs       # Ctrl+B and the next key as a command, kitty Ctrl+B, bracketed paste, and the keys of scroll mode
 │       │   │   ├── layout.rs     # Tree of panes split side by side or top and bottom, their areas and borders, and the pane across a border
@@ -417,6 +418,7 @@ Dartel/
         ├── bench.yml         # Transport timings of dartel-remote on macOS when the benchmark label is put on a pull request
         ├── codeql.yml        # CodeQL for Rust and workflow files
         ├── pr-body.yml       # Removes the attribution lines from the body of a pull request
+        ├── publish.yml       # Uploads dartel-mux and the 15 crates it depends on to crates.io on a version tag
         ├── release.yml       # Release notes and packaged builds on a version tag
         └── static-check.yml  # Build, test, format check, clippy
 ```

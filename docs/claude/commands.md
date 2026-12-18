@@ -145,6 +145,20 @@ cargo run -p dartel -- mux list
 cargo run -p dartel -- mux kill NAME
 ```
 
+Run the `dartel-mux` command that `cargo install dartel-mux` installs, which
+takes the same arguments without the word `mux`:
+
+```sh
+cargo run -p dartel-mux -- [new [NAME]]
+cargo run -p dartel-mux -- list
+```
+
+Check what `publish.yml` would upload to crates.io, without uploading:
+
+```sh
+cargo publish --workspace --locked --dry-run
+```
+
 List the files whose names match a pattern, with the command line of fd, or
 with find syntax when the line holds a find primary such as `-name`:
 

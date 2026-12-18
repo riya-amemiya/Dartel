@@ -3,6 +3,8 @@ name = "dartel-term"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+license.workspace = true
+description = "Terminal state of the Dartel terminal emulator: screen, scrollback, styles, modes, and images"
 
 [dependencies]
 dartel-base64.workspace = true

@@ -1,7 +1,7 @@
 #![cfg(unix)]
 
 use std::env;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -14,7 +14,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use dartel_mux::server::{Server, Settings};
-use dartel_mux::{Error, NAME, Place, Request};
+use dartel_mux::{Error, HELP, NAME, Place, Request, SCROLLBACK, alone, directory};
 use dartel_tty::Tty;
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 
@@ -240,4 +240,41 @@ fn errors_say_what_failed() {
         Error::Name.to_string(),
         format!("a session name has at most {NAME} bytes and no control characters")
     );
+}
+
+#[test]
+fn absolute_state_home_holds_the_directory() {
+    assert_eq!(
+        directory(
+            Some(OsString::from("/home/u")),
+            Some(OsString::from("/state"))
+        ),
+        Some(PathBuf::from("/state/dartel"))
+    );
+}
+
+#[test]
+fn relative_state_home_falls_back_to_the_home_directory() {
+    assert_eq!(
+        directory(
+            Some(OsString::from("/home/u")),
+            Some(OsString::from("state"))
+        ),
+        Some(PathBuf::from("/home/u/.local/state/dartel"))
+    );
+}
+
+#[test]
+fn directory_is_unknown_without_a_home_directory() {
+    assert_eq!(directory(Some(OsString::new()), None), None);
+    assert_eq!(directory(None, None), None);
+}
+
+#[test]
+fn alone_names_the_command_and_the_fixed_history() {
+    let help = alone(HELP);
+    assert!(help.starts_with("Usage: dartel-mux [new [NAME]]\n"));
+    assert!(!help.contains("dartel mux"));
+    assert!(!help.contains("scrollback setting"));
+    assert!(help.contains(&format!("A pane keeps {SCROLLBACK} lines of history.")));
 }

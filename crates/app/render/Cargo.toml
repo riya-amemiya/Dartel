@@ -3,6 +3,7 @@ name = "dartel-render"
 edition.workspace = true
 version.workspace = true
 repository.workspace = true
+publish = false
 
 [dependencies]
 dartel-font.workspace = true

@@ -65,6 +65,18 @@ it, so open the one whose work matches the change.
   that talk to the terminal they run in. `dartel-image` is `crates/image/core`,
   the binary is `crates/app/dartel`, and the decoder of an image format sits
   one level deeper, as `dartel-png` in `crates/image/codec/png`.
+- `dartel-mux` and the 15 crates it depends on are published to crates.io,
+  so that `cargo install dartel-mux` works without Dartel: `dartel-base64`,
+  `dartel-color`, `dartel-gif`, `dartel-image`, `dartel-inflate`,
+  `dartel-jpeg`, `dartel-png`, `dartel-pty`, `dartel-search`, `dartel-sixel`,
+  `dartel-term`, `dartel-tty`, `dartel-vt`, `dartel-webp`, and
+  `dartel-width`. Each of the 16 has `license.workspace = true` and a
+  `description`, and each of the 15 has `version = "=X.Y.Z"` next to its
+  `path` in `[workspace.dependencies]`, which a version change updates
+  together with `[workspace.package]`. Every other crate has
+  `publish = false`. A published crate depends on no crate with
+  `publish = false`, so a new dependency of one of the 16 on a workspace
+  crate publishes that crate too.
 - Express platform differences with `cfg`, and keep the macOS and Linux
   variants of a constant or function next to each other.
 - `unsafe` appears in six files: `scan/neon.rs` and `scan/sse2.rs` in
@@ -206,7 +218,9 @@ it, so open the one whose work matches the change.
   `dartel_mux::run` with a `Tty` on the slave side of a pseudo terminal that
   it opens with `rustix`, types from the master side, and passes a start
   command and an opener of the terminal that the test chooses, so no test
-  starts `dartel mux server` or calls `setsid`. `screen_test.rs` feeds what
+  starts `dartel mux server` or calls `setsid`. It also checks the directory
+  that `directory` resolves from a home directory and a state home, and the
+  help that `alone` rewrites for the `dartel-mux` command. `screen_test.rs` feeds what
   the painter writes into a `Term` and compares the cells.
 - `find_test.rs` runs `dartel_find::run` against scratch directories under
   the temporary directory and checks the exit status alone, with `-q` or a
