@@ -70,8 +70,9 @@ it, so open the one whose work matches the change.
   `dartel-color`, `dartel-gif`, `dartel-image`, `dartel-inflate`,
   `dartel-jpeg`, `dartel-png`, `dartel-pty`, `dartel-search`, `dartel-sixel`,
   `dartel-term`, `dartel-tty`, `dartel-vt`, `dartel-webp`, and
-  `dartel-width`. Each of the 16 has `license.workspace = true` and a
-  `description`, and each of the 15 has `version = "=X.Y.Z"` next to its
+  `dartel-width`. Each of the 16 has `license.workspace = true`, a
+  `description`, and a `README.md` in its directory, which Cargo packages as
+  its readme on crates.io, and each of the 15 has `version = "=X.Y.Z"` next to its
   `path` in `[workspace.dependencies]`, which a version change updates
   together with `[workspace.package]`. Every other crate has
   `publish = false`. A published crate depends on no crate with

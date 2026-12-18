@@ -1,0 +1,57 @@
+# dartel-mux
+
+A terminal multiplexer that keeps shells running in sessions of a background
+server after the terminal that shows them closes, puts several windows in a
+session and several panes side by side in a window, and shows a session in any
+terminal, such as one over ssh. It is the `dartel mux` subcommand of
+[Dartel](https://github.com/riya-amemiya/Dartel), a terminal emulator written in Rust, as a command of its
+own, so it needs no Dartel. It runs on macOS and Linux.
+
+## Install
+
+```sh
+cargo install dartel-mux
+```
+
+## Usage
+
+```sh
+dartel-mux [new [NAME]]
+dartel-mux attach [NAME]
+dartel-mux list
+dartel-mux kill NAME
+```
+
+`dartel-mux` and `dartel-mux new` start a session and show it in this
+terminal. The first session starts the server, which holds every session of
+the user and ends with the last one. `attach` shows a session again, `list`
+prints every session, and `kill` ends a session and hangs up every shell in
+it. A session shows in one terminal at a time.
+
+Every key goes to the shell in the active pane, except Ctrl+B, which runs a
+command with the next key:
+
+| Keys after Ctrl+B | Command |
+| --- | --- |
+| `d` | Detach this terminal and leave the session running |
+| `c` | Open a window |
+| `n`, `p` | Show the next or the previous window |
+| `0` to `9` | Show the window of that number |
+| `%` | Split the pane side by side |
+| `"` | Split the pane top and bottom |
+| `o` | Move to the next pane |
+| Arrows | Move to the pane in that direction |
+| `x` | Hang up the shell in the pane, which closes the pane |
+| `[` | Scroll the history of the pane |
+| Ctrl+B | Send Ctrl+B to the shell |
+
+A pane keeps 10000 lines of history. The socket of the server is `mux.sock`
+in `$XDG_STATE_HOME/dartel`, or in `~/.local/state/dartel` when the variable
+is unset, the same socket as `dartel mux`, so either command shows the
+sessions of the other. `dartel-mux --help` prints the whole help, and
+[Terminal multiplexer](https://github.com/riya-amemiya/Dartel/blob/main/docs/readme/mux.md) describes the
+sessions, the keys, the screen, and the shells in full.
+
+## License
+
+MIT, as in the [license of Dartel](https://github.com/riya-amemiya/Dartel/blob/main/LICENSE).
