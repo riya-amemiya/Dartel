@@ -328,7 +328,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "dartel"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-clipboard",
  "dartel-config",
@@ -354,11 +354,11 @@ dependencies = [
 
 [[package]]
 name = "dartel-base64"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "dartel-clipboard"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-base64",
  "dartel-tty",
@@ -368,11 +368,11 @@ dependencies = [
 
 [[package]]
 name = "dartel-color"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "dartel-config"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-color",
  "dartel-toml",
@@ -380,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "dartel-control"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-config",
  "hc-internal",
@@ -388,14 +388,14 @@ dependencies = [
 
 [[package]]
 name = "dartel-find"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hc-internal",
 ]
 
 [[package]]
 name = "dartel-font"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-png",
  "dartel-width",
@@ -405,21 +405,21 @@ dependencies = [
 
 [[package]]
 name = "dartel-gif"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-image",
 ]
 
 [[package]]
 name = "dartel-grep"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hc-internal",
 ]
 
 [[package]]
 name = "dartel-icat"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-base64",
  "dartel-gif",
@@ -433,22 +433,22 @@ dependencies = [
 
 [[package]]
 name = "dartel-image"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "dartel-jpeg"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-image",
 ]
 
 [[package]]
 name = "dartel-keys"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "dartel-mux"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-base64",
  "dartel-pty",
@@ -461,14 +461,14 @@ dependencies = [
 
 [[package]]
 name = "dartel-palette"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-config",
 ]
 
 [[package]]
 name = "dartel-png"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-image",
  "hc-internal",
@@ -476,14 +476,14 @@ dependencies = [
 
 [[package]]
 name = "dartel-pty"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "rustix 1.1.6",
 ]
 
 [[package]]
 name = "dartel-record"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-pty",
  "dartel-tty",
@@ -493,7 +493,7 @@ dependencies = [
 
 [[package]]
 name = "dartel-remote"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-base64",
  "dartel-pty",
@@ -505,7 +505,7 @@ dependencies = [
 
 [[package]]
 name = "dartel-render"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-font",
  "dartel-term",
@@ -517,14 +517,14 @@ dependencies = [
 
 [[package]]
 name = "dartel-search"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hc-internal",
 ]
 
 [[package]]
 name = "dartel-showkey"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-tty",
  "rustix 1.1.6",
@@ -532,14 +532,14 @@ dependencies = [
 
 [[package]]
 name = "dartel-sixel"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-image",
 ]
 
 [[package]]
 name = "dartel-term"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-base64",
  "dartel-color",
@@ -557,32 +557,32 @@ dependencies = [
 
 [[package]]
 name = "dartel-toml"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "dartel-tty"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "rustix 1.1.6",
 ]
 
 [[package]]
 name = "dartel-vt"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hc-internal",
 ]
 
 [[package]]
 name = "dartel-webp"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dartel-image",
 ]
 
 [[package]]
 name = "dartel-width"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "dispatch"
