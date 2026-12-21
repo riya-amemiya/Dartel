@@ -511,3 +511,11 @@ fn snapshot_makes_the_receiver_send_no_reply() {
     assert_eq!(copy.take_clipboard(), None);
     assert_eq!(copy.take_clipboard_query(), None);
 }
+
+#[test]
+fn snapshot_reproduces_short_rows_of_the_scrollback() {
+    let source = fed(2, 10, "a\r\n\x1b[41mbc\x1b[0m\r\n\r\nlast");
+    let copy = copied(&source);
+    assert_eq!(copy.grid().history(), 2);
+    assert_eq!(rows(&copy), rows(&source));
+}
