@@ -48,8 +48,21 @@
   the primary selection through `View::paste_text`, the path of the Paste
   shortcut, and swallows its release. Keep the primary selection code under
   `cfg(not(target_os = "macos"))`, because macOS has none.
-- Every tab is resized with the window, and `Scene::invalidate` runs when the
-  active tab changes, because `Scene` caches the rows of one `Term`.
+- `View::resize`, which `WindowEvent::Resized` and `View::rescale` call, only
+  keeps the size in `View::resized` and asks for a frame, and
+  `View::reshape` at the start of `View::redraw` applies the last one, so
+  the surface, the layout, and the grid change at most once per frame
+  however many sizes arrive in between. `View::size` stays the size of the
+  last frame until then, because the hit tests of the tab bar read the
+  layout of that frame with it.
+- `View::arrange` resizes only the active tab. `View::fit` resizes a tab
+  when the size that `View::fitting` gives differs from `Tab::fit`, the size
+  its `Term` and PTY last got, and `View::select` calls it before
+  `View::find`, so a background tab is reflowed, gets its `SIGWINCH`, and
+  is searched again only when it is shown. `Tab::fit` starts as the size the
+  session was spawned or connected with, so a new tab is not resized twice.
+  `Scene::invalidate` runs when the active tab changes, because `Scene`
+  caches the rows of one `Term`.
 - A `Signal::Wake` of the active tab never asks for a frame directly.
   `View::wake` puts a `Settle` in `View::quiet`, and `View::rest`, which
   `new_events` runs when a timer is reached, asks for the frame once
