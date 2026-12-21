@@ -9,7 +9,7 @@ mod rows;
 mod tabs;
 mod text;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -158,7 +158,6 @@ pub struct Scene {
     popup: Option<[i32; 4]>,
     popup_rows: Vec<(usize, [i32; 2])>,
     stale: bool,
-    colored: HashSet<[u16; 2]>,
     selection: Rgb,
     ink: Option<Rgb>,
 }
@@ -214,7 +213,6 @@ impl Scene {
             popup: None,
             popup_rows: Vec::new(),
             stale: true,
-            colored: HashSet::new(),
             selection: SELECTION,
             ink: None,
         })

@@ -12,8 +12,8 @@ flowchart TD
     rebuild --> cached{"Glyph in the cache"}
     cached -- yes --> frame["Concatenate backgrounds, glyphs, pictures, and overlays"]
     cached -- no --> drawn{"Box drawing, block element, or Powerline arrow"}
-    drawn -- yes --> mask["Draw a mask of one cell and keep it for the atlas"]
-    drawn -- no --> raster["Rasterize the color layers, color bitmap, or outline and keep it for the atlas"]
+    drawn -- yes --> mask["Draw a mask of one cell and keep it for the mask atlas"]
+    drawn -- no --> raster["Rasterize the color layers or color bitmap for the color atlas, or the outline or mask bitmap for the mask atlas"]
     mask --> ligatures{"Font with ligatures"}
     raster --> ligatures
     ligatures -- yes --> shape["Shape the runs of those lines and swap in the ligature glyphs"]
@@ -22,7 +22,7 @@ flowchart TD
     sequences -- yes --> unite["Shape the emoji sequences of those lines and swap in the joined glyphs"]
     sequences -- no --> frame
     unite --> frame
-    frame --> upload["Upload the kept glyphs to the atlas"]
+    frame --> upload["Upload the kept glyphs to the mask atlas and the color atlas"]
     upload --> buffer["Write the instance buffer"]
     buffer --> draw["One instanced draw call per layer"]
 ```
@@ -46,9 +46,9 @@ flowchart TD
   color, `Scene::ink_selection` recolors the copies of the glyph quads in
   `Scene::quads` whose center falls in a selected cell, after they are
   appended, so the cached quads of the rows keep their colors and an
-  unselected frame pays one check. It skips a quad whose atlas origin is in
-  `Scene::colored`, which `Scene::store` fills with every color glyph, and a
-  cell hidden with `SGR 8`. The selected row of the command palette and the
+  unselected frame pays one check. It skips a color glyph, a textured quad
+  without `MASK` in the x of its texture rectangle, and a cell hidden with
+  `SGR 8`. The selected row of the command palette and the
   highlighted row of the context menu use the same two colors.
 - Overlays are appended after the cached quads on every frame. They are search
   matches, the scroll position bar, the cursor, the banner at the bottom,
@@ -82,7 +82,7 @@ flowchart TD
   one textured quad of a disc, colored with palette color 4, 3, or 1, or for
   `Exited` with the color of the title of an inactive tab, and centered in
   the close area at the right end of the tab. `Scene::dot` rasterizes the disc once into the
-  atlas with a diameter of three eighths of the cell height, and
+  mask atlas with a diameter of three eighths of the cell height, and
   `Scene::forget_glyphs` drops it with the glyphs. The title stops at the
   close area, so neither the dot nor the close button covers it.
 - `Overlay::hover` carries the part of the bar under the pointer. The tab
@@ -92,7 +92,7 @@ flowchart TD
   and draws the cross in the foreground. The new tab button draws a plus of
   two solid quads in the dimmed foreground of an inactive tab, and on hover
   in the foreground over the same rounded square tinted from the bar. `Scene::cross` and `Scene::pad`
-  rasterize the cross and the square once into the atlas, and
+  rasterize the cross and the square once into the mask atlas, and
   `Scene::forget_glyphs` drops them. The cross and the plus are half the cell
   height and the square fifteen sixteenths of it. Their lines are `weight`
   thick, the cell height divided by 16 and rounded, at least the stroke of
@@ -109,8 +109,9 @@ flowchart TD
 - `Scene` keeps the picture quads of each line beside its background and glyph
   quads. A frame appends them after the glyphs, ordered by serial number, and
   lists the quads as layers: the text, one layer for each run of quads that
-  share a `Picture`, and the overlays. `Gpu::draw` binds the atlas or the
-  texture of the picture for each layer and draws its range of instances. A
+  share a `Picture`, and the overlays. `Gpu::draw` binds the color atlas or
+  the texture of the picture for each layer, with the mask atlas beside it,
+  and draws its range of instances. A
   frame without quads, such as a cleared screen with a hidden cursor, only
   clears the surface, because wgpu panics on an empty vertex buffer slice.
 - `Gpu` creates the texture of a `Picture` when a frame first uses it. The key
@@ -123,20 +124,32 @@ flowchart TD
   entry keeps the old allocation, so the new `Picture` cannot take its
   address before the entry is dropped.
 - The texture rectangle of a quad has an origin and a size, and a size of zero
-  marks a solid quad. A tile placed at another cell size is drawn scaled, from
-  the nearest texel.
-- The glyph atlas is one 2048 by 2048 RGBA texture filled shelf by shelf.
-  The `Atlas` of `Scene` picks the place of a new glyph and keeps its pixels
-  until `Scene::flush` uploads them, so `Scene::compose` takes no `Gpu`, and the
-  upload runs after the UI thread has released the `Term`. When the atlas is
-  full, the glyph cache and the kept pixels are dropped and the visible lines
-  are rasterized again.
+  marks a solid quad. `MASK`, the top bit of the x of the origin, marks a
+  quad that the shader reads from the mask atlas, and the shader multiplies
+  the color of the quad by the coverage of that texel. A textured quad
+  without it reads the color atlas or the picture of its layer. A tile placed
+  at another cell size is drawn scaled, from the nearest texel.
+- Glyphs live in two atlases of 2048 by 2048 texels filled shelf by shelf.
+  The mask atlas is an `R8Unorm` texture of 4 MiB and holds every glyph that
+  is only coverage, the outlines of the fonts, their mask bitmaps, the drawn
+  box and block characters, the underline patterns, and the buttons of the
+  tab bar, at one byte per pixel. `dartel-font` hands such a `Raster` over
+  with one byte per pixel too. The color atlas is an `Rgba8Unorm` texture
+  that holds the premultiplied pixels of color glyphs. `Gpu` starts it as
+  one texel and creates it at its full size of 16 MiB when the first color
+  glyph is uploaded, so a window of plain text keeps 4 MiB of glyphs on the
+  device. The `Atlas` of `Scene` picks the place of a new glyph in one of
+  them and keeps its pixels until `Scene::flush` uploads them, so
+  `Scene::compose` takes no `Gpu`, and the upload runs after the UI thread
+  has released the `Term`. When either atlas is full, the glyph cache and
+  the kept pixels of both are dropped and the visible lines are rasterized
+  again.
 - `cargo bench -p dartel-render --bench compose` times `Scene::compose`
   without a window. It fills a `Term` with generated lines and measures a
   frame that rebuilds every line, a frame after one new line, and a frame
   after no change.
 - Straight and double underlines are solid quads. Curly, dotted, and dashed
-  underlines are masks one cell wide that `Scene` draws into the atlas on
+  underlines are masks one cell wide that `Scene` draws into the mask atlas on
   first use, one per pattern, and every underlined cell gets one textured quad
   tinted with the underline color. The curly mask holds one period of a
   cosine wave and the dotted and dashed masks repeat a whole number of times,
@@ -147,7 +160,7 @@ flowchart TD
 - Box drawing characters from U+2500 to U+257F, block elements from U+2580
   to U+259F, and the Powerline arrows from U+E0B0 to U+E0B3 are not taken
   from the font. When such a character is first rasterized, `Scene` draws a
-  mask the size of one cell into the atlas and caches it as a glyph whose
+  mask the size of one cell into the mask atlas and caches it as a glyph whose
   left edge, top, and advance put it on the top left corner of the cell. From
   then on it goes through the glyph cache and `Scene::compose_row` like any
   other glyph, so the check costs nothing per cell. The masks come from a pure

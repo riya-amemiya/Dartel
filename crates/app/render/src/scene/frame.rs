@@ -5,7 +5,7 @@ use dartel_term::{Attrs, CursorShape, Picture, Rgb, Selection, Span, Term};
 
 use super::paint::{centering, look, solid, textured};
 use super::{Label, Overlay, Row, Scene};
-use crate::gpu::{Layer, Quad};
+use crate::gpu::{Layer, MASK, Quad};
 
 const MATCH_ALPHA: u8 = 90;
 const LINK_ALPHA: u8 = 72;
@@ -272,8 +272,7 @@ impl Scene {
                         && !cells.get(column).is_some_and(|cell| {
                             term.style(cell.style()).attrs.contains(Attrs::HIDDEN)
                         })
-                }) && !(quad.source[2] > 0
-                    && self.colored.contains(&[quad.source[0], quad.source[1]]))
+                }) && !(quad.source[2] > 0 && quad.source[0] & MASK == 0)
                 {
                     quad.color = [ink.r, ink.g, ink.b, quad.color[3]];
                 }
