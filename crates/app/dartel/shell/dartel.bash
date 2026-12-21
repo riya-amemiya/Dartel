@@ -8,7 +8,8 @@ __dartel_precmd() {
     __dartel_directory=$PWD
     __dartel_location
   fi
-  printf '\e]133;A\a'
+  [[ $PS1 == *'\e]133;B\a'* ]] || PS1+='\[\e]133;B\a\]'
+  printf '\e]133;A;cl=m\a'
 }
 
 __dartel_location() {

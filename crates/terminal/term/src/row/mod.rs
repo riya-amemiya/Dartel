@@ -9,6 +9,7 @@ const MAX_MARKS: usize = 8;
 pub(super) const PROMPT: u8 = 1;
 pub(super) const OUTPUT: u8 = 1 << 1;
 pub(super) const FAILED: u8 = 1 << 2;
+pub(super) const INPUT: u8 = 1 << 3;
 
 #[derive(Clone, Debug, Default)]
 struct Extras {
@@ -206,6 +207,11 @@ impl Row {
     #[must_use]
     pub fn is_failed(&self) -> bool {
         self.tags & FAILED != 0
+    }
+
+    #[inline]
+    pub(super) fn is_input(&self) -> bool {
+        self.tags & INPUT != 0
     }
 
     #[inline]
