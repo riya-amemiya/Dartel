@@ -106,7 +106,7 @@ Dartel/
 │   │   │       └── typeset.rs    # Faces, line height, advances, and glyphs of the two families of the settings window
 │   │   ├── render/               # dartel-render, the GPU renderer
 │   │   │   ├── benches/
-│   │   │   │   └── compose.rs    # Time of one Scene::compose call over generated screens
+│   │   │   │   └── compose.rs    # Time of one Scene::compose call over generated screens, and the bytes it writes
 │   │   │   └── src/
 │   │   │       ├── lib.rs        # Exports
 │   │   │       ├── atlas.rs      # Shelf packers of the mask atlas and the color atlas and the pixels they keep until an upload
@@ -122,6 +122,7 @@ Dartel/
 │   │   │       │   ├── paint.rs  # Colors of a style, quads
 │   │   │       │   ├── popup.rs  # Context menu of Linux, its place in the window, the box and the row under a pixel
 │   │   │       │   ├── rows.rs   # Scene::compose_rows and Scene::compose_row
+│   │   │       │   ├── slots.rs  # Copy of the instance buffer, slots of the rows, the ranges a frame writes, selection ink
 │   │   │       │   ├── tabs.rs   # Tab bar, its close and new tab buttons, the part under a pixel, progress lines
 │   │   │       │   └── text.rs   # Labels, banner and the wrapping of a notice, sticky line, command palette
 │   │   │       └── shader.wgsl   # Vertex and fragment shader
