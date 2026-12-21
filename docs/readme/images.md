@@ -22,7 +22,8 @@ An image is at most 4096 pixels on each side. Each tab keeps up to 256 MiB of im
 - Image ids (`i`), image numbers (`I`), placement ids (`p`), and replies with the quiet levels of `q`.
 - A placement takes a source rectangle (`x`, `y`, `w`, `h`), an offset inside the first cell (`X`, `Y`), a size in cells (`c`, `r`), and the cursor policy (`C`).
 - Delete takes the targets `a`, `c`, `f`, `i`, `n`, `p`, `q`, `r`, `x`, `y`, and `z`, and the uppercase forms also free the image data. `f` and `F` remove every frame of the image named by `i` or `I` except the root frame.
-- Data is read from the escape code only (`t=d`). Transmission through a file, a temporary file, or shared memory is not supported, and neither are relative placements (`P`), the indexed formats (`f=8`, `f=16`), and feature queries (`e`). Such a command gets an error reply when it names an image.
+- Data is read from the escape code (`t=d`), from a file (`t=f`), or from a temporary file (`t=t`), whose absolute path is the payload. The file must be a regular file outside `/proc`, `/sys`, and `/dev`, symbolic links are followed, and `S` and `O` read `S` bytes from the offset `O`. A temporary file is deleted after the read when its path lies in `/tmp`, `/dev/shm`, or `TMPDIR` and contains `tty-graphics-protocol`. Every failure to read or decode a file gets the same reply, `EBADF:Failed to read image file`.
+- Transmission through shared memory is not supported, and neither are relative placements (`P`), the indexed formats (`f=8`, `f=16`), and feature queries (`e`). Such a command gets an error reply when it names an image.
 - Every image is drawn above the text. `z` does not order images, and only the delete targets read it.
 - Text written over an image leaves it in place, and so do the erase commands other than `CSI 2 J`.
 

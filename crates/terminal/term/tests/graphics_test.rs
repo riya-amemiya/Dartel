@@ -1,4 +1,8 @@
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use std::{env, fs, process};
 
 use dartel_term::{PLACEHOLDER, Term, Tile};
 use dartel_vt::Parser;
@@ -65,6 +69,7 @@ const ANIMATED_WEBP: &[u8] = &[
 ];
 const PNG_PIXELS: [u8; 16] = [255, 0, 0, 255, 0, 128, 0, 128, 0, 0, 0, 0, 64, 64, 64, 64];
 const MISSING: &str = "ENOENT:no image with this id";
+const UNREADABLE: &str = "EBADF:Failed to read image file";
 const DIGITS: [char; 3] = ['\u{305}', '\u{30D}', '\u{30E}'];
 
 fn term(lines: usize, cols: usize) -> Term {
@@ -140,6 +145,18 @@ fn deflated(data: &[u8]) -> Vec<u8> {
 
 fn kitty(control: &str, data: &[u8]) -> Vec<u8> {
     format!("\x1b_G{control};{}\x1b\\", encoded(data)).into_bytes()
+}
+
+fn named(control: &str, path: &Path) -> Vec<u8> {
+    kitty(control, path.as_os_str().as_bytes())
+}
+
+fn scratch(test: &str, name: &str, bytes: &[u8]) -> PathBuf {
+    let directory = env::temp_dir().join(format!("dartel-graphics-{}-{test}", process::id()));
+    fs::create_dir_all(&directory).unwrap();
+    let path = directory.join(name);
+    fs::write(&path, bytes).unwrap();
+    path
 }
 
 fn solid(control: &str, width: usize, height: usize) -> Vec<u8> {
@@ -649,10 +666,159 @@ fn raw_pixels_taller_than_the_limit_are_rejected() {
 }
 
 #[test]
-fn transmission_through_a_file_is_rejected() {
+fn image_is_read_from_a_file() {
+    let path = scratch("file", "image.png", PNG);
+    let term = fed(6, 8, &[&named("a=T,f=100,t=f", &path)]);
+    assert_eq!(tiles(&term, 0)[0].picture.pixels, PNG_PIXELS);
+}
+
+#[test]
+fn file_is_kept_after_the_read() {
+    let path = scratch("kept", "tty-graphics-protocol.png", PNG);
+    fed(6, 8, &[&named("a=T,f=100,t=f", &path)]);
+    assert!(path.exists());
+}
+
+#[test]
+fn file_transfer_is_acknowledged() {
+    let path = scratch("acknowledged", "image.png", PNG);
     assert_eq!(
-        answered(&[&kitty("a=t,i=1,t=f,f=100", b"/tmp/image.png")]),
-        answer(1, "EINVAL:only direct transmission is supported")
+        answered(&[&named("a=t,i=1,f=100,t=f", &path)]),
+        answer(1, "OK")
+    );
+}
+
+#[test]
+fn size_and_offset_read_a_part_of_the_file() {
+    let path = scratch("part", "pixels", &[9, 9, 9, 255, 0, 0, 128, 9]);
+    let term = fed(6, 8, &[&named("a=T,s=1,v=1,t=f,S=4,O=3", &path)]);
+    assert_eq!(tiles(&term, 0)[0].picture.pixels, [128, 0, 0, 128]);
+}
+
+#[test]
+fn size_past_the_end_of_the_file_is_rejected() {
+    let path = scratch("short", "pixels", &[255, 0, 0]);
+    assert_eq!(
+        answered(&[&named("a=t,i=1,s=1,v=1,t=f,S=4", &path)]),
+        answer(1, UNREADABLE)
+    );
+}
+
+#[test]
+fn offset_past_the_end_of_the_file_is_rejected() {
+    let path = scratch("offset", "pixels", &[255, 0, 0, 255]);
+    assert_eq!(
+        answered(&[&named("a=t,i=1,s=1,v=1,t=f,O=5", &path)]),
+        answer(1, UNREADABLE)
+    );
+}
+
+#[test]
+fn missing_file_is_rejected() {
+    let path = scratch("missing", "image.png", PNG).with_file_name("absent.png");
+    assert_eq!(
+        answered(&[&named("a=t,i=1,f=100,t=f", &path)]),
+        answer(1, UNREADABLE)
+    );
+}
+
+#[test]
+fn relative_path_is_rejected() {
+    assert_eq!(
+        answered(&[&kitty("a=t,i=1,f=100,t=f", b"Cargo.toml")]),
+        answer(1, UNREADABLE)
+    );
+}
+
+#[test]
+fn directory_is_rejected() {
+    let path = scratch("directory", "image.png", PNG);
+    assert_eq!(
+        answered(&[&named("a=t,i=1,f=100,t=f", path.parent().unwrap())]),
+        answer(1, UNREADABLE)
+    );
+}
+
+#[test]
+fn device_is_rejected() {
+    assert_eq!(
+        answered(&[&kitty("a=t,i=1,f=100,t=f", b"/dev/zero")]),
+        answer(1, UNREADABLE)
+    );
+}
+
+#[test]
+fn file_that_is_not_an_image_is_rejected_like_a_missing_file() {
+    let path = scratch("garbage", "image.png", b"not a picture");
+    assert_eq!(
+        answered(&[&named("a=t,i=1,f=100,t=f", &path)]),
+        answer(1, UNREADABLE)
+    );
+}
+
+#[test]
+fn file_behind_a_symbolic_link_is_read() {
+    let path = scratch("link", "image.png", PNG);
+    let link = path.with_file_name("link.png");
+    symlink(&path, &link).unwrap();
+    let term = fed(6, 8, &[&named("a=T,f=100,t=f", &link)]);
+    assert_eq!(tiles(&term, 0)[0].picture.pixels, PNG_PIXELS);
+}
+
+#[test]
+fn temporary_file_is_deleted_after_the_read() {
+    let path = scratch("temporary", "tty-graphics-protocol.png", PNG);
+    fed(6, 8, &[&named("a=T,f=100,t=t", &path)]);
+    assert!(!path.exists());
+}
+
+#[test]
+fn temporary_file_is_shown() {
+    let path = scratch("shown", "tty-graphics-protocol.png", PNG);
+    let term = fed(6, 8, &[&named("a=T,f=100,t=t", &path)]);
+    assert_eq!(tiles(&term, 0)[0].picture.pixels, PNG_PIXELS);
+}
+
+#[test]
+fn temporary_file_without_the_protocol_name_is_kept() {
+    let path = scratch("unnamed", "image.png", PNG);
+    fed(6, 8, &[&named("a=T,f=100,t=t", &path)]);
+    assert!(path.exists());
+}
+
+#[test]
+fn temporary_file_outside_the_temporary_directories_is_kept() {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "dartel-graphics-{}-tty-graphics-protocol.png",
+        process::id()
+    ));
+    fs::write(&path, PNG).unwrap();
+    fed(6, 8, &[&named("a=T,f=100,t=t", &path)]);
+    assert!(path.exists());
+}
+
+#[test]
+fn temporary_file_named_through_a_link_keeps_its_target() {
+    let path = scratch("target", "image.png", PNG);
+    let link = path.with_file_name("tty-graphics-protocol.png");
+    symlink(&path, &link).unwrap();
+    fed(6, 8, &[&named("a=T,f=100,t=t", &link)]);
+    assert!(path.exists());
+}
+
+#[test]
+fn shared_memory_transmission_is_rejected() {
+    assert_eq!(
+        answered(&[&kitty("a=t,i=1,t=s,f=100", b"/image")]),
+        answer(1, "EINVAL:shared memory transmission is not supported")
+    );
+}
+
+#[test]
+fn unknown_transmission_medium_is_rejected() {
+    assert_eq!(
+        answered(&[&kitty("a=t,i=1,t=x,f=100", PNG)]),
+        answer(1, "EINVAL:unknown transmission medium")
     );
 }
 

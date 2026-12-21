@@ -99,6 +99,8 @@ struct Command {
     anchor: Anchor,
     delete: u8,
     depth: i64,
+    size: u32,
+    start: u32,
 }
 
 struct Spot {
