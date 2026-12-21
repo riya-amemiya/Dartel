@@ -4,10 +4,16 @@ use super::row::{Logical, PROMPT, Row};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stamp {
     history: usize,
-    head: usize,
+    scrolled: usize,
     lines: usize,
     cols: usize,
     limit: usize,
+}
+
+impl Stamp {
+    pub(super) fn history(self) -> usize {
+        self.history
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -23,6 +29,7 @@ pub struct Grid {
     lines: usize,
     cols: usize,
     history_limit: usize,
+    passed: usize,
 }
 
 impl Grid {
@@ -35,6 +42,7 @@ impl Grid {
             lines,
             cols,
             history_limit,
+            passed: 0,
         }
     }
 
@@ -60,7 +68,7 @@ impl Grid {
     pub fn stamp(&self) -> Stamp {
         Stamp {
             history: self.history(),
-            head: self.head,
+            scrolled: self.scrolled(),
             lines: self.lines,
             cols: self.cols,
             limit: self.history_limit,
@@ -71,20 +79,24 @@ impl Grid {
     pub fn scrolled_since(&self, stamp: Stamp) -> Option<Scrolled> {
         if (stamp.lines, stamp.cols, stamp.limit) != (self.lines, self.cols, self.history_limit)
             || self.history() < stamp.history
+            || self.scrolled() < stamp.scrolled
         {
             return None;
         }
-        if self.history() > stamp.history {
-            return Some(Scrolled {
-                added: self.history() - stamp.history + self.head,
-                dropped: self.head,
-            });
-        }
-        let moved = (self.head + self.rows.len() - stamp.head) % self.rows.len();
+        let added = self.scrolled() - stamp.scrolled;
         Some(Scrolled {
-            added: moved,
-            dropped: moved,
+            added,
+            dropped: (stamp.history + added).saturating_sub(self.history()),
         })
+    }
+
+    pub(super) fn scrolled(&self) -> usize {
+        self.passed + self.head
+    }
+
+    pub(super) fn count_from(&mut self, scrolled: usize) {
+        self.settle();
+        self.passed = scrolled;
     }
 
     #[inline]
@@ -132,6 +144,7 @@ impl Grid {
     }
 
     fn settle(&mut self) {
+        self.passed += self.head;
         self.rows.rotate_left(self.head);
         self.head = 0;
     }
@@ -149,6 +162,7 @@ impl Grid {
         }
         self.rows[self.head].reset(self.cols, blank);
         self.head = if self.head + 1 == self.rows.len() {
+            self.passed += self.rows.len();
             0
         } else {
             self.head + 1
@@ -167,6 +181,7 @@ impl Grid {
                 row.stow(spare);
                 spare.reset(self.cols, blank);
             }
+            self.passed += 1;
         }
     }
 

@@ -285,9 +285,10 @@ Dartel/
 │   │   │   │   ├── charset.rs    # DEC special graphics
 │   │   │   │   ├── find/         # Reading of the screen and the scrollback
 │   │   │   │   │   ├── mod.rs    # Point, Span, Selection, Target
+│   │   │   │   │   ├── finder.rs # Finder, the kept text and matches of a search, Term::follow
 │   │   │   │   │   ├── link.rs   # Words, lines, link targets, path candidates
 │   │   │   │   │   ├── prompt.rs # Prompt rows, command output, command lines
-│   │   │   │   │   └── text.rs   # Scrollback search and text extraction
+│   │   │   │   │   └── text.rs   # Term::search and text extraction
 │   │   │   │   ├── graphics/     # Images
 │   │   │   │   │   ├── mod.rs    # Picture, Tile, Command, Animation, Graphics, and their limits
 │   │   │   │   │   ├── animation.rs # Animation control and the frame that is due
@@ -318,7 +319,7 @@ Dartel/
 │   │   │   │   ├── snapshot.rs   # Term::snapshot, the bytes that rebuild the state in a new Term
 │   │   │   │   └── style.rs      # Style interning
 │   │   │   └── tests/
-│   │   │       ├── find_test.rs  # Term::search, words, link targets, prompt rows
+│   │   │       ├── find_test.rs  # Term::search, Finder, words, link targets, prompt rows
 │   │   │       ├── graphics_test.rs
 │   │   │       ├── snapshot_test.rs # Term::snapshot fed into a new Term
 │   │   │       └── term_test.rs

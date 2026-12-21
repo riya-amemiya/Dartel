@@ -1,11 +1,28 @@
 use dartel_search::{Case, Query};
-use dartel_term::{Ambiguous, Point, PromptClick, Span, Target, Term, path_candidate};
+use dartel_term::{Ambiguous, Finder, Point, PromptClick, Span, Target, Term, path_candidate};
 use dartel_vt::Parser;
 
 fn fed(lines: usize, cols: usize, input: &str) -> Term {
     let mut term = Term::new(lines, cols, 100);
     Parser::new().advance(&mut term, input.as_bytes());
     term
+}
+
+fn feed(term: &mut Term, input: &str) {
+    Parser::new().advance(term, input.as_bytes());
+}
+
+fn finder(term: &Term, text: &str) -> Finder {
+    let mut finder = Finder::default();
+    term.follow(&mut finder);
+    finder.set_query(Some(Query::literal(text, Case::Smart).unwrap()));
+    finder
+}
+
+fn found(term: &Term, finder: &mut Finder, limit: usize) -> Vec<Span> {
+    term.follow(finder);
+    finder.scan(limit);
+    finder.spans(term, 0..term.grid().total())
 }
 
 fn widened(lines: usize, cols: usize, input: &str) -> Term {
@@ -138,6 +155,132 @@ fn term_search_honors_the_limit() {
             .len(),
         2
     );
+}
+
+#[test]
+fn finder_finds_matches_in_lines_added_after_the_first_scan() {
+    let mut term = fed(2, 10, "foo\r\nbar");
+    let mut finder = finder(&term, "foo");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 0), (0, 2))]
+    );
+    feed(&mut term, "\r\nfoo\r\nbaz");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 0), (0, 2)), span((2, 0), (2, 2))]
+    );
+}
+
+#[test]
+fn finder_moves_matches_up_when_a_full_history_drops_lines() {
+    let mut term = Term::new(2, 10, 3);
+    feed(&mut term, "a1\r\nfoo\r\nb\r\nc");
+    let mut finder = finder(&term, "foo");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((1, 0), (1, 2))]
+    );
+    feed(&mut term, "\r\nd\r\ne");
+    assert_eq!(term.follow(&mut finder), 0);
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 0), (0, 2))]
+    );
+}
+
+#[test]
+fn finder_drops_the_matches_of_lines_that_leave_the_history() {
+    let mut term = Term::new(2, 10, 3);
+    feed(&mut term, "a1\r\nfoo\r\nb\r\nc");
+    let mut finder = finder(&term, "a1");
+    assert_eq!(found(&term, &mut finder, usize::MAX).len(), 1);
+    feed(&mut term, "\r\nd\r\ne");
+    assert_eq!(term.follow(&mut finder), 1);
+    assert!(finder.is_empty());
+}
+
+#[test]
+fn finder_rereads_every_line_after_output_goes_around_the_whole_grid() {
+    let mut term = Term::new(2, 10, 3);
+    feed(&mut term, "1\r\n2\r\n3\r\n4\r\n5");
+    let mut finder = finder(&term, "x");
+    assert_eq!(found(&term, &mut finder, usize::MAX), []);
+    feed(&mut term, "\r\nx\r\n7\r\n8\r\n9\r\n0");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 0), (0, 0))]
+    );
+}
+
+#[test]
+fn finder_drops_matches_of_screen_rows_that_change() {
+    let mut term = fed(3, 10, "foo");
+    let mut finder = finder(&term, "foo");
+    assert_eq!(found(&term, &mut finder, usize::MAX).len(), 1);
+    feed(&mut term, "\rbar");
+    assert_eq!(found(&term, &mut finder, usize::MAX), []);
+    feed(&mut term, "\r\nfoo");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((1, 0), (1, 2))]
+    );
+}
+
+#[test]
+fn finder_keeps_a_match_over_a_wrapped_row_that_enters_the_history() {
+    let mut term = fed(2, 5, "abcdefgh");
+    let mut finder = finder(&term, "defg");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 3), (1, 1))]
+    );
+    feed(&mut term, "\r\n\r\n");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 3), (1, 1))]
+    );
+}
+
+#[test]
+fn finder_keeps_the_first_matches_up_to_the_limit_as_lines_leave() {
+    let mut term = Term::new(2, 10, 3);
+    feed(&mut term, "a\r\na\r\na\r\na\r\na");
+    let mut finder = finder(&term, "a");
+    assert_eq!(
+        found(&term, &mut finder, 2),
+        [span((0, 0), (0, 0)), span((1, 0), (1, 0))]
+    );
+    feed(&mut term, "\r\nb");
+    assert_eq!(
+        found(&term, &mut finder, 2),
+        [span((0, 0), (0, 0)), span((1, 0), (1, 0))]
+    );
+    assert!(!finder.pending(2));
+}
+
+#[test]
+fn finder_reads_the_reflowed_rows_after_a_resize() {
+    let mut term = fed(2, 10, "foo bar");
+    let mut finder = finder(&term, "bar");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 4), (0, 6))]
+    );
+    term.resize(2, 5);
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 4), (1, 1))]
+    );
+}
+
+#[test]
+fn finder_maps_only_the_matches_of_the_asked_lines() {
+    let term = fed(3, 10, "foo\r\nbar\r\nfoo");
+    let mut finder = finder(&term, "foo");
+    finder.scan(usize::MAX);
+    assert_eq!(finder.spans(&term, 1..3), [span((2, 0), (2, 2))]);
+    assert_eq!(finder.line(1), Some(2));
 }
 
 fn at(line: usize, column: usize) -> Point {

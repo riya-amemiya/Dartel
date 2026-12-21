@@ -14,6 +14,17 @@
   whose `extras` is set. Do not add a field without measuring throughput.
 - `Grid` is a ring. `Grid::slot` maps a row index to its place in the `Vec`,
   and a method that changes the number of rows calls `Grid::settle` first.
+- `Grid::scrolled` is the number of rows that left the top of the screen,
+  computed as `passed + head`. `Grid::recycle` moves `head` and adds the
+  number of rows to `passed` only when `head` wraps, `Grid::feed` adds one to
+  `passed` for each row it pushes, and `Grid::settle` adds `head` to `passed`
+  before it puts `head` back to 0. `Grid::scrolled_since` reads the
+  rows that entered and left the scrollback from that count, so a new path
+  that moves a row into the scrollback keeps it exact too. `Term::reset`
+  carries the larger count of both grids over to the new grid with
+  `Grid::count_from`, so a `Stamp` taken before the reset counts the old rows
+  as dropped. `Finder` keeps the text of scrollback rows between frames, so a
+  row of the scrollback never changes its text.
 - A row of the scrollback whose cells up to the last one that differs from
   the default cell fill at most half of its width stores only those cells,
   so `Row::cells` of a scrollback row can be shorter than the grid. Read a

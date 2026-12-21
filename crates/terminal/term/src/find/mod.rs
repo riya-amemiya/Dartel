@@ -1,7 +1,9 @@
+mod finder;
 mod link;
 mod prompt;
 mod text;
 
+pub use finder::Finder;
 pub use link::path_candidate;
 
 use super::Row;

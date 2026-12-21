@@ -31,7 +31,7 @@ use dartel_palette::Usage;
 use dartel_pty::{Exit, Size};
 use dartel_remote::client::Target;
 use dartel_render::{Choice, Gpu, Graphics, Library, Part, Scene, TabState};
-use dartel_term::{Point, Progress, Selection, Span};
+use dartel_term::{Finder, Point, Progress, Selection};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::Modifiers;
 use winit::event_loop::EventLoopProxy;
@@ -102,7 +102,7 @@ enum Request {
 #[derive(Default)]
 struct Search {
     query: String,
-    matches: Vec<Span>,
+    finder: Finder,
     current: usize,
 }
 

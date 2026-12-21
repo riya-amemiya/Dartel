@@ -1,48 +1,77 @@
 use dartel_search::{Case, Query};
+use dartel_term::{Span, Term};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
-use super::{Mode, View};
+use super::{Mode, Search, View};
 
-const SEARCH_LIMIT: usize = 10_000;
+pub(super) const SEARCH_LIMIT: usize = 10_000;
+
+impl Search {
+    pub(super) fn follow(&mut self, term: &Term) {
+        let dropped = term.follow(&mut self.finder);
+        self.current = self
+            .current
+            .saturating_sub(dropped)
+            .min(self.finder.len().saturating_sub(1));
+    }
+
+    pub(super) fn frame(&mut self, term: &Term) -> (Option<Span>, Vec<Span>) {
+        self.follow(term);
+        let first = term.grid().history() - term.display_offset();
+        (
+            self.finder.span(term, self.current),
+            self.finder.spans(term, first..first + term.lines()),
+        )
+    }
+}
 
 impl View {
     pub(super) fn find(&mut self) {
         let tab = &mut self.tabs[self.active];
         if let Some(Mode::Search(search)) = &mut tab.mode {
-            search.matches = Query::regex(&search.query, Case::Smart)
-                .or_else(|_| Query::literal(&search.query, Case::Smart))
-                .map_or_default(|query| tab.session.term().search(&query, SEARCH_LIMIT));
-            search.current = search.matches.len().saturating_sub(1);
+            tab.session.term().follow(&mut search.finder);
+            search.finder.set_query(
+                (!search.query.is_empty())
+                    .then(|| {
+                        Query::regex(&search.query, Case::Smart)
+                            .or_else(|_| Query::literal(&search.query, Case::Smart))
+                            .ok()
+                    })
+                    .flatten(),
+            );
+            search.finder.scan(SEARCH_LIMIT);
+            search.current = search.finder.len().saturating_sub(1);
         }
         self.reveal();
     }
 
     fn step(&mut self, forward: bool) {
         if let Some(Mode::Search(search)) = &mut self.tabs[self.active].mode
-            && !search.matches.is_empty()
+            && !search.finder.is_empty()
         {
-            search.current = (search.current + if forward { 1 } else { search.matches.len() - 1 })
-                % search.matches.len();
+            search.current = (search.current + if forward { 1 } else { search.finder.len() - 1 })
+                % search.finder.len();
         }
         self.reveal();
     }
 
     fn reveal(&mut self) {
-        let tab = &self.tabs[self.active];
-        if let Some(Mode::Search(search)) = &tab.mode
-            && let Some(span) = search.matches.get(search.current)
-        {
+        let tab = &mut self.tabs[self.active];
+        if let Some(Mode::Search(search)) = &mut tab.mode {
             let mut term = tab.session.term();
-            let first = term.grid().history() - term.display_offset();
-            if !(first..first + term.lines() - 1).contains(&span.start.line) {
-                let delta = term
-                    .grid()
-                    .history()
-                    .saturating_sub(span.start.line.saturating_sub(term.lines() / 2))
-                    as isize
-                    - term.display_offset() as isize;
-                term.scroll_display(delta);
+            search.follow(&term);
+            if let Some(line) = search.finder.line(search.current) {
+                let first = term.grid().history() - term.display_offset();
+                if !(first..first + term.lines() - 1).contains(&line) {
+                    let delta = term
+                        .grid()
+                        .history()
+                        .saturating_sub(line.saturating_sub(term.lines() / 2))
+                        as isize
+                        - term.display_offset() as isize;
+                    term.scroll_display(delta);
+                }
             }
         }
         self.window.request_redraw();
