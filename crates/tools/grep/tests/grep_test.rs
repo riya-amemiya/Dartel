@@ -176,6 +176,27 @@ fn unknown_option_exits_with_two_and_prints_the_usage() {
 }
 
 #[test]
+fn two_letters_in_one_word_are_an_unknown_option() {
+    let (status, _, errors) = grep(&["-iF", "pattern"], &Output::Plain);
+    assert_eq!(
+        (status, errors),
+        (2, format!("dartel grep: unknown option -iF\n{USAGE}\n"))
+    );
+}
+
+#[test]
+fn help_with_a_value_is_an_unknown_option() {
+    let (status, _, errors) = grep(&["--help=x"], &Output::Plain);
+    assert_eq!(
+        (status, errors),
+        (
+            2,
+            format!("dartel grep: unknown option --help=x\n{USAGE}\n")
+        )
+    );
+}
+
+#[test]
 fn missing_pattern_exits_with_two() {
     let (status, _, errors) = grep(&["-i"], &Output::Plain);
     assert_eq!(
