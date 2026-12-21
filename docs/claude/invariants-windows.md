@@ -1,7 +1,10 @@
 # Invariants of Threads, Windows, Tabs, and the Control Socket
 
 - The reader thread parses into `Term` while it holds the mutex. Keep the work
-  under that lock short and never block on I/O there. The request threads of
+  under that lock short and never block on I/O there. An image is decoded
+  between two locks of one read buffer, and `Term::complete` applies the
+  `Decoded` under the second lock before the parse goes on, so the reader
+  thread never parses a byte while a `Decode` waits. The request threads of
   the control socket lock it through a `Handle`, copy what they need, and
   unlock before they write to the socket. A `Handle` reaches the PTY only
   through the `Foreground` in `Shared`, a copy of the master that

@@ -152,30 +152,42 @@ impl Shared {
         input: &Sender<Vec<u8>>,
         proxy: &EventLoopProxy<Signal>,
     ) {
-        while self.frame_waiting.load(Ordering::Acquire) {
-            thread::yield_now();
-        }
-        let (reply, copied, query) = {
-            let mut term = lock(&self.term);
-            parser.advance(&mut *term, bytes);
-            (
-                term.take_reply(),
-                term.take_clipboard(),
-                term.take_clipboard_query(),
-            )
-        };
-        self.fed.fetch_add(1, Ordering::Release);
-        if !reply.is_empty() {
-            let _ = input.send(reply);
-        }
-        if let Some(text) = copied {
-            clipboard::submit(Job::Write(text));
-        }
-        if let Some(query) = query {
-            clipboard::submit(Job::Query(query, input.clone()));
-        }
-        if !self.wake_pending.swap(true, Ordering::AcqRel) {
-            let _ = proxy.send_event(Signal::Wake(id));
+        let mut index = 0;
+        let mut decoded = None;
+        loop {
+            while self.frame_waiting.load(Ordering::Acquire) {
+                thread::yield_now();
+            }
+            let (decode, reply, copied, query) = {
+                let mut term = lock(&self.term);
+                if let Some(decoded) = decoded.take() {
+                    term.complete(decoded);
+                }
+                index += parser.advance_until_paused(&mut *term, &bytes[index..]);
+                (
+                    term.take_decode(),
+                    term.take_reply(),
+                    term.take_clipboard(),
+                    term.take_clipboard_query(),
+                )
+            };
+            self.fed.fetch_add(1, Ordering::Release);
+            if !reply.is_empty() {
+                let _ = input.send(reply);
+            }
+            if let Some(text) = copied {
+                clipboard::submit(Job::Write(text));
+            }
+            if let Some(query) = query {
+                clipboard::submit(Job::Query(query, input.clone()));
+            }
+            if !self.wake_pending.swap(true, Ordering::AcqRel) {
+                let _ = proxy.send_event(Signal::Wake(id));
+            }
+            let Some(decode) = decode else {
+                return;
+            };
+            decoded = Some(decode.run());
         }
     }
 

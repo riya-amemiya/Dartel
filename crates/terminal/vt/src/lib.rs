@@ -42,6 +42,12 @@ pub trait Perform {
     fn unhook(&mut self) {}
 
     fn apc_dispatch(&mut self, _payload: &[u8]) {}
+
+    fn paused(&self) -> bool {
+        false
+    }
+
+    fn resume(&mut self) {}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,19 +109,32 @@ impl Parser {
     }
 
     pub fn advance<P: Perform>(&mut self, performer: &mut P, bytes: &[u8]) {
+        let mut index = self.advance_until_paused(performer, bytes);
+        while performer.paused() {
+            performer.resume();
+            index += self.advance_until_paused(performer, &bytes[index..]);
+        }
+    }
+
+    pub fn advance_until_paused<P: Perform>(&mut self, performer: &mut P, bytes: &[u8]) -> usize {
         let mut index = self.resume_multibyte(performer, bytes);
         while index < bytes.len() {
             index += match self.state {
                 State::Ground => self.ground(performer, &bytes[index..]),
                 State::CsiEntry | State::CsiParam => self.csi(performer, &bytes[index..]),
-                State::OscString => self.osc_string(performer, &bytes[index..]),
-                State::DcsPassthrough => self.dcs_passthrough(performer, &bytes[index..]),
-                State::ApcString => self.apc_string(performer, &bytes[index..]),
+                State::OscString | State::DcsPassthrough | State::ApcString => {
+                    let run = self.string(performer, &bytes[index..]);
+                    if performer.paused() {
+                        return index + run;
+                    }
+                    run
+                }
                 _ => {
                     self.step(performer, bytes[index]);
                     1
                 }
             };
         }
+        index
     }
 }

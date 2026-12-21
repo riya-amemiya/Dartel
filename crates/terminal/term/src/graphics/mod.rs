@@ -1,5 +1,6 @@
 mod animation;
 mod command;
+mod decode;
 mod delete;
 mod frames;
 mod inline;
@@ -13,6 +14,8 @@ use std::sync::{Arc, Weak};
 use std::time::Instant;
 
 use dartel_image::{Image, MAX_SIDE};
+
+pub use decode::{Decode, Decoded};
 
 const QUOTA: usize = 256 << 20;
 const MAX_UPLOAD: usize = MAX_SIDE as usize * MAX_SIDE as usize * 4;
@@ -111,6 +114,7 @@ struct Spot {
     image: u32,
     placement: u32,
     fragile: bool,
+    cell: [u16; 2],
 }
 
 #[derive(Clone, Debug)]
@@ -187,6 +191,7 @@ pub(super) struct Graphics {
     virtuals: Vec<Virtual>,
     upload: Option<(Command, Option<Vec<u8>>)>,
     pending: Option<(Gather, Vec<u8>)>,
+    decode: Option<Decode>,
     placed: Vec<Weak<Picture>>,
     serial: u64,
     assigned: u32,

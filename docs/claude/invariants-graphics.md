@@ -24,6 +24,15 @@
   in the payload, is in a temporary directory and holds
   `tty-graphics-protocol`, so a link in a temporary directory never deletes a
   file outside one or a file without that name.
+- Reading the file of a kitty file transfer, and decoding, scaling, and
+  painting the pixels of an image run in `Decode::run`, which takes no
+  `Term`, and the steps that change `Term` run
+  in `Term::complete`. A new image command or format defers its slow part
+  through `Term::defer` and carries in its `Job` everything that it reads,
+  such as the cell size, the window size, and the images it draws on,
+  because the window can change both sizes while the reader thread holds no
+  lock. `Term` stays paused while `Graphics::decode` holds a `Decode`, so
+  only the end of an OSC, DCS, or APC string may defer one.
 - A `Picture` holds premultiplied RGBA. Its serial number orders the pictures
   of one `Term` and repeats across tabs, so `Gpu` keys textures by the address
   of the `Arc<Picture>`. The pixels of a `Picture` never change. A frame change

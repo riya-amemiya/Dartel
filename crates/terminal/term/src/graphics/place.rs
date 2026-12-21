@@ -1,9 +1,9 @@
 use std::sync::{Arc, Weak};
 
 use dartel_image::{Image, MAX_SIDE};
-use dartel_sixel as sixel;
 
 use super::command::append;
+use super::decode::Job;
 use super::{
     Anchor, Command, Gather, MAX_SIXEL, MISSING_IMAGE, Picture, QUOTA, Showing, Spot, Tile, Virtual,
 };
@@ -84,6 +84,34 @@ fn fitted(
     ))
 }
 
+#[derive(Debug)]
+pub(super) struct Prepared {
+    showing: Showing,
+    span: [u32; 2],
+    pixels: Vec<u8>,
+}
+
+pub(super) fn prepare(
+    command: &Command,
+    named: bool,
+    image: &Image,
+    cell: [u16; 2],
+) -> Result<Prepared, &'static str> {
+    if command.anchor == Anchor::Relative {
+        return Err("EINVAL:unsupported placement");
+    }
+    if command.anchor == Anchor::Placeholder && !named {
+        return Err("EINVAL:a virtual placement needs an image id");
+    }
+    let (showing, span) = fitted(command, image, cell.map(u32::from))?;
+    let pixels = showing.render(image);
+    Ok(Prepared {
+        showing,
+        span,
+        pixels,
+    })
+}
+
 fn framed(pixels: &[u8], inner: [u32; 2], outer: [u32; 2]) -> Vec<u8> {
     let (left, top) = (
         ((outer[0] - inner[0]) / 2) as usize,
@@ -121,14 +149,15 @@ impl Term {
             return;
         };
         let background = self.palette.background;
-        let Some(image) = sixel::decode(
-            &data,
-            (!transparent).then_some([background.r, background.g, background.b]),
-        ) else {
-            return;
-        };
+        self.defer(Job::Sixel {
+            data,
+            background: (!transparent).then_some([background.r, background.g, background.b]),
+        });
+    }
+
+    pub(super) fn lay_sixel(&mut self, image: Image, cell: [u16; 2]) {
         let picture = self.picture(image.width, image.height, image.pixels);
-        let rows = picture.height.div_ceil(u32::from(self.graphics.cell[1]));
+        let rows = picture.height.div_ceil(u32::from(cell[1]));
         self.lay(
             &Spot {
                 picture,
@@ -138,6 +167,7 @@ impl Term {
                 image: 0,
                 placement: 0,
                 fragile: true,
+                cell,
             },
             true,
         );
@@ -172,28 +202,29 @@ impl Term {
 
     pub(super) fn put(&mut self, command: &Command) {
         let id = self.target(command);
-        let result = match self.graphics.current(id) {
-            Some(image) => self.place(command, id, &image),
-            None => Err(MISSING_IMAGE),
-        };
-        self.answer(command, id, result);
+        match self.graphics.current(id) {
+            Some(image) => self.defer(Job::Place {
+                command: *command,
+                id,
+                image,
+            }),
+            None => self.answer(command, id, Err(MISSING_IMAGE)),
+        }
     }
 
-    pub(super) fn place(
+    pub(super) fn present(
         &mut self,
         command: &Command,
         id: u32,
-        image: &Image,
-    ) -> Result<(), &'static str> {
-        if command.anchor == Anchor::Relative {
-            return Err("EINVAL:unsupported placement");
-        }
-        if command.anchor == Anchor::Placeholder && id == 0 {
-            return Err("EINVAL:a virtual placement needs an image id");
-        }
-        let cell = self.graphics.cell;
+        cell: [u16; 2],
+        prepared: Prepared,
+    ) {
         let [cell_w, cell_h] = cell.map(u32::from);
-        let (showing, [columns, rows]) = fitted(command, image, [cell_w, cell_h])?;
+        let Prepared {
+            showing,
+            span: [columns, rows],
+            pixels,
+        } = prepared;
         let area = showing.area;
         let (left, top) = (
             command.offset[0].min(cell_w - 1),
@@ -205,7 +236,7 @@ impl Term {
                 .virtuals
                 .retain(|held| held.image != id || held.placement != command.placement);
         }
-        let picture = self.picture(area[0], area[1], showing.render(image));
+        let picture = self.picture(area[0], area[1], pixels);
         if id != 0 {
             let showings = self.graphics.showings.entry(id).or_default();
             showings.retain(|held| held.picture.strong_count() > 0);
@@ -222,7 +253,7 @@ impl Term {
                 cell,
             });
             self.damage.full = true;
-            return Ok(());
+            return;
         }
         self.lay(
             &Spot {
@@ -237,6 +268,7 @@ impl Term {
                 image: id,
                 placement: command.placement,
                 fragile: false,
+                cell,
             },
             !command.stay,
         );
@@ -247,7 +279,6 @@ impl Term {
                 columns
             });
         }
-        Ok(())
     }
 
     pub(super) fn step_past(&mut self, columns: u32) {
@@ -280,7 +311,7 @@ impl Term {
     }
 
     pub(super) fn lay(&mut self, spot: &Spot, advance: bool) {
-        let cell = self.graphics.cell;
+        let cell = spot.cell;
         let [cell_w, cell_h] = cell.map(u32::from);
         let (start, column) = (self.cursor.line, self.cursor.column);
         let width = spot
