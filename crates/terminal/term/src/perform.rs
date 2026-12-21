@@ -3,7 +3,7 @@ use std::io::Write;
 use dartel_vt::{Params, Perform};
 
 use super::charset::Charset;
-use super::{CursorShape, KEYBOARD_FLAGS, MAX_KEYBOARD_STACK, Modes, Term};
+use super::{CursorShape, Graphemes, KEYBOARD_FLAGS, MAX_KEYBOARD_STACK, Modes, Term};
 
 fn raw(params: &Params, index: usize) -> u16 {
     params.iter().nth(index).map_or(0, |group| group[0])
@@ -31,6 +31,7 @@ impl Perform for Term {
 
     #[inline]
     fn execute(&mut self, byte: u8) {
+        self.cluster = None;
         match byte {
             0x0A..=0x0C => self.newline(),
             0x0D => self.carriage_return(),
@@ -39,6 +40,7 @@ impl Perform for Term {
     }
 
     fn esc_dispatch(&mut self, intermediates: &[u8], ignore: bool, byte: u8) {
+        self.cluster = None;
         if ignore {
             return;
         }
@@ -64,6 +66,7 @@ impl Perform for Term {
     }
 
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: u8) {
+        self.cluster = None;
         if ignore {
             return;
         }
@@ -149,10 +152,12 @@ impl Perform for Term {
     }
 
     fn osc_dispatch(&mut self, params: &[&[u8]], bell_terminated: bool) {
+        self.cluster = None;
         self.operating_system_command(params, bell_terminated);
     }
 
     fn hook(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: u8) {
+        self.cluster = None;
         if !ignore && intermediates.is_empty() && action == b'q' {
             self.sixel_begin(raw(params, 1) == 1);
         }
@@ -167,6 +172,7 @@ impl Perform for Term {
     }
 
     fn apc_dispatch(&mut self, payload: &[u8]) {
+        self.cluster = None;
         if let Some(command) = payload.strip_prefix(b"G") {
             self.graphics_command(command);
         }
@@ -246,6 +252,11 @@ impl Term {
                     self.restore_cursor();
                 }
             }
+            2027 => {
+                if self.graphemes == Graphemes::Allowed {
+                    self.modes.set(Modes::GRAPHEME, enable);
+                }
+            }
             _ => {
                 if let Some(flag) = Modes::private(mode) {
                     self.modes.set(flag, enable);
@@ -289,7 +300,9 @@ impl Term {
         let _ = write!(
             self.outbox.reply,
             "\x1b[?{mode};{}$y",
-            Modes::private(mode).map_or(0, |flag| 2 - u8::from(self.modes.contains(flag)))
+            Modes::private(mode)
+                .filter(|&flag| flag != Modes::GRAPHEME || self.graphemes == Graphemes::Allowed)
+                .map_or(0, |flag| 2 - u8::from(self.modes.contains(flag)))
         );
     }
 

@@ -26,7 +26,7 @@ const ATTRS: [(Attrs, &str); 12] = [
     (Attrs::STRIKETHROUGH, "9"),
 ];
 
-const PRIVATE: [(Modes, u16); 12] = [
+const PRIVATE: [(Modes, u16); 13] = [
     (Modes::APP_CURSOR, 1),
     (Modes::REVERSE_VIDEO, 5),
     (Modes::AUTOWRAP, 7),
@@ -39,6 +39,7 @@ const PRIVATE: [(Modes, u16); 12] = [
     (Modes::MOUSE_SGR, 1006),
     (Modes::ALTERNATE_SCROLL, 1007),
     (Modes::BRACKETED_PASTE, 2004),
+    (Modes::GRAPHEME, 2027),
 ];
 
 fn plain(style: Style) -> Style {
@@ -215,8 +216,15 @@ impl Snapshot<'_> {
         self.at(line, column);
         self.sgr(style);
         self.link(style.link);
+        let clustered = self.term.clustered(row, column);
+        if clustered {
+            self.out.extend_from_slice(b"\x1b[?2027h");
+        }
         for c in cell.ch().into_iter().chain(row.marks(column)) {
             self.put(c);
+        }
+        if clustered {
+            self.out.extend_from_slice(b"\x1b[?2027l");
         }
         let end = column + 1 + usize::from(cell.is_wide());
         self.column = (end < self.term.cols()).then_some(end);

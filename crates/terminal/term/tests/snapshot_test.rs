@@ -367,6 +367,25 @@ fn snapshot_reproduces_the_modes() {
 }
 
 #[test]
+fn snapshot_reproduces_grapheme_mode() {
+    let source = fed(4, 10, "\x1b[?2027h");
+    assert!(copied(&source).modes().contains(Modes::GRAPHEME));
+}
+
+#[test]
+fn snapshot_reproduces_grapheme_clusters_next_to_cells_written_without_them() {
+    let source = fed(
+        3,
+        10,
+        "\x1b[?2027h\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{1F1EF}\u{1F1F5}\u{2764}\u{FE0F}\
+         1\u{FE0F}\u{20E3}\x1b[?2027l\u{1F468}\u{200D}\u{1F469}\u{1F1EF}\u{1F1F5}",
+    );
+    let copy = copied(&source);
+    assert_eq!(rows(&copy), rows(&source));
+    assert_eq!(copy.modes(), source.modes());
+}
+
+#[test]
 fn snapshot_leaves_synchronized_update_off() {
     let source = fed(4, 10, "\x1b[?2026h");
     assert!(!copied(&source).modes().contains(Modes::SYNC_UPDATE));

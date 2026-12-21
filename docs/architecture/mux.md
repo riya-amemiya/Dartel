@@ -123,7 +123,10 @@ A pane is a `Pane`: the pseudo terminal of `dartel-pty`, a `Term` and a
 its writer thread. The output of a pane always goes through its `Term`, also
 while no terminal shows the session, so an attach shows the current screen.
 The replies that the `Term` produces, such as the answer to a cursor position
-query, go back to the shell. A pane that is closed with Ctrl+B and `x` is hung
+query, go back to the shell. The `Term` of a pane refuses mode 2027 through
+`Term::set_grapheme_clusters(false)`, because the outer terminal measures each
+character that the painter writes by its own rules, so a program in a pane
+learns from DECRQM that the mode is unknown. A pane that is closed with Ctrl+B and `x` is hung
 up and leaves the layout when its shell exits, and `Layout::remove` gives its
 area to its sibling. A shell gets `DARTEL_MUX` with the path of the socket and
 no `DARTEL_SESSION`.

@@ -4,7 +4,7 @@ mod extras;
 use super::cell::Cell;
 use super::graphics::Tile;
 
-const MAX_MARKS: usize = 8;
+pub(crate) const MAX_MARKS: usize = 8;
 
 pub(super) const PROMPT: u8 = 1;
 pub(super) const OUTPUT: u8 = 1 << 1;
