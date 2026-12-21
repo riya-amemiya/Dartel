@@ -97,6 +97,9 @@ impl Scene {
     }
 
     pub fn compose(&mut self, term: &Term, overlay: &Overlay<'_>) {
+        if self.atlas.generation() != self.generation {
+            self.forget_glyphs();
+        }
         if self.rows.len() != term.lines() {
             self.rows.clear();
             self.rows.resize_with(term.lines(), Row::default);
@@ -107,6 +110,7 @@ impl Scene {
             && (!self.fonts.ligatures() || self.ligate_rows(term))
             && (!(self.seen.joiner || self.seen.linker) || self.unite_rows(term)))
         {
+            self.atlas.clear();
             self.forget_glyphs();
             self.rows.resize_with(term.lines(), Row::default);
             self.compose_rows(term);

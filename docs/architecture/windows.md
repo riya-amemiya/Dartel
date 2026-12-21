@@ -3,7 +3,7 @@
 `App` holds a list of `View`s, one per window. A `View` owns its window, its
 `Gpu`, its `Scene`, its tabs, and the state of its prompts, notices, IME
 preedit, and pointer, so nothing of one window changes another. The font size
-is the one value that every window shares.
+and the wgpu device with its glyph atlases are what every window shares.
 
 ```mermaid
 flowchart TD
@@ -36,9 +36,9 @@ flowchart TD
 - Session ids come from one counter in the `Rc<Common>` that `App` hands to
   every `View`, so an id names one session in the whole process, and `App`
   finds the tab of a signal by its id across all windows. `Common` also holds
-  the path of the open control socket for the shells of new tabs, and the font
+  the path of the open control socket for the shells of new tabs, the font
   size in use, which a `View` reads whenever it builds or rescales its
-  `Scene`.
+  `Scene`, and a weak reference to the `Graphics` of the open windows.
 - `View::seen` is the time the window was created or last gained the focus,
   and `dartel open` without a known session picks the window where it is
   latest.
@@ -75,10 +75,18 @@ flowchart TD
   the banner, Enter calls `Session::close` for each tab, and Escape keeps the
   window. Otherwise every tab closes at once. A window whose last tab closed
   is removed, and the event loop exits after the last window.
-- Each `Gpu` creates its own wgpu instance, adapter, and device. `Gpu::new`
-  picks the adapter for the surface of its window and builds the pipeline for
-  the format of that surface, and the two atlases and the uniform buffer hold
-  the glyphs of one `Scene` and the size of one window.
+- All windows share one wgpu instance, adapter, and device. The first
+  `Gpu::new` opens them in a `Graphics` with the shader, the bind group
+  layout, the two atlas textures, and the `Atlas` that places glyphs in them,
+  and `View::new` keeps a weak reference to it in `Common`. A later window and
+  the settings window pass it to `Gpu::new`, which creates the surface of the
+  window on the shared instance and keeps the shared `Graphics` when its
+  adapter supports that surface, and opens a new one otherwise. `Graphics`
+  builds one pipeline per surface format and hands it to every `Gpu` with
+  that format. Each `Gpu` keeps the surface, the uniform buffer of the window
+  size, the instance buffer, the bind group, and the picture textures of one
+  window, and each `Scene` keeps its own glyph cache. The device closes when
+  the last `Gpu` that holds the `Graphics` is dropped.
 - While any window waits for a timer, the event loop wakes at the earliest
   deadline of all windows and requests a frame from each window that has one.
 - On macOS, `menu::Bar` builds the menu bar with `muda` when `App` resumes,

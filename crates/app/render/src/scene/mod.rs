@@ -155,6 +155,7 @@ pub struct Scene {
     cross: Option<Glyph>,
     pad: Option<Glyph>,
     atlas: Atlas,
+    generation: u64,
     rows: Vec<Row>,
     slots: Vec<Slot>,
     marks: Range<usize>,
@@ -217,6 +218,7 @@ impl Scene {
             cross: None,
             pad: None,
             atlas: Atlas::default(),
+            generation: 0,
             rows: Vec::new(),
             slots: Vec::new(),
             marks: 0..0,
@@ -243,6 +245,11 @@ impl Scene {
     pub fn set_selection(&mut self, background: Rgb, foreground: Option<Rgb>) {
         self.selection = background;
         self.ink = foreground;
+    }
+
+    pub fn set_atlas(&mut self, atlas: Atlas) {
+        self.atlas = atlas;
+        self.forget_glyphs();
     }
 
     pub fn balance(&mut self, height: u32) {

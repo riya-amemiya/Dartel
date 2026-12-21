@@ -144,21 +144,33 @@ flowchart TD
   the color of the quad by the coverage of that texel. A textured quad
   without it reads the color atlas or the picture of its layer. A tile placed
   at another cell size is drawn scaled, from the nearest texel.
-- Glyphs live in two atlases of 2048 by 2048 texels filled shelf by shelf.
+- Glyphs live in two atlases 2048 texels wide filled shelf by shelf, which
+  all windows of the process share with the device in `Graphics`.
   The mask atlas is an `R8Unorm` texture of 4 MiB and holds every glyph that
   is only coverage, the outlines of the fonts, their mask bitmaps, the drawn
   box and block characters, the underline patterns, and the buttons of the
   tab bar, at one byte per pixel. `dartel-font` hands such a `Raster` over
   with one byte per pixel too. The color atlas is an `Rgba8Unorm` texture
   that holds the premultiplied pixels of color glyphs. `Gpu` starts it as
-  one texel and creates it at its full size of 16 MiB when the first color
-  glyph is uploaded, so a window of plain text keeps 4 MiB of glyphs on the
-  device. The `Atlas` of `Scene` picks the place of a new glyph in one of
-  them and keeps its pixels until `Scene::flush` uploads them, so
-  `Scene::compose` takes no `Gpu`, and the upload runs after the UI thread
-  has released the `Term`. When either atlas is full, the glyph cache and
-  the kept pixels of both are dropped and the visible lines are rasterized
-  again.
+  one texel and creates it at 2048 by 2048, 16 MiB, when the first color
+  glyph is uploaded, so a process of plain text keeps 4 MiB of glyphs on the
+  device however many windows it has. The `Atlas` of `Graphics` picks the
+  place of a new glyph in one of them and keeps its pixels until
+  `Scene::flush` of any window uploads them, so `Scene::compose` takes no
+  `Gpu`, and the upload runs after the UI thread has released the `Term`.
+  Each `Scene` keeps its own glyph cache and places its own glyphs.
+- An atlas starts 2048 rows high and grows by 2048 rows when a glyph does not
+  fit, up to 2048 rows for each open `Gpu` and the texture limit of the
+  device, so the shared atlases hold as many glyphs as one pair of atlases
+  per window did. The upload before the next draw replaces the texture with
+  a taller one, copies the old rows into it, and raises the version of the
+  textures, and every `Gpu` builds its bind group again when it sees a new
+  version and drops its picture bind groups, which hold the old mask atlas.
+  When either atlas is full, the kept pixels of both are dropped, both shrink
+  back to 2048 rows without a copy, and the generation of the `Atlas` goes
+  up. The `Scene` that filled it drops its glyph cache and rasterizes the
+  visible lines again, and every other `Scene` does the same at the start of
+  its next `Scene::compose`, when it sees the new generation.
 - `cargo bench -p dartel-render --bench compose` times `Scene::compose`
   without a window. It fills a `Term` with generated lines and measures a
   frame that rebuilds every line, a frame after one new line, a frame after

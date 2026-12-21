@@ -1,18 +1,27 @@
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::error::Error;
 use std::ops::Range;
 use std::pin::pin;
+use std::rc::Rc;
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Waker};
 
 use dartel_term::Picture;
 use winit::window::Window;
 
+use crate::atlas::Atlas;
+
 pub const ATLAS_SIZE: u32 = 2048;
 pub(crate) const MASK: u16 = 1 << 15;
 
 const INITIAL_CAPACITY: u64 = 16 * 1024;
 const PICTURE_BUDGET: u64 = 256 << 20;
+const ATLAS_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::TEXTURE_BINDING
+    .union(wgpu::TextureUsages::COPY_DST)
+    .union(wgpu::TextureUsages::COPY_SRC);
+const PICTURE_USAGE: wgpu::TextureUsages =
+    wgpu::TextureUsages::TEXTURE_BINDING.union(wgpu::TextureUsages::COPY_DST);
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -40,20 +49,36 @@ struct Canvas {
     frame: u64,
 }
 
-pub struct Gpu {
-    surface: wgpu::Surface<'static>,
+struct Textures {
+    masks: wgpu::Texture,
+    colors: wgpu::Texture,
+    version: u64,
+}
+
+pub struct Graphics {
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
+    shader: wgpu::ShaderModule,
+    layout: wgpu::BindGroupLayout,
+    pipelines: RefCell<Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>>,
+    textures: RefCell<Textures>,
+    atlas: Atlas,
+    windows: Cell<u32>,
+}
+
+pub struct Gpu {
+    shared: Rc<Graphics>,
+    surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
-    layout: wgpu::BindGroupLayout,
     bindings: wgpu::BindGroup,
+    version: u64,
     globals: wgpu::Buffer,
     instances: wgpu::Buffer,
     capacity: u64,
     blank: bool,
-    atlas: wgpu::Texture,
-    masks: wgpu::Texture,
     pictures: HashMap<usize, Canvas>,
     frame: u64,
 }
@@ -139,6 +164,7 @@ fn texture(
     width: u32,
     height: u32,
     format: wgpu::TextureFormat,
+    usage: wgpu::TextureUsages,
 ) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: None,
@@ -151,7 +177,7 @@ fn texture(
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        usage,
         view_formats: &[],
     })
 }
@@ -224,16 +250,8 @@ fn key(picture: &Arc<Picture>) -> usize {
     Arc::as_ptr(picture).addr()
 }
 
-struct Link {
-    surface: wgpu::Surface<'static>,
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    config: wgpu::SurfaceConfiguration,
-}
-
-impl Link {
-    fn new(window: Arc<Window>) -> Result<Link, Box<dyn Error>> {
-        let size = window.inner_size();
+impl Graphics {
+    fn open(window: Arc<Window>) -> Result<(Rc<Graphics>, wgpu::Surface<'static>), Box<dyn Error>> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(window)?;
         let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
@@ -245,35 +263,6 @@ impl Link {
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
             ..Default::default()
         }))?;
-        let mut config = surface
-            .get_default_config(&adapter, size.width.max(1), size.height.max(1))
-            .ok_or("the adapter cannot present to this window")?;
-        config.format = surface
-            .get_capabilities(&adapter)
-            .formats
-            .into_iter()
-            .find(|format| !format.is_srgb())
-            .unwrap_or(config.format);
-        config.desired_maximum_frame_latency = 1;
-        surface.configure(&device, &config);
-        Ok(Link {
-            surface,
-            device,
-            queue,
-            config,
-        })
-    }
-}
-
-impl Gpu {
-    pub fn new(window: Arc<Window>) -> Result<Gpu, Box<dyn Error>> {
-        let Link {
-            surface,
-            device,
-            queue,
-            config,
-        } = Link::new(window)?;
-
         let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
@@ -310,71 +299,194 @@ impl Gpu {
                 },
             ],
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: None,
-            layout: Some(
-                &device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                    label: None,
-                    bind_group_layouts: &[Some(&layout)],
-                    immediate_size: 0,
-                }),
+        let textures = Textures {
+            masks: texture(
+                &device,
+                ATLAS_SIZE,
+                ATLAS_SIZE,
+                wgpu::TextureFormat::R8Unorm,
+                ATLAS_USAGE,
             ),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vertex"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: size_of::<Quad>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &ATTRIBUTES,
-                })],
-            },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fragment"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: config.format,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
+            colors: texture(&device, 1, 1, wgpu::TextureFormat::Rgba8Unorm, ATLAS_USAGE),
+            version: 0,
+        };
+        Ok((
+            Rc::new(Graphics {
+                instance,
+                adapter,
+                device,
+                queue,
+                shader,
+                layout,
+                pipelines: RefCell::new(Vec::new()),
+                textures: RefCell::new(textures),
+                atlas: Atlas::default(),
+                windows: Cell::new(0),
             }),
-            multiview_mask: None,
-            cache: None,
+            surface,
+        ))
+    }
+
+    #[must_use]
+    pub fn atlas(&self) -> Atlas {
+        self.atlas.clone()
+    }
+
+    fn pipeline(&self, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+        let mut pipelines = self.pipelines.borrow_mut();
+        if let Some((_, pipeline)) = pipelines.iter().find(|(kept, _)| *kept == format) {
+            return pipeline.clone();
+        }
+        let pipeline = self
+            .device
+            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: None,
+                layout: Some(&self.device.create_pipeline_layout(
+                    &wgpu::PipelineLayoutDescriptor {
+                        label: None,
+                        bind_group_layouts: &[Some(&self.layout)],
+                        immediate_size: 0,
+                    },
+                )),
+                vertex: wgpu::VertexState {
+                    module: &self.shader,
+                    entry_point: Some("vertex"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: size_of::<Quad>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &ATTRIBUTES,
+                    })],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &self.shader,
+                    entry_point: Some("fragment"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            });
+        pipelines.push((format, pipeline.clone()));
+        pipeline
+    }
+
+    fn count(&self, windows: u32) {
+        self.windows.set(windows);
+        let ceiling = (self.device.limits().max_texture_dimension_2d / ATLAS_SIZE).max(1);
+        self.atlas.limit(ATLAS_SIZE * windows.clamp(1, ceiling));
+    }
+
+    fn resize(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        old: &wgpu::Texture,
+        height: u32,
+        copy: bool,
+    ) -> wgpu::Texture {
+        let texture = texture(&self.device, ATLAS_SIZE, height, old.format(), ATLAS_USAGE);
+        if copy {
+            encoder.copy_texture_to_texture(
+                old.as_image_copy(),
+                texture.as_image_copy(),
+                wgpu::Extent3d {
+                    width: ATLAS_SIZE,
+                    height: old.height().min(height),
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+        texture
+    }
+
+    fn reserve(&self, [masks, colors]: [u32; 2], colored: bool, cleared: bool) {
+        let mut textures = self.textures.borrow_mut();
+        let made = textures.colors.width() == ATLAS_SIZE;
+        let masks = (textures.masks.height() != masks).then_some(masks);
+        let colors = ((made || colored) && textures.colors.height() != colors).then_some(colors);
+        if masks.is_none() && colors.is_none() {
+            return;
+        }
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        if let Some(height) = masks {
+            textures.masks = self.resize(&mut encoder, &textures.masks, height, !cleared);
+        }
+        if let Some(height) = colors {
+            textures.colors = self.resize(&mut encoder, &textures.colors, height, made && !cleared);
+        }
+        self.queue.submit([encoder.finish()]);
+        textures.version += 1;
+    }
+}
+
+impl Gpu {
+    pub fn new(window: Arc<Window>, shared: Option<&Rc<Graphics>>) -> Result<Gpu, Box<dyn Error>> {
+        let size = window.inner_size();
+        let kept = shared.and_then(|shared| {
+            let surface = shared.instance.create_surface(Arc::clone(&window)).ok()?;
+            shared
+                .adapter
+                .is_surface_supported(&surface)
+                .then(|| (Rc::clone(shared), surface))
         });
-        let globals = device.create_buffer(&wgpu::BufferDescriptor {
+        let (shared, surface) = match kept {
+            Some(kept) => kept,
+            None => Graphics::open(window)?,
+        };
+        let mut config = surface
+            .get_default_config(&shared.adapter, size.width.max(1), size.height.max(1))
+            .ok_or("the adapter cannot present to this window")?;
+        config.format = surface
+            .get_capabilities(&shared.adapter)
+            .formats
+            .into_iter()
+            .find(|format| !format.is_srgb())
+            .unwrap_or(config.format);
+        config.desired_maximum_frame_latency = 1;
+        surface.configure(&shared.device, &config);
+        let globals = shared.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: 16,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let atlas = texture(&device, 1, 1, wgpu::TextureFormat::Rgba8Unorm);
-        let masks = texture(
-            &device,
-            ATLAS_SIZE,
-            ATLAS_SIZE,
-            wgpu::TextureFormat::R8Unorm,
-        );
+        let (bindings, version) = {
+            let textures = shared.textures.borrow();
+            (
+                bind(
+                    &shared.device,
+                    &shared.layout,
+                    &globals,
+                    &textures.colors,
+                    &textures.masks,
+                ),
+                textures.version,
+            )
+        };
+        shared.count(shared.windows.get() + 1);
         let gpu = Gpu {
-            instances: instance_buffer(&device, INITIAL_CAPACITY),
+            instances: instance_buffer(&shared.device, INITIAL_CAPACITY),
             capacity: INITIAL_CAPACITY,
             blank: true,
-            bindings: bind(&device, &layout, &globals, &atlas, &masks),
+            pipeline: shared.pipeline(config.format),
+            bindings,
+            version,
+            shared,
             surface,
-            device,
-            queue,
             config,
-            pipeline,
-            layout,
             globals,
-            atlas,
-            masks,
             pictures: HashMap::new(),
             frame: 0,
         };
@@ -382,41 +494,49 @@ impl Gpu {
         Ok(gpu)
     }
 
+    #[must_use]
+    pub fn graphics(&self) -> &Rc<Graphics> {
+        &self.shared
+    }
+
     fn write_globals(&self) {
         let mut data = [0; 16];
         data[..4].copy_from_slice(&(self.config.width as f32).to_ne_bytes());
         data[4..8].copy_from_slice(&(self.config.height as f32).to_ne_bytes());
-        self.queue.write_buffer(&self.globals, 0, &data);
+        self.shared.queue.write_buffer(&self.globals, 0, &data);
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
         self.config.width = width.max(1);
         self.config.height = height.max(1);
-        self.surface.configure(&self.device, &self.config);
+        self.surface.configure(&self.shared.device, &self.config);
         self.write_globals();
     }
 
-    pub(crate) fn upload_mask(&self, origin: [u32; 2], size: [u32; 2], pixels: &[u8]) {
-        write(&self.queue, &self.masks, origin, size, pixels, 1);
+    pub(crate) fn reserve(&self, heights: [u32; 2], colored: bool, cleared: bool) {
+        self.shared.reserve(heights, colored, cleared);
     }
 
-    pub(crate) fn upload_color(&mut self, origin: [u32; 2], size: [u32; 2], pixels: &[u8]) {
-        if self.atlas.width() < ATLAS_SIZE {
-            self.atlas = texture(
-                &self.device,
-                ATLAS_SIZE,
-                ATLAS_SIZE,
-                wgpu::TextureFormat::Rgba8Unorm,
-            );
-            self.bindings = bind(
-                &self.device,
-                &self.layout,
-                &self.globals,
-                &self.atlas,
-                &self.masks,
-            );
-        }
-        write(&self.queue, &self.atlas, origin, size, pixels, 4);
+    pub(crate) fn upload_mask(&self, origin: [u32; 2], size: [u32; 2], pixels: &[u8]) {
+        write(
+            &self.shared.queue,
+            &self.shared.textures.borrow().masks,
+            origin,
+            size,
+            pixels,
+            1,
+        );
+    }
+
+    pub(crate) fn upload_color(&self, origin: [u32; 2], size: [u32; 2], pixels: &[u8]) {
+        write(
+            &self.shared.queue,
+            &self.shared.textures.borrow().colors,
+            origin,
+            size,
+            pixels,
+            4,
+        );
     }
 
     fn prepare(&mut self, picture: &Arc<Picture>) {
@@ -424,18 +544,19 @@ impl Gpu {
             canvas.frame = self.frame;
             return;
         }
-        let limit = self.device.limits().max_texture_dimension_2d;
+        let limit = self.shared.device.limits().max_texture_dimension_2d;
         if picture.width > limit || picture.height > limit {
             return;
         }
         let texture = texture(
-            &self.device,
+            &self.shared.device,
             picture.width,
             picture.height,
             wgpu::TextureFormat::Rgba8Unorm,
+            PICTURE_USAGE,
         );
         write(
-            &self.queue,
+            &self.shared.queue,
             &texture,
             [0; 2],
             [picture.width, picture.height],
@@ -446,11 +567,11 @@ impl Gpu {
             key(picture),
             Canvas {
                 bindings: bind(
-                    &self.device,
-                    &self.layout,
+                    &self.shared.device,
+                    &self.shared.layout,
                     &self.globals,
                     &texture,
-                    &self.masks,
+                    &self.shared.textures.borrow().masks,
                 ),
                 picture: Arc::downgrade(picture),
                 bytes: picture.pixels.len() as u64,
@@ -478,6 +599,21 @@ impl Gpu {
         }
     }
 
+    fn rebind(&mut self) {
+        let textures = self.shared.textures.borrow();
+        if textures.version != self.version {
+            self.bindings = bind(
+                &self.shared.device,
+                &self.shared.layout,
+                &self.globals,
+                &textures.colors,
+                &textures.masks,
+            );
+            self.pictures.clear();
+            self.version = textures.version;
+        }
+    }
+
     pub fn draw(
         &mut self,
         bytes: &[u8],
@@ -488,30 +624,35 @@ impl Gpu {
         let count = (bytes.len() / QUAD_SIZE) as u64;
         if count > self.capacity {
             self.capacity = count.next_power_of_two();
-            self.instances = instance_buffer(&self.device, self.capacity);
+            self.instances = instance_buffer(&self.shared.device, self.capacity);
             self.blank = true;
         }
         if std::mem::take(&mut self.blank) {
-            self.queue.write_buffer(&self.instances, 0, bytes);
+            self.shared.queue.write_buffer(&self.instances, 0, bytes);
         } else {
             for range in writes {
-                self.queue
-                    .write_buffer(&self.instances, range.start as u64, &bytes[range.clone()]);
+                self.shared.queue.write_buffer(
+                    &self.instances,
+                    range.start as u64,
+                    &bytes[range.clone()],
+                );
             }
         }
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface.configure(&self.device, &self.config);
+                self.surface.configure(&self.shared.device, &self.config);
                 return false;
             }
             wgpu::CurrentSurfaceTexture::Timeout
             | wgpu::CurrentSurfaceTexture::Occluded
             | wgpu::CurrentSurfaceTexture::Validation => return true,
         };
+        self.rebind();
         self.prepare_pictures(layers);
         let mut encoder = self
+            .shared
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         {
@@ -554,8 +695,14 @@ impl Gpu {
                 }
             }
         }
-        self.queue.submit([encoder.finish()]);
-        self.queue.present(frame);
+        self.shared.queue.submit([encoder.finish()]);
+        self.shared.queue.present(frame);
         true
+    }
+}
+
+impl Drop for Gpu {
+    fn drop(&mut self) {
+        self.shared.count(self.shared.windows.get() - 1);
     }
 }

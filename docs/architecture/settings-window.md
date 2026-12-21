@@ -4,9 +4,10 @@
 `Form`, a `Board`, an `Input`, and a `Model`. The controls are drawn by
 `settings/ui.rs` and need no GUI library.
 
-- `Form` is the painter. It owns a `Gpu` of its own, the same pipeline the
-  terminal windows draw with, a `Typesetter` of `dartel-font`, and an
-  `Atlas`, the shelf packer that `Scene` uses for its glyphs. `Form::fill`
+- `Form` is the painter. It owns a `Gpu` on the `Graphics` of the window that
+  opened it, so it draws with the device and the pipeline of the terminal
+  windows, a `Typesetter` of `dartel-font`, and the `Atlas` of that
+  `Graphics`, the shelf packer that every `Scene` places its glyphs with. `Form::fill`
   adds a solid quad, `Form::picture` a `Picture` at its own size, and
   `Form::text` one textured quad per glyph, rasterized on first use and kept
   in a cache keyed by the character, the family, and the size. Quads are cut
@@ -16,7 +17,9 @@
   that come after it. A glyph that is only coverage goes to the mask atlas
   and a color glyph to the color atlas, as in `Scene`. When either atlas is
   full, both and the glyph cache are dropped, and `Form::present` returns
-  false so the window draws again.
+  false so the window draws again. When a terminal window dropped them,
+  `Form` sees the new generation of the `Atlas` at its next glyph and drops
+  its glyph cache.
 - The window opens from the `Scene` of the window that asked.
   `Scene::families` lists every installed family with whether it is
   monospaced, and `Scene::interface_fonts` gives the faces of the two

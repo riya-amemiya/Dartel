@@ -192,7 +192,9 @@
   frame now draws another tab, and the reader thread sends no
   `Signal::Wake` while `wake_pending` is set, so only this read clears it.
 - `App` holds one `View` per window, and each `View` owns its window, `Gpu`,
-  `Scene`, and tabs. Session ids come from one counter in the `Common` that
+  `Scene`, and tabs. The `Gpu` of every window holds the same `Graphics`, the
+  wgpu device and the glyph atlases, through an `Rc`, and `Common::graphics`
+  keeps only a weak reference, so the device closes with the last window. Session ids come from one counter in the `Common` that
   `App` shares with every `View`, so an id names one session in the whole
   process, and the control socket names tabs by these ids.
   `Signal::Wake` and `Signal::Exit` reach the `View` that holds the session,

@@ -16,10 +16,19 @@
   frame that gets no surface would otherwise lose it. Every frame of
   `Scene::compose` must reach `Gpu::draw`, because the next frame clears
   `Scene::writes`.
-- `Scene::compose` takes no `Gpu`. The pixels of a new glyph wait in `Scene`,
-  and `Scene::flush` uploads them to the atlas. The window calls it after
-  `Scene::compose` and before `Gpu::draw`, because a glyph that was not
-  uploaded draws as an empty rectangle.
+- `Scene::compose` takes no `Gpu`. The pixels of a new glyph wait in the
+  `Atlas` that all windows share, and `Scene::flush` uploads them to the
+  atlas. The window calls it after `Scene::compose` and before `Gpu::draw`,
+  because a glyph that was not uploaded draws as an empty rectangle.
+- A `Scene` or `Form` that finds the shared `Atlas` full clears it, which
+  raises its generation. `Scene::compose` compares that generation with its
+  own first, and `Form::glyph` before each glyph, and drops the glyph cache and
+  the cached rows when it changed, so no window draws a place of an older
+  generation. Every `Gpu::draw` of a terminal window follows a
+  `Scene::compose` in the same frame for this reason. `Gpu::draw` builds its
+  bind group again when the version of the textures in `Graphics` changed,
+  before it binds anything, because the old texture no longer receives
+  uploads.
 - The color of selected text is applied by `Scene::ink_row` to a copy of the
   glyph quads of a selected row in `Scene::spare`, while the row is written
   to `Scene::bytes`, so the cached quads of the rows and `Scene::compose_row`
@@ -39,7 +48,7 @@
   `Atlas::mask` with one byte per pixel, and only a `Raster` with `colored`
   set goes to the color atlas with four. A picture quad never carries
   `MASK`. `Gpu` creates the color atlas at its full size on the first upload
-  of a color glyph, so a window that never draws one keeps a texture of one
+  of a color glyph, so a process that never draws one keeps a texture of one
   pixel there.
 - Box drawing characters, block elements, and Powerline arrows are drawn by
   `Scene::rasterize` as masks of one cell, and `Scene::compose_row` draws
