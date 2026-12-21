@@ -406,7 +406,8 @@ enum `Link`, so `App` holds one `Session` type. Input of every kind reaches a
 session through its `Sender<Vec<u8>>`, as for a local tab, and the
 `dartel-write` thread of a remote tab wraps each buffer in `Out::Input` and
 passes it to the `dartel-remote` thread. `Session::resize` sends
-`Out::Resize` with the columns and lines of the window, and `Session::close`
+`Out::Resize` with the columns and lines of the window when the tab is
+active or is shown after the window changed size, and `Session::close`
 sends `Out::Detach`.
 
 - The `dartel-remote` thread dials, lists, and chooses. While the menu is
