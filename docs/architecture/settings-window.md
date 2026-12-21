@@ -13,8 +13,10 @@
   to the clip rectangle on the CPU, the source rectangle with them, so the
   pipeline needs no scissor. Quads drawn while `Form::raise` is on go into a
   second list drawn after the first, which puts a popup over the controls
-  that come after it. When the atlas is full, the atlas and the glyph cache
-  are dropped, and `Form::present` returns false so the window draws again.
+  that come after it. A glyph that is only coverage goes to the mask atlas
+  and a color glyph to the color atlas, as in `Scene`. When either atlas is
+  full, both and the glyph cache are dropped, and `Form::present` returns
+  false so the window draws again.
 - The window opens from the `Scene` of the window that asked.
   `Scene::families` lists every installed family with whether it is
   monospaced, and `Scene::interface_fonts` gives the faces of the two
