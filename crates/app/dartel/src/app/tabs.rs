@@ -252,7 +252,11 @@ impl View {
 
     pub(super) fn wake(&mut self, index: usize) {
         if index == self.active {
-            if self.quiet.is_none() {
+            if self.echo == Some(self.tabs[index].session.id()) {
+                self.echo = None;
+                self.quiet = None;
+                self.window.request_redraw();
+            } else if self.quiet.is_none() {
                 self.quiet = Some(Settle::new(Instant::now(), self.tabs[index].session.fed()));
             }
             return;
