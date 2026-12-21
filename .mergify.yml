@@ -6,6 +6,9 @@ shared:
     - check-success = lint (ubuntu-latest, x86_64-unknown-linux-gnu)
     - check-success = Analyze (actions)
     - check-success = Analyze (rust)
+  fuzz_checks: &fuzz_checks
+    - check-success = PR (address)
+    - -files ~= ^(crates/|fuzz/|\.clusterfuzzlite/|Cargo\.toml$|Cargo\.lock$|\.github/workflows/cflite_.*\.yml$)
 
 merge_protections_settings:
   auto_merge_conditions:
@@ -34,8 +37,10 @@ queue_rules:
     batch_size: 20
     queue_conditions:
       - and: *ci_checks
+      - or: *fuzz_checks
     merge_conditions:
       - and: *ci_checks
+      - or: *fuzz_checks
 
 conflict_resolvers:
   - auto: true

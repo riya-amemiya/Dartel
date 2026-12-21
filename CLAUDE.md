@@ -44,6 +44,8 @@ it, so open the one whose work matches the change.
   display.
 - Read [`docs/claude/icon.md`](docs/claude/icon.md) before editing the
   application icon.
+- Read [`docs/claude/fuzzing.md`](docs/claude/fuzzing.md) before adding or
+  changing a fuzz target, its seed inputs, or the ClusterFuzzLite setup.
 - Read [`docs/claude/ci.md`](docs/claude/ci.md) before changing a workflow,
   Dependabot, or the Mergify rules, or when a CI job fails.
 - Read [`docs/claude/dependencies.md`](docs/claude/dependencies.md) before
