@@ -8,7 +8,7 @@ description = "PNG decoding into RGBA pixels for the Dartel terminal emulator"
 
 [dependencies]
 dartel-image.workspace = true
-dartel-inflate.workspace = true
+hc-internal.workspace = true
 
 [lints]
 workspace = true

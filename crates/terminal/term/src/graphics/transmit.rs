@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use dartel_image::{Image, MAX_SIDE};
-use dartel_inflate as inflate;
 use dartel_png as png;
+use hc_internal::inflate;
 
 use super::{Command, MAX_INFLATED, QUOTA};
 use crate::Term;
