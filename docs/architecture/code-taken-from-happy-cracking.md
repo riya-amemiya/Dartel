@@ -2,8 +2,9 @@
 
 `hc-internal` is the search foundation of happy-cracking, published as a
 crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-png`,
-`dartel-grep`, `dartel-find`, `dartel-font`, `dartel-remote`, `dartel-record`,
-and `dartel-control` depend on it for these items.
+`dartel-grep`, `dartel-find`, `dartel-font`, `dartel-render`,
+`dartel-remote`, `dartel-record`, and `dartel-control` depend on it for these
+items.
 
 | `hc-internal` item | Dartel use |
 | --- | --- |
@@ -24,6 +25,7 @@ and `dartel-control` depend on it for these items.
 | `ucd::decompose` and `ucd::compose` | Decomposed and composed forms of a cluster that `cluster.rs` of `dartel-font` maps to glyphs |
 | `noise::noise::Handshake`, `Transport`, and `Keypair` | Noise XX handshake, transport encryption, and key pairs of `transport.rs` in `dartel-remote` |
 | `json::parse` and `json::Value` | The header and event lines of a recording, which `reader.rs` of `dartel-record` reads |
+| `walker::glob::FnvMap` | The glyph cache of `Scene` in `dartel-render` for the characters outside ASCII, keyed by character and face |
 
 `decode` and the `memmem` path that `RegexMatcher` takes under smart case with
 an uppercase letter came from Dartel. Both were faster than what `hc-internal`
