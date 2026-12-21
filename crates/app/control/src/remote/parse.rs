@@ -1,9 +1,11 @@
+use std::borrow::Cow;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use dartel_config::split_host;
+use hc_internal::args::{Reader, Token};
 
 use super::{Command, Options};
 use crate::{Connecting, Opening, Request};
@@ -17,40 +19,40 @@ fn options<'a>(
     fixed: usize,
 ) -> Result<Options<'a>, String> {
     let mut options = Options::default();
-    let mut rest = arguments.iter().map(OsString::as_os_str);
-    while let Some(argument) = rest.next() {
-        let name = argument
-            .as_bytes()
-            .strip_prefix(b"--")
-            .filter(|_| options.words.len() <= fixed);
-        match name {
-            None => options.words.push(argument),
-            Some(b"") => options.words.extend(rest.by_ref()),
-            Some(name) => {
-                let name = str::from_utf8(name)
-                    .ok()
+    let mut reader = Reader::new(arguments);
+    while let Some(token) = reader.next() {
+        let word = reader.word().unwrap_or_default();
+        let refusal = || format!("`{}` is not an option of {command}", word.to_string_lossy());
+        match token {
+            Ok(Token::Long(name)) => {
+                let name = Some(name)
                     .filter(|name| *name == "help" || allowed.contains(name))
-                    .ok_or_else(|| {
-                        format!(
-                            "`{}` is not an option of {command}",
-                            argument.to_string_lossy()
-                        )
-                    })?;
+                    .filter(|_| reader.attached().is_none())
+                    .ok_or_else(refusal)?;
                 if FLAGS.contains(&name) {
                     options.output |= name == "output";
                     options.enter |= name == "enter";
                     options.help |= name == "help";
                     continue;
                 }
-                let value = Some(
-                    rest.next()
-                        .ok_or_else(|| format!("`--{name}` needs a value"))?,
-                );
+                let Some(Cow::Borrowed(value)) = reader.value() else {
+                    return Err(format!("`--{name}` needs a value"));
+                };
                 match name {
-                    "socket" => options.socket = value,
-                    "lines" => options.lines = value,
-                    "cwd" => options.cwd = value,
-                    _ => options.timeout = value,
+                    "socket" => options.socket = Some(value),
+                    "lines" => options.lines = Some(value),
+                    "cwd" => options.cwd = Some(value),
+                    _ => options.timeout = Some(value),
+                }
+            }
+            Err(_) if word.as_bytes().starts_with(b"--") => return Err(refusal()),
+            _ => {
+                reader.attached();
+                options.words.push(word);
+                if options.words.len() > fixed {
+                    options
+                        .words
+                        .extend(reader.rest().iter().map(OsString::as_os_str));
                 }
             }
         }
@@ -689,6 +691,33 @@ mod tests {
         assert_eq!(
             refusal(&["wait", "1", "--enter"]),
             "`--enter` is not an option of wait"
+        );
+    }
+
+    #[test]
+    fn option_with_a_joined_value_is_refused() {
+        assert_eq!(
+            refusal(&["read", "1", "--lines=4"]),
+            "`--lines=4` is not an option of read"
+        );
+    }
+
+    #[test]
+    fn flag_with_a_joined_value_is_refused() {
+        assert_eq!(
+            refusal(&["send", "2", "--enter=1", "ls"]),
+            "`--enter=1` is not an option of send"
+        );
+    }
+
+    #[test]
+    fn send_reads_a_word_with_one_dash_before_the_text_as_text() {
+        assert_eq!(
+            request(&["send", "2", "-la", "--enter"]),
+            Request::Send {
+                id: 2,
+                text: b"-la --enter".to_vec()
+            }
         );
     }
 

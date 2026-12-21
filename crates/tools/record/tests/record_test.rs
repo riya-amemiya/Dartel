@@ -317,6 +317,39 @@ fn replay_options_refuse_an_unknown_option() {
 }
 
 #[test]
+fn replay_options_refuse_a_value_joined_to_an_option() {
+    assert_eq!(
+        usage(&["demo.cast", "--speed=2"]),
+        "`--speed=2` is not an option of replay"
+    );
+}
+
+#[test]
+fn replay_options_take_a_file_that_starts_with_one_dash() {
+    assert_eq!(
+        replay_options(&words(&["-demo.cast"]))
+            .unwrap()
+            .unwrap()
+            .file,
+        PathBuf::from("-demo.cast")
+    );
+}
+
+#[test]
+fn replay_options_take_a_file_after_the_end_of_the_options() {
+    assert_eq!(
+        replay_options(&words(&["--idle", "1", "--", "--demo.cast"])).unwrap(),
+        Some(Replay {
+            file: "--demo.cast".into(),
+            pace: Pace {
+                idle: Some(Duration::from_secs(1)),
+                ..Pace::default()
+            },
+        })
+    );
+}
+
+#[test]
 fn replay_options_refuse_a_second_file() {
     assert_eq!(usage(&["a.cast", "b.cast"]), "replay takes one file");
 }
