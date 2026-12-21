@@ -1,9 +1,9 @@
 # Code taken from happy-cracking
 
 `hc-internal` is the search foundation of happy-cracking, published as a
-crate. `dartel-vt`, `dartel-search`, `dartel-grep`, `dartel-find`,
-`dartel-font`, `dartel-remote`, `dartel-record`, and `dartel-control` depend on
-it for these items.
+crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-png`,
+`dartel-grep`, `dartel-find`, `dartel-font`, `dartel-remote`, `dartel-record`,
+and `dartel-control` depend on it for these items.
 
 | `hc-internal` item | Dartel use |
 | --- | --- |
@@ -11,6 +11,7 @@ it for these items.
 | `grep::regex::RegexMatcher` | `dartel_search::Query` |
 | `grep::searcher::split_chunks` | Line-aligned chunks of `dartel_search::find_all` |
 | `re::Regex` | URL detection of `dartel_search::url_at` |
+| `inflate::zlib` | zlib payloads of kitty graphics in `dartel-term` and the image data of `dartel-png`, each up to an output limit |
 | `walker::tree_threads` | `dartel-search` worker count and `dartel grep` walker threads, at most 6 on macOS |
 | `walker::WalkBuilder` | Parallel walk of `dartel grep` through `build_parallel`, with the default ignore rules |
 | `grep::regex::RegexMatcherBuilder` | Matcher of `dartel grep`, with `-i` as `case_insensitive` and `-F` as `fixed_strings` |

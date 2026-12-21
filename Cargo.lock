@@ -436,10 +436,6 @@ name = "dartel-image"
 version = "1.0.0"
 
 [[package]]
-name = "dartel-inflate"
-version = "1.0.0"
-
-[[package]]
 name = "dartel-jpeg"
 version = "1.0.0"
 dependencies = [
@@ -475,7 +471,7 @@ name = "dartel-png"
 version = "1.0.0"
 dependencies = [
  "dartel-image",
- "dartel-inflate",
+ "hc-internal",
 ]
 
 [[package]]
@@ -549,7 +545,6 @@ dependencies = [
  "dartel-color",
  "dartel-gif",
  "dartel-image",
- "dartel-inflate",
  "dartel-jpeg",
  "dartel-png",
  "dartel-search",
@@ -557,6 +552,7 @@ dependencies = [
  "dartel-vt",
  "dartel-webp",
  "dartel-width",
+ "hc-internal",
 ]
 
 [[package]]

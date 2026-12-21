@@ -192,11 +192,6 @@ Dartel/
 │   │   │   │   └── lib.rs        # Base64 decoder and encoder
 │   │   │   └── tests/
 │   │   │       └── base64_test.rs
-│   │   ├── inflate/              # dartel-inflate, no dependency
-│   │   │   ├── src/
-│   │   │   │   └── lib.rs        # Deflate and zlib decoder
-│   │   │   └── tests/
-│   │   │       └── inflate_test.rs
 │   │   ├── codec/                # Decoders, one crate per format, each depends on dartel-image
 │   │   │   ├── gif/                  # dartel-gif
 │   │   │   │   ├── src/
@@ -221,7 +216,7 @@ Dartel/
 │   │   │   │   │   └── upsample.rs   # Chroma upsampling with the triangle filter
 │   │   │   │   └── tests/
 │   │   │   │       └── jpeg_test.rs
-│   │   │   ├── png/                  # dartel-png, depends on dartel-inflate
+│   │   │   ├── png/                  # dartel-png, depends on hc-internal
 │   │   │   │   ├── src/
 │   │   │   │   │   └── lib.rs        # PNG decoder with a side limit, size from the header
 │   │   │   │   └── tests/
@@ -417,7 +412,7 @@ Dartel/
         ├── bench.yml         # Transport timings of dartel-remote on macOS when the benchmark label is put on a pull request
         ├── codeql.yml        # CodeQL for Rust and workflow files
         ├── pr-body.yml       # Removes the attribution lines from the body of a pull request
-        ├── publish.yml       # Uploads dartel-mux and the 15 crates it depends on to crates.io on a version tag
+        ├── publish.yml       # Uploads dartel-mux and the 14 crates it depends on to crates.io on a version tag
         ├── release.yml       # Release notes and packaged builds on a version tag
         └── static-check.yml  # Build, test, format check, clippy
 ```
