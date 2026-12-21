@@ -26,6 +26,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - Wide characters, combining marks, and emoji through font fallback
 - Symbols whose East Asian Width is ambiguous, such as `○` and `★`, in one cell or, with a setting, in two, with box drawing characters kept in one
 - Emoji sequences such as families, skin tones, and flags drawn as one emoji when the font joins them, each covering the cells of its characters
+- Grapheme cluster widths through mode 2027, which a program turns on with `CSI ? 2027 h` to have a family, a flag, or an emoji with U+FE0F take the two cells of one emoji
 - Programming ligatures such as `->` and `!=` when the font has them, each covering the cells of its characters, with a setting that turns them off
 - A taller or shorter line and a wider or narrower cell than the font gives, chosen in the settings, with the text centered in the cell and the window keeping its columns and lines
 - Box drawing characters, block elements, and the Powerline arrows drawn by Dartel to fill the cell, so lines join without gaps between cells and rows

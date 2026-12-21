@@ -186,6 +186,35 @@ flowchart LR
     one --> cells
 ```
 
+Mode 2027, which `CSI ? 2027 h` sets, makes a cell hold a whole grapheme
+cluster. While it is on, `Term::write_chars` hands every character to
+`Term::write_char`, and `write_one` asks `cluster` for the width before it
+writes. A character with a width joins the cell before the cursor when
+`Term::cluster`, the cell that the last printed character went into, is that
+cell, and the grapheme break rules of Unicode put no boundary between the
+characters of the cell and the new one. `ucd::grapheme_break` and
+`ucd::GB_TABLE` of `hc-internal` give those rules, and `joins` adds the rule
+for an emoji after a zero width joiner and the rule for pairs of regional
+indicators. A joined character becomes a mark of the cell, and a cell holds
+at most 8 characters, so a character past them starts a new cell. A cluster
+takes the width of its first character, except that a regional indicator
+starts a cluster of two cells, a joined character of two cells widens a cell
+of one, and U+FE0F widens a cell of one whose first character has the Emoji
+property. A cell widened in the last column moves to the start of the next
+line when autowrap is on, and a cell widened in insert mode pushes the rest of
+the line one cell to the right. Every control function clears
+`Term::cluster`, so a sequence between two characters ends the cluster.
+ASCII text that `Term::write_ascii` copies sets no `Term::cluster`, and its
+part that wraps clears it, so only a cell that `write_one` wrote takes joined
+characters with a width.
+Characters without width other than U+FE0F go to the cell before the cursor
+as they do without the mode. With the mode off, the write path gains one test
+of the mode in `write_chars` and one in `write_one`, both on the cold path,
+and one store of `Term::cluster` in `write_one`.
+`Term::set_grapheme_clusters(false)` refuses the mode, so `CSI ? 2027 h`
+changes nothing and DECRQM reports the mode as unknown, and a reset keeps the
+refusal.
+
 Resizing rewraps the primary screen when the column count changes. Rows joined
 by `wrapped` are merged into logical lines and split again at the new width,
 and the cursor follows its cell. The alternate screen is truncated or padded
@@ -210,6 +239,10 @@ written, wrapped by one more character, and the next row is written again.
 A blank cell that keeps a full style, the half of a split wide character,
 comes from writing a wide character over it and then overwriting its other
 half. Scrollback rows are written on the top line and scrolled up with `SU`.
+A cell that only mode 2027 builds, whose wide flag differs from the width of
+its first character or which holds a mark with a width, is written between
+`?2027h` and `?2027l`, and the mode itself is set with the other modes after
+the screens.
 
 The snapshot leaves out what no sequence sets or what belongs to the window.
 

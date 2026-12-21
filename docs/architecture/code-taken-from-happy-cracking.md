@@ -23,6 +23,8 @@ items.
 | `encoding::decode_all` with `MACINTOSH` | Family and PostScript names in Mac Roman, read by `sfnt.rs` of `dartel-font` |
 | `ucd::grapheme_break` and `ucd::general_category` | Cluster boundaries and the characters that shaping ignores, in `cluster.rs` of `dartel-font` |
 | `ucd::decompose` and `ucd::compose` | Decomposed and composed forms of a cluster that `cluster.rs` of `dartel-font` maps to glyphs |
+| `ucd::grapheme_break` and `ucd::GB_TABLE` | Whether a character joins the cell before the cursor while mode 2027 is on, in `screen/write.rs` of `dartel-term` |
+| `ucd::lookup_property_name` and `ucd::property_ranges` | The ranges of the Emoji property, which decide whether U+FE0F widens a cell while mode 2027 is on, in `screen/write.rs` of `dartel-term` |
 | `noise::noise::Handshake`, `Transport`, and `Keypair` | Noise XX handshake, transport encryption, and key pairs of `transport.rs` in `dartel-remote` |
 | `json::parse` and `json::Value` | The header and event lines of a recording, which `reader.rs` of `dartel-record` reads |
 | `walker::glob::FnvMap` | The glyph cache of `Scene` in `dartel-render` for the characters outside ASCII, keyed by character and face |

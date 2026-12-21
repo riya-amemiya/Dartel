@@ -769,6 +769,171 @@ fn overwriting_a_cell_discards_its_combining_marks() {
     assert_eq!(term.grid().row(0).marks(0).count(), 0);
 }
 
+fn attached(term: &Term, line: usize, column: usize) -> Vec<char> {
+    term.grid().row(line).marks(column).collect()
+}
+
+#[test]
+fn grapheme_mode_puts_a_zwj_sequence_into_one_wide_cell() {
+    let term = fed(
+        1,
+        8,
+        "\x1b[?2027h\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}x",
+    );
+    let cells = term.grid().row(0).cells();
+    assert!(cells[0].is_wide());
+    assert_eq!(cells[0].ch(), Some('\u{1F468}'));
+    assert_eq!(
+        attached(&term, 0, 0),
+        ['\u{200D}', '\u{1F469}', '\u{200D}', '\u{1F467}']
+    );
+    assert_eq!(cells[2].ch(), Some('x'));
+    assert_eq!(cursor(&term), (0, 3));
+}
+
+#[test]
+fn without_grapheme_mode_each_member_of_a_zwj_sequence_takes_its_own_cells() {
+    let term = fed(1, 8, "\u{1F468}\u{200D}\u{1F469}x");
+    assert_eq!(term.grid().row(0).cells()[2].ch(), Some('\u{1F469}'));
+    assert_eq!(cursor(&term), (0, 5));
+}
+
+#[test]
+fn grapheme_mode_gives_a_flag_two_cells() {
+    let term = fed(1, 8, "\x1b[?2027h\u{1F1EF}\u{1F1F5}x");
+    assert!(term.grid().row(0).cells()[0].is_wide());
+    assert_eq!(attached(&term, 0, 0), ['\u{1F1F5}']);
+    assert_eq!(term.grid().row(0).cells()[2].ch(), Some('x'));
+    assert_eq!(cursor(&term), (0, 3));
+}
+
+#[test]
+fn grapheme_mode_starts_a_new_flag_after_a_pair_of_regional_indicators() {
+    let term = fed(1, 8, "\x1b[?2027h\u{1F1EF}\u{1F1F5}\u{1F1FA}\u{1F1F8}");
+    assert_eq!(term.grid().row(0).cells()[2].ch(), Some('\u{1F1FA}'));
+    assert_eq!(attached(&term, 0, 2), ['\u{1F1F8}']);
+    assert_eq!(cursor(&term), (0, 4));
+}
+
+#[test]
+fn grapheme_mode_joins_a_skin_tone_modifier_to_its_emoji() {
+    let term = fed(1, 8, "\x1b[?2027h\u{1F44D}\u{1F3FD}x");
+    assert_eq!(attached(&term, 0, 0), ['\u{1F3FD}']);
+    assert_eq!(cursor(&term), (0, 3));
+}
+
+#[test]
+fn grapheme_mode_joins_a_spacing_mark_to_its_letter() {
+    let term = fed(1, 8, "\x1b[?2027h\u{915}\u{93F}x");
+    assert_eq!(attached(&term, 0, 0), ['\u{93F}']);
+    assert_eq!(cursor(&term), (0, 2));
+}
+
+#[test]
+fn emoji_presentation_selector_widens_a_narrow_emoji_in_grapheme_mode() {
+    let term = fed(1, 8, "\x1b[?2027h\u{2764}\u{FE0F}x");
+    assert!(term.grid().row(0).cells()[0].is_wide());
+    assert_eq!(attached(&term, 0, 0), ['\u{FE0F}']);
+    assert_eq!(term.grid().row(0).cells()[2].ch(), Some('x'));
+}
+
+#[test]
+fn emoji_presentation_selector_widens_a_keycap_in_grapheme_mode() {
+    let term = fed(1, 8, "\x1b[?2027h1\u{FE0F}\u{20E3}x");
+    assert!(term.grid().row(0).cells()[0].is_wide());
+    assert_eq!(attached(&term, 0, 0), ['\u{FE0F}', '\u{20E3}']);
+    assert_eq!(cursor(&term), (0, 3));
+}
+
+#[test]
+fn emoji_presentation_selector_leaves_a_letter_narrow_in_grapheme_mode() {
+    let term = fed(1, 8, "\x1b[?2027ha\u{FE0F}x");
+    assert!(!term.grid().row(0).cells()[0].is_wide());
+    assert_eq!(cursor(&term), (0, 2));
+}
+
+#[test]
+fn emoji_presentation_selector_without_grapheme_mode_leaves_the_cell_narrow() {
+    let term = fed(1, 8, "\u{2764}\u{FE0F}x");
+    assert!(!term.grid().row(0).cells()[0].is_wide());
+    assert_eq!(cursor(&term), (0, 2));
+}
+
+#[test]
+fn wide_member_of_a_zwj_sequence_widens_a_narrow_emoji_in_grapheme_mode() {
+    let term = fed(1, 8, "\x1b[?2027h\u{2764}\u{200D}\u{1F525}x");
+    assert!(term.grid().row(0).cells()[0].is_wide());
+    assert_eq!(attached(&term, 0, 0), ['\u{200D}', '\u{1F525}']);
+    assert_eq!(cursor(&term), (0, 3));
+}
+
+#[test]
+fn widened_emoji_in_the_last_column_moves_to_the_next_line() {
+    let term = fed(2, 4, "\x1b[?2027habc\u{2764}\u{FE0F}");
+    assert_eq!(shown(term.grid().row(0)), "abc");
+    assert!(term.grid().row(0).is_wrapped());
+    assert!(term.grid().row(1).cells()[0].is_wide());
+    assert_eq!(attached(&term, 1, 0), ['\u{FE0F}']);
+    assert_eq!(cursor(&term), (1, 2));
+}
+
+#[test]
+fn widened_emoji_in_insert_mode_pushes_the_rest_of_the_line() {
+    let term = fed(1, 8, "\x1b[?2027hxy\x1b[1G\x1b[4h\u{2764}\u{FE0F}");
+    assert!(term.grid().row(0).cells()[0].is_wide());
+    assert_eq!(shown(term.grid().row(0)), "\u{2764}xy");
+    assert_eq!(term.grid().row(0).cells()[2].ch(), Some('x'));
+}
+
+#[test]
+fn control_sequence_between_regional_indicators_ends_the_cluster() {
+    let term = fed(1, 8, "\x1b[?2027h\u{1F1EF}\x1b[m\u{1F1F5}");
+    assert_eq!(term.grid().row(0).cells()[2].ch(), Some('\u{1F1F5}'));
+    assert_eq!(cursor(&term), (0, 4));
+}
+
+#[test]
+fn ascii_text_that_scrolls_ends_the_cluster_of_the_cell_it_replaces() {
+    let term = fed(2, 4, "\x1b[2;1H\x1b[?2027h\u{E9}bcdx\u{1F3FD}");
+    assert_eq!(term.grid().row(1).cells()[0].ch(), Some('x'));
+    assert_eq!(attached(&term, 1, 0), [] as [char; 0]);
+    assert_eq!(term.grid().row(1).cells()[1].ch(), Some('\u{1F3FD}'));
+    assert_eq!(cursor(&term), (1, 3));
+}
+
+#[test]
+fn zero_width_joiner_after_a_letter_joins_no_emoji_in_grapheme_mode() {
+    let term = fed(1, 8, "\x1b[?2027ha\u{200D}\u{1F469}");
+    assert_eq!(attached(&term, 0, 0), ['\u{200D}']);
+    assert_eq!(term.grid().row(0).cells()[1].ch(), Some('\u{1F469}'));
+    assert_eq!(cursor(&term), (0, 3));
+}
+
+#[test]
+fn grapheme_mode_ends_when_it_is_reset() {
+    let term = fed(1, 8, "\x1b[?2027h\x1b[?2027l\u{1F1EF}\u{1F1F5}");
+    assert!(!term.modes().contains(Modes::GRAPHEME));
+    assert_eq!(cursor(&term), (0, 2));
+}
+
+#[test]
+fn refused_grapheme_clusters_leave_mode_2027_unknown() {
+    let mut term = term(1, 8);
+    term.set_grapheme_clusters(false);
+    feed(&mut term, "\x1b[?2027h\x1b[?2027$p\u{1F1EF}\u{1F1F5}");
+    assert!(!term.modes().contains(Modes::GRAPHEME));
+    assert_eq!(reply(&mut term), "\x1b[?2027;0$y");
+    assert_eq!(cursor(&term), (0, 2));
+}
+
+#[test]
+fn reset_keeps_refused_grapheme_clusters() {
+    let mut term = term(1, 8);
+    term.set_grapheme_clusters(false);
+    feed(&mut term, "\x1bc\x1b[?2027h");
+    assert!(!term.modes().contains(Modes::GRAPHEME));
+}
+
 #[test]
 fn c1_control_characters_are_not_printed() {
     let term = fed(1, 6, "a\u{0085}b");
@@ -843,6 +1008,12 @@ fn private_mode_queries_report_set_reset_and_unknown() {
         reply(&mut term),
         "\x1b[?2026;2$y\x1b[?2026;1$y\x1b[?9999;0$y"
     );
+}
+
+#[test]
+fn private_mode_query_reports_grapheme_mode() {
+    let mut term = fed(5, 10, "\x1b[?2027$p\x1b[?2027h\x1b[?2027$p");
+    assert_eq!(reply(&mut term), "\x1b[?2027;2$y\x1b[?2027;1$y");
 }
 
 #[test]

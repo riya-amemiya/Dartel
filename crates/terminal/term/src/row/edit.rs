@@ -78,6 +78,18 @@ impl Row {
         self.used = self.used.max((column + width) as u16);
     }
 
+    pub(crate) fn reshape(&mut self, column: usize, width: usize) {
+        let cell = self.cells[column];
+        let Some(c) = cell.ch() else {
+            return;
+        };
+        let marks: Vec<char> = self.marks(column).collect();
+        self.write(column, c, width, cell.style());
+        for mark in marks {
+            self.combine(column, mark);
+        }
+    }
+
     pub(crate) fn erase(&mut self, range: Range<usize>, blank: Cell) {
         self.release(range.clone());
         let used = usize::from(self.used);

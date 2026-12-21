@@ -1,4 +1,45 @@
+use std::sync::LazyLock;
+
+use hc_internal::ucd;
+
+use crate::row::{MAX_MARKS, Row};
 use crate::{Ambiguous, Cursor, Modes, Term};
+
+const PRESENTATION: char = '\u{FE0F}';
+
+static EMOJI: LazyLock<Vec<(u32, u32)>> = LazyLock::new(|| {
+    ucd::lookup_property_name(b"emoji")
+        .map_or_else(Vec::new, |(kind, value)| ucd::property_ranges(kind, value))
+});
+
+fn emoji(c: char) -> bool {
+    let code = u32::from(c);
+    let index = EMOJI.partition_point(|&(_, end)| end < code);
+    EMOJI.get(index).is_some_and(|&(start, _)| start <= code)
+}
+
+fn joins(row: &Row, column: usize, next: u8) -> bool {
+    let Some(base) = row.cell(column).ch() else {
+        return false;
+    };
+    let mut last = ucd::GB_CONTROL;
+    let mut joiner = false;
+    let mut regional = 0_usize;
+    let mut count = 0;
+    for c in std::iter::once(base).chain(row.marks(column)) {
+        let class = ucd::grapheme_break(u32::from(c));
+        joiner = last == ucd::GB_EXT_PICT && class == ucd::GB_ZWJ;
+        regional = if class == ucd::GB_RI { regional + 1 } else { 0 };
+        if class != ucd::GB_EXTEND || last != ucd::GB_EXT_PICT {
+            last = class;
+        }
+        count += 1;
+    }
+    count <= MAX_MARKS
+        && ucd::GB_TABLE[usize::from(last)] & (1 << next) != 0
+        && !(last == ucd::GB_ZWJ && next == ucd::GB_EXT_PICT && !joiner)
+        && !(last == ucd::GB_RI && next == ucd::GB_RI && regional.is_multiple_of(2))
+}
 
 #[inline]
 fn width(c: char) -> Option<usize> {
@@ -62,6 +103,7 @@ impl Term {
             self.last_char = Some(char::from(last));
             return;
         }
+        self.cluster = None;
         let mut rest = bytes;
         while !rest.is_empty() {
             if self.cursor.pending_wrap {
@@ -98,6 +140,13 @@ impl Term {
     }
 
     pub(crate) fn write_chars(&mut self, chars: &[char]) {
+        if self.modes.contains(Modes::GRAPHEME) {
+            std::hint::cold_path();
+            for &c in chars {
+                self.write_char(c);
+            }
+            return;
+        }
         match self.ambiguous {
             Ambiguous::Narrow => self.write_run::<false>(chars),
             Ambiguous::Wide => {
@@ -169,6 +218,15 @@ impl Term {
         }) else {
             return;
         };
+        let width = if self.modes.contains(Modes::GRAPHEME) {
+            std::hint::cold_path();
+            match self.cluster(c, width) {
+                Some(width) => width,
+                None => return,
+            }
+        } else {
+            width
+        };
         if width == 0 {
             self.combine(c);
             return;
@@ -196,11 +254,107 @@ impl Term {
         self.grid.row_mut(line).write(column, c, width, style);
         self.touch(line);
         self.last_char = Some(c);
-        if column + width < cols {
-            self.cursor.column = column + width;
+        self.cluster = Some((line as u16, column as u16));
+        self.advance(column + width);
+    }
+
+    #[inline]
+    fn advance(&mut self, end: usize) {
+        let cols = self.cols();
+        if end < cols {
+            self.cursor.column = end;
         } else {
             self.cursor.column = cols - 1;
             self.cursor.pending_wrap = self.modes.contains(Modes::AUTOWRAP);
+        }
+    }
+
+    pub(crate) fn clustered(&self, row: &Row, column: usize) -> bool {
+        let span = |c| match self.ambiguous {
+            Ambiguous::Narrow => width(c),
+            Ambiguous::Wide => wide_width(c),
+        };
+        let cell = row.cell(column);
+        cell.ch()
+            .is_some_and(|base| cell.is_wide() != (span(base) == Some(2)))
+            || row.marks(column).any(|mark| span(mark) != Some(0))
+    }
+
+    fn previous(&self) -> Option<(usize, usize)> {
+        let Cursor {
+            line,
+            column,
+            pending_wrap,
+        } = self.cursor;
+        let column = if pending_wrap {
+            column
+        } else {
+            column.checked_sub(1)?
+        };
+        let row = self.grid.row(line);
+        let column = column - usize::from(column > 0 && row.cell(column).is_spacer());
+        row.cell(column).ch().map(|_| (line, column))
+    }
+
+    fn cluster(&mut self, c: char, width: usize) -> Option<usize> {
+        let previous = self.previous();
+        if width == 0 {
+            if c == PRESENTATION
+                && let Some(at) = previous
+            {
+                self.combine(c);
+                if self.grid.row(at.0).cell(at.1).ch().is_some_and(emoji) {
+                    self.widen(at);
+                }
+                return None;
+            }
+            return Some(0);
+        }
+        let class = ucd::grapheme_break(u32::from(c));
+        if let Some(at) = previous
+            && self.cluster == Some((at.0 as u16, at.1 as u16))
+            && joins(self.grid.row(at.0), at.1, class)
+        {
+            self.combine(c);
+            if width == 2 {
+                self.widen(at);
+            }
+            return None;
+        }
+        Some(if class == ucd::GB_RI { 2 } else { width })
+    }
+
+    fn widen(&mut self, (line, column): (usize, usize)) {
+        let cell = self.grid.row(line).cell(column);
+        let cols = self.cols();
+        if cell.is_wide() {
+            return;
+        }
+        if column + 1 < cols {
+            if self.modes.contains(Modes::INSERT) {
+                let blank = self.blank();
+                self.grid.row_mut(line).insert(column + 1, 1, blank);
+            }
+            self.grid.row_mut(line).reshape(column, 2);
+            self.touch(line);
+            self.advance(column + 2);
+        } else if self.modes.contains(Modes::AUTOWRAP)
+            && let Some(c) = cell.ch()
+        {
+            let marks: Vec<char> = self.grid.row(line).marks(column).collect();
+            let blank = self.blank();
+            self.grid.row_mut(line).erase(column..cols, blank);
+            self.touch(line);
+            self.wrap();
+            let line = self.cursor.line;
+            let row = self.grid.row_mut(line);
+            row.write(0, c, 2, cell.style());
+            for mark in marks {
+                row.combine(0, mark);
+            }
+            self.touch(line);
+            self.cluster = Some((line as u16, 0));
+            self.advance(2);
         }
     }
 

@@ -41,14 +41,22 @@ fn linked(marks: &[(u16, char)], cells: &[Cell], first: usize, last: usize, next
         || matches!(c, '\u{1F3FB}'..='\u{1F3FF}')
         || (first == last
             && matches!(previous, '\u{1F1E6}'..='\u{1F1FF}')
-            && matches!(c, '\u{1F1E6}'..='\u{1F1FF}'))
+            && matches!(c, '\u{1F1E6}'..='\u{1F1FF}')
+            && !own(marks, last).any(|mark| matches!(mark, '\u{1F1E6}'..='\u{1F1FF}')))
+}
+
+fn own(marks: &[(u16, char)], column: usize) -> impl Iterator<Item = char> + Clone + '_ {
+    marks
+        .iter()
+        .filter(move |&&(mark, _)| usize::from(mark) == column)
+        .map(|&(_, c)| c)
 }
 
 fn selected(marks: &[(u16, char)], cells: &[Cell], column: usize) -> bool {
+    let mut own = own(marks, column);
     cells[column].is_marked()
-        && marks
-            .iter()
-            .any(|&(mark, c)| usize::from(mark) == column && c == SELECTOR)
+        && (own.clone().any(|c| c == SELECTOR || linking(c))
+            || (own.by_ref().any(|c| c == JOINER) && own.next().is_some()))
 }
 
 fn sequences(marks: &[(u16, char)], cells: &[Cell], found: &mut Vec<Range<usize>>) {
@@ -95,7 +103,7 @@ impl Scene {
         let marks = source.mark_entries();
         if !(marks
             .iter()
-            .any(|&(_, mark)| mark == JOINER || mark == SELECTOR)
+            .any(|&(_, mark)| mark == JOINER || mark == SELECTOR || linking(mark))
             || self.seen.linker && candidates(cells))
         {
             return Some(false);
@@ -288,6 +296,34 @@ mod tests {
     #[test]
     fn text_presentation_selector_makes_no_sequence() {
         assert_eq!(chains("\u{2764}\u{FE0E}x"), [(0, 0); 0]);
+    }
+
+    #[test]
+    fn zwj_sequence_in_one_cell_is_a_sequence() {
+        assert_eq!(chains("\x1b[?2027h\u{1F468}\u{200D}\u{1F469}x"), [(0, 2)]);
+    }
+
+    #[test]
+    fn flag_in_one_cell_is_a_sequence() {
+        assert_eq!(chains("\x1b[?2027h\u{1F1EF}\u{1F1F5}x"), [(0, 2)]);
+    }
+
+    #[test]
+    fn flags_in_one_cell_each_stay_apart() {
+        assert_eq!(
+            chains("\x1b[?2027h\u{1F1EF}\u{1F1F5}\u{1F1FA}\u{1F1F8}"),
+            [(0, 2), (2, 4)]
+        );
+    }
+
+    #[test]
+    fn skin_tone_modifier_in_the_cell_of_its_emoji_is_a_sequence() {
+        assert_eq!(chains("\x1b[?2027h\u{1F44D}\u{1F3FD}x"), [(0, 2)]);
+    }
+
+    #[test]
+    fn trailing_joiner_in_one_cell_continues_into_the_next_cell() {
+        assert_eq!(chains("\x1b[?2027h\u{1F468}\u{200D}x"), [(0, 3)]);
     }
 
     #[test]

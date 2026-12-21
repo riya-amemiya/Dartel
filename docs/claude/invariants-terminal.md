@@ -78,6 +78,19 @@
   the characters that `Scene` draws as masks, U+2500 to U+259F and U+E0B0 to
   U+E0B3, at one cell, because a mask covers one cell. `Term::reset` carries
   `Term::ambiguous` over the new `Term` it builds.
+- While mode 2027 is off, the write path pays one test of `Modes::GRAPHEME`
+  in `Term::write_chars` and one in `write_one`, each with
+  `std::hint::cold_path` on the side of the mode, and one store of
+  `Term::cluster` in `write_one`, so measure throughput after changing them.
+  `Term::cluster` names the cell that `write_one` wrote last, and a character
+  with a width joins only that cell. `execute`, `esc_dispatch`,
+  `csi_dispatch`, `osc_dispatch`, `hook`, and `apc_dispatch` of `Perform`
+  clear it, and so do `Term::resize` and the part of
+  `Term::write_ascii` that wraps, so a cell that another write or a scroll put
+  before the cursor never takes a joined character. The single-line path of
+  `Term::write_ascii` leaves it as it is, because the cursor stays after the
+  copied text. `Term::reset` carries `Term::graphemes` over the new `Term` it
+  builds, and the panes of `dartel-mux` refuse the mode.
 - `Term::base_shape` and `Term::base_blink` hold the cursor of the settings.
   DECSCUSR 0 and `Term::reset` return to them, and `Term::reset` carries them
   over the new `Term` it builds. `Term::set_default_cursor` moves the cursor

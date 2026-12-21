@@ -341,19 +341,22 @@ flowchart TD
   glyphs of those characters from the glyph cache, so the next one of them is
   rasterized again and sets its flag again.
 - `Scene::unite` looks for sequences only in a line that can hold one. A line
-  with a joiner or U+FE0F among its marks can, and while `linker` is set, so
-  can a line
+  with a joiner, U+FE0F, a skin tone modifier, or a regional indicator among
+  its marks can, and while `linker` is set, so can a line
   where `candidates` finds a character from U+1F1E6 to U+1F3FF, the range
   that holds the regional indicators and the skin tone modifiers.
   `candidates` reads `Cell::code` of every cell without an early exit, so the
   compiler turns it into vector instructions.
 - `sequences` walks the cells of such a line once. A cell whose last combining mark
   is a joiner continues into the next cell, a skin tone modifier continues the
-  cell before it, and regional indicators pair from the left. A cell with
-  U+FE0F among its marks is a sequence even when nothing links it to the next
-  cell, so a character that asks for its emoji form, a keycap included, goes
+  cell before it, and regional indicators pair from the left, except that a
+  cell whose marks already hold a regional indicator pairs with no other cell.
+  A cell with U+FE0F, a skin tone modifier, or a regional indicator among its
+  marks, or with a joiner followed by another mark, is a sequence even when
+  nothing links it to the next cell, so a character that asks for its emoji
+  form, a keycap included, and a cluster that mode 2027 put into one cell go
   through the same shaping. A sequence keeps the cells that the characters
-  took, one or two per character.
+  took, one or two per character, or the one cell of a cluster.
 - `Fonts::unite` shapes the text of a sequence, its characters with their
   marks, with the first color face that has its first character, found by
   `Fonts::colorful` and cached per character, or with the face that draws the

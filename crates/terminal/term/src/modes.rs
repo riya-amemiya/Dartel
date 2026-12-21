@@ -21,6 +21,7 @@ impl Modes {
     pub const ALTERNATE_SCROLL: Modes = Modes(1 << 16);
     pub const REVERSE_VIDEO: Modes = Modes(1 << 17);
     pub const SYNC_UPDATE: Modes = Modes(1 << 18);
+    pub const GRAPHEME: Modes = Modes(1 << 19);
     pub const ANY_MOUSE: Modes =
         Modes(Modes::MOUSE_PRESS.0 | Modes::MOUSE_DRAG.0 | Modes::MOUSE_MOTION.0);
 
@@ -57,6 +58,7 @@ impl Modes {
             1007 => Modes::ALTERNATE_SCROLL,
             2004 => Modes::BRACKETED_PASTE,
             2026 => Modes::SYNC_UPDATE,
+            2027 => Modes::GRAPHEME,
             _ => return None,
         })
     }

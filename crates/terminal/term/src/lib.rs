@@ -135,6 +135,13 @@ enum ClipboardReads {
     Answered,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Graphemes {
+    #[default]
+    Allowed,
+    Refused,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Cursor {
     line: usize,
@@ -238,6 +245,8 @@ pub struct Term {
     shift: usize,
     fast_print: bool,
     ambiguous: Ambiguous,
+    graphemes: Graphemes,
+    cluster: Option<(u16, u16)>,
     last_char: Option<char>,
     cursor_shape: CursorShape,
     base_shape: CursorShape,
@@ -292,6 +301,8 @@ impl Term {
             shift: 0,
             fast_print: true,
             ambiguous: Ambiguous::Narrow,
+            graphemes: Graphemes::Allowed,
+            cluster: None,
             last_char: None,
             cursor_shape: CursorShape::default(),
             base_shape: CursorShape::default(),
@@ -330,6 +341,7 @@ impl Term {
             !alternate,
         );
         self.cursor.pending_wrap = false;
+        self.cluster = None;
         (
             self.inactive_saved.cursor.line,
             self.inactive_saved.cursor.column,
@@ -417,6 +429,15 @@ impl Term {
 
     pub fn set_ambiguous(&mut self, ambiguous: Ambiguous) {
         self.ambiguous = ambiguous;
+    }
+
+    pub fn set_grapheme_clusters(&mut self, allowed: bool) {
+        if allowed {
+            self.graphemes = Graphemes::Allowed;
+        } else {
+            self.graphemes = Graphemes::Refused;
+            self.modes.set(Modes::GRAPHEME, false);
+        }
     }
 
     #[must_use]

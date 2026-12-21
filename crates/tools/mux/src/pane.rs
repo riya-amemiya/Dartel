@@ -89,6 +89,7 @@ impl Pane {
         }
         let mut term = Term::new(usize::from(lines), usize::from(cols), scrollback);
         term.set_clipboard_read(false);
+        term.set_grapheme_clusters(false);
         Ok(Pane {
             pty,
             term,
