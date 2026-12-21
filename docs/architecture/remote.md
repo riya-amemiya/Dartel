@@ -265,7 +265,10 @@ the length or the message is `Truncated`.
 `transport::DEADLINE`, the timeout that the control socket gives a request.
 Before each read and each write the read or write timeout of the socket is set
 to the time left, so a peer that sends one byte at a time does not stretch the
-deadline. Both timeouts are cleared before the `Channel` is returned.
+deadline. On macOS, setting a timeout fails with `EINVAL` once the peer has
+reset the connection, because the socket is then shut down in both
+directions, so that failure counts as `Closed` like the reset itself. Both
+timeouts are cleared before the `Channel` is returned.
 `connect_within` and `accept_within` take the deadline as an argument, which
 the tests use with a short one.
 
@@ -454,7 +457,11 @@ durations, `alive` and `silence`. `server::HANDSHAKES`, 16, `transport::ALIVE`,
 5 seconds, and `transport::SILENCE`, 15 seconds, are their defaults. A shell of
 `None` starts the login shell of the user through `login_shell` of
 `dartel-pty`, and a path starts that program through `program`, which the
-tests use with `/bin/sh`. `Server::run` accepts connections until it is
+tests use with `/bin/sh`, and with `/bin/cat` in the test of `Kill`. `cat`
+takes the default action of `SIGHUP` at any moment, while the interactive
+`/bin/sh` of macOS, bash 3.2, catches it and saves its history and resets job
+control inside the signal handler, so a `Kill` that arrives while that shell
+is still starting can leave it running. `Server::run` accepts connections until it is
 stopped and returns the error of the listener, if any. `Server::stopper`
 returns a `Stopper`, which can be cloned and sent to another thread.
 `Stopper::stop` sets a flag and connects once to the listener, through the
