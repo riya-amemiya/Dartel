@@ -1,20 +1,33 @@
 # Invariants of Rendering and Fonts
 
-- The counts in `Scene::layers` add up to the length of `Scene::quads`. The
-  texture rectangle of a `Quad` has a size, and a size of zero means a solid
-  quad. A frame can have no quad, such as a cleared screen with a hidden
-  cursor, and `Gpu::draw` then only clears the surface, because wgpu panics
+- The counts in `Scene::layers` add up to the number of quads in
+  `Scene::bytes`. The texture rectangle of a `Quad` has a size, and a size of
+  zero means a solid quad. A quad of zero bytes fills the spare room of a
+  slot and draws no pixel. A frame can have no quad, such as a scene without
+  lines, and `Gpu::draw` then only clears the surface, because wgpu panics
   when `set_vertex_buffer` gets an empty slice.
+- `Scene::bytes` is a copy of the instance buffer, and `Scene::writes` lists
+  the byte ranges that the last `Scene::compose` changed. `Gpu::draw` writes
+  only those ranges, unless its buffer is new, so every change to the quads
+  of a row sets `Row::dirty`, and every change that moves rows, such as
+  `Scene::shift` and `Scene::forget_glyphs`, clears `Scene::slots` so that
+  the next frame packs the buffer again. `Gpu::draw` writes before it
+  acquires the surface, because a write waits for the next submit and a
+  frame that gets no surface would otherwise lose it. Every frame of
+  `Scene::compose` must reach `Gpu::draw`, because the next frame clears
+  `Scene::writes`.
 - `Scene::compose` takes no `Gpu`. The pixels of a new glyph wait in `Scene`,
   and `Scene::flush` uploads them to the atlas. The window calls it after
   `Scene::compose` and before `Gpu::draw`, because a glyph that was not
   uploaded draws as an empty rectangle.
-- The color of selected text is applied by `Scene::ink_selection` after
-  `Scene::compose` appends the glyph quads of the rows to `Scene::quads`, on
-  those copies, so the cached quads of the rows and `Scene::compose_row`
+- The color of selected text is applied by `Scene::ink_row` to a copy of the
+  glyph quads of a selected row in `Scene::spare`, while the row is written
+  to `Scene::bytes`, so the cached quads of the rows and `Scene::compose_row`
   carry no selection code. It runs only while `Scene::ink` holds a color and
-  a selection exists, so the default pays one check per frame. A quad belongs
-  to the column of its center. A textured quad without `MASK` in the x of its
+  a selection exists, so the default pays one check per frame. The rows of
+  the selection on the last frame and on this frame are marked dirty, so a
+  row that leaves the selection is written again without the ink. A quad
+  belongs to the column of its center. A textured quad without `MASK` in the x of its
   texture rectangle is a color glyph, and such a quad keeps its colors. A cell
   hidden with `SGR 8` is skipped, because its quads draw in the background
   color.
