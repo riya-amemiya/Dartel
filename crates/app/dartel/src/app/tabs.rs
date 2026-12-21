@@ -84,8 +84,17 @@ fn departed(active: usize, next: usize, count: usize) -> Option<usize> {
     (active != next && active < count).then_some(active)
 }
 
-fn beside(active: usize, count: usize) -> usize {
-    (active + 1).min(count)
+#[derive(Clone, Copy)]
+pub(super) enum Place {
+    Beside,
+    End,
+}
+
+fn slot(place: Place, active: usize, count: usize) -> usize {
+    match place {
+        Place::Beside => (active + 1).min(count),
+        Place::End => count,
+    }
 }
 
 fn carry<T>(items: &mut [T], from: usize, to: usize) {
@@ -112,7 +121,13 @@ fn ending(words: &Words, exit: Exit) -> String {
 }
 
 impl View {
-    pub(super) fn open(&mut self, directory: Option<PathBuf>) -> io::Result<()> {
+    pub(super) fn new_tab(&mut self, place: Place) {
+        if let Err(error) = self.open(self.directory(), place) {
+            self.notify(format!("a tab could not be opened: {error}"));
+        }
+    }
+
+    pub(super) fn open(&mut self, directory: Option<PathBuf>, place: Place) -> io::Result<()> {
         self.scene.show_tabs(!self.tabs.is_empty());
         let socket = self.common.socket.borrow().clone();
         let opened = Session::spawn(
@@ -124,7 +139,7 @@ impl View {
             &self.config,
             self.proxy.clone(),
         );
-        self.adopt(opened, String::new(), None)
+        self.adopt(opened, String::new(), None, place)
     }
 
     pub(super) fn connect(&mut self, target: Target) -> io::Result<()> {
@@ -144,7 +159,7 @@ impl View {
             self.proxy.clone(),
         )
         .map(|session| (session, false));
-        self.adopt(opened, title, remote)
+        self.adopt(opened, title, remote, Place::Beside)
     }
 
     fn adopt(
@@ -152,11 +167,12 @@ impl View {
         opened: io::Result<(Session, bool)>,
         title: String,
         remote: Option<Target>,
+        place: Place,
     ) -> io::Result<()> {
         let opened = opened.map(|(session, missing)| {
             self.leave();
             self.common.spawned.set(self.common.spawned.get() + 1);
-            let index = beside(self.active, self.tabs.len());
+            let index = slot(place, self.active, self.tabs.len());
             self.tabs.insert(
                 index,
                 Tab {
@@ -363,7 +379,7 @@ impl View {
 
 #[cfg(test)]
 mod tests {
-    use super::{beside, carry, departed};
+    use super::{Place, carry, departed, slot};
 
     #[test]
     fn tab_that_stays_active_is_not_left() {
@@ -383,18 +399,25 @@ mod tests {
     #[test]
     fn new_tab_opens_right_of_the_active_tab() {
         let mut tabs = vec![1, 2, 3];
-        tabs.insert(beside(1, tabs.len()), 4);
+        tabs.insert(slot(Place::Beside, 1, tabs.len()), 4);
         assert_eq!(tabs, [1, 2, 4, 3]);
     }
 
     #[test]
     fn new_tab_beside_the_last_tab_opens_at_the_end() {
-        assert_eq!(beside(2, 3), 3);
+        assert_eq!(slot(Place::Beside, 2, 3), 3);
     }
 
     #[test]
     fn first_tab_of_a_window_opens_in_the_first_place() {
-        assert_eq!(beside(0, 0), 0);
+        assert_eq!(slot(Place::Beside, 0, 0), 0);
+    }
+
+    #[test]
+    fn new_tab_at_the_end_opens_after_the_last_tab_whichever_tab_is_active() {
+        let mut tabs = vec![1, 2, 3];
+        tabs.insert(slot(Place::End, 0, tabs.len()), 4);
+        assert_eq!(tabs, [1, 2, 3, 4]);
     }
 
     #[test]

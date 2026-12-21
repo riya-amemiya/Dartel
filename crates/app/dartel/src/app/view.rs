@@ -14,6 +14,7 @@ use winit::event::Modifiers;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::{CursorIcon, UserAttentionType, Window, WindowAttributes};
 
+use super::tabs::Place;
 use super::{Common, Fonts, Hiding, View};
 use crate::session::{Session, Signal, ambiguous, style_cursor};
 
@@ -148,7 +149,7 @@ impl View {
             view.config.selection_background,
             view.config.selection_foreground,
         );
-        view.open(directory)?;
+        view.open(directory, Place::Beside)?;
         Ok(view)
     }
 
