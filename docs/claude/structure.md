@@ -258,7 +258,7 @@ Dartel/
 │   ├── terminal/             # Parser, terminal state, colors, search, character widths, and the PTY
 │   │   ├── vt/                   # dartel-vt, the VT parser, depends on hc-internal
 │   │   │   ├── src/
-│   │   │   │   ├── lib.rs        # Perform trait, Parser, and Parser::advance
+│   │   │   │   ├── lib.rs        # Perform trait, Parser, Parser::advance, and Parser::advance_until_paused
 │   │   │   │   ├── ground.rs     # Fast paths for printable runs, CSI sequences, and UTF-8
 │   │   │   │   ├── machine.rs    # State machine that takes one byte at a time, ESC, CSI, and DCS dispatch
 │   │   │   │   ├── strings.rs    # OSC, DCS, and APC strings
@@ -292,6 +292,7 @@ Dartel/
 │   │   │   │   │   ├── mod.rs    # Picture, Tile, Command, Animation, Graphics, and their limits
 │   │   │   │   │   ├── animation.rs # Animation control and the frame that is due
 │   │   │   │   │   ├── command.rs # Kitty graphics command parsing, chunks, replies
+│   │   │   │   │   ├── decode.rs # Decode and Decoded, the image work that runs without the Term lock
 │   │   │   │   │   ├── delete.rs # Deletion of images and placements
 │   │   │   │   │   ├── frames.rs # Animation frames and their composition
 │   │   │   │   │   ├── inline.rs # iTerm2 inline images, their arguments and size, multipart files

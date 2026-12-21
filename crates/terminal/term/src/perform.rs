@@ -171,6 +171,16 @@ impl Perform for Term {
             self.graphics_command(command);
         }
     }
+
+    fn paused(&self) -> bool {
+        self.decoding()
+    }
+
+    fn resume(&mut self) {
+        if let Some(decode) = self.take_decode() {
+            self.complete(decode.run());
+        }
+    }
 }
 
 impl Term {

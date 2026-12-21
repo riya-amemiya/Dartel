@@ -23,6 +23,7 @@ impl Graphics {
             virtuals: Vec::new(),
             upload: None,
             pending: None,
+            decode: None,
             placed: Vec::new(),
             serial: 0,
             assigned: 0,
