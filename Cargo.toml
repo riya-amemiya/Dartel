@@ -8,7 +8,6 @@ members = [
     "crates/app/remote",
     "crates/app/render",
     "crates/app/toml",
-    "crates/image/base64",
     "crates/image/codec/gif",
     "crates/image/codec/jpeg",
     "crates/image/codec/png",
@@ -40,7 +39,6 @@ repository = "https://github.com/riya-amemiya/Dartel"
 license = "MIT"
 
 [workspace.dependencies]
-dartel-base64 = { path = "crates/image/base64", version = "=1.1.0" }
 dartel-clipboard = { path = "crates/tools/clipboard" }
 dartel-color = { path = "crates/terminal/color", version = "=1.1.0" }
 dartel-config = { path = "crates/app/config" }
@@ -69,7 +67,7 @@ dartel-tty = { path = "crates/tools/tty", version = "=1.1.0" }
 dartel-vt = { path = "crates/terminal/vt", version = "=1.1.0" }
 dartel-webp = { path = "crates/image/codec/webp", version = "=1.1.0" }
 dartel-width = { path = "crates/terminal/width", version = "=1.1.0" }
-hc-internal = "=2.0.0"
+hc-internal = "=2.1.0"
 memmap2 = "=0.9.12"
 muda = { version = "=0.22.2", default-features = false }
 rustix = { version = "=1.1.6", features = ["process", "pty", "stdio", "system", "termios"] }

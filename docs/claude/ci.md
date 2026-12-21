@@ -40,11 +40,11 @@
   `[workspace.package]` in `Cargo.toml`, takes a token from crates.io through
   Trusted Publishing with `rust-lang/crates-io-auth-action`, and runs
   `cargo publish --workspace --locked`. Cargo leaves out every crate with
-  `publish = false` and uploads the other 15 in the order of their
-  dependencies: `dartel-mux` and the 14 crates it depends on, `dartel-base64`,
-  `dartel-color`, `dartel-gif`, `dartel-image`, `dartel-jpeg`, `dartel-png`,
-  `dartel-pty`, `dartel-search`, `dartel-sixel`, `dartel-term`, `dartel-tty`,
-  `dartel-vt`, `dartel-webp`, and `dartel-width`. Each of the 15 crates needs a Trusted Publisher in its
+  `publish = false` and uploads the other 14 in the order of their
+  dependencies: `dartel-mux` and the 13 crates it depends on, `dartel-color`,
+  `dartel-gif`, `dartel-image`, `dartel-jpeg`, `dartel-png`, `dartel-pty`,
+  `dartel-search`, `dartel-sixel`, `dartel-term`, `dartel-tty`, `dartel-vt`,
+  `dartel-webp`, and `dartel-width`. Each of the 14 crates needs a Trusted Publisher in its
   settings on crates.io with the owner `riya-amemiya`, the repository
   `Dartel`, the workflow `publish.yml`, and the environment `release`. A run
   started by hand from the Actions tab passes `--dry-run` unless its

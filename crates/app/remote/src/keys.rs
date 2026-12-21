@@ -105,12 +105,12 @@ impl From<io::Error> for Error {
 }
 
 fn key(text: &str) -> Result<[u8; 32], Reason> {
-    let bytes = dartel_base64::decode(text.as_bytes()).ok_or(Reason::Base64)?;
+    let bytes = hc_internal::base64::decode(text.as_bytes()).map_err(|_| Reason::Base64)?;
     <[u8; 32]>::try_from(bytes.as_slice()).map_err(|_| Reason::Length(bytes.len()))
 }
 
 fn encoded(bytes: &[u8; 32]) -> String {
-    dartel_base64::encode(bytes)
+    hc_internal::base64::encode(bytes)
         .into_iter()
         .map(char::from)
         .collect()

@@ -72,7 +72,12 @@ pub fn encode(input: impl Read) -> Result<Vec<u8>, Error> {
         return Err(Error::TooLong);
     }
     let text = std::str::from_utf8(&text).map_err(|_| Error::NotUtf8)?;
-    Ok([HEAD, dartel_base64::encode(text.as_bytes()).as_slice(), END].concat())
+    Ok([
+        HEAD,
+        hc_internal::base64::encode(text.as_bytes()).as_slice(),
+        END,
+    ]
+    .concat())
 }
 
 pub fn copy(input: impl Read, open: impl FnOnce() -> io::Result<Tty>) -> Result<(), Error> {
@@ -148,7 +153,7 @@ impl Scan {
             .position(|&byte| byte == b';')
             .ok_or(Error::Damaged)?;
         Ok(Reply {
-            data: dartel_base64::decode(&body[split + 1..]).ok_or(Error::Damaged)?,
+            data: hc_internal::base64::decode(&body[split + 1..]).map_err(|_| Error::Damaged)?,
             stray: self.stray + self.bytes.len() - end,
         })
     }

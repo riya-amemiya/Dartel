@@ -1,10 +1,10 @@
-use dartel_base64 as base64;
 use dartel_gif as gif;
 use dartel_image::{Image, MAX_SIDE};
 use dartel_jpeg as jpeg;
 use dartel_png as png;
 use dartel_vt::MAX_OSC_BYTES;
 use dartel_webp as webp;
+use hc_internal::base64;
 
 use super::decode::Job;
 use super::{Arguments, Gather, Length, Spot};
@@ -142,7 +142,7 @@ pub(super) fn render(
     cell: [u16; 2],
     window: [u32; 2],
 ) -> Option<([u32; 2], Vec<u8>)> {
-    let image = base64::decode(text).and_then(|data| decoded(&data))?;
+    let image = base64::decode(text).ok().and_then(|data| decoded(&data))?;
     let size @ [width, height] =
         arguments.size([image.width, image.height], cell.map(u32::from), window);
     Some((

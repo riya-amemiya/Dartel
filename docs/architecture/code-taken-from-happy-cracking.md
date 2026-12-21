@@ -3,8 +3,8 @@
 `hc-internal` is the search foundation of happy-cracking, published as a
 crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-png`,
 `dartel-grep`, `dartel-find`, `dartel-font`, `dartel-render`,
-`dartel-remote`, `dartel-record`, and `dartel-control` depend on it for these
-items.
+`dartel-remote`, `dartel-record`, `dartel-control`, `dartel-icat`,
+`dartel-clipboard`, and `dartel-mux` depend on it for these items.
 
 | `hc-internal` item | Dartel use |
 | --- | --- |
@@ -26,6 +26,7 @@ items.
 | `ucd::grapheme_break` and `ucd::GB_TABLE` | Whether a character joins the cell before the cursor while mode 2027 is on, in `screen/write.rs` of `dartel-term` |
 | `ucd::lookup_property_name` and `ucd::property_ranges` | The ranges of the Emoji property, which decide whether U+FE0F widens a cell while mode 2027 is on, in `screen/write.rs` of `dartel-term` |
 | `noise::noise::Handshake`, `Transport`, and `Keypair` | Noise XX handshake, transport encryption, and key pairs of `transport.rs` in `dartel-remote` |
+| `base64::encode` and `base64::decode` | The Base64 of OSC 52 in `dartel-term`, `dartel-clipboard`, and `dartel-mux`, the payloads of kitty graphics and iTerm2 images in `dartel-term` and `dartel-icat`, and the text of the keys of `dartel-remote` |
 | `json::parse` and `json::Value` | The header and event lines of a recording, which `reader.rs` of `dartel-record` reads |
 | `walker::glob::FnvMap` | The glyph cache of `Scene` in `dartel-render` for the characters outside ASCII, keyed by character and face |
 

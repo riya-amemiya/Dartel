@@ -1,11 +1,11 @@
 # Architecture
 
-Dartel is a terminal emulator split into thirty crates, which sit in four
+Dartel is a terminal emulator split into twenty-nine crates, which sit in four
 groups under `crates/`. `terminal` holds the parser, the terminal state, the
 search, and the PTY, which turn the bytes a shell writes into terminal state,
 the colors and the palette, the cell width of a character, and the encoder of
 the kitty keyboard protocol.
-`image` holds the image type, base64, one decoder crate for each image
+`image` holds the image type, one decoder crate for each image
 format under `codec`, and the sender of the `icat` subcommand. `tools` holds
 the crates of subcommands that talk to the terminal they run in, `dartel-tty`,
 which opens the controlling terminal, puts it into raw mode, and reads it,
@@ -64,7 +64,6 @@ flowchart TD
     find["dartel-find"]
     tty["dartel-tty"]
     image["dartel-image"]
-    base64["dartel-base64"]
     subgraph codec["crates/image/codec"]
         gif["dartel-gif"]
         jpeg["dartel-jpeg"]
@@ -101,14 +100,12 @@ flowchart TD
     config --> toml
     control --> config
     palette --> config
-    remote --> base64
     remote --> pty
     remote --> term
     remote --> vt
     term --> search
     term --> width
     term --> image
-    term --> base64
     term --> gif
     term --> jpeg
     term --> png
@@ -117,7 +114,6 @@ flowchart TD
     term --> vt
     term --> color
     icat --> image
-    icat --> base64
     icat --> gif
     icat --> jpeg
     icat --> png
@@ -126,9 +122,7 @@ flowchart TD
     record --> pty
     record --> tty
     clipboard --> tty
-    clipboard --> base64
     clipboard --> vt
-    mux --> base64
     mux --> pty
     mux --> term
     mux --> tty
@@ -143,7 +137,6 @@ flowchart TD
 | `dartel-search` | `lib` | Literal and regex search over a byte buffer, and the URL around a byte offset |
 | `dartel-width` | `lib`, `tables` | The cell width of a character, with the characters of ambiguous East Asian Width as one cell or as two |
 | `dartel-image` | `lib`, `scale` | RGBA pixels of an image, the frames of an animation, and scaling into premultiplied pixels or pixels with straight alpha |
-| `dartel-base64` | `lib` | Base64 decoding and encoding |
 | `dartel-gif` | `lib`, `draw`, `lzw`, `reader` | GIF decoding into RGBA pixels, and the frames of an animated GIF |
 | `dartel-jpeg` | `lib`, `coefficients`, `decoder`, `frame`, `huffman`, `idct`, `orient`, `output`, `reader`, `tables`, `upsample` | JPEG decoding into RGBA pixels |
 | `dartel-png` | `lib` | PNG decoding into RGBA pixels |
