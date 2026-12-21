@@ -127,27 +127,38 @@ the bottom, or restarts the blink while the cursor is hidden.
 One more thread, `dartel-fonts`, scans the system fonts. `main` starts it
 before it builds the event loop, and `View::new` joins it after the window
 exists, so the scan runs while winit connects to the display and creates the
-window.
+window. The scan starts helper threads of `hc_internal::par`, at most one
+fewer than the CPUs, before it reads the font directories. The walk of the
+directories sends each font file to them through a channel, they parse the
+files while the walk goes on, and the `dartel-fonts` thread parses the files
+left after the walk.
 
 ```mermaid
 sequenceDiagram
     participant Main as UI thread
     participant Fonts as dartel-fonts thread
+    participant Helpers as par helper threads
 
     Main->>Fonts: app scan
-    Fonts->>Fonts: Library load
+    Fonts->>Helpers: start
     Main->>Main: read the state file, build the event loop, create the window
+    Fonts->>Helpers: each font file of the walk
+    Helpers->>Helpers: parse the name, OS/2, and post tables
+    Fonts->>Fonts: parse the files left after the walk
+    Helpers-->>Fonts: faces with the position of their file
     Fonts-->>Main: Library on join
     Main->>Main: Scene new, Gpu new, first frame
 ```
 
-`App` keeps the handle of that thread for the first window. A later window
-starts the thread again before it creates its window. A settings load that
-changes `font.family`, `font.fallback`, or `font.ligatures` scans on the UI
-thread, where `View::apply` builds the new `Scene`. Any other change keeps the
-`Scene`, and a new font size, padding, or cell adjustment goes through
-`Scene::rescale`, so a color or a
-shortcut changed in the settings window costs no scan.
+`App` keeps the handle of that thread in its `app::Fonts` until the first
+window joins it, and then keeps the `Library` that the join returned. A later
+window takes a clone of that `Library`, which shares the list of faces, so it
+scans nothing. When the scan thread panicked, the next window starts the
+thread again. A settings load that changes `font.family`, `font.fallback`, or
+`font.ligatures` builds the new `Scene` in `View::apply` from the `Library` of
+the old one, so it scans nothing either. Any other change keeps the `Scene`,
+and a new font size, padding, or cell adjustment goes through
+`Scene::rescale`.
 
 One `dartel-reload` thread per process blocks in accept on the reload socket,
 `reload-PID.sock` in the directory of the state file, which `App::new` opens

@@ -265,6 +265,11 @@ impl Scene {
         self.fonts.names()
     }
 
+    #[must_use]
+    pub fn library(&self) -> Library {
+        self.fonts.library()
+    }
+
     pub fn interface_fonts(&mut self) -> [Vec<Typeface>; 2] {
         self.fonts.interface()
     }
