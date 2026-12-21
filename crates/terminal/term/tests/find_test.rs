@@ -718,3 +718,15 @@ fn last_output_is_absent_when_the_command_printed_nothing() {
     );
     assert_eq!(term.last_output(), None);
 }
+
+#[test]
+fn word_at_is_absent_past_the_cells_of_a_line_in_the_history() {
+    let term = fed(2, 10, "ab\r\ncd\r\nef");
+    assert_eq!(term.word_at(at(0, 6)), None);
+}
+
+#[test]
+fn target_at_is_absent_past_the_cells_of_a_line_in_the_history() {
+    let term = fed(2, 10, "ab\r\ncd\r\nef");
+    assert_eq!(term.target_at(at(0, 6)), None);
+}

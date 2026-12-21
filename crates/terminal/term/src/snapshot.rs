@@ -210,7 +210,7 @@ impl Snapshot<'_> {
     }
 
     fn char(&mut self, row: &Row, line: usize, column: usize) {
-        let cell = row.cells()[column];
+        let cell = row.cell(column);
         let style = self.term.style(cell.style());
         self.at(line, column);
         self.sgr(style);
@@ -219,7 +219,7 @@ impl Snapshot<'_> {
             self.put(c);
         }
         let end = column + 1 + usize::from(cell.is_wide());
-        self.column = (end < row.cells().len()).then_some(end);
+        self.column = (end < self.term.cols()).then_some(end);
     }
 
     fn filler(&mut self, style: Style, line: usize, column: usize, cols: usize) {
@@ -231,13 +231,13 @@ impl Snapshot<'_> {
     }
 
     fn full(&self, row: &Row, column: usize) -> bool {
-        let style = self.term.style(row.cells()[column].style());
-        row.cells()[column].is_blank() && style != plain(style)
+        let cell = row.cell(column);
+        let style = self.term.style(cell.style());
+        cell.is_blank() && style != plain(style)
     }
 
     fn cells(&mut self, row: &Row, line: usize, from: usize, to: usize, forced: Range<usize>) {
-        let cells = row.cells();
-        let cols = cells.len();
+        let cols = self.term.cols();
         let tail = (0..cols)
             .rev()
             .take_while(|&column| self.full(row, column))
@@ -245,7 +245,7 @@ impl Snapshot<'_> {
             .filter(|&start| start > 0 && start <= to);
         for column in tail.into_iter().flat_map(|start| (start..cols).rev()) {
             self.filler(
-                self.term.style(cells[column].style()),
+                self.term.style(row.cell(column).style()),
                 line,
                 column - 1,
                 cols,
@@ -254,7 +254,7 @@ impl Snapshot<'_> {
         let mut column = from;
         let mut trick = false;
         while column < cols && (column < to || trick) {
-            let cell = cells[column];
+            let cell = row.cell(column);
             let must = trick || forced.contains(&column) || tail == Some(column + 1);
             trick = false;
             if cell.is_spacer() || tail.is_some_and(|start| column >= start) {
@@ -274,9 +274,9 @@ impl Snapshot<'_> {
                 }
                 let end = (column + 1..cols)
                     .find(|&next| {
-                        !cells[next].is_blank()
+                        !row.cell(next).is_blank()
                             || self.full(row, next)
-                            || plain(self.term.style(cells[next].style())) != blank
+                            || plain(self.term.style(row.cell(next).style())) != blank
                     })
                     .unwrap_or(cols);
                 self.at(line, column);
@@ -288,18 +288,20 @@ impl Snapshot<'_> {
     }
 
     fn pending(&mut self, row: &Row, line: usize) {
-        let last = row.cells()[row.cells().len() - 1];
+        let cols = self.term.cols();
+        let last = row.cell(cols - 1);
         if last.is_spacer() {
-            self.char(row, line, row.cells().len() - 2);
+            self.char(row, line, cols - 2);
         } else if !last.is_blank() {
-            self.char(row, line, row.cells().len() - 1);
+            self.char(row, line, cols - 1);
         }
     }
 
     fn wrap(&mut self, row: &Row, line: usize) {
-        let last = row.cells()[row.cells().len() - 1];
+        let cols = self.term.cols();
+        let last = row.cell(cols - 1);
         if last.is_blank() {
-            self.at(line, row.cells().len() - 1);
+            self.at(line, cols - 1);
             self.sgr(plain(self.term.style(last.style())));
         } else {
             self.pending(row, line);
@@ -309,7 +311,7 @@ impl Snapshot<'_> {
     }
 
     fn lost(&self, row: &Row) -> bool {
-        self.full(row, row.cells().len() - 1)
+        self.full(row, self.term.cols() - 1)
     }
 
     fn history(&mut self, grid: &Grid) {
@@ -449,8 +451,8 @@ impl Snapshot<'_> {
             self.forget();
         }
         let (line, row) = (saved.cursor.line, grid.row(saved.cursor.line));
-        let cols = row.cells().len();
-        let blank = saved.cursor.pending_wrap && row.cells()[cols - 1].is_blank();
+        let cols = self.term.cols();
+        let blank = saved.cursor.pending_wrap && row.cell(cols - 1).is_blank();
         self.at(line, saved.cursor.column);
         if blank {
             self.put(' ');
