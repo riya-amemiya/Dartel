@@ -641,14 +641,14 @@ fn advance_until_paused_stops_after_a_bell_terminated_osc() {
 fn advance_until_paused_stops_after_the_end_of_a_dcs() {
     let mut pausing = Pausing::default();
     let used = Parser::new().advance_until_paused(&mut pausing, b"\x1bPq#0\x1b\\b");
-    assert_eq!(used, 7);
+    assert_eq!(used, 6);
 }
 
 #[test]
 fn advance_until_paused_reads_to_the_end_without_a_pause() {
     let mut pausing = Pausing::default();
     let used = Parser::new().advance_until_paused(&mut pausing, b"ab\x1b[1mc\r\n");
-    assert_eq!((used, pausing.printed.as_str()), (10, "abc"));
+    assert_eq!((used, pausing.printed.as_str()), (9, "abc"));
 }
 
 #[test]
