@@ -134,6 +134,7 @@ impl Scene {
         self.pad = None;
         self.atlas.clear();
         self.rows.clear();
+        self.slots.clear();
         self.stale = true;
     }
 

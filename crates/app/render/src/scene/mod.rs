@@ -6,6 +6,7 @@ mod ligature;
 mod paint;
 mod popup;
 mod rows;
+mod slots;
 mod tabs;
 mod text;
 
@@ -46,6 +47,13 @@ struct Row {
     backgrounds: Vec<Quad>,
     glyphs: Vec<Quad>,
     pictures: Vec<(Arc<Picture>, Quad)>,
+    dirty: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Slot {
+    backgrounds: Range<usize>,
+    glyphs: Range<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -148,6 +156,13 @@ pub struct Scene {
     pad: Option<Glyph>,
     atlas: Atlas,
     rows: Vec<Row>,
+    slots: Vec<Slot>,
+    marks: Range<usize>,
+    tail: usize,
+    inked: Range<usize>,
+    spare: Vec<Quad>,
+    bytes: Vec<u8>,
+    writes: Vec<Range<usize>>,
     quads: Vec<Quad>,
     layers: Vec<Layer>,
     padding: i32,
@@ -203,6 +218,13 @@ impl Scene {
             pad: None,
             atlas: Atlas::default(),
             rows: Vec::new(),
+            slots: Vec::new(),
+            marks: 0..0,
+            tail: 0,
+            inked: 0..0,
+            spare: Vec::new(),
+            bytes: Vec::new(),
+            writes: Vec::new(),
             quads: Vec::new(),
             layers: Vec::new(),
             padding,
@@ -324,8 +346,13 @@ impl Scene {
     }
 
     #[must_use]
-    pub fn quads(&self) -> &[Quad] {
-        &self.quads
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    #[must_use]
+    pub fn writes(&self) -> &[Range<usize>] {
+        &self.writes
     }
 
     #[must_use]
