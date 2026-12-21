@@ -8,6 +8,7 @@ use dartel_term::Picture;
 use winit::window::Window;
 
 pub const ATLAS_SIZE: u32 = 2048;
+pub(crate) const MASK: u16 = 1 << 15;
 
 const INITIAL_CAPACITY: u64 = 16 * 1024;
 const PICTURE_BUDGET: u64 = 256 << 20;
@@ -49,6 +50,7 @@ pub struct Gpu {
     capacity: u64,
     bytes: Vec<u8>,
     atlas: wgpu::Texture,
+    masks: wgpu::Texture,
     pictures: HashMap<usize, Canvas>,
     frame: u64,
 }
@@ -84,7 +86,12 @@ fn quad_bytes(quad: &Quad) -> [[u8; 2]; 10] {
     [a, b, c, d, e, f, g, h, [red, green], [blue, alpha]]
 }
 
-fn texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
+fn texture(
+    device: &wgpu::Device,
+    width: u32,
+    height: u32,
+    format: wgpu::TextureFormat,
+) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: None,
         size: wgpu::Extent3d {
@@ -95,7 +102,7 @@ fn texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
+        format,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     })
@@ -106,6 +113,7 @@ fn bind(
     layout: &wgpu::BindGroupLayout,
     globals: &wgpu::Buffer,
     texture: &wgpu::Texture,
+    masks: &wgpu::Texture,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
@@ -121,6 +129,12 @@ fn bind(
                     &texture.create_view(&wgpu::TextureViewDescriptor::default()),
                 ),
             },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(
+                    &masks.create_view(&wgpu::TextureViewDescriptor::default()),
+                ),
+            },
         ],
     })
 }
@@ -131,6 +145,7 @@ fn write(
     origin: [u32; 2],
     size: [u32; 2],
     pixels: &[u8],
+    depth: u32,
 ) {
     queue.write_texture(
         wgpu::TexelCopyTextureInfo {
@@ -146,7 +161,7 @@ fn write(
         pixels,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(size[0] * 4),
+            bytes_per_row: Some(size[0] * depth),
             rows_per_image: None,
         },
         wgpu::Extent3d {
@@ -235,6 +250,16 @@ impl Gpu {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -281,12 +306,18 @@ impl Gpu {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let atlas = texture(&device, ATLAS_SIZE, ATLAS_SIZE);
+        let atlas = texture(&device, 1, 1, wgpu::TextureFormat::Rgba8Unorm);
+        let masks = texture(
+            &device,
+            ATLAS_SIZE,
+            ATLAS_SIZE,
+            wgpu::TextureFormat::R8Unorm,
+        );
         let gpu = Gpu {
             instances: instance_buffer(&device, INITIAL_CAPACITY),
             capacity: INITIAL_CAPACITY,
             bytes: Vec::new(),
-            bindings: bind(&device, &layout, &globals, &atlas),
+            bindings: bind(&device, &layout, &globals, &atlas, &masks),
             surface,
             device,
             queue,
@@ -295,6 +326,7 @@ impl Gpu {
             layout,
             globals,
             atlas,
+            masks,
             pictures: HashMap::new(),
             frame: 0,
         };
@@ -316,8 +348,27 @@ impl Gpu {
         self.write_globals();
     }
 
-    pub fn upload(&self, origin: [u32; 2], size: [u32; 2], pixels: &[u8]) {
-        write(&self.queue, &self.atlas, origin, size, pixels);
+    pub(crate) fn upload_mask(&self, origin: [u32; 2], size: [u32; 2], pixels: &[u8]) {
+        write(&self.queue, &self.masks, origin, size, pixels, 1);
+    }
+
+    pub(crate) fn upload_color(&mut self, origin: [u32; 2], size: [u32; 2], pixels: &[u8]) {
+        if self.atlas.width() < ATLAS_SIZE {
+            self.atlas = texture(
+                &self.device,
+                ATLAS_SIZE,
+                ATLAS_SIZE,
+                wgpu::TextureFormat::Rgba8Unorm,
+            );
+            self.bindings = bind(
+                &self.device,
+                &self.layout,
+                &self.globals,
+                &self.atlas,
+                &self.masks,
+            );
+        }
+        write(&self.queue, &self.atlas, origin, size, pixels, 4);
     }
 
     fn prepare(&mut self, picture: &Arc<Picture>) {
@@ -329,18 +380,30 @@ impl Gpu {
         if picture.width > limit || picture.height > limit {
             return;
         }
-        let texture = texture(&self.device, picture.width, picture.height);
+        let texture = texture(
+            &self.device,
+            picture.width,
+            picture.height,
+            wgpu::TextureFormat::Rgba8Unorm,
+        );
         write(
             &self.queue,
             &texture,
             [0; 2],
             [picture.width, picture.height],
             &picture.pixels,
+            4,
         );
         self.pictures.insert(
             key(picture),
             Canvas {
-                bindings: bind(&self.device, &self.layout, &self.globals, &texture),
+                bindings: bind(
+                    &self.device,
+                    &self.layout,
+                    &self.globals,
+                    &texture,
+                    &self.masks,
+                ),
                 picture: Arc::downgrade(picture),
                 bytes: picture.pixels.len() as u64,
                 frame: self.frame,
