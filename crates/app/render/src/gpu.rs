@@ -43,6 +43,7 @@ pub struct Layer {
 }
 
 struct Canvas {
+    texture: wgpu::Texture,
     bindings: wgpu::BindGroup,
     picture: Weak<Picture>,
     bytes: u64,
@@ -539,7 +540,30 @@ impl Gpu {
         );
     }
 
-    fn prepare(&mut self, picture: &Arc<Picture>) {
+    fn canvas(&self, width: u32, height: u32) -> Canvas {
+        let texture = texture(
+            &self.shared.device,
+            width,
+            height,
+            wgpu::TextureFormat::Rgba8Unorm,
+            PICTURE_USAGE,
+        );
+        Canvas {
+            bindings: bind(
+                &self.shared.device,
+                &self.shared.layout,
+                &self.globals,
+                &texture,
+                &self.shared.textures.borrow().masks,
+            ),
+            texture,
+            picture: Weak::new(),
+            bytes: 0,
+            frame: 0,
+        }
+    }
+
+    fn prepare(&mut self, picture: &Arc<Picture>, spare: &mut Vec<Canvas>) {
         if let Some(canvas) = self.pictures.get_mut(&key(picture)) {
             canvas.frame = self.frame;
             return;
@@ -548,16 +572,15 @@ impl Gpu {
         if picture.width > limit || picture.height > limit {
             return;
         }
-        let texture = texture(
-            &self.shared.device,
-            picture.width,
-            picture.height,
-            wgpu::TextureFormat::Rgba8Unorm,
-            PICTURE_USAGE,
-        );
+        let canvas = match spare.iter().position(|canvas| {
+            canvas.texture.width() == picture.width && canvas.texture.height() == picture.height
+        }) {
+            Some(index) => spare.swap_remove(index),
+            None => self.canvas(picture.width, picture.height),
+        };
         write(
             &self.shared.queue,
-            &texture,
+            &canvas.texture,
             [0; 2],
             [picture.width, picture.height],
             &picture.pixels,
@@ -566,26 +589,23 @@ impl Gpu {
         self.pictures.insert(
             key(picture),
             Canvas {
-                bindings: bind(
-                    &self.shared.device,
-                    &self.shared.layout,
-                    &self.globals,
-                    &texture,
-                    &self.shared.textures.borrow().masks,
-                ),
                 picture: Arc::downgrade(picture),
                 bytes: picture.pixels.len() as u64,
                 frame: self.frame,
+                ..canvas
             },
         );
     }
 
     fn prepare_pictures(&mut self, layers: &[Layer]) {
         self.frame += 1;
-        self.pictures
-            .retain(|_, canvas| canvas.picture.strong_count() > 0);
+        let mut spare: Vec<Canvas> = self
+            .pictures
+            .extract_if(|_, canvas| canvas.picture.strong_count() == 0)
+            .map(|(_, canvas)| canvas)
+            .collect();
         for picture in layers.iter().filter_map(|layer| layer.picture.as_ref()) {
-            self.prepare(picture);
+            self.prepare(picture, &mut spare);
         }
         if self
             .pictures

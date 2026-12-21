@@ -44,6 +44,8 @@ it, so open the one whose work matches the change.
   display.
 - Read [`docs/claude/icon.md`](docs/claude/icon.md) before editing the
   application icon.
+- Read [`docs/claude/fuzzing.md`](docs/claude/fuzzing.md) before adding or
+  changing a fuzz target, its seed inputs, or the ClusterFuzzLite setup.
 - Read [`docs/claude/ci.md`](docs/claude/ci.md) before changing a workflow,
   Dependabot, or the Mergify rules, or when a CI job fails.
 - Read [`docs/claude/dependencies.md`](docs/claude/dependencies.md) before
@@ -169,7 +171,7 @@ it, so open the one whose work matches the change.
   `control/link.rs` unit-tests the lines
   of `list` and the message for an id that names no open tab, `app/calls.rs`
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
-  paths, `app/selection.rs` the rows that a selecting drag past the text
+  paths and the arrow keys that a click on a prompt sends, `app/selection.rs` the rows that a selecting drag past the text
   scrolls, `app/mouse.rs` the shape of the pointer over a link, the text,
   and the parts of the tab bar, `app/draw.rs` the wait of a frame for output to
   pause, which a pause without output and the limit end, `app/tabs.rs` the
@@ -240,8 +242,8 @@ it, so open the one whose work matches the change.
   and a `Vec<u8>` writer, refuses the write of `identity.key` by putting a
   directory where its temporary file goes, and refuses the output with a
   writer in the test file that fails. `server_test.rs` runs `Server::run` on a
-  loopback listener on port 0 with `/bin/sh` as the shell and a scratch
-  authorized-keys file, drives it with guests of `transport::connect`, and
+  loopback listener on port 0 with `/bin/sh` as the shell, or `/bin/cat` in
+  the test of `Kill`, and a scratch authorized-keys file, drives it with guests of `transport::connect`, and
   gates the shell with FIFOs that `mkfifo` makes, so a query or an exit
   happens only after the guest has detached. `serve_test.rs` runs
   `serve::foreground` on a thread with `127.0.0.1` port 0, `/bin/sh` as the

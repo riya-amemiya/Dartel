@@ -5,12 +5,17 @@ A shell tells Dartel where prompts and output are by printing these sequences.
 | Sequence | Meaning | What Dartel does with it |
 | --- | --- | --- |
 | `OSC 133 ; A` | A prompt starts | The prompt shortcuts scroll to the previous and the next prompt, and the progress line of the tab goes away |
+| `OSC 133 ; A ; cl=m` or `OSC 133 ; A ; cl=line` | The same, and the shell moves its cursor with the Left and Right arrow keys | A click on the command line sends the arrow keys that move the cursor to the clicked character |
+| `OSC 133 ; A ; click_events=1` | The same, and the shell reads clicks as mouse reports | A click on the prompt or below it is sent to the shell as a press and release of the left button |
+| `OSC 133 ; B` | The command line starts after the prompt | A click before it moves the cursor to the start of the command line |
 | `OSC 133 ; C` | The output of a command starts | The output shortcut copies the output of the command, and the tab shows the blue dot of a running command |
 | `OSC 133 ; C ; cmdline_url=text` | The same, with the command line in percent-encoded UTF-8 | Run Command Again types the command line again |
 | `OSC 133 ; D ; code` | The command ended with this exit code | A bar in the bright red color marks the prompt of a command whose code is not 0 |
 | `OSC 7 ; file://host/path` | The working directory | A new tab or window starts there when the host is this machine |
 
 The OSC 133 marks are ignored on the alternate screen.
+
+A click moves the cursor only when it is a single click with the left button and no modifier, it selects nothing, the program gets no mouse reports, and no command runs. With `cl=m` or `cl=line`, the click has to land on the lines of the command line, which wraps across rows, and a click past the end of the text moves the cursor to the end.
 
 Dartel carries scripts that print these sequences for zsh, bash, and fish. A shell that Dartel starts has `DARTEL_BIN` set to the absolute path of the Dartel executable, and `dartel shell NAME` prints the script for the shell `NAME`. Add the line for your shell to its startup file. The line does nothing in a shell that Dartel did not start.
 
@@ -22,7 +27,7 @@ Dartel carries scripts that print these sequences for zsh, bash, and fish. A she
 
 Dartel starts the shell as a login shell, so bash reads `~/.bash_profile`. The line can go in `~/.bashrc` instead when `~/.bash_profile` sources it. A program set in `shell.program` of the [settings](settings.md) starts as it is, so bash set there reads `~/.bashrc`, and `~/.bash_profile` only with `--login` in `shell.arguments`.
 
-The scripts print `OSC 133 ; A` before each prompt, `OSC 133 ; C` before a command runs, `OSC 133 ; D` after a command ran, and `OSC 7` when the shell starts and when the working directory changes. An empty command line prints no `OSC 133 ; D`. The scripts add hooks with `add-zsh-hook` in zsh, through `PROMPT_COMMAND` and `PS0` in bash, and through the `fish_prompt` and `fish_preexec` events in fish, so existing hooks and the look of the prompt stay as they were. Loading a script twice adds no second hook.
+The scripts print `OSC 133 ; A` before each prompt, `OSC 133 ; C` before a command runs, `OSC 133 ; D` after a command ran, and `OSC 7` when the shell starts and when the working directory changes. An empty command line prints no `OSC 133 ; D`. The zsh and bash scripts print `OSC 133 ; A ; cl=m` and add `OSC 133 ; B` to the end of `PS1`, so a click on the command line moves the cursor. The fish script prints `OSC 133 ; A ; click_events=1` with fish 4.1 or later, which moves its cursor on such a click, and a plain `OSC 133 ; A` with an older fish. The scripts add hooks with `add-zsh-hook` in zsh, through `PROMPT_COMMAND` and `PS0` in bash, and through the `fish_prompt` and `fish_preexec` events in fish, so existing hooks and the look of the prompt stay as they were. Loading a script twice adds no second hook.
 
 The zsh and fish scripts add the command line to `OSC 133 ; C` as `cmdline_url`, the form kitty also reads. The bash script leaves it out, because `PS0` runs before bash hands the command line to any hook, so Run Command Again does nothing in bash.
 

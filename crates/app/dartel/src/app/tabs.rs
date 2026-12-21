@@ -130,26 +130,28 @@ impl View {
     pub(super) fn open(&mut self, directory: Option<PathBuf>, place: Place) -> io::Result<()> {
         self.scene.show_tabs(!self.tabs.is_empty());
         let socket = self.common.socket.borrow().clone();
+        let fit = self.fitting();
         let opened = Session::spawn(
             self.common.spawned.get(),
-            pty_size(&self.scene, self.size),
-            cell_size(&self.scene),
+            fit.0,
+            fit.1,
             directory,
             socket.as_deref(),
             &self.config,
             self.proxy.clone(),
         );
-        self.adopt(opened, String::new(), None, place)
+        self.adopt(opened, String::new(), None, place, fit)
     }
 
     pub(super) fn connect(&mut self, target: Target) -> io::Result<()> {
         self.scene.show_tabs(!self.tabs.is_empty());
         let title = target.name();
         let remote = Some(target.clone());
+        let fit = self.fitting();
         let opened = Session::connect(
             self.common.spawned.get(),
-            pty_size(&self.scene, self.size),
-            cell_size(&self.scene),
+            fit.0,
+            fit.1,
             target,
             self.locations
                 .as_ref()
@@ -159,7 +161,7 @@ impl View {
             self.proxy.clone(),
         )
         .map(|session| (session, false));
-        self.adopt(opened, title, remote, Place::Beside)
+        self.adopt(opened, title, remote, Place::Beside, fit)
     }
 
     fn adopt(
@@ -168,6 +170,7 @@ impl View {
         title: String,
         remote: Option<Target>,
         place: Place,
+        fit: (Size, [u16; 2]),
     ) -> io::Result<()> {
         let opened = opened.map(|(session, missing)| {
             self.leave();
@@ -189,6 +192,7 @@ impl View {
                     attention: false,
                     progress: None,
                     exit: None,
+                    fit,
                 },
             );
             self.select(index);
@@ -220,6 +224,7 @@ impl View {
     pub(super) fn select(&mut self, index: usize) {
         let left = departed(self.active, index, self.tabs.len());
         self.active = index;
+        self.fit(index);
         self.scene.invalidate();
         self.preedit.clear();
         self.pressed = None;
@@ -245,15 +250,14 @@ impl View {
     pub(super) fn arrange(&mut self) {
         self.scene.show_tabs(self.tabs.len() > 1);
         self.scene.balance(self.size.height);
-        let size = pty_size(&self.scene, self.size);
         for tab in &mut self.tabs {
-            tab.session.resize(size, cell_size(&self.scene));
             tab.anchor = None;
             tab.selection = None;
             if let Some(Mode::Copy(copy)) = &mut tab.mode {
                 copy.unmark();
             }
         }
+        self.fit(self.active);
         self.labels = self
             .tabs
             .iter()
@@ -264,6 +268,19 @@ impl View {
         self.progress = self.tabs.iter().map(Tab::shown).collect();
         self.find();
         self.skim();
+    }
+
+    fn fitting(&self) -> (Size, [u16; 2]) {
+        (pty_size(&self.scene, self.size), cell_size(&self.scene))
+    }
+
+    fn fit(&mut self, index: usize) {
+        let fit = self.fitting();
+        let tab = &mut self.tabs[index];
+        if tab.fit != fit {
+            tab.fit = fit;
+            tab.session.resize(fit.0, fit.1);
+        }
     }
 
     pub(super) fn wake(&mut self, index: usize) {

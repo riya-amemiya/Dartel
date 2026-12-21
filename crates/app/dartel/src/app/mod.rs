@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 
 use dartel_config::{Action, Config, Locations, Parsed};
 use dartel_palette::Usage;
-use dartel_pty::Exit;
+use dartel_pty::{Exit, Size};
 use dartel_remote::client::Target;
 use dartel_render::{Choice, Gpu, Graphics, Library, Part, Scene, TabState};
 use dartel_term::{Point, Progress, Selection, Span};
@@ -226,6 +226,7 @@ struct Tab {
     attention: bool,
     progress: Option<(Progress, Instant)>,
     exit: Option<Exit>,
+    fit: (Size, [u16; 2]),
 }
 
 struct View {
@@ -238,6 +239,7 @@ struct View {
     home: Option<PathBuf>,
     host: String,
     size: PhysicalSize<u32>,
+    resized: Option<PhysicalSize<u32>>,
     tabs: Vec<Tab>,
     labels: Vec<String>,
     states: Vec<TabState>,

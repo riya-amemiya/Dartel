@@ -494,7 +494,7 @@ fn attach_to_a_session_whose_snapshot_is_over_the_limit_is_refused() {
 
 #[test]
 fn kill_ends_the_session_of_the_attached_guest() {
-    let host = started();
+    let host = host_with(|settings| settings.shell = Some("/bin/cat".into()));
     let mut guest = host.guest();
     let id = guest.open();
     host.guest().send(&Frame::Kill { id });

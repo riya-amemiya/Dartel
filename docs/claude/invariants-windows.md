@@ -51,16 +51,30 @@
   the primary selection through `View::paste_text`, the path of the Paste
   shortcut, and swallows its release. Keep the primary selection code under
   `cfg(not(target_os = "macos"))`, because macOS has none.
-- Every tab is resized with the window, and `Scene::invalidate` runs when the
-  active tab changes, because `Scene` caches the rows of one `Term`.
+- `View::resize`, which `WindowEvent::Resized` and `View::rescale` call, only
+  keeps the size in `View::resized` and asks for a frame, and
+  `View::reshape` at the start of `View::redraw` applies the last one, so
+  the surface, the layout, and the grid change at most once per frame
+  however many sizes arrive in between. `View::size` stays the size of the
+  last frame until then, because the hit tests of the tab bar read the
+  layout of that frame with it.
+- `View::arrange` resizes only the active tab. `View::fit` resizes a tab
+  when the size that `View::fitting` gives differs from `Tab::fit`, the size
+  its `Term` and PTY last got, and `View::select` calls it before
+  `View::find`, so a background tab is reflowed, gets its `SIGWINCH`, and
+  is searched again only when it is shown. `Tab::fit` starts as the size the
+  session was spawned or connected with, so a new tab is not resized twice.
+  `Scene::invalidate` runs when the active tab changes, because `Scene`
+  caches the rows of one `Term`.
 - A `Signal::Wake` of the active tab never asks for a frame directly.
   `View::wake` puts a `Settle` in `View::quiet`, and `View::rest`, which
   `new_events` runs when a timer is reached, asks for the frame once
   `Session::fed` stayed the same for 1 ms or 8 ms have passed, so a redraw
   that a program sends in several writes is shown in one frame. The one
   exception is the first wake-up after input: a key press that sends bytes,
-  text that `View::ime` commits to the tab, and `View::pour` put the id of
-  the session in `View::echo`, and `View::wake` of the active tab with that
+  text that `View::ime` commits to the tab, `View::pour`, and `View::nudge`,
+  which sends the arrow keys or the mouse report of a click on a prompt, put
+  the id of the session in `View::echo`, and `View::wake` of the active tab with that
   id clears it, drops `View::quiet`, and asks for the frame at once, so the
   echo of a key is drawn without the wait. Any new path that sends what the
   user types to a tab sets `View::echo` too.
