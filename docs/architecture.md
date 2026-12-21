@@ -5,7 +5,7 @@ groups under `crates/`. `terminal` holds the parser, the terminal state, the
 search, and the PTY, which turn the bytes a shell writes into terminal state,
 the colors and the palette, the cell width of a character, and the encoder of
 the kitty keyboard protocol.
-`image` holds the image type, base64, inflate, one decoder crate for each image
+`image` holds the image type, base64, one decoder crate for each image
 format under `codec`, and the sender of the `icat` subcommand. `tools` holds
 the crates of subcommands that talk to the terminal they run in, `dartel-tty`,
 which opens the controlling terminal, puts it into raw mode, and reads it,
@@ -65,7 +65,6 @@ flowchart TD
     tty["dartel-tty"]
     image["dartel-image"]
     base64["dartel-base64"]
-    inflate["dartel-inflate"]
     subgraph codec["crates/image/codec"]
         gif["dartel-gif"]
         jpeg["dartel-jpeg"]
@@ -110,7 +109,6 @@ flowchart TD
     term --> width
     term --> image
     term --> base64
-    term --> inflate
     term --> gif
     term --> jpeg
     term --> png
@@ -137,7 +135,6 @@ flowchart TD
     mux --> vt
     mux --> width
     codec --> image
-    png --> inflate
 ```
 
 | Crate | Modules | Responsibility |
@@ -147,7 +144,6 @@ flowchart TD
 | `dartel-width` | `lib`, `tables` | The cell width of a character, with the characters of ambiguous East Asian Width as one cell or as two |
 | `dartel-image` | `lib`, `scale` | RGBA pixels of an image, the frames of an animation, and scaling into premultiplied pixels or pixels with straight alpha |
 | `dartel-base64` | `lib` | Base64 decoding and encoding |
-| `dartel-inflate` | `lib` | Deflate and zlib decoding with an output limit |
 | `dartel-gif` | `lib`, `draw`, `lzw`, `reader` | GIF decoding into RGBA pixels, and the frames of an animated GIF |
 | `dartel-jpeg` | `lib`, `coefficients`, `decoder`, `frame`, `huffman`, `idct`, `orient`, `output`, `reader`, `tables`, `upsample` | JPEG decoding into RGBA pixels |
 | `dartel-png` | `lib` | PNG decoding into RGBA pixels |

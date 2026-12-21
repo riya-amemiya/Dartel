@@ -1,5 +1,5 @@
 use dartel_image::{Image, MAX_SIDE};
-use dartel_inflate::zlib;
+use hc_internal::inflate::zlib;
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 const WHOLE: [[usize; 4]; 1] = [[0, 0, 1, 1]];

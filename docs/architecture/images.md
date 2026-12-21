@@ -23,12 +23,11 @@ flowchart TD
     quads --> draw["Gpu draws each Picture from its own texture"]
 ```
 
-- The crates under `crates/image` depend on nothing outside it. Each decoder
-  is a crate named after its format, such as `dartel-png`, and returns the
-  `Image` of `dartel-image`. `dartel-inflate` reads stored, fixed, and dynamic
-  blocks and stops at an output limit. It decodes each symbol with one lookup
-  in a table of the code, which links a code longer than 10 bits to a second
-  table, and copies a match 16 bytes at a time. `png` checks the checksum of
+- The crates under `crates/image` depend on nothing outside it, except
+  `dartel-png`, which inflates the image data with `inflate::zlib` of
+  `hc-internal` up to an output limit. Each decoder is a crate named after its
+  format, such as `dartel-png`, and returns the `Image` of `dartel-image`.
+  `png` checks the checksum of
   every chunk and reads every color type and bit depth, the five filters, and
   Adam7 interlacing, and it keeps the high byte of 16-bit samples. It turns
   the rows of an 8-bit palette image into colors through a table of the

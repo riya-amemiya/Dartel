@@ -4,7 +4,7 @@ The terminal state of Dartel: the screen, the scrollback, styles, modes, images 
 
 It is a crate of [Dartel](https://github.com/riya-amemiya/Dartel), a terminal emulator written in Rust, and is published to crates.io because [`dartel-mux`](https://crates.io/crates/dartel-mux) depends on it.
 
-It depends on `dartel-base64`, `dartel-color`, `dartel-gif`, `dartel-image`, `dartel-inflate`, `dartel-jpeg`, `dartel-png`, `dartel-search`, `dartel-sixel`, `dartel-vt`, `dartel-webp`, and `dartel-width`.
+It depends on `dartel-base64`, `dartel-color`, `dartel-gif`, `dartel-image`, `dartel-jpeg`, `dartel-png`, `dartel-search`, `dartel-sixel`, `dartel-vt`, `dartel-webp`, `dartel-width`, and `hc-internal`.
 
 ## License
 
