@@ -101,6 +101,8 @@ and asks for the frame, and otherwise it waits 1 ms more. Output that
 arrives in one piece is therefore drawn 1 ms after it was parsed, and a
 flood of output is drawn every 8 ms. A frame that anything else asks for,
 such as a key or a blink, is drawn at once and shows what was parsed so far.
+The one wake-up that follows input sent to the active tab skips the wait, as
+described below.
 
 The UI thread sleeps in `ControlFlow::Wait`. It switches to
 `ControlFlow::WaitUntil` only while the wait of a `Settle`, a cursor blink,
@@ -118,9 +120,14 @@ only appends the cursor quad or leaves it out. A steady cursor, a hidden
 cursor, and a window without the focus ask for no frame, and an idle window
 sleeps.
 
-A key press that is sent to the shell requests no frame by itself. The echo
-comes back through the reader thread, and its `Signal::Wake` draws the one
-frame that shows it, after the wait of its `Settle`. The key press requests a frame only when it changes
+A key press that is sent to the shell requests no frame by itself. It puts
+the id of the session in `View::echo`, as text committed by the IME and a
+paste through `View::pour` do. The echo comes back through the reader
+thread, and its `Signal::Wake` reaches `View::wake`, which finds that id in
+`View::echo`, clears it, drops a pending `Settle`, and asks for the one
+frame that shows the echo at once, without the 1 ms wait. Later wake-ups
+wait on a `Settle` again, so the output of a command that the key started is
+still gathered into frames. The key press requests a frame only when it changes
 something on the UI thread: it clears a selection, returns a scrolled view to
 the bottom, or restarts the blink while the cursor is hidden.
 

@@ -134,6 +134,7 @@ impl View {
             animation: None,
             drift: None,
             quiet: None,
+            echo: None,
             grip: None,
             caret: None,
             clicks: None,
