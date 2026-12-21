@@ -4,6 +4,7 @@ use dartel_remote::client::Target;
 use winit::event_loop::ActiveEventLoop;
 
 use super::App;
+use super::tabs::Place;
 use crate::control::{Call, Control, Entry, Tabs};
 use crate::hosting;
 use crate::words::words;
@@ -145,7 +146,7 @@ impl App {
             .near(opening.near)
             .map(|index| &mut self.views[index])?;
         let directory = opening.directory.or_else(|| view.directory());
-        view.open(directory)
+        view.open(directory, Place::Beside)
             .map_err(|error| format!("a tab could not be opened: {error}"))?;
         let session = view.session();
         if !opening.input.is_empty() {

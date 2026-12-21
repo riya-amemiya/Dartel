@@ -3,6 +3,7 @@ use dartel_palette::Usage;
 use dartel_term::Modes;
 use winit::window::Fullscreen;
 
+use super::tabs::Place;
 use super::{CommandPalette, Mode, Request, Search, Source, Transfer, View};
 use crate::clipboard;
 use crate::hosting::Job;
@@ -88,11 +89,7 @@ impl View {
             }
             Action::PreviousPrompt => self.jump(false),
             Action::NextPrompt => self.jump(true),
-            Action::NewTab => {
-                if let Err(error) = self.open(self.directory()) {
-                    self.notify(format!("a tab could not be opened: {error}"));
-                }
-            }
+            Action::NewTab => self.new_tab(Place::Beside),
             Action::CloseTab => self.close_tab(self.active),
             Action::NewWindow => self.request = Some(Request::Window(self.directory())),
             Action::PreviousTab => self.cycle(false),

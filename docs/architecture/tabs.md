@@ -6,10 +6,13 @@ the `Scene` are shared by all tabs of the window.
 
 ```mermaid
 flowchart TD
-    key["Command+T or Ctrl+Shift+T"] --> spawn["Spawn a session with the next id"]
-    plus["Click on Part::New"] --> spawn
-    spawn --> beside["The new tab takes the place right of the active tab"]
+    key["Command+T or Ctrl+Shift+T"] -- Place::Beside --> spawn["Spawn a session with the next id"]
+    plus["Click on Part::New"] -- Place::End --> spawn
+    spawn --> place{"Place"}
+    place -- Beside --> beside["The new tab takes the place right of the active tab"]
+    place -- End --> last["The new tab takes the last place"]
     beside --> active["The new tab becomes the active tab"]
+    last --> active
     click["Click on Part::Tab"] --> active
     click --> twice{"Second click on the same session within 500 ms"}
     twice -- yes --> rename["Ask::Rename with the session id and the heading"]
@@ -108,24 +111,26 @@ flowchart TD
   such as `sleep 30`, then shows its dot at the next frame of the window, or
   at its next output while its tab is in the background.
 - `View::open` and `View::connect` hand the new session to `View::adopt`,
-  which inserts its tab at the place `beside` returns, one right of the
-  active index, and selects it, so every way of opening a tab, the shortcut,
-  `Part::New`, the menus, the command palette, `dartel open`, and
-  `dartel connect`, puts it right of the tab that was active. `View::arrange`
-  then rebuilds `View::labels`, `View::states`, and `View::progress`, because
-  every tab right of it moved one place and a label starts with the number of
-  its place. `Call::Open` and `Call::Connect` reply with the id of the active
-  tab after `View::adopt`, which is the new tab.
+  which inserts its tab at the place `slot` returns for a `Place` and selects
+  it. `Place::Beside` is one right of the active index, and the shortcut, the
+  menus, the command palette, `dartel open`, and `dartel connect` use it, so
+  they put the tab right of the tab that was active. `Place::End` is the
+  length of the list, and `Part::New` uses it, so the new tab button puts the
+  tab after the last tab. `View::arrange` then rebuilds `View::labels`,
+  `View::states`, and `View::progress`, because every tab right of a new tab
+  moved one place and a label starts with the number of its place.
+  `Call::Open` and `Call::Connect` reply with the id of the active tab after
+  `View::adopt`, which is the new tab.
 - The previous-tab and next-tab actions step the active index by one and wrap
   around at the ends, and do nothing with one tab.
 - `Scene::part_at` names the part of the bar under a pixel: `Part::Tab`,
   `Part::Close` with the index of its tab, or `Part::New`. A left press runs
-  `View::tap`, which opens a tab through `View::perform` with
-  `Action::NewTab` for `Part::New`, and runs `View::close_tab` with the index
-  for `Part::Close`, the same function as the Close Tab action. A press on
-  `Part::Tab` selects the tab. When the previous press was on the same
-  session within 500 ms, which `View::tapped` keeps, it runs
-  `View::ask_title` instead of starting a grip.
+  `View::tap`, which opens a tab through `View::new_tab` with `Place::End`
+  for `Part::New`, where the New Tab action passes `Place::Beside`, and runs
+  `View::close_tab` with the index for `Part::Close`, the same function as the
+  Close Tab action. A press on `Part::Tab` selects the tab. When the
+  previous press was on the same session within 500 ms, which `View::tapped`
+  keeps, it runs `View::ask_title` instead of starting a grip.
 - `View::ask_title` puts `Ask::Rename` with the session id and the current
   `Tab::heading` in `View::ask`, so the banner shows the prompt with the
   title, and typed text, Backspace, and IME text edit it as they edit a

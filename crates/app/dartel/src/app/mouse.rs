@@ -1,12 +1,12 @@
 use std::time::Instant;
 
-use dartel_config::Action;
 use dartel_render::Part;
 use dartel_term::{Modes, Point, Span, Target};
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, Modifiers, MouseButton, MouseScrollDelta};
 use winit::window::CursorIcon;
 
+use super::tabs::Place;
 use super::{Grip, HOLD, Hiding, MULTI_CLICK, Opening, View};
 use crate::opener;
 
@@ -250,7 +250,7 @@ impl View {
                 }
             }
             Some(Part::Close(index)) => self.close_tab(index),
-            Some(Part::New) => self.perform(Action::NewTab),
+            Some(Part::New) => self.new_tab(Place::End),
             None => {}
         }
     }
