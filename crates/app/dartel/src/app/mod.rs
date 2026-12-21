@@ -20,7 +20,7 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::io;
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::thread::{self, JoinHandle};
@@ -30,7 +30,7 @@ use dartel_config::{Action, Config, Locations, Parsed};
 use dartel_palette::Usage;
 use dartel_pty::Exit;
 use dartel_remote::client::Target;
-use dartel_render::{Choice, Gpu, Library, Part, Scene, TabState};
+use dartel_render::{Choice, Gpu, Graphics, Library, Part, Scene, TabState};
 use dartel_term::{Point, Progress, Selection, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::Modifiers;
@@ -81,6 +81,7 @@ struct Common {
     spawned: Cell<u64>,
     socket: RefCell<Option<PathBuf>>,
     font_size: Cell<f64>,
+    graphics: RefCell<Weak<Graphics>>,
 }
 
 enum Request {

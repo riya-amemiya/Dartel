@@ -132,13 +132,13 @@ impl Scene {
         self.dot = None;
         self.cross = None;
         self.pad = None;
-        self.atlas.clear();
+        self.generation = self.atlas.generation();
         self.rows.clear();
         self.slots.clear();
         self.stale = true;
     }
 
-    pub fn flush(&mut self, gpu: &mut Gpu) {
+    pub fn flush(&mut self, gpu: &Gpu) {
         self.atlas.flush(gpu);
     }
 

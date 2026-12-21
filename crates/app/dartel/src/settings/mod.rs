@@ -4,11 +4,12 @@ mod ui;
 
 use std::error::Error;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
 use dartel_config::{Action, Config, Host, Warning};
-use dartel_render::{Form, Typeface};
+use dartel_render::{Form, Graphics, Typeface};
 use dartel_term::Rgb;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{MouseButton, WindowEvent};
@@ -86,6 +87,7 @@ fn color_texts(config: &Config) -> Vec<String> {
 impl Settings {
     pub fn new(
         event_loop: &ActiveEventLoop,
+        graphics: &Rc<Graphics>,
         config: Config,
         families: Vec<(String, bool)>,
         installed: Vec<String>,
@@ -99,7 +101,7 @@ impl Settings {
                     .with_inner_size(LogicalSize::new(560.0, 680.0)),
             )?,
         );
-        let form = Form::new(Arc::clone(&window), fonts)?;
+        let form = Form::new(Arc::clone(&window), graphics, fonts)?;
         window.request_redraw();
         Ok(Settings {
             window,

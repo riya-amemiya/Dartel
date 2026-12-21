@@ -148,15 +148,17 @@ sequenceDiagram
 
     Main->>Fonts: app scan
     Fonts->>Helpers: start
-    Main->>Main: read the state file, build the event loop, create the window
+    Main->>Main: read the state file, build the event loop, create the window, Gpu new
     Fonts->>Helpers: each font file of the walk
     Helpers->>Helpers: parse the name, OS/2, and post tables
     Fonts->>Fonts: parse the files left after the walk
     Helpers-->>Fonts: faces with the position of their file
     Fonts-->>Main: Library on join
-    Main->>Main: Scene new, Gpu new, first frame
+    Main->>Main: Scene new, first frame
 ```
 
+`View::new` creates the `Gpu` of the first window before it joins the scan,
+so the wgpu instance, adapter, and device open while the fonts are parsed.
 `App` keeps the handle of that thread in its `app::Fonts` until the first
 window joins it, and then keeps the `Library` that the join returned. A later
 window takes a clone of that `Library`, which shares the list of faces, so it

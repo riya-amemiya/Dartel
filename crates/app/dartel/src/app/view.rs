@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use dartel_config::{Config, Ligatures, Locations, Meta};
-use dartel_render::{Gpu, Library, Scene};
+use dartel_render::{Atlas, Gpu, Library, Scene};
 use dartel_term::Modes;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::Modifiers;
@@ -48,8 +48,8 @@ fn cell(config: &Config, scale: f64) -> [i32; 2] {
     [config.cell_width, config.cell_height].map(|pixels| (f64::from(pixels) * scale).round() as i32)
 }
 
-fn scene(library: Library, config: &Config, size: f64, scale: f64) -> Option<Scene> {
-    Scene::new(
+fn scene(atlas: Atlas, library: Library, config: &Config, size: f64, scale: f64) -> Option<Scene> {
+    let mut scene = Scene::new(
         library,
         &config.font_family,
         &config.font_fallback,
@@ -57,7 +57,9 @@ fn scene(library: Library, config: &Config, size: f64, scale: f64) -> Option<Sce
         (config.padding * scale).round() as i32,
         cell(config, scale),
         config.ligatures == Ligatures::On,
-    )
+    )?;
+    scene.set_atlas(atlas);
+    Some(scene)
 }
 
 impl View {
@@ -73,8 +75,19 @@ impl View {
         let window = Arc::new(event_loop.create_window(attributes(config.option_as_meta))?);
         window.set_ime_allowed(true);
         let scale = window.scale_factor();
-        let scene = scene(fonts.library()?, &config, common.font_size.get(), scale)
-            .ok_or("no usable font was found")?;
+        let mut gpu = Gpu::new(
+            Arc::clone(&window),
+            common.graphics.borrow().upgrade().as_ref(),
+        )?;
+        common.graphics.replace(Rc::downgrade(gpu.graphics()));
+        let scene = scene(
+            gpu.graphics().atlas(),
+            fonts.library()?,
+            &config,
+            common.font_size.get(),
+            scale,
+        )
+        .ok_or("no usable font was found")?;
         let padding = (config.padding * scale).round() as u32;
         let size = window
             .request_inner_size(PhysicalSize::new(
@@ -82,7 +95,6 @@ impl View {
                 u32::from(config.lines) * scene.metrics().height + 2 * padding,
             ))
             .unwrap_or_else(|| window.inner_size());
-        let mut gpu = Gpu::new(Arc::clone(&window))?;
         gpu.resize(size.width, size.height);
         let mut view = View {
             window,
@@ -228,7 +240,13 @@ impl View {
             || config.font_fallback != self.config.font_fallback
             || config.ligatures != self.config.ligatures
         {
-            if let Some(scene) = scene(self.scene.library(), &config, size, scale) {
+            if let Some(scene) = scene(
+                self.gpu.graphics().atlas(),
+                self.scene.library(),
+                &config,
+                size,
+                scale,
+            ) {
                 self.scene = scene;
             }
         } else if refit

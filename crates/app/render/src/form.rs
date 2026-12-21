@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::error::Error;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use dartel_font::{Line, Typeface, Typesetter};
@@ -8,7 +9,7 @@ use dartel_term::Picture;
 use winit::window::Window;
 
 use crate::atlas::Atlas;
-use crate::gpu::{ATLAS_SIZE, Gpu, Layer, Quad, append};
+use crate::gpu::{ATLAS_SIZE, Gpu, Graphics, Layer, Quad, append};
 
 #[derive(Clone, Copy)]
 struct Glyph {
@@ -169,6 +170,7 @@ pub struct Form {
     gpu: Gpu,
     typesetter: Typesetter,
     atlas: Atlas,
+    generation: u64,
     glyphs: HashMap<(char, usize, u32), Option<Glyph>>,
     advances: HashMap<(char, usize, u32), f32>,
     lists: [List; 2],
@@ -179,11 +181,18 @@ pub struct Form {
 }
 
 impl Form {
-    pub fn new(window: Arc<Window>, faces: [Vec<Typeface>; 2]) -> Result<Form, Box<dyn Error>> {
+    pub fn new(
+        window: Arc<Window>,
+        graphics: &Rc<Graphics>,
+        faces: [Vec<Typeface>; 2],
+    ) -> Result<Form, Box<dyn Error>> {
+        let gpu = Gpu::new(window, Some(graphics))?;
+        let atlas = gpu.graphics().atlas();
         Ok(Form {
-            gpu: Gpu::new(window)?,
+            gpu,
             typesetter: Typesetter::new(faces),
-            atlas: Atlas::default(),
+            generation: atlas.generation(),
+            atlas,
             glyphs: HashMap::new(),
             advances: HashMap::new(),
             lists: Default::default(),
@@ -263,6 +272,11 @@ impl Form {
     }
 
     fn glyph(&mut self, c: char, family: usize, size: f32) -> Option<Glyph> {
+        let generation = self.atlas.generation();
+        if generation != self.generation {
+            self.glyphs.clear();
+            self.generation = generation;
+        }
         let key = (c, family, size.to_bits());
         if let Some(&glyph) = self.glyphs.get(&key) {
             return glyph;
@@ -276,6 +290,7 @@ impl Form {
                 let Some(origin) = self.atlas.place(size, raster.pixels, raster.colored) else {
                     self.atlas.clear();
                     self.glyphs.clear();
+                    self.generation = self.atlas.generation();
                     self.full = true;
                     return None;
                 };
@@ -334,7 +349,7 @@ impl Form {
     }
 
     pub fn present(&mut self, clear: [u8; 3]) -> bool {
-        self.atlas.flush(&mut self.gpu);
+        self.atlas.flush(&self.gpu);
         let [below, above] = &mut self.lists;
         below.quads.append(&mut above.quads);
         below.layers.append(&mut above.layers);

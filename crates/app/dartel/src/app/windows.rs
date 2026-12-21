@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 
@@ -35,6 +35,7 @@ impl App {
                 spawned: Cell::new(0),
                 socket: RefCell::new(None),
                 font_size: Cell::new(config.font_size),
+                graphics: RefCell::new(Weak::new()),
             }),
             config,
             locations,
@@ -152,6 +153,7 @@ impl App {
         let view = &mut self.views[index];
         match Settings::new(
             event_loop,
+            view.gpu.graphics(),
             self.config.clone(),
             view.scene.families(),
             view.scene.names(),
