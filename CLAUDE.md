@@ -240,8 +240,8 @@ it, so open the one whose work matches the change.
   and a `Vec<u8>` writer, refuses the write of `identity.key` by putting a
   directory where its temporary file goes, and refuses the output with a
   writer in the test file that fails. `server_test.rs` runs `Server::run` on a
-  loopback listener on port 0 with `/bin/sh` as the shell and a scratch
-  authorized-keys file, drives it with guests of `transport::connect`, and
+  loopback listener on port 0 with `/bin/sh` as the shell, or `/bin/cat` in
+  the test of `Kill`, and a scratch authorized-keys file, drives it with guests of `transport::connect`, and
   gates the shell with FIFOs that `mkfifo` makes, so a query or an exit
   happens only after the guest has detached. `serve_test.rs` runs
   `serve::foreground` on a thread with `127.0.0.1` port 0, `/bin/sh` as the
