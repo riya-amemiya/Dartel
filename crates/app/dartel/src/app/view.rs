@@ -107,6 +107,7 @@ impl View {
             home: env::var_os("HOME").map(PathBuf::from),
             host: dartel_pty::host_name(),
             size,
+            resized: None,
             tabs: Vec::new(),
             labels: Vec::new(),
             states: Vec::new(),
@@ -175,9 +176,16 @@ impl View {
         if size.width == 0 || size.height == 0 {
             return;
         }
-        self.size = size;
-        self.gpu.resize(size.width, size.height);
-        self.arrange();
+        self.resized = Some(size);
+        self.window.request_redraw();
+    }
+
+    pub(super) fn reshape(&mut self) {
+        if let Some(size) = self.resized.take() {
+            self.size = size;
+            self.gpu.resize(size.width, size.height);
+            self.arrange();
+        }
     }
 
     pub(super) fn rescale(&mut self, scale: f64) {

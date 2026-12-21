@@ -390,7 +390,8 @@ flowchart LR
   `Term::set_palette`, `Term::set_clipboard_read`, and
   `Term::set_default_cursor`, on macOS sets the Option keys that are Meta
   when they changed, shows a hidden pointer when hiding it while typing was
-  turned off, and resizes every session. It
+  turned off, and resizes the active session, and each other session when
+  it is shown. It
   replaces `View::config`, and the next key event reads the new shortcuts from
   it. `App` keeps the loaded `Config` too, so windows opened later use it.
   The scrollback limit and the shell settings apply to tabs opened after the

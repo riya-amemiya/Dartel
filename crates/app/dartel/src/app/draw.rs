@@ -57,6 +57,7 @@ impl View {
     }
 
     pub(super) fn redraw(&mut self) {
+        self.reshape();
         if self
             .notice
             .as_ref()
