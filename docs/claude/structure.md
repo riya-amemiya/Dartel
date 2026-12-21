@@ -388,11 +388,10 @@ Dartel/
 │       │   │   └── lib.rs        # The run of the hfd command lines under the name dartel find, with a bare first word as the pattern
 │       │   └── tests/
 │       │       └── find_test.rs
-│       └── record/               # dartel-record, the record and replay subcommands, depends on dartel-pty and dartel-tty, Unix only
+│       └── record/               # dartel-record, the record and replay subcommands, depends on dartel-pty, dartel-tty, and hc-internal, Unix only
 │           ├── src/
 │           │   ├── lib.rs        # Errors, arguments, helps of record and replay, start and end of a recording, the exit status, replay of a file
 │           │   ├── cast.rs       # asciicast v2 header and event lines, JSON string encoding, characters split between reads
-│           │   ├── json.rs       # JSON reader for the lines of a recording
 │           │   ├── play.rs       # Pauses of a replay with the speed and the idle limit
 │           │   ├── reader.rs     # Recording from asciicast v2 lines, skipped events, refusals with the line number
 │           │   └── relay.rs      # Relay between the terminal, the pseudo terminal, and the recording, resize events

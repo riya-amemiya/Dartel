@@ -127,8 +127,7 @@ it, so open the one whose work matches the change.
   `tty_test.rs` and `showkey_test.rs` open a pseudo terminal with `rustix`
   and drive the raw mode, the reads, and `dartel_showkey::run` from its
   master side, so they need no real terminal.
-- `json.rs` of `dartel-record` unit-tests the JSON reader through which
-  `reader.rs` reads the lines of a recording. `relay_test.rs` starts
+- `relay_test.rs` of `dartel-record` starts
   `/bin/sh` in a pseudo terminal of `dartel-pty` and drives `relay` with it,
   and `record_test.rs` drives `dartel_record::record` from the master side of
   a pseudo terminal that it opens with `rustix`. `pty_test.rs` reads the
