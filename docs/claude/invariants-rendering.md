@@ -44,8 +44,19 @@
   `Scene::popup_rows` hold the layout of the last frame for the hit tests.
 - `Library::load` scans the system font directories. `main` starts it on the
   `dartel-fonts` thread before it builds the event loop, and `View::new` joins
-  the thread after the window exists. Keep the scan off the UI thread between
-  the start of the process and the first frame.
+  the thread through `app::Fonts::library` after the window exists. Keep the
+  scan off the UI thread between the start of the process and the first
+  frame. A process scans once: `App` keeps the `Library` that the
+  join returned, every later window takes a clone of it, and `View::apply`
+  builds the `Scene` of a font setting change from `Scene::library`. A
+  `Library` is an `Arc` of the `Database`, so a clone copies no face.
+- `Database::load` leases helpers of `hc_internal::par` before it reads the
+  directories, sends each font file that the walk finds to them through a
+  channel with its position in the walk, and parses what is left on its own
+  thread after the walk. The faces are sorted by that position, so the list
+  keeps the order of the walk, and `Database::query` keeps taking the first of
+  equal faces. The position is the `file` of each face of the file, which
+  `Fonts::shared` compares.
 - The cell adjustments of the settings live in `Metrics`, which
   `Fonts::measure` computes with half of the height adjustment added to the
   ascent, the underline, and the strikeout. `Scene::compose_row` reads no

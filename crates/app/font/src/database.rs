@@ -4,6 +4,10 @@ use std::env;
 use std::ffi::OsStr;
 use std::fs::{self, DirEntry, FileType};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use hc_internal::par;
 
 #[cfg(not(target_os = "macos"))]
 use super::fontconfig::{Fontconfig, Vars};
@@ -99,6 +103,43 @@ fn resolve(entry: &DirEntry, seen: &mut HashSet<PathBuf>) -> Option<(PathBuf, Fi
     seen.insert(path.clone()).then_some((path, kind))
 }
 
+fn scan(directory: &Path, seen: &mut HashSet<PathBuf>, found: &mut impl FnMut(PathBuf)) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Some((path, kind)) = resolve(&entry, seen) else {
+            continue;
+        };
+        if kind.is_file()
+            && path
+                .extension()
+                .and_then(OsStr::to_str)
+                .is_some_and(|extension| EXTENSIONS.contains(&extension))
+        {
+            found(path);
+        } else if kind.is_dir() {
+            scan(&path, seen, found);
+        }
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn parse(files: &Mutex<Receiver<(usize, PathBuf)>>, faces: &Mutex<Vec<(usize, Vec<Info>)>>) {
+    let mut mine = Vec::new();
+    loop {
+        let next = lock(files).recv();
+        let Ok((file, path)) = next else {
+            break;
+        };
+        mine.push((file, sfnt::faces(&path, file)));
+    }
+    lock(faces).append(&mut mine);
+}
+
 fn rank(face: &Info, weight: u16, style: Style) -> (u16, u8, u32) {
     const FAR: u32 = 1 << 16;
     let stretch = match face.stretch.cmp(&STRETCH) {
@@ -141,36 +182,32 @@ fn choose<'a>(
 
 impl Database {
     pub(crate) fn load() -> Database {
-        let (directories, monospace) = directories();
-        let mut database = Database {
-            faces: Vec::new(),
-            monospace,
-        };
-        let mut seen = HashSet::new();
-        for directory in &directories {
-            database.scan(directory, &mut seen);
-        }
-        database
-    }
-
-    fn scan(&mut self, directory: &Path, seen: &mut HashSet<PathBuf>) {
-        let Ok(entries) = fs::read_dir(directory) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let Some((path, kind)) = resolve(&entry, seen) else {
-                continue;
-            };
-            if kind.is_file()
-                && path
-                    .extension()
-                    .and_then(OsStr::to_str)
-                    .is_some_and(|extension| EXTENSIONS.contains(&extension))
-            {
-                self.faces.extend(sfnt::faces(&path, self.faces.len()));
-            } else if kind.is_dir() {
-                self.scan(&path, seen);
+        let lease = par::lease(par::threads().saturating_sub(1));
+        let (sender, receiver) = mpsc::channel();
+        let files = Mutex::new(receiver);
+        let faces = Mutex::new(Vec::new());
+        let monospace = par::scope(|scope| {
+            for _ in 0..lease.helpers() {
+                scope.spawn(|| parse(&files, &faces));
             }
+            let (directories, monospace) = directories();
+            let mut seen = HashSet::new();
+            let mut count = 0;
+            for directory in &directories {
+                scan(directory, &mut seen, &mut |path| {
+                    let _ = sender.send((count, path));
+                    count += 1;
+                });
+            }
+            drop(sender);
+            parse(&files, &faces);
+            monospace
+        });
+        let mut faces = faces.into_inner().unwrap_or_else(PoisonError::into_inner);
+        faces.sort_unstable_by_key(|&(file, _)| file);
+        Database {
+            faces: faces.into_iter().flat_map(|(_, faces)| faces).collect(),
+            monospace,
         }
     }
 

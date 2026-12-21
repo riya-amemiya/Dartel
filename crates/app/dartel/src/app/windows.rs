@@ -11,7 +11,7 @@ use dartel_config::{Config, FONT_SIZE, Locations};
 use dartel_render::Library;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 
-use super::{App, Common, Request, View, scan};
+use super::{App, Common, Fonts, Request, View};
 #[cfg(target_os = "macos")]
 use super::{Ask, Entry};
 use crate::control::Call;
@@ -38,7 +38,10 @@ impl App {
             }),
             config,
             locations,
-            library: Some(library),
+            fonts: Fonts {
+                scan: Some(library),
+                library: None,
+            },
             views: Vec::new(),
             settings: None,
             calls,
@@ -200,7 +203,7 @@ impl App {
             self.proxy.clone(),
             self.config.clone(),
             self.locations.clone(),
-            self.library.take().map_or_else(scan, Ok)?,
+            &mut self.fonts,
             Rc::clone(&self.common),
             directory,
         )

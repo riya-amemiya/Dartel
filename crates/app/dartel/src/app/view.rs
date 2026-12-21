@@ -4,7 +4,6 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::thread::JoinHandle;
 use std::time::Instant;
 
 use dartel_config::{Config, Ligatures, Locations, Meta};
@@ -15,7 +14,7 @@ use winit::event::Modifiers;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::{CursorIcon, UserAttentionType, Window, WindowAttributes};
 
-use super::{Common, Hiding, View};
+use super::{Common, Fonts, Hiding, View};
 use crate::session::{Session, Signal, ambiguous, style_cursor};
 
 #[cfg(target_os = "macos")]
@@ -67,22 +66,15 @@ impl View {
         proxy: EventLoopProxy<Signal>,
         config: Config,
         locations: Option<Locations>,
-        library: JoinHandle<Library>,
+        fonts: &mut Fonts,
         common: Rc<Common>,
         directory: Option<PathBuf>,
     ) -> Result<View, Box<dyn Error>> {
         let window = Arc::new(event_loop.create_window(attributes(config.option_as_meta))?);
         window.set_ime_allowed(true);
         let scale = window.scale_factor();
-        let scene = scene(
-            library
-                .join()
-                .map_err(|_| "the system fonts could not be read")?,
-            &config,
-            common.font_size.get(),
-            scale,
-        )
-        .ok_or("no usable font was found")?;
+        let scene = scene(fonts.library()?, &config, common.font_size.get(), scale)
+            .ok_or("no usable font was found")?;
         let padding = (config.padding * scale).round() as u32;
         let size = window
             .request_inner_size(PhysicalSize::new(
@@ -235,7 +227,7 @@ impl View {
             || config.font_fallback != self.config.font_fallback
             || config.ligatures != self.config.ligatures
         {
-            if let Some(scene) = scene(Library::load(), &config, size, scale) {
+            if let Some(scene) = scene(self.scene.library(), &config, size, scale) {
                 self.scene = scene;
             }
         } else if refit
