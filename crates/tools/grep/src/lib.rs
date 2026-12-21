@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fmt::Display;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
 
+use hc_internal::args::{Reader, Token};
 use hc_internal::grep::printer::termcolor::{Ansi, NoColor, WriteColor};
 use hc_internal::grep::printer::{
     ColorSpecs, HyperlinkConfig, HyperlinkEnvironment, HyperlinkFormat, Standard, StandardBuilder,
@@ -63,41 +64,39 @@ pub enum Output {
 }
 
 pub fn parse(arguments: &[OsString]) -> Result<Options, String> {
-    read(arguments, Options::default())
+    read(Reader::new(arguments), Options::default())
 }
 
-fn read(arguments: &[OsString], options: Options) -> Result<Options, String> {
-    match arguments {
-        [first, rest @ ..] if first.as_os_str() == "--" => finish(rest, &options),
-        [first, rest @ ..] if first.as_os_str() == "-i" => read(
-            rest,
+fn read(mut reader: Reader<'_>, options: Options) -> Result<Options, String> {
+    match reader.next() {
+        Some(Ok(Token::Short('i'))) if reader.attached().is_none() => read(
+            reader,
             Options {
                 ignore_case: true,
                 ..options
             },
         ),
-        [first, rest @ ..] if first.as_os_str() == "-F" => read(
-            rest,
+        Some(Ok(Token::Short('F'))) if reader.attached().is_none() => read(
+            reader,
             Options {
                 fixed: true,
                 ..options
             },
         ),
-        [first, ..] if first.as_os_str() == "--help" => Ok(Options {
+        Some(Ok(Token::Long("help"))) if reader.attached().is_none() => Ok(Options {
             help: true,
             ..options
         }),
-        [first, ..] if first.len() > 1 && first.as_encoded_bytes().starts_with(b"-") => {
-            Err(format!("unknown option {}", first.display()))
-        }
-        _ => finish(arguments, &options),
+        Some(Ok(Token::Value(pattern))) => finish(pattern, reader.rest(), &options),
+        Some(_) => Err(format!(
+            "unknown option {}",
+            reader.word().unwrap_or_default().display()
+        )),
+        None => Err("no pattern was given".to_owned()),
     }
 }
 
-fn finish(arguments: &[OsString], options: &Options) -> Result<Options, String> {
-    let [pattern, paths @ ..] = arguments else {
-        return Err("no pattern was given".to_owned());
-    };
+fn finish(pattern: &OsStr, paths: &[OsString], options: &Options) -> Result<Options, String> {
     let pattern = pattern
         .to_str()
         .ok_or_else(|| "the pattern is not UTF-8".to_owned())?;
