@@ -122,10 +122,6 @@ fn mask(pattern: Pattern, size: [u32; 2], thickness: u32) -> Vec<u8> {
         .collect()
 }
 
-fn rgba(alpha: Vec<u8>) -> Vec<u8> {
-    alpha.into_iter().flat_map(|alpha| [alpha; 4]).collect()
-}
-
 impl Scene {
     pub(super) fn forget_glyphs(&mut self) {
         self.ascii = [[None; 128]; 4];
@@ -137,12 +133,11 @@ impl Scene {
         self.cross = None;
         self.pad = None;
         self.atlas.clear();
-        self.colored.clear();
         self.rows.clear();
         self.stale = true;
     }
 
-    pub fn flush(&mut self, gpu: &Gpu) {
+    pub fn flush(&mut self, gpu: &mut Gpu) {
         self.atlas.flush(gpu);
     }
 
@@ -190,7 +185,7 @@ impl Scene {
                 return Some(Glyph::default());
             }
             return Some(Glyph {
-                origin: self.atlas.place(size, rgba(alpha))?,
+                origin: self.atlas.mask(size, alpha)?,
                 size: [size[0] as u16, size[1] as u16],
                 top: metrics.ascent as i16,
                 advance: size[0] as i16,
@@ -209,14 +204,12 @@ impl Scene {
         }) else {
             return Some(Glyph::default());
         };
-        let origin = self
-            .atlas
-            .place([raster.width, raster.height], raster.pixels)?;
-        if raster.colored {
-            self.colored.insert(origin);
-        }
         Some(Glyph {
-            origin,
+            origin: self.atlas.place(
+                [raster.width, raster.height],
+                raster.pixels,
+                raster.colored,
+            )?,
             size: [raster.width as u16, raster.height as u16],
             left: raster.left as i16,
             top: raster.top as i16,
@@ -234,9 +227,7 @@ impl Scene {
         let size = [metrics.width, height];
         let glyph = if size.iter().all(|side| (1..=ATLAS_SIZE).contains(side)) {
             Glyph {
-                origin: self
-                    .atlas
-                    .place(size, rgba(mask(pattern, size, thickness)))?,
+                origin: self.atlas.mask(size, mask(pattern, size, thickness))?,
                 size: [size[0] as u16, size[1] as u16],
                 top: top as i16,
                 ..Glyph::default()
@@ -254,7 +245,7 @@ impl Scene {
         }
         let diameter = (self.fonts.metrics().height * 3 / 8).clamp(3, ATLAS_SIZE);
         let glyph = Glyph {
-            origin: self.atlas.place([diameter; 2], rgba(disc(diameter)))?,
+            origin: self.atlas.mask([diameter; 2], disc(diameter))?,
             size: [diameter as u16; 2],
             ..Glyph::default()
         };
@@ -272,7 +263,7 @@ impl Scene {
         let glyph = Glyph {
             origin: self
                 .atlas
-                .place([side; 2], rgba(cross(side, (stroke as f32).max(1.5))))?,
+                .mask([side; 2], cross(side, (stroke as f32).max(1.5)))?,
             size: [side as u16; 2],
             ..Glyph::default()
         };
@@ -289,7 +280,7 @@ impl Scene {
         let glyph = Glyph {
             origin: self
                 .atlas
-                .place([side; 2], rgba(rounded(side, side as f32 / 4.0)))?,
+                .mask([side; 2], rounded(side, side as f32 / 4.0))?,
             size: [side as u16; 2],
             ..Glyph::default()
         };

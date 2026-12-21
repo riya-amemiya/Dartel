@@ -14,10 +14,20 @@
   those copies, so the cached quads of the rows and `Scene::compose_row`
   carry no selection code. It runs only while `Scene::ink` holds a color and
   a selection exists, so the default pays one check per frame. A quad belongs
-  to the column of its center. `Scene::colored` holds the atlas origin of
-  every color glyph, filled in `Scene::store` and cleared in
-  `Scene::forget_glyphs`, and such a quad keeps its colors. A cell hidden with
-  `SGR 8` is skipped, because its quads draw in the background color.
+  to the column of its center. A textured quad without `MASK` in the x of its
+  texture rectangle is a color glyph, and such a quad keeps its colors. A cell
+  hidden with `SGR 8` is skipped, because its quads draw in the background
+  color.
+- `Atlas::mask` sets `MASK`, the top bit of the x of the origin, on every
+  place in the mask atlas, and the shader samples the `R8Unorm` mask atlas for
+  a quad with that bit and the `Rgba8Unorm` texture of the layer for a quad
+  without it. Every mask, such as a glyph of an outline, a box drawing
+  character, an underline pattern, or a button of the tab bar, goes through
+  `Atlas::mask` with one byte per pixel, and only a `Raster` with `colored`
+  set goes to the color atlas with four. A picture quad never carries
+  `MASK`. `Gpu` creates the color atlas at its full size on the first upload
+  of a color glyph, so a window that never draws one keeps a texture of one
+  pixel there.
 - Box drawing characters, block elements, and Powerline arrows are drawn by
   `Scene::rasterize` as masks of one cell, and `Scene::compose_row` draws
   them as ordinary cached glyphs. A horizontal line of one weight sits on the

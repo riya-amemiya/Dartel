@@ -109,9 +109,9 @@ Dartel/
 │   │   │   │   └── compose.rs    # Time of one Scene::compose call over generated screens
 │   │   │   └── src/
 │   │   │       ├── lib.rs        # Exports
-│   │   │       ├── atlas.rs      # Shelf packer of the glyph atlas and the pixels it keeps until an upload
+│   │   │       ├── atlas.rs      # Shelf packers of the mask atlas and the color atlas and the pixels they keep until an upload
 │   │   │       ├── form.rs       # Painter of the settings window, its glyph cache, clipping, and line breaks
-│   │   │       ├── gpu.rs        # wgpu surface, glyph atlas, picture textures, draw calls
+│   │   │       ├── gpu.rs        # wgpu surface, mask atlas, color atlas, picture textures, draw calls
 │   │   │       ├── scene/        # Terminal state to quads
 │   │   │       │   ├── mod.rs    # Scene, its shared types, cell geometry
 │   │   │       │   ├── drawn.rs  # Masks of box drawing characters, block elements, and Powerline arrows

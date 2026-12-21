@@ -77,8 +77,8 @@ flowchart TD
   is removed, and the event loop exits after the last window.
 - Each `Gpu` creates its own wgpu instance, adapter, and device. `Gpu::new`
   picks the adapter for the surface of its window and builds the pipeline for
-  the format of that surface, and the atlas and the uniform buffer hold the
-  glyphs of one `Scene` and the size of one window.
+  the format of that surface, and the two atlases and the uniform buffer hold
+  the glyphs of one `Scene` and the size of one window.
 - While any window waits for a timer, the event loop wakes at the earliest
   deadline of all windows and requests a frame from each window that has one.
 - On macOS, `menu::Bar` builds the menu bar with `muda` when `App` resumes,
