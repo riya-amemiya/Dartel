@@ -115,17 +115,18 @@ pub struct Typeface {
     pub index: u32,
 }
 
-pub struct Library(Database);
+#[derive(Clone)]
+pub struct Library(Arc<Database>);
 
 impl Library {
     #[must_use]
     pub fn load() -> Library {
-        Library(Database::load())
+        Library(Arc::new(Database::load()))
     }
 }
 
 pub struct Fonts {
-    database: Database,
+    database: Arc<Database>,
     faces: Vec<Face>,
     styles: [usize; 4],
     preferred: Vec<usize>,
@@ -207,6 +208,11 @@ impl Fonts {
         let face = &fonts.faces[fonts.styles[REGULAR]];
         fonts.ligatures = ligatures && ligates(face.bytes(), &face.tables);
         Some(fonts)
+    }
+
+    #[must_use]
+    pub fn library(&self) -> Library {
+        Library(Arc::clone(&self.database))
     }
 
     #[must_use]

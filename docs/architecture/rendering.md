@@ -176,16 +176,23 @@ flowchart TD
 - `dartel_font::Library` is the list of the installed fonts, and
   `Library::load` builds it by scanning the system font directories.
   `Fonts::new` takes a `Library` and keeps it, so the caller chooses the
-  thread of the scan. Each `Scene` has a `Library` of its own, because
-  `Fonts::new` takes it by value.
+  thread of the scan. A `Library` is an `Arc` of the list, so the windows of
+  a process share one list, and `Scene::library` gives a clone of the one a
+  `Scene` was built from.
 - `Database::load` in `database.rs` scans the directories of macOS in a fixed
   order, and on Linux the `dir` elements of the fontconfig files that
   `fontconfig.rs` reads with the XML reader of `xml.rs`, or four fixed
   directories when the files name none. It follows symbolic links once,
   skips a path it has seen, and reads the files ending in `ttf`, `ttc`, `otf`,
-  or `otc`. `sfnt.rs` reads only the table directory and the `name`, `OS/2`,
-  and `post` tables of each face with positioned reads, for the family names,
-  the weight, the width, the style, and the fixed pitch. `Database::query`
+  or `otc`. The walk sends each of those files through a channel to the
+  helper threads of `hc_internal::par` that `Database::load` starts before it
+  reads the directories, so the files are parsed while the walk goes on, and
+  its own thread parses the files left after the walk. The faces are sorted
+  by the position of their file in the walk, so the list has the order of a
+  walk that parses each file as it finds it. `sfnt.rs` reads only the table
+  directory and the `name`, `OS/2`, and `post` tables of each face with
+  positioned reads, for the family names, the weight, the width, the style,
+  and the fixed pitch. `Database::query`
   picks a face of a family by width, then style, then weight, and takes the
   first of equal faces.
 - `Fonts::load` maps a font file with `memmap2`, reads the table directory,
