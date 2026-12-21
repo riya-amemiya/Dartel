@@ -231,8 +231,12 @@
   `None` when the screen size or the history limit differs from the stamp or
   the history is shorter than it was, which covers a resize, an erase of the
   saved lines, and the switch to the other screen, and copy mode then only
-  keeps its points inside the grid. More rows than the grid holds between
-  two stamps are counted modulo its number of rows. A path that moves the
+  keeps its points inside the grid. `Grid::scrolled` counts every row that
+  leaves the top of the screen, so more rows than the grid holds between two
+  stamps are counted in full. The search prompt keeps a `Finder` and runs
+  `Term::follow` on every frame and before every key, under the same lock as
+  the frame, so the matches it draws belong to the rows of that frame, and
+  `Finder::scan` runs outside the lock. A path that moves the
   view, the wheel, a page or prompt jump, a selecting drag, and Run Command
   Again, calls `View::settle` first, so rows that arrived before the move are
   never counted against the view after it.

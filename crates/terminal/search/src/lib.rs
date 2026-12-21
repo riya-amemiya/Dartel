@@ -99,13 +99,22 @@ fn find_in(query: &Query, haystack: &[u8], range: Range<usize>, limit: usize) ->
 
 #[must_use]
 pub fn find_all(query: &Query, haystack: &[u8], limit: usize) -> Vec<Match> {
-    if worker_count() < 2 || haystack.len() < PARALLEL_THRESHOLD {
-        return find_in(query, haystack, 0..haystack.len(), limit);
+    find_from(query, haystack, 0, limit)
+}
+
+#[must_use]
+pub fn find_from(query: &Query, haystack: &[u8], from: usize, limit: usize) -> Vec<Match> {
+    let from = from.min(haystack.len());
+    let rest = haystack.len() - from;
+    if worker_count() < 2 || rest < PARALLEL_THRESHOLD {
+        return find_in(query, haystack, from..haystack.len(), limit);
     }
     std::thread::scope(|scope| {
-        split_chunks(haystack, b'\n', haystack.len().div_ceil(worker_count()))
+        split_chunks(&haystack[from..], b'\n', rest.div_ceil(worker_count()))
             .into_iter()
-            .map(|(start, end)| scope.spawn(move || find_in(query, haystack, start..end, limit)))
+            .map(|(start, end)| {
+                scope.spawn(move || find_in(query, haystack, from + start..from + end, limit))
+            })
             .collect::<Vec<_>>()
             .into_iter()
             .flat_map(|worker| worker.join().unwrap_or_default())

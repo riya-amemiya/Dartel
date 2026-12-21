@@ -4,6 +4,7 @@ use dartel_render::{Banner, Overlay, Picker, Popup, picker_caret};
 use dartel_term::{Modes, Point, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 
+use super::search::SEARCH_LIMIT;
 use super::tabs::{caption, label, take_progress};
 use super::{Ask, BLINK, Grip, Mode, PROGRESS_TIMEOUT, View};
 use crate::words::words;
@@ -78,6 +79,10 @@ impl View {
         .then(|| self.hovered())
         .flatten();
         let tab = &mut self.tabs[self.active];
+        if let Some(Mode::Search(search)) = &mut tab.mode {
+            search.follow(&tab.session.term());
+            search.finder.scan(SEARCH_LIMIT);
+        }
         let banner = match (&self.ask, &tab.mode, &self.notice) {
             (Some(Ask::Path { transfer, path }), _, _) => Some((
                 format!("{}{}{}", transfer.prompt(&self.config), path, self.preedit),
@@ -133,8 +138,8 @@ impl View {
                     words(self.config.language).find,
                     search.query,
                     self.preedit,
-                    (search.current + 1).min(search.matches.len()),
-                    search.matches.len()
+                    (search.current + 1).min(search.finder.len()),
+                    search.finder.len()
                 ),
                 false,
             )),
@@ -154,10 +159,12 @@ impl View {
                     return;
                 }
                 tab.held = None;
-                let current = match &mut tab.mode {
-                    Some(Mode::Search(search)) => search.matches.get(search.current).copied(),
-                    Some(Mode::Copy(copy)) => Some(copy.frame(&mut tab.selection, &mut term)),
-                    None => None,
+                let (current, matches) = match &mut tab.mode {
+                    Some(Mode::Search(search)) => search.frame(&term),
+                    Some(Mode::Copy(copy)) => {
+                        (Some(copy.frame(&mut tab.selection, &mut term)), Vec::new())
+                    }
+                    None => (None, Vec::new()),
                 };
                 if term.take_title_change() {
                     term.title().clone_into(&mut tab.title);
@@ -194,10 +201,7 @@ impl View {
                                     .is_multiple_of(2)),
                         preedit: if query.is_some() { "" } else { &self.preedit },
                         selection: tab.selection,
-                        matches: match &tab.mode {
-                            Some(Mode::Search(search)) => search.matches.as_slice(),
-                            _ => &[],
-                        },
+                        matches: &matches,
                         current,
                         link,
                         banner: banner
@@ -237,6 +241,11 @@ impl View {
                     term.modes(),
                 )
             };
+        if let Some(Mode::Search(search)) = &self.tabs[self.active].mode
+            && search.finder.pending(SEARCH_LIMIT)
+        {
+            self.window.request_redraw();
+        }
         self.deliver(bell);
         self.aim(link.is_some(), self.reports(modes));
         if self.caret != Some(caret) {

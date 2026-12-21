@@ -10,7 +10,7 @@ items.
 | --- | --- |
 | `grep::bytes::decode` | UTF-8 decoding in `dartel-vt` |
 | `grep::regex::RegexMatcher` | `dartel_search::Query` |
-| `grep::searcher::split_chunks` | Line-aligned chunks of `dartel_search::find_all` |
+| `grep::searcher::split_chunks` | Line-aligned chunks of `dartel_search::find_all` and `dartel_search::find_from` |
 | `re::Regex` | URL detection of `dartel_search::url_at` |
 | `inflate::zlib` | zlib payloads of kitty graphics in `dartel-term` and the image data of `dartel-png`, each up to an output limit |
 | `walker::tree_threads` | `dartel-search` worker count and `dartel grep` walker threads, at most 6 on macOS |
