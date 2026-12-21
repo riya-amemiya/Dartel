@@ -8,7 +8,7 @@ use dartel_term::Picture;
 use winit::window::Window;
 
 use crate::atlas::Atlas;
-use crate::gpu::{ATLAS_SIZE, Gpu, Layer, Quad};
+use crate::gpu::{ATLAS_SIZE, Gpu, Layer, Quad, append};
 
 #[derive(Clone, Copy)]
 struct Glyph {
@@ -172,6 +172,7 @@ pub struct Form {
     glyphs: HashMap<(char, usize, u32), Option<Glyph>>,
     advances: HashMap<(char, usize, u32), f32>,
     lists: [List; 2],
+    bytes: Vec<u8>,
     above: bool,
     clip: Option<[i32; 4]>,
     full: bool,
@@ -186,6 +187,7 @@ impl Form {
             glyphs: HashMap::new(),
             advances: HashMap::new(),
             lists: Default::default(),
+            bytes: Vec::new(),
             above: false,
             clip: None,
             full: false,
@@ -336,8 +338,11 @@ impl Form {
         let [below, above] = &mut self.lists;
         below.quads.append(&mut above.quads);
         below.layers.append(&mut above.layers);
+        self.bytes.clear();
+        append(&below.quads, 0, &mut self.bytes);
         let drawn = self.gpu.draw(
-            &below.quads,
+            &self.bytes,
+            std::slice::from_ref(&(0..self.bytes.len())),
             &below.layers,
             clear.map(|channel| f64::from(channel) / 255.0),
         );

@@ -10,7 +10,7 @@ use dartel_vt::Parser;
 const HISTORY: usize = 10_000;
 const FONT_SIZE: f32 = 13.0;
 const PADDING: i32 = 4;
-const CASES: [&str; 3] = ["full", "scroll", "idle"];
+const CASES: [&str; 4] = ["full", "scroll", "idle", "echo"];
 const WORDS: [&str; 8] = [
     "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta",
 ];
@@ -114,7 +114,7 @@ fn feed(parser: &mut Parser, term: &mut Term, load: &Load, index: usize, text: &
     parser.advance(term, text.as_bytes());
 }
 
-fn frame(scene: &mut Scene, term: &mut Term, width: u32) -> Duration {
+fn frame(scene: &mut Scene, term: &mut Term, width: u32) -> (Duration, usize) {
     let start = Instant::now();
     scene.compose(
         term,
@@ -139,12 +139,25 @@ fn frame(scene: &mut Scene, term: &mut Term, width: u32) -> Duration {
         },
     );
     let elapsed = start.elapsed();
-    black_box(scene.quads());
+    black_box(scene.bytes());
     term.reset_damage();
-    elapsed
+    (
+        elapsed,
+        scene.writes().iter().map(ExactSizeIterator::len).sum(),
+    )
 }
 
-fn measure(scene: &mut Scene, load: &Load, setup: &Setup, width: u32) -> [f64; 3] {
+fn total(frames: impl Iterator<Item = (Duration, usize)>, count: usize) -> [f64; 2] {
+    let (time, bytes) = frames.fold((Duration::ZERO, 0), |(time, bytes), frame| {
+        (time + frame.0, bytes + frame.1)
+    });
+    [
+        time.as_secs_f64() * 1e6 / count as f64,
+        bytes as f64 / 1024.0 / count as f64,
+    ]
+}
+
+fn measure(scene: &mut Scene, load: &Load, setup: &Setup, width: u32) -> [[f64; 2]; 4] {
     let mut term = Term::new(setup.lines, setup.cols, HISTORY);
     let mut parser = Parser::new();
     let mut text = String::new();
@@ -153,22 +166,37 @@ fn measure(scene: &mut Scene, load: &Load, setup: &Setup, width: u32) -> [f64; 3
     }
     scene.invalidate();
     frame(scene, &mut term, width);
-    let full: Duration = (0..setup.frames)
-        .map(|_| {
+    let full = total(
+        (0..setup.frames).map(|_| {
             scene.invalidate();
             frame(scene, &mut term, width)
-        })
-        .sum();
-    let scroll: Duration = (0..setup.frames)
-        .map(|index| {
+        }),
+        setup.frames,
+    );
+    let scroll = total(
+        (0..setup.frames).map(|index| {
             feed(&mut parser, &mut term, load, setup.lines + index, &mut text);
             frame(scene, &mut term, width)
-        })
-        .sum();
-    let idle: Duration = (0..setup.frames)
-        .map(|_| frame(scene, &mut term, width))
-        .sum();
-    [full, scroll, idle].map(|total| total.as_secs_f64() * 1e6 / setup.frames as f64)
+        }),
+        setup.frames,
+    );
+    let idle = total(
+        (0..setup.frames).map(|_| frame(scene, &mut term, width)),
+        setup.frames,
+    );
+    let echo = total(
+        (0..setup.frames).map(|_| {
+            let key: &[u8] = if term.cursor().column + 1 < term.cols() {
+                b"x"
+            } else {
+                b"\r\x1b[K"
+            };
+            parser.advance(&mut term, key);
+            frame(scene, &mut term, width)
+        }),
+        setup.frames,
+    );
+    [full, scroll, idle, echo]
 }
 
 fn main() {
@@ -180,23 +208,24 @@ fn main() {
     };
     let width = setup.cols as u32 * scene.metrics().width + 2 * PADDING as u32;
     println!(
-        "{} lines, {} columns, {} frames, {} runs, microseconds for one frame",
+        "{} lines, {} columns, {} frames, {} runs, microseconds and KiB written for one frame",
         setup.lines, setup.cols, setup.frames, setup.runs
     );
     for load in loads()
         .iter()
         .filter(|load| load.name.contains(setup.only.as_str()))
     {
-        let mut times: Vec<[f64; 3]> = (0..setup.runs)
+        let mut times: Vec<[[f64; 2]; 4]> = (0..setup.runs)
             .map(|_| measure(&mut scene, load, &setup, width))
             .collect();
         for (slot, case) in CASES.into_iter().enumerate() {
-            times.sort_by(|a, b| a[slot].total_cmp(&b[slot]));
+            times.sort_by(|a, b| a[slot][0].total_cmp(&b[slot][0]));
             println!(
-                "{:<8} {case:<6} best {:9.2}  median {:9.2}",
+                "{:<8} {case:<6} best {:9.2}  median {:9.2}  written {:8.2}",
                 load.name,
-                times[0][slot],
-                times[times.len() / 2][slot]
+                times[0][slot][0],
+                times[times.len() / 2][slot][0],
+                times[0][slot][1]
             );
         }
     }

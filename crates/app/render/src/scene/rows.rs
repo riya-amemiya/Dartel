@@ -193,6 +193,7 @@ impl Scene {
                 u8::MAX,
             ));
         }
+        row.dirty = true;
         self.rows[line] = row;
         complete
     }

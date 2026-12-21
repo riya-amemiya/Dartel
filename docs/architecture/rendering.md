@@ -4,13 +4,15 @@
 pixel rectangle, a texture rectangle, and a color. A frame without images is
 one instanced draw call over a four-vertex triangle strip. A frame with images
 draws the text, each picture from its own texture, and the overlays in
-separate calls over ranges of the same instance buffer.
+separate calls over ranges of the same instance buffer. `Scene` keeps a copy
+of that buffer, and a frame writes to the GPU only the byte ranges of the
+copy that changed, so echoing one character writes about one row.
 
 ```mermaid
 flowchart TD
     damage["Damaged lines in Term"] --> rebuild["Rebuild the cached quads of those lines"]
     rebuild --> cached{"Glyph in the cache"}
-    cached -- yes --> frame["Concatenate backgrounds, glyphs, pictures, and overlays"]
+    cached -- yes --> frame["Write the changed rows into their slots, then pictures and overlays"]
     cached -- no --> drawn{"Box drawing, block element, or Powerline arrow"}
     drawn -- yes --> mask["Draw a mask of one cell and keep it for the mask atlas"]
     drawn -- no --> raster["Rasterize the color layers or color bitmap for the color atlas, or the outline or mask bitmap for the mask atlas"]
@@ -23,7 +25,7 @@ flowchart TD
     sequences -- no --> frame
     unite --> frame
     frame --> upload["Upload the kept glyphs to the mask atlas and the color atlas"]
-    upload --> buffer["Write the instance buffer"]
+    upload --> buffer["Write the changed ranges of the instance buffer"]
     buffer --> draw["One instanced draw call per layer"]
 ```
 
@@ -33,6 +35,18 @@ flowchart TD
   `Damage::shift` and moves their quads by that many cell heights, so a frame
   after a scroll rebuilds only the lines that came in at the bottom and the
   lines that changed.
+- `Scene::write_rows` in `slots.rs` lays out `Scene::bytes` as the background
+  slots of the rows, a region for the selection, the glyph slots of the rows,
+  and a tail with the pictures and the overlays. A slot holds the quads of
+  its row and spare room of zero bytes, 2 quads for backgrounds and 16 for
+  glyphs, so a row that grows by a few quads stays in its slot. A frame
+  writes the slots of the rows that `Row::dirty` marks, compares each quad
+  with the bytes already there, and records in `Scene::writes` the ranges
+  that changed, joining ranges less than 4096 bytes apart. A frame packs the
+  whole buffer again when the number of lines changes, a row outgrows its
+  slot, the selection outgrows its region, every row is dirty, or
+  `Scene::shift` or `Scene::forget_glyphs` cleared the slots. A frame without
+  changes writes nothing.
 - `Scene::compose_row` reads a row up to `Row::used`, because the cells after
   it are default cells. Inside that range it stops before the run of equal
   blank cells that ends the row and covers the run with one background quad.
@@ -43,14 +57,15 @@ flowchart TD
   otherwise, after the background quads of the rows and before their glyph
   quads, so the text stays on top of it. `View::new` and `View::apply` set it
   and `Scene::ink` through `Scene::set_selection`. When `Scene::ink` holds a
-  color, `Scene::ink_selection` recolors the copies of the glyph quads in
-  `Scene::quads` whose center falls in a selected cell, after they are
-  appended, so the cached quads of the rows keep their colors and an
-  unselected frame pays one check. It skips a color glyph, a textured quad
-  without `MASK` in the x of its texture rectangle, and a cell hidden with
-  `SGR 8`. The selected row of the command palette and the
+  color, `Scene::ink_row` recolors a copy of the glyph quads of each selected
+  row in `Scene::spare` whose center falls in a selected cell, while the row
+  is written to its slot, so the cached quads of the rows keep their colors
+  and an unselected frame pays one check. The rows that the selection covered
+  on the last frame are written again, so they lose the ink. It skips a color
+  glyph, a textured quad without `MASK` in the x of its texture rectangle,
+  and a cell hidden with `SGR 8`. The selected row of the command palette and the
   highlighted row of the context menu use the same two colors.
-- Overlays are appended after the cached quads on every frame. They are search
+- Overlays are written to the tail after the glyph slots on every frame. They are search
   matches, the scroll position bar, the cursor, the banner at the bottom,
   the IME preedit text, the tab bar, and on Linux the context menu, which
   `Scene::compose_popup` draws last as [Context menu](context-menu.md)
@@ -107,12 +122,12 @@ flowchart TD
   opacity. The line runs along the bottom of each tab in the tab bar, and
   along the top of the window for the active tab while the bar is hidden.
 - `Scene` keeps the picture quads of each line beside its background and glyph
-  quads. A frame appends them after the glyphs, ordered by serial number, and
-  lists the quads as layers: the text, one layer for each run of quads that
-  share a `Picture`, and the overlays. `Gpu::draw` binds the color atlas or
-  the texture of the picture for each layer, with the mask atlas beside it,
-  and draws its range of instances. A
-  frame without quads, such as a cleared screen with a hidden cursor, only
+  quads. A frame writes them to the tail after the glyph slots, ordered by
+  serial number, and lists the quads as layers: the text, one layer for each
+  run of quads that share a `Picture`, and the overlays. `Gpu::draw` binds the
+  color atlas or the texture of the picture for each layer, with the mask
+  atlas beside it, and draws its range of instances. A frame without quads,
+  such as a scene without lines, only
   clears the surface, because wgpu panics on an empty vertex buffer slice.
 - `Gpu` creates the texture of a `Picture` when a frame first uses it. The key
   is the address of the `Arc<Picture>`, because serial numbers repeat across
@@ -146,8 +161,9 @@ flowchart TD
   again.
 - `cargo bench -p dartel-render --bench compose` times `Scene::compose`
   without a window. It fills a `Term` with generated lines and measures a
-  frame that rebuilds every line, a frame after one new line, and a frame
-  after no change.
+  frame that rebuilds every line, a frame after one new line, a frame after
+  no change, and a frame after one typed character, with the bytes that each
+  frame writes to the instance buffer.
 - Straight and double underlines are solid quads. Curly, dotted, and dashed
   underlines are masks one cell wide that `Scene` draws into the mask atlas on
   first use, one per pattern, and every underlined cell gets one textured quad

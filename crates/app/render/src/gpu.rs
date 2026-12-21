@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::error::Error;
+use std::ops::Range;
 use std::pin::pin;
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Waker};
@@ -20,6 +21,8 @@ pub struct Quad {
     pub source: [u16; 4],
     pub color: [u8; 4],
 }
+
+pub(crate) const QUAD_SIZE: usize = size_of::<Quad>();
 
 const ATTRIBUTES: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![0 => Sint16x4, 1 => Uint16x4, 2 => Unorm8x4];
@@ -48,7 +51,7 @@ pub struct Gpu {
     globals: wgpu::Buffer,
     instances: wgpu::Buffer,
     capacity: u64,
-    bytes: Vec<u8>,
+    blank: bool,
     atlas: wgpu::Texture,
     masks: wgpu::Texture,
     pictures: HashMap<usize, Canvas>,
@@ -75,15 +78,60 @@ fn instance_buffer(device: &wgpu::Device, capacity: u64) -> wgpu::Buffer {
     })
 }
 
-fn quad_bytes(quad: &Quad) -> [[u8; 2]; 10] {
-    let Quad {
-        rect,
-        source,
-        color: [red, green, blue, alpha],
-    } = *quad;
-    let [a, b, c, d] = rect.map(i16::to_ne_bytes);
-    let [e, f, g, h] = source.map(u16::to_ne_bytes);
-    [a, b, c, d, e, f, g, h, [red, green], [blue, alpha]]
+fn put(quad: &Quad, chunk: &mut [u8; QUAD_SIZE]) {
+    let (pairs, _) = chunk.as_chunks_mut::<2>();
+    for (pair, value) in pairs.iter_mut().zip(quad.rect) {
+        *pair = value.to_ne_bytes();
+    }
+    for (pair, value) in pairs[4..].iter_mut().zip(quad.source) {
+        *pair = value.to_ne_bytes();
+    }
+    let [red, green, blue, alpha] = quad.color;
+    pairs[8] = [red, green];
+    pairs[9] = [blue, alpha];
+}
+
+fn take(chunk: &[u8; QUAD_SIZE]) -> Quad {
+    let (pairs, _) = chunk.as_chunks::<2>();
+    Quad {
+        rect: std::array::from_fn(|index| i16::from_ne_bytes(pairs[index])),
+        source: std::array::from_fn(|index| u16::from_ne_bytes(pairs[4 + index])),
+        color: [pairs[8][0], pairs[8][1], pairs[9][0], pairs[9][1]],
+    }
+}
+
+pub(crate) fn encode(quads: &[Quad], bytes: &mut [u8]) -> bool {
+    let (used, rest) = bytes
+        .as_chunks_mut::<QUAD_SIZE>()
+        .0
+        .split_at_mut(quads.len());
+    let mut changed = false;
+    for (chunk, quad) in used.iter_mut().zip(quads) {
+        if take(chunk) != *quad {
+            put(quad, chunk);
+            changed = true;
+        }
+    }
+    for chunk in rest {
+        if *chunk != [0; QUAD_SIZE] {
+            *chunk = [0; QUAD_SIZE];
+            changed = true;
+        }
+    }
+    changed
+}
+
+pub(crate) fn append(quads: &[Quad], room: usize, bytes: &mut Vec<u8>) {
+    let start = bytes.len();
+    bytes.resize(start + (quads.len() + room) * QUAD_SIZE, 0);
+    for (chunk, quad) in bytes[start..]
+        .as_chunks_mut::<QUAD_SIZE>()
+        .0
+        .iter_mut()
+        .zip(quads)
+    {
+        put(quad, chunk);
+    }
 }
 
 fn texture(
@@ -316,7 +364,7 @@ impl Gpu {
         let gpu = Gpu {
             instances: instance_buffer(&device, INITIAL_CAPACITY),
             capacity: INITIAL_CAPACITY,
-            bytes: Vec::new(),
+            blank: true,
             bindings: bind(&device, &layout, &globals, &atlas, &masks),
             surface,
             device,
@@ -430,7 +478,27 @@ impl Gpu {
         }
     }
 
-    pub fn draw(&mut self, quads: &[Quad], layers: &[Layer], clear: [f64; 3]) -> bool {
+    pub fn draw(
+        &mut self,
+        bytes: &[u8],
+        writes: &[Range<usize>],
+        layers: &[Layer],
+        clear: [f64; 3],
+    ) -> bool {
+        let count = (bytes.len() / QUAD_SIZE) as u64;
+        if count > self.capacity {
+            self.capacity = count.next_power_of_two();
+            self.instances = instance_buffer(&self.device, self.capacity);
+            self.blank = true;
+        }
+        if std::mem::take(&mut self.blank) {
+            self.queue.write_buffer(&self.instances, 0, bytes);
+        } else {
+            for range in writes {
+                self.queue
+                    .write_buffer(&self.instances, range.start as u64, &bytes[range.clone()]);
+            }
+        }
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
@@ -442,14 +510,6 @@ impl Gpu {
             | wgpu::CurrentSurfaceTexture::Occluded
             | wgpu::CurrentSurfaceTexture::Validation => return true,
         };
-        if quads.len() as u64 > self.capacity {
-            self.capacity = (quads.len() as u64).next_power_of_two();
-            self.instances = instance_buffer(&self.device, self.capacity);
-        }
-        self.bytes.clear();
-        self.bytes
-            .extend(quads.iter().flat_map(quad_bytes).flatten());
-        self.queue.write_buffer(&self.instances, 0, &self.bytes);
         self.prepare_pictures(layers);
         let mut encoder = self
             .device
@@ -474,9 +534,9 @@ impl Gpu {
                 })],
                 ..Default::default()
             });
-            if !quads.is_empty() {
+            if count > 0 {
                 pass.set_pipeline(&self.pipeline);
-                pass.set_vertex_buffer(0, self.instances.slice(..size_of_val(quads) as u64));
+                pass.set_vertex_buffer(0, self.instances.slice(..bytes.len() as u64));
                 let mut first = 0;
                 for layer in layers {
                     let bindings = match &layer.picture {
