@@ -110,7 +110,9 @@ fn fill(stream: &mut TcpStream, buffer: &mut [u8], end: Option<Instant>) -> io::
     let mut filled = 0;
     while filled < buffer.len() {
         if let Some(end) = end {
-            stream.set_read_timeout(Some(left(end)?))?;
+            stream
+                .set_read_timeout(Some(left(end)?))
+                .map_err(|_| io::Error::from(ErrorKind::ConnectionReset))?;
         }
         match stream.read(&mut buffer[filled..]) {
             Ok(0) => break,
@@ -172,7 +174,7 @@ fn exact(stream: &mut TcpStream, buffer: &mut [u8], end: Instant) -> Result<(), 
 fn outgoing(stream: &mut TcpStream, message: &[u8], end: Instant) -> Result<(), Error> {
     stream
         .set_write_timeout(Some(left(end).map_err(interrupted)?))
-        .map_err(interrupted)?;
+        .map_err(|_| Error::Closed)?;
     stream.write_all(message).map_err(interrupted)
 }
 
