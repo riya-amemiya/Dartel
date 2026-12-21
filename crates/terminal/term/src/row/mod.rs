@@ -46,6 +46,13 @@ impl Logical {
     }
 }
 
+fn extent(cells: &[Cell]) -> usize {
+    cells
+        .iter()
+        .rposition(|&cell| cell != Cell::default())
+        .map_or(0, |last| last + 1)
+}
+
 #[inline]
 fn reach(cols: usize, blank: Cell) -> u16 {
     if blank == Cell::default() {
@@ -77,8 +84,11 @@ impl Row {
         tags: u8,
     ) -> Row {
         let marks: Vec<(u16, char)> = marks.collect();
+        let kept = extent(cells);
+        let padded = blank != Cell::default() || kept * 2 > cols;
+        let stored = if padded { cells.len() } else { kept };
         let mut row = Row {
-            cells: cells.to_vec(),
+            cells: cells[..stored].to_vec(),
             extras: (!marks.is_empty() || !tiles.is_empty()).then(|| {
                 Box::new(Extras {
                     marks,
@@ -86,13 +96,42 @@ impl Row {
                     command: None,
                 })
             }),
-            used: reach(cols, blank).max(cells.len().min(cols) as u16),
+            used: reach(cols, blank).max(stored.min(cols) as u16),
             wide: cells.iter().any(|cell| cell.is_wide() || cell.is_spacer()),
             wrapped,
             tags,
         };
-        row.cells.resize(cols, blank);
+        if padded {
+            row.cells.resize(cols, blank);
+        }
         row
+    }
+
+    #[inline]
+    pub(super) fn stow(&mut self, spare: &mut Row) {
+        let kept = extent(&self.cells[..usize::from(self.used)]);
+        if kept * 2 > self.cells.len() {
+            return;
+        }
+        let content = &self.cells[..kept];
+        if spare.cells.capacity() < kept || spare.cells.capacity() > kept * 2 {
+            spare.cells = content.to_vec();
+        } else {
+            spare.cells.clear();
+            spare.cells.extend_from_slice(content);
+        }
+        std::mem::swap(&mut self.cells, &mut spare.cells);
+        spare.used = kept as u16;
+        self.used = kept as u16;
+    }
+
+    pub(super) fn compact(&mut self) {
+        let kept = extent(&self.cells[..usize::from(self.used)]);
+        if kept * 2 <= self.cells.len() {
+            self.cells.truncate(kept);
+            self.cells.shrink_to_fit();
+            self.used = kept as u16;
+        }
     }
 
     pub(super) fn unload(self, keep: usize, logical: &mut Logical) {
@@ -127,6 +166,12 @@ impl Row {
     #[must_use]
     pub fn cells(&self) -> &[Cell] {
         &self.cells
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn cell(&self, column: usize) -> Cell {
+        self.cells.get(column).copied().unwrap_or_default()
     }
 
     #[inline]

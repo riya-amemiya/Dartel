@@ -78,6 +78,19 @@ classDiagram
   oldest row and advances `head`, so that row becomes the last row without a
   move. Scrolling inside a region rotates that part of the `Vec`. A change to
   the number of rows first rotates the ring until `head` is zero.
+- A row that enters the scrollback stores only its cells up to the last one
+  that differs from the default cell when they fill at most half of its
+  width, and keeps all of its cells otherwise, so a scrollback row holds at
+  most twice the cells it uses and an empty one holds none. The line feed
+  moves those cells out of the screen row, which leaves it blank, into the
+  buffer of the oldest row, or into a new buffer when that one holds fewer
+  cells or more than twice as many, and the oldest row takes the buffer of
+  the screen row and becomes the last row. While the scrollback grows, the
+  new last row takes that buffer the same way. `Row::cell` gives the default
+  cell past the stored cells. A reflow builds the scrollback rows at the
+  same widths, the rows that leave a screen that loses lines are shortened
+  the same way, and a row that returns to the screen holds every column
+  again.
 - `Grid::stamp` records the length of the scrollback, `head`, the screen
   size, and the history limit. `Grid::scrolled_since` compares a stamp with
   the grid and returns a `Scrolled` with the rows that entered the scrollback

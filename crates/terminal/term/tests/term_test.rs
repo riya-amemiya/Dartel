@@ -2231,3 +2231,49 @@ fn cells_after_used_are_default_cells() {
             .all(|cell| *cell == Cell::default())
     );
 }
+
+#[test]
+fn a_row_that_enters_the_history_keeps_its_cells_up_to_the_last_written_one() {
+    let term = fed(2, 10, "ab\r\n\r\n");
+    assert_eq!(term.grid().absolute(0).cells().len(), 2);
+}
+
+#[test]
+fn a_row_that_uses_more_than_half_of_its_width_keeps_every_cell_in_the_history() {
+    let term = fed(2, 10, "abcdef\r\n\r\n");
+    assert_eq!(term.grid().absolute(0).cells().len(), 10);
+}
+
+#[test]
+fn a_row_that_enters_a_full_history_keeps_its_cells_up_to_the_last_written_one() {
+    let mut term = Term::new(2, 10, 1);
+    feed(&mut term, "abcd\r\nx\r\n\r\n");
+    assert_eq!(term.grid().absolute(0).cells().len(), 1);
+}
+
+#[test]
+fn rows_that_leave_a_shrinking_screen_keep_their_cells_up_to_the_last_written_one() {
+    let mut term = fed(4, 10, "a\r\nb\r\nc\r\nd");
+    term.resize(2, 10);
+    assert_eq!(term.grid().absolute(0).cells().len(), 1);
+}
+
+#[test]
+fn reflowed_rows_in_the_history_keep_their_cells_up_to_the_last_written_one() {
+    let mut term = fed(2, 10, "abcdef\r\n\r\n");
+    term.resize(2, 20);
+    assert_eq!(term.grid().absolute(0).cells().len(), 6);
+}
+
+#[test]
+fn a_history_row_that_returns_to_the_screen_holds_a_cell_for_every_column() {
+    let mut term = fed(2, 10, "a\r\nb\r\nc");
+    term.resize(3, 10);
+    assert_eq!(term.grid().row(0).cells().len(), 10);
+}
+
+#[test]
+fn a_cell_past_the_cells_of_a_history_row_is_the_default_cell() {
+    let term = fed(2, 10, "ab\r\n\r\n");
+    assert_eq!(term.grid().absolute(0).cell(5), Cell::default());
+}
