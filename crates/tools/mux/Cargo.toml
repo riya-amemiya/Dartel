@@ -7,12 +7,12 @@ license.workspace = true
 description = "Terminal multiplexer that keeps shells in sessions of a background server and shows a session with windows and split panes in any terminal"
 
 [target.'cfg(unix)'.dependencies]
-dartel-base64.workspace = true
 dartel-pty.workspace = true
 dartel-term.workspace = true
 dartel-tty.workspace = true
 dartel-vt.workspace = true
 dartel-width.workspace = true
+hc-internal.workspace = true
 rustix.workspace = true
 
 [lints]

@@ -9,9 +9,9 @@ in `identity`, the sessions of the host in `server`, the `dartel serve`
 subcommand in `serve`, and the files of its start at login in `autostart`.
 The `dartel connect` tab on the guest is described under [Guest](#guest), the
 server library under [Server](#server), and the process that runs it under
-[dartel serve](#dartel-serve). The crate depends on `dartel-base64`, on
+[dartel serve](#dartel-serve). The crate depends on
 `dartel-pty`, `dartel-term`, and `dartel-vt` for the sessions of the host, on
-`hc-internal` for `hc_internal::noise`, the BLAKE2s, ChaCha20-Poly1305,
+`hc-internal` for `hc_internal::base64` and for `hc_internal::noise`, the BLAKE2s, ChaCha20-Poly1305,
 X25519, and Noise XX handshake code of happy-cracking, which reads its random
 numbers from `/dev/urandom`, and on `rustix` for the user id that `launchctl`
 takes, and nothing else outside the workspace. It does not depend on the window or the GPU.
@@ -90,7 +90,7 @@ a body above the limit with `Oversized` before it writes anything.
 ## Key files
 
 `PublicKey` and `SecretKey` each wrap 32 bytes, and their text form is base64
-through `dartel-base64`. `PublicKey` prints that text through `Display`, and
+through `hc_internal::base64`. `PublicKey` prints that text through `Display`, and
 both parse it through `FromStr`, which returns `keys::Reason::Base64` for text
 that is not base64 and `keys::Reason::Length` with the decoded length for a
 key of another size. The `Debug` form of `SecretKey` is `SecretKey(..)`, so its

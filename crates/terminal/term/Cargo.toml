@@ -7,7 +7,6 @@ license.workspace = true
 description = "Terminal state of the Dartel terminal emulator: screen, scrollback, styles, modes, and images"
 
 [dependencies]
-dartel-base64.workspace = true
 dartel-color.workspace = true
 dartel-gif.workspace = true
 dartel-image.workspace = true

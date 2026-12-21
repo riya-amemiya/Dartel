@@ -59,7 +59,7 @@ Dartel/
 │   │   │   │   └── lib.rs        # Record of use, filtering, and ranking, output line filter
 │   │   │   └── tests/
 │   │   │       └── palette_test.rs
-│   │   ├── remote/               # dartel-remote, the frames, the key files, the encrypted transport, the guest steps, the server of the remote mode, and the serve subcommand, depends on dartel-base64, dartel-pty, dartel-term, dartel-vt, hc-internal, and rustix, Unix only
+│   │   ├── remote/               # dartel-remote, the frames, the key files, the encrypted transport, the guest steps, the server of the remote mode, and the serve subcommand, depends on dartel-pty, dartel-term, dartel-vt, hc-internal, and rustix, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Modules
 │   │   │   │   ├── autostart.rs  # The LaunchAgent plist and the systemd user unit of serve install, their paths, the launchctl and systemctl commands, and their run
@@ -188,11 +188,6 @@ Dartel/
 │   │   │   └── tests/
 │   │   │       ├── image_test.rs
 │   │   │       └── scale_test.rs
-│   │   ├── base64/               # dartel-base64, no dependency
-│   │   │   ├── src/
-│   │   │   │   └── lib.rs        # Base64 decoder and encoder
-│   │   │   └── tests/
-│   │   │       └── base64_test.rs
 │   │   ├── codec/                # Decoders, one crate per format, each depends on dartel-image
 │   │   │   ├── gif/                  # dartel-gif
 │   │   │   │   ├── src/
@@ -353,7 +348,7 @@ Dartel/
 │       │   │   └── lib.rs        # Readable form of the bytes of one read, exit keys, kitty keyboard flags, the loop and its start
 │       │   └── tests/
 │       │       └── showkey_test.rs
-│       ├── clipboard/            # dartel-clipboard, the clipboard subcommand, depends on dartel-tty, dartel-base64, and dartel-vt, Unix only
+│       ├── clipboard/            # dartel-clipboard, the clipboard subcommand, depends on dartel-tty, dartel-vt, and hc-internal, Unix only
 │       │   ├── src/
 │       │   │   └── lib.rs        # OSC 52 sequence of standard input, its limit and UTF-8 check, the query, the scan of the answer, the copy and paste runs
 │       │   └── tests/
@@ -363,7 +358,7 @@ Dartel/
 │       │   │   └── lib.rs        # Arguments, help, parallel walk, search, output with OSC 8 links on a terminal, exit status
 │       │   └── tests/
 │       │       └── grep_test.rs
-│       ├── mux/                  # dartel-mux, the mux subcommand, depends on dartel-base64, dartel-pty, dartel-term, dartel-tty, dartel-vt, and dartel-width, Unix only
+│       ├── mux/                  # dartel-mux, the mux subcommand, depends on dartel-pty, dartel-term, dartel-tty, dartel-vt, dartel-width, and hc-internal, Unix only
 │       │   ├── src/
 │       │   │   ├── lib.rs        # Help, arguments, errors, the socket in the directory of the state file, the probe and the start of the server, list and kill, and the session that a terminal shows
 │       │   │   ├── main.rs       # The dartel-mux command of cargo install dartel-mux, with the state directory from the environment, a fixed scrollback, and its own name in the help and the errors

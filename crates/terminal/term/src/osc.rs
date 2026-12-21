@@ -84,8 +84,9 @@ impl Term {
                 self.palette.cursor = self.dynamic_color(12, self.palette.cursor, spec, terminator);
             }
             [b"52", _, data] if *data != b"?" => {
-                if let Some(text) =
-                    dartel_base64::decode(data).and_then(|bytes| String::from_utf8(bytes).ok())
+                if let Some(text) = hc_internal::base64::decode(data)
+                    .ok()
+                    .and_then(|bytes| String::from_utf8(bytes).ok())
                 {
                     self.outbox.clipboard = Some(text);
                 }

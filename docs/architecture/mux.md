@@ -8,8 +8,8 @@ and its painter in `screen`, the server in `server`, the side of the terminal
 in `client`, and the arguments, the start of the server, and the subcommand in
 `lib`. The crate depends on `dartel-pty` for the shells, on `dartel-term` and
 `dartel-vt` for their terminal state, on `dartel-tty` for the terminal that
-shows a session, on `dartel-width` for the status line, on `dartel-base64` for
-OSC 52, and on `rustix` for `setsid`, and nothing else. It does not depend on
+shows a session, on `dartel-width` for the status line, on `hc-internal` for the
+Base64 of OSC 52, and on `rustix` for `setsid`, and nothing else. It does not depend on
 the window or the GPU, and no Dartel window takes part.
 
 The crate also builds the `dartel-mux` command from `main.rs`, which

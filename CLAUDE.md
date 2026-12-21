@@ -67,17 +67,17 @@ it, so open the one whose work matches the change.
   that talk to the terminal they run in. `dartel-image` is `crates/image/core`,
   the binary is `crates/app/dartel`, and the decoder of an image format sits
   one level deeper, as `dartel-png` in `crates/image/codec/png`.
-- `dartel-mux` and the 14 crates it depends on are published to crates.io,
-  so that `cargo install dartel-mux` works without Dartel: `dartel-base64`,
-  `dartel-color`, `dartel-gif`, `dartel-image`, `dartel-jpeg`, `dartel-png`,
-  `dartel-pty`, `dartel-search`, `dartel-sixel`, `dartel-term`, `dartel-tty`,
-  `dartel-vt`, `dartel-webp`, and `dartel-width`. Each of the 15 has `license.workspace = true`, a
+- `dartel-mux` and the 13 crates it depends on are published to crates.io,
+  so that `cargo install dartel-mux` works without Dartel: `dartel-color`,
+  `dartel-gif`, `dartel-image`, `dartel-jpeg`, `dartel-png`, `dartel-pty`,
+  `dartel-search`, `dartel-sixel`, `dartel-term`, `dartel-tty`, `dartel-vt`,
+  `dartel-webp`, and `dartel-width`. Each of the 14 has `license.workspace = true`, a
   `description`, and a `README.md` in its directory, which Cargo packages as
-  its readme on crates.io, and each of the 14 has `version = "=X.Y.Z"` next to its
+  its readme on crates.io, and each of the 13 has `version = "=X.Y.Z"` next to its
   `path` in `[workspace.dependencies]`, which a version change updates
   together with `[workspace.package]`. Every other crate has
   `publish = false`. A published crate depends on no crate with
-  `publish = false`, so a new dependency of one of the 15 on a workspace
+  `publish = false`, so a new dependency of one of the 14 on a workspace
   crate publishes that crate too.
 - Express platform differences with `cfg`, and keep the macOS and Linux
   variants of a constant or function next to each other.
