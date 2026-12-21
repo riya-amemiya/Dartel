@@ -2,10 +2,19 @@
 
 - `static-check.yml` runs on pull requests and pushes to `main`. The `test`
   job builds and tests the workspace. The `lint` job runs
-  `cargo fmt --all -- --check` and clippy. Both jobs run for
+  `cargo fmt --all -- --check`, the same check of the fuzz workspace with
+  `--manifest-path fuzz/Cargo.toml`, and clippy. Both jobs run for
   `aarch64-apple-darwin` on `macos-latest` and for `x86_64-unknown-linux-gnu`
   on `ubuntu-latest`.
 - `codeql.yml` runs CodeQL on the Rust sources and the workflow files.
+- `cflite_pr.yml`, `cflite_batch.yml`, and `cflite_cron.yml` build the fuzz
+  targets of `fuzz/` with ClusterFuzzLite and run them. `cflite_pr.yml` runs
+  its `PR` job with AddressSanitizer for 600 seconds on a pull request that
+  changes a path under `crates/`, `fuzz/`, or `.clusterfuzzlite/`, the root
+  `Cargo.toml` or `Cargo.lock`, or one of the three workflows.
+  `cflite_batch.yml` fuzzes for an hour every 6 hours, and `cflite_cron.yml`
+  prunes the corpus and measures coverage once a day.
+  [Fuzzing](../architecture/fuzzing.md) describes the targets and the jobs.
 - `pr-body.yml` runs when a pull request to `main` is opened, edited,
   reopened, or pushed to. It removes the lines that match
   `.claude/hooks/attribution.jq` from the body with the token of the
@@ -43,8 +52,10 @@
   It is not a check that gates merging.
 - `dependabot.yml` opens weekly grouped updates for cargo and GitHub Actions.
 - `.mergify.yml` protects `main` and queues squash merges. Both wait for the
-  four `static-check.yml` jobs and the two CodeQL `Analyze` jobs. A CI job
-  that should gate merging needs its check name added there. A pull request
+  four `static-check.yml` jobs and the two CodeQL `Analyze` jobs. The queue
+  also waits for `PR (address)` of `cflite_pr.yml` when a pull request
+  changes a path that starts that workflow. A CI job that should gate merging
+  needs its check name added there. A pull request
   that someone other than `riya-amemiya` or Dependabot opened also waits for
   an approving review from `riya-amemiya`. A Dependabot pull request needs no
   review and enters the merge queue once the checks pass, as long as every

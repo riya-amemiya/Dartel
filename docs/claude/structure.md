@@ -402,6 +402,22 @@ Dartel/
 │   ├── architecture/         # Design notes with diagrams, one file per topic
 │   ├── claude/               # Parts of CLAUDE.md, each read for one kind of work
 │   └── readme/               # User documentation, one file per topic
+├── fuzz/                     # dartel-fuzz, a Cargo workspace of its own with the cargo-fuzz targets
+│   ├── Cargo.toml            # The package, libfuzzer-sys, the crates the targets reach by path, one [[bin]] per target
+│   ├── Cargo.lock            # Lock file of the fuzz workspace, with the versions of the root Cargo.lock
+│   ├── corpus/               # Seed inputs, one directory per target
+│   └── fuzz_targets/
+│       ├── vt_term.rs        # Parser::advance into a Term, a resize between the two halves of the stream
+│       ├── png_decode.rs     # size and decode_within of dartel-png
+│       ├── gif_decode.rs     # size, decode, and the first 16 frames of dartel-gif
+│       ├── jpeg_decode.rs    # size and decode of dartel-jpeg
+│       ├── webp_decode.rs    # size, decode, and the first 16 frames of dartel-webp
+│       ├── sixel_decode.rs   # decode of dartel-sixel with or without a backdrop
+│       └── remote_frame.rs   # read and write of the frames of dartel-remote
+├── .clusterfuzzlite/
+│   ├── Dockerfile            # Build image of ClusterFuzzLite with the repository in $SRC/dartel
+│   ├── build.sh              # cargo fuzz build, the binaries and the seed corpus zips in $OUT
+│   └── project.yaml          # Language and project of ClusterFuzzLite
 └── .github/
     ├── bench/
     │   ├── remote/           # remote-bench, a program outside the workspace that times the transport of dartel-remote over loopback TCP
@@ -411,6 +427,9 @@ Dartel/
     ├── PULL_REQUEST_TEMPLATE.md
     └── workflows/
         ├── bench.yml         # Transport timings of dartel-remote on macOS when the benchmark label is put on a pull request
+        ├── cflite_batch.yml  # ClusterFuzzLite batch fuzzing every 6 hours
+        ├── cflite_cron.yml   # ClusterFuzzLite pruning and coverage once a day
+        ├── cflite_pr.yml     # ClusterFuzzLite fuzzing of the code a pull request changes
         ├── codeql.yml        # CodeQL for Rust and workflow files
         ├── pr-body.yml       # Removes the attribution lines from the body of a pull request
         ├── publish.yml       # Uploads dartel-mux and the 14 crates it depends on to crates.io on a version tag
