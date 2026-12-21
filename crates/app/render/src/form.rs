@@ -271,7 +271,7 @@ impl Form {
         let glyph = match raster {
             Some(raster) => {
                 let size = [raster.width, raster.height];
-                let Some(origin) = self.atlas.place(size, raster.pixels) else {
+                let Some(origin) = self.atlas.place(size, raster.pixels, raster.colored) else {
                     self.atlas.clear();
                     self.glyphs.clear();
                     self.full = true;
@@ -332,7 +332,7 @@ impl Form {
     }
 
     pub fn present(&mut self, clear: [u8; 3]) -> bool {
-        self.atlas.flush(&self.gpu);
+        self.atlas.flush(&mut self.gpu);
         let [below, above] = &mut self.lists;
         below.quads.append(&mut above.quads);
         below.layers.append(&mut above.layers);

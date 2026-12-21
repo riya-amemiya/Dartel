@@ -75,7 +75,7 @@ pub(super) fn paint(
         let pixels = if colored {
             premultiplied(pixels)
         } else {
-            pixels.iter().flat_map(|&alpha| [alpha; 4]).collect()
+            pixels
         };
         return Some(raster(placement, advance, colored, pixels));
     }
@@ -91,11 +91,7 @@ pub(super) fn paint(
         placement,
         advance,
         false,
-        canvas
-            .coverage
-            .iter()
-            .flat_map(|&alpha| [alpha; 4])
-            .collect(),
+        std::mem::take(&mut canvas.coverage),
     ))
 }
 
