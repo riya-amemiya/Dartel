@@ -130,10 +130,11 @@
   text and wraps it in the markers. Otherwise it converts line breaks to
   carriage returns. `send_text` does both for one session, and
   `View::type_text` calls it for the active tab. A paste goes through
-  `View::pour`, which runs `View::settle_tab` for the tab, returns its view
-  to the bottom with `Term::reset_display`, calls `send_text`, and asks for a
-  frame, so text pasted while the view shows the scrollback is seen where
-  the shell puts it.
+  `View::pour`, which runs `View::settle_tab` for the tab, puts the id of its
+  session in `View::echo` so the echo of the paste is drawn without the wait
+  of a `Settle`, returns its view to the bottom with `Term::reset_display`,
+  calls `send_text`, and asks for a frame, so text pasted while the view
+  shows the scrollback is seen where the shell puts it.
 - `View::paste_text` is the one function that every paste reaches: the Paste
   action, whether it comes from the shortcut, the menu bar, the context
   menu, or the command palette, reads the clipboard in `View::paste`, and the

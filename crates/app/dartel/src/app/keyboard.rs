@@ -77,6 +77,7 @@ impl View {
     pub(super) fn pour(&mut self, index: usize, text: &str) {
         self.settle_tab(index);
         let session = &self.tabs[index].session;
+        self.echo = Some(session.id());
         session.term().reset_display();
         send_text(session, text);
         self.window.request_redraw();
@@ -153,6 +154,7 @@ impl View {
                 if scrolled {
                     self.session().term().reset_display();
                 }
+                self.echo = Some(self.session().id());
                 if self.tabs[self.active].selection.take().is_some() || scrolled || hidden {
                     self.window.request_redraw();
                 }
@@ -204,6 +206,7 @@ impl View {
                         self.close(self.active);
                     } else {
                         self.conceal();
+                        self.echo = Some(self.session().id());
                         self.session().send(text.into_bytes());
                     }
                 }

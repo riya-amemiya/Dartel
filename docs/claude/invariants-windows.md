@@ -54,7 +54,13 @@
   `View::wake` puts a `Settle` in `View::quiet`, and `View::rest`, which
   `new_events` runs when a timer is reached, asks for the frame once
   `Session::fed` stayed the same for 1 ms or 8 ms have passed, so a redraw
-  that a program sends in several writes is shown in one frame.
+  that a program sends in several writes is shown in one frame. The one
+  exception is the first wake-up after input: a key press that sends bytes,
+  text that `View::ime` commits to the tab, and `View::pour` put the id of
+  the session in `View::echo`, and `View::wake` of the active tab with that
+  id clears it, drops `View::quiet`, and asks for the frame at once, so the
+  echo of a key is drawn without the wait. Any new path that sends what the
+  user types to a tab sets `View::echo` too.
   `View::deadline` leaves `View::quiet` out, and `about_to_wait` adds it, so
   `new_events` asks for a frame only for a view whose own deadline is due
   and the timer of a `Settle` draws nothing early.

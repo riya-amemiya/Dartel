@@ -269,6 +269,7 @@ struct View {
     animation: Option<Instant>,
     drift: Option<Instant>,
     quiet: Option<Settle>,
+    echo: Option<u64>,
     grip: Option<Grip>,
     caret: Option<(usize, usize)>,
     clicks: Option<(Instant, Point, u8)>,
