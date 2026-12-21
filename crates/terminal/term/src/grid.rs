@@ -143,6 +143,10 @@ impl Grid {
 
     #[inline]
     fn recycle(&mut self, blank: Cell) {
+        let top = self.slot(self.history());
+        if let Ok([row, spare]) = self.rows.get_disjoint_mut([top, self.head]) {
+            row.stow(spare);
+        }
         self.rows[self.head].reset(self.cols, blank);
         self.head = if self.head + 1 == self.rows.len() {
             0
@@ -156,7 +160,13 @@ impl Grid {
             self.recycle(blank);
         } else {
             self.settle();
-            self.rows.push(Row::new(self.cols, blank));
+            let top = self.history();
+            self.rows.push(Row::new(0, Cell::default()));
+            let last = self.rows.len() - 1;
+            if let Ok([row, spare]) = self.rows.get_disjoint_mut([top, last]) {
+                row.stow(spare);
+                spare.reset(self.cols, blank);
+            }
         }
     }
 
@@ -283,7 +293,12 @@ impl Grid {
         };
         let line = if lines < self.lines {
             let trimmed = (self.lines - lines).min(self.lines - 1 - line);
+            let first = self.history();
             self.rows.truncate(self.rows.len() - trimmed);
+            let last = self.rows.len() - lines;
+            for row in &mut self.rows[first..last] {
+                row.compact();
+            }
             line + lines + trimmed - self.lines
         } else {
             let restored = (lines - self.lines).min(self.history());

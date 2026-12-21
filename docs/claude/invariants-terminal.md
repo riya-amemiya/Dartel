@@ -14,6 +14,17 @@
   whose `extras` is set. Do not add a field without measuring throughput.
 - `Grid` is a ring. `Grid::slot` maps a row index to its place in the `Vec`,
   and a method that changes the number of rows calls `Grid::settle` first.
+- A row of the scrollback whose cells up to the last one that differs from
+  the default cell fill at most half of its width stores only those cells,
+  so `Row::cells` of a scrollback row can be shorter than the grid. Read a
+  column of a row that can be in the scrollback through `Row::cell`, which
+  gives the default cell past the stored cells, and take the width from the
+  grid. `Row::stow` is how a row enters the scrollback in `Grid::recycle`
+  and `Grid::feed`, `Row::assemble` builds the rows of a reflow at the same
+  widths, and `Row::compact` shortens the rows that leave a screen that
+  loses lines. A scrollback row that returns to the screen is widened by
+  `Row::resize`. `Grid::scroll_up` calls `Row::stow` for each line, so
+  measure throughput after changing it.
 - A change to `pen.style` is followed by `Term::restyle`, which makes the next
   character intern the style again.
 - A wide character is a wide cell followed by a spacer cell. Row edits go

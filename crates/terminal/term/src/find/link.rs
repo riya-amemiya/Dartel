@@ -73,7 +73,7 @@ impl Term {
 
     fn starts_word(&self, index: usize) -> bool {
         let cols = self.cols();
-        let inside = |index: usize| worded(self.grid.absolute(index / cols).cells()[index % cols]);
+        let inside = |index: usize| worded(self.grid.absolute(index / cols).cell(index % cols));
         inside(index)
             && (index == 0
                 || !inside(index - 1)
@@ -85,7 +85,7 @@ impl Term {
         let cols = self.cols();
         let (first, last) = self.logical(point.line);
         let inside =
-            |index: usize| within(self.grid.absolute(first + index / cols).cells()[index % cols]);
+            |index: usize| within(self.grid.absolute(first + index / cols).cell(index % cols));
         let origin = (point.line.min(last) - first) * cols + point.column.min(cols - 1);
         let limit = (last - first + 1) * cols;
         let start = (0..origin)
@@ -133,8 +133,8 @@ impl Term {
         let line = point.line.min(self.grid.total() - 1);
         let row = self.grid.absolute(line);
         let column = point.column.min(self.cols() - 1);
-        let column = column - usize::from(column > 0 && row.cells()[column].is_spacer());
-        let id = self.style(row.cells()[column].style()).link;
+        let column = column - usize::from(column > 0 && row.cell(column).is_spacer());
+        let id = self.style(row.cell(column).style()).link;
         if let Some(link) = self.link(id) {
             return SCHEMES
                 .iter()
