@@ -52,6 +52,7 @@ impl Term {
 
     pub(crate) fn reset(&mut self) {
         let (shape, blinking) = (self.base_shape, self.base_blink);
+        let scrolled = self.grid.scrolled().max(self.inactive.scrolled());
         *self = Term {
             outbox: Outbox {
                 title_changed: !self.title.is_empty(),
@@ -67,6 +68,7 @@ impl Term {
                 self.base_palette.clone(),
             )
         };
+        self.grid.count_from(scrolled);
         self.set_default_cursor(shape, blinking);
     }
 }

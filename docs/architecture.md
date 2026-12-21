@@ -197,3 +197,4 @@ Each topic has its own file in `docs/architecture/`.
 - [Input](architecture/input.md) covers key encoding, shortcuts, selection, the mouse, paste, the IME, and dropped files.
 - [Platform differences](architecture/platform-differences.md) covers what differs between macOS and Linux.
 - [Code taken from happy-cracking](architecture/code-taken-from-happy-cracking.md) covers what comes from `hc-internal`.
+- [Fuzzing](architecture/fuzzing.md) covers the fuzz targets of the parser, the terminal state, the image decoders, and the frames of the remote mode, their seed inputs, the ClusterFuzzLite build, the workflows that run it, and the merge gate.

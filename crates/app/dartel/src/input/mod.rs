@@ -7,7 +7,7 @@ use dartel_config::Meta;
 use dartel_keys::{self as keys, Encoded};
 use dartel_term::Modes;
 use winit::event::{ElementState, KeyEvent, Modifiers};
-use winit::keyboard::Key;
+use winit::keyboard::{Key, NamedKey};
 
 use kitty::stroke;
 use legacy::{character, named};
@@ -58,6 +58,31 @@ pub fn encode(
     }
 }
 
+pub fn arrows(steps: isize, modes: Modes, keyboard: u8) -> Vec<u8> {
+    let (key, named_key) = if steps < 0 {
+        (keys::Key::Left, NamedKey::ArrowLeft)
+    } else {
+        (keys::Key::Right, NamedKey::ArrowRight)
+    };
+    let stroke = |action| keys::Stroke {
+        key,
+        shifted: None,
+        base: None,
+        text: "",
+        modifiers: 0,
+        action,
+    };
+    let press = match keys::encode(&stroke(keys::Action::Press), keyboard) {
+        Encoded::Bytes(bytes) if keyboard != 0 => bytes,
+        _ => named(named_key, Modifiers::default(), false, modes).unwrap_or_default(),
+    };
+    let release = match keys::encode(&stroke(keys::Action::Release), keyboard) {
+        Encoded::Bytes(bytes) if keyboard != 0 => bytes,
+        _ => Vec::new(),
+    };
+    [press, release].concat().repeat(steps.unsigned_abs())
+}
+
 pub fn dropped(path: &Path) -> String {
     path.to_string_lossy()
         .chars()
@@ -76,7 +101,39 @@ pub fn dropped(path: &Path) -> String {
 mod tests {
     use std::path::Path;
 
-    use super::dropped;
+    use dartel_keys::{ALL_KEYS, DISAMBIGUATE, EVENT_TYPES};
+    use dartel_term::Modes;
+
+    use super::{arrows, dropped};
+
+    #[test]
+    fn arrows_to_the_right_repeat_the_right_arrow() {
+        assert_eq!(arrows(3, Modes::default(), 0), b"\x1b[C\x1b[C\x1b[C");
+    }
+
+    #[test]
+    fn arrows_to_the_left_repeat_the_left_arrow() {
+        assert_eq!(arrows(-2, Modes::default(), 0), b"\x1b[D\x1b[D");
+    }
+
+    #[test]
+    fn arrows_follow_application_cursor_keys() {
+        assert_eq!(arrows(-1, Modes::APP_CURSOR, 0), b"\x1bOD");
+    }
+
+    #[test]
+    fn arrows_under_the_kitty_keyboard_protocol_use_csi_whatever_the_cursor_mode() {
+        assert_eq!(arrows(2, Modes::APP_CURSOR, DISAMBIGUATE), b"\x1b[C\x1b[C");
+        assert_eq!(arrows(-1, Modes::default(), ALL_KEYS), b"\x1b[D");
+    }
+
+    #[test]
+    fn arrows_send_a_release_when_the_program_asks_for_event_types() {
+        assert_eq!(
+            arrows(1, Modes::default(), DISAMBIGUATE | EVENT_TYPES),
+            b"\x1b[C\x1b[1;1:3C"
+        );
+    }
 
     #[test]
     fn dropped_path_ends_with_a_space() {

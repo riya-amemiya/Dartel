@@ -511,6 +511,7 @@ dependencies = [
  "dartel-term",
  "dartel-vt",
  "dartel-width",
+ "hc-internal",
  "wgpu",
  "winit",
 ]

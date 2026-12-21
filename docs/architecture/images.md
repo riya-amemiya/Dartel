@@ -94,6 +94,18 @@ flowchart TD
   cursor as a kitty placement does, through `Term::step_past`. The iTerm2
   documentation does not say where the cursor ends, and `imgcat` writes a
   newline after the image.
+- The last byte of a kitty transmission, placement, or frame, of a Sixel
+  image, or of an iTerm2 inline image stores a `Decode` in `Graphics::decode`
+  through `Term::defer` in place of the decode. The `Decode` carries the
+  payload, the stored images it reads, and the cell size of that moment, and
+  `Decode::run` decodes the base64 text, reads the file of a file transfer,
+  decodes the image, and scales the pixels of a placement without the
+  `Term`. `Term::complete` then stores the image,
+  places it, moves the cursor, and writes the reply, so the screen and the
+  replies match a parse that handled the sequence in one step. While a
+  `Decode` waits, `Term` reports itself paused to the parser, and
+  `Parser::advance` completes it at once, so the tests, `dartel mux`, and the
+  remote host, which call `advance`, decode as before.
 - Each chunk of a kitty transfer is decoded from base64 on its own, because
   chafa pads every chunk. A transfer keeps at most the bytes of one image of
   4096 by 4096 pixels.

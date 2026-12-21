@@ -11,7 +11,15 @@ impl Parser {
         run
     }
 
-    pub(super) fn apc_string<P: Perform>(&mut self, performer: &mut P, bytes: &[u8]) -> usize {
+    pub(super) fn string<P: Perform>(&mut self, performer: &mut P, bytes: &[u8]) -> usize {
+        match self.state {
+            State::OscString => self.osc_string(performer, bytes),
+            State::ApcString => self.apc_string(performer, bytes),
+            _ => self.dcs_passthrough(performer, bytes),
+        }
+    }
+
+    fn apc_string<P: Perform>(&mut self, performer: &mut P, bytes: &[u8]) -> usize {
         let run = self.gather(bytes);
         let Some(&byte) = bytes.get(run) else {
             return run;
@@ -30,7 +38,7 @@ impl Parser {
         run + 1
     }
 
-    pub(super) fn dcs_passthrough<P: Perform>(&mut self, performer: &mut P, bytes: &[u8]) -> usize {
+    fn dcs_passthrough<P: Perform>(&mut self, performer: &mut P, bytes: &[u8]) -> usize {
         let run = bytes
             .iter()
             .position(|&byte| matches!(byte, 0x18 | 0x1A | 0x1B | 0x7F))
@@ -45,7 +53,7 @@ impl Parser {
         run + 1
     }
 
-    pub(super) fn osc_string<P: Perform>(&mut self, performer: &mut P, bytes: &[u8]) -> usize {
+    fn osc_string<P: Perform>(&mut self, performer: &mut P, bytes: &[u8]) -> usize {
         let run = self.gather(bytes);
         let Some(&byte) = bytes.get(run) else {
             return run;

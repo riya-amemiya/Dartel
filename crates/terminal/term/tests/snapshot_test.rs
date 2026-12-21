@@ -1,4 +1,6 @@
-use dartel_term::{CursorView, Modes, Progress, ProgressState, Row, Style, Term};
+use dartel_term::{
+    CursorView, Modes, Point, Progress, ProgressState, PromptClick, Row, Style, Term,
+};
 use dartel_vt::Parser;
 
 const LIMIT: usize = 100;
@@ -518,4 +520,22 @@ fn snapshot_reproduces_short_rows_of_the_scrollback() {
     let copy = copied(&source);
     assert_eq!(copy.grid().history(), 2);
     assert_eq!(rows(&copy), rows(&source));
+}
+
+#[test]
+fn snapshot_reproduces_the_input_mark_of_a_prompt_that_takes_arrows() {
+    let source = fed(2, 20, "\x1b]133;A;cl=m\x07$ \x1b]133;B\x07abc");
+    assert_eq!(
+        copied(&source).prompt_click(Point { line: 0, column: 2 }),
+        Some(PromptClick::Arrows(-3))
+    );
+}
+
+#[test]
+fn snapshot_reproduces_a_prompt_that_takes_click_events() {
+    let source = fed(2, 20, "\x1b]133;A;click_events=1\x07$ abc");
+    assert_eq!(
+        copied(&source).prompt_click(Point { line: 1, column: 4 }),
+        Some(PromptClick::Report(Point { line: 1, column: 4 }))
+    );
 }

@@ -15,8 +15,8 @@ mod style;
 
 pub use cell::Cell;
 pub use dartel_color::{Color, Palette, Rgb, SELECTION};
-pub use find::{Point, Selection, Span, Target, path_candidate};
-pub use graphics::{Picture, Tile};
+pub use find::{Finder, Point, PromptClick, Selection, Span, Target, path_candidate};
+pub use graphics::{Decode, Decoded, Picture, Tile};
 pub use grid::{Grid, Scrolled, Stamp};
 pub use modes::Modes;
 pub use placeholder::PLACEHOLDER;
@@ -94,6 +94,37 @@ impl ClipboardQuery {
             terminator,
         ]
         .concat()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Click {
+    #[default]
+    Off,
+    Arrows,
+    Report,
+}
+
+impl Click {
+    fn from_params(params: &[&[u8]]) -> Click {
+        if params.contains(&b"click_events=1".as_slice()) {
+            Click::Report
+        } else if params
+            .iter()
+            .any(|param| matches!(*param, b"cl=line" | b"cl=m"))
+        {
+            Click::Arrows
+        } else {
+            Click::Off
+        }
+    }
+
+    fn prompt_mark(self) -> &'static str {
+        match self {
+            Click::Off => "A",
+            Click::Arrows => "A;cl=m",
+            Click::Report => "A;click_events=1",
+        }
     }
 }
 
@@ -214,6 +245,8 @@ pub struct Term {
     title: String,
     directory: Option<(String, String)>,
     running: bool,
+    click: Click,
+    input: u16,
     progress: Option<Progress>,
     status: Option<i32>,
     finished: u32,
@@ -266,6 +299,8 @@ impl Term {
             title: String::new(),
             directory: None,
             running: false,
+            click: Click::Off,
+            input: 0,
             progress: None,
             status: None,
             finished: 0,

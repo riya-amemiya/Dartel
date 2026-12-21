@@ -5,6 +5,27 @@
   than 0 tags the nearest prompt row at or above the cursor as failed. A
   reflow moves the tags of a logical line to its first row, and the marks are
   ignored on the alternate screen.
+- `B` tags the cursor row as the start of input and keeps the column of the
+  cursor in `Term::input`, one past the last column while a wrap is
+  pending. `A` sets `Term::click` from its parameters: `click_events=1`
+  asks for `Click::Report`, `cl=m` or `cl=line` for `Click::Arrows`, and any
+  other `A` for `Click::Off`. `C` sets `Click::Off`.
+- `Term::prompt_click` answers what a click on a point sends while no
+  command runs and the primary screen shows. With `Click::Arrows` it gives
+  `PromptClick::Arrows` with the signed count of characters between the
+  cursor and the clicked cell in the logical line of the cursor, counted
+  from the input row at or above the cursor. A click before `Term::input`
+  counts to the start of the input, a click past the text counts to its end
+  or to the cursor, whichever is further, a click on the right half of a
+  wide character counts to its left half, and the blank that a wide
+  character leaves at the end of a wrapped row is not counted. A click off
+  that logical line, on the cursor, or on a line without an input row gives
+  nothing. With `Click::Report` it gives `PromptClick::Report` with the point
+  on the screen when the point is on the screen, at or below the last prompt
+  row, and no output row lies between that prompt and the cursor.
+  `Snapshot` writes `A` with the parameters of `Term::click` and `B` at
+  `Term::input` on the input row, so an attached view answers clicks as the
+  host does.
 - `C` sets `Term::running`, and `A` and `D` clear it. A full-screen
   application that a command started keeps it set, because the marks are
   ignored on the alternate screen.
@@ -62,6 +83,12 @@
   `PROMPT_COMMAND` so that `$?` is still the status of the command, and its
   `PS0` sets the flag through an arithmetic expression in a substring length
   that expands to nothing. A bash without `PS0` prints neither `C` nor `D`.
+- The zsh and bash scripts print `A;cl=m` and add `B` to the end of `PS1`
+  when `PS1` does not hold it yet, inside `%{ %}` in zsh and `\[ \]` in
+  bash, so the width of the prompt stays the same. The fish script prints
+  `A;click_events=1` when `$version` is 4.1 or later, because fish moves its
+  own cursor on such a click from that release on, and a plain `A`
+  otherwise.
 - OSC 8 interns the URI in a table of `Term` and stores its id in the `Style`,
   so a link adds no bytes to a cell. The table holds 65535 URIs of at most
   4096 bytes each, and `Scene` underlines the cells that carry a link id.

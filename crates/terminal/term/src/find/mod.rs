@@ -1,7 +1,9 @@
+mod finder;
 mod link;
 mod prompt;
 mod text;
 
+pub use finder::Finder;
 pub use link::path_candidate;
 
 use super::Row;
@@ -16,6 +18,12 @@ pub struct Point {
 pub struct Span {
     pub start: Point,
     pub end: Point,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptClick {
+    Arrows(isize),
+    Report(Point),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

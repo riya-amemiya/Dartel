@@ -9,6 +9,7 @@ publish = false
 dartel-font.workspace = true
 dartel-term.workspace = true
 dartel-width.workspace = true
+hc-internal.workspace = true
 wgpu.workspace = true
 winit.workspace = true
 

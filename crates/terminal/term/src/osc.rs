@@ -1,9 +1,9 @@
 use std::io::Write;
 use std::sync::Arc;
 
-use super::row::{FAILED, OUTPUT, PROMPT};
+use super::row::{FAILED, INPUT, OUTPUT, PROMPT};
 use super::{
-    ClipboardQuery, ClipboardReads, MAX_COMMAND_BYTES, MAX_LINK_BYTES, Modes, Progress,
+    Click, ClipboardQuery, ClipboardReads, MAX_COMMAND_BYTES, MAX_LINK_BYTES, Modes, Progress,
     ProgressState, Rgb, Term,
 };
 
@@ -146,13 +146,19 @@ impl Term {
         match kind.first() {
             Some(b'A') => {
                 self.running = false;
+                self.click = Click::from_params(rest);
                 if self.progress.take().is_some() {
                     self.outbox.progress_changed = true;
                 }
                 self.grid.row_mut(line).tag(PROMPT);
             }
+            Some(b'B') => {
+                self.input = (self.cursor.column + usize::from(self.cursor.pending_wrap)) as u16;
+                self.grid.row_mut(line).tag(INPUT);
+            }
             Some(b'C') => {
                 self.running = true;
+                self.click = Click::Off;
                 self.status = None;
                 let row = self.grid.row_mut(line);
                 row.tag(OUTPUT);

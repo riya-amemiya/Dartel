@@ -1,3 +1,6 @@
 /target
+/fuzz/target
+/fuzz/artifacts
+/fuzz/coverage
 /.github/bench/remote/target
 /.github/bench/remote/Cargo.lock

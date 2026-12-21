@@ -70,5 +70,8 @@ jobs:
       - name: Check format
         run: cargo fmt --all -- --check
 
+      - name: Check format of the fuzz targets
+        run: cargo fmt --manifest-path fuzz/Cargo.toml -- --check
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets --target ${{ matrix.target }} -- -D warnings

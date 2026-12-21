@@ -1,11 +1,28 @@
 use dartel_search::{Case, Query};
-use dartel_term::{Ambiguous, Point, Span, Target, Term, path_candidate};
+use dartel_term::{Ambiguous, Finder, Point, PromptClick, Span, Target, Term, path_candidate};
 use dartel_vt::Parser;
 
 fn fed(lines: usize, cols: usize, input: &str) -> Term {
     let mut term = Term::new(lines, cols, 100);
     Parser::new().advance(&mut term, input.as_bytes());
     term
+}
+
+fn feed(term: &mut Term, input: &str) {
+    Parser::new().advance(term, input.as_bytes());
+}
+
+fn finder(term: &Term, text: &str) -> Finder {
+    let mut finder = Finder::default();
+    term.follow(&mut finder);
+    finder.set_query(Some(Query::literal(text, Case::Smart).unwrap()));
+    finder
+}
+
+fn found(term: &Term, finder: &mut Finder, limit: usize) -> Vec<Span> {
+    term.follow(finder);
+    finder.scan(limit);
+    finder.spans(term, 0..term.grid().total())
 }
 
 fn widened(lines: usize, cols: usize, input: &str) -> Term {
@@ -138,6 +155,132 @@ fn term_search_honors_the_limit() {
             .len(),
         2
     );
+}
+
+#[test]
+fn finder_finds_matches_in_lines_added_after_the_first_scan() {
+    let mut term = fed(2, 10, "foo\r\nbar");
+    let mut finder = finder(&term, "foo");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 0), (0, 2))]
+    );
+    feed(&mut term, "\r\nfoo\r\nbaz");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 0), (0, 2)), span((2, 0), (2, 2))]
+    );
+}
+
+#[test]
+fn finder_moves_matches_up_when_a_full_history_drops_lines() {
+    let mut term = Term::new(2, 10, 3);
+    feed(&mut term, "a1\r\nfoo\r\nb\r\nc");
+    let mut finder = finder(&term, "foo");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((1, 0), (1, 2))]
+    );
+    feed(&mut term, "\r\nd\r\ne");
+    assert_eq!(term.follow(&mut finder), 0);
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 0), (0, 2))]
+    );
+}
+
+#[test]
+fn finder_drops_the_matches_of_lines_that_leave_the_history() {
+    let mut term = Term::new(2, 10, 3);
+    feed(&mut term, "a1\r\nfoo\r\nb\r\nc");
+    let mut finder = finder(&term, "a1");
+    assert_eq!(found(&term, &mut finder, usize::MAX).len(), 1);
+    feed(&mut term, "\r\nd\r\ne");
+    assert_eq!(term.follow(&mut finder), 1);
+    assert!(finder.is_empty());
+}
+
+#[test]
+fn finder_rereads_every_line_after_output_goes_around_the_whole_grid() {
+    let mut term = Term::new(2, 10, 3);
+    feed(&mut term, "1\r\n2\r\n3\r\n4\r\n5");
+    let mut finder = finder(&term, "x");
+    assert_eq!(found(&term, &mut finder, usize::MAX), []);
+    feed(&mut term, "\r\nx\r\n7\r\n8\r\n9\r\n0");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 0), (0, 0))]
+    );
+}
+
+#[test]
+fn finder_drops_matches_of_screen_rows_that_change() {
+    let mut term = fed(3, 10, "foo");
+    let mut finder = finder(&term, "foo");
+    assert_eq!(found(&term, &mut finder, usize::MAX).len(), 1);
+    feed(&mut term, "\rbar");
+    assert_eq!(found(&term, &mut finder, usize::MAX), []);
+    feed(&mut term, "\r\nfoo");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((1, 0), (1, 2))]
+    );
+}
+
+#[test]
+fn finder_keeps_a_match_over_a_wrapped_row_that_enters_the_history() {
+    let mut term = fed(2, 5, "abcdefgh");
+    let mut finder = finder(&term, "defg");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 3), (1, 1))]
+    );
+    feed(&mut term, "\r\n\r\n");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 3), (1, 1))]
+    );
+}
+
+#[test]
+fn finder_keeps_the_first_matches_up_to_the_limit_as_lines_leave() {
+    let mut term = Term::new(2, 10, 3);
+    feed(&mut term, "a\r\na\r\na\r\na\r\na");
+    let mut finder = finder(&term, "a");
+    assert_eq!(
+        found(&term, &mut finder, 2),
+        [span((0, 0), (0, 0)), span((1, 0), (1, 0))]
+    );
+    feed(&mut term, "\r\nb");
+    assert_eq!(
+        found(&term, &mut finder, 2),
+        [span((0, 0), (0, 0)), span((1, 0), (1, 0))]
+    );
+    assert!(!finder.pending(2));
+}
+
+#[test]
+fn finder_reads_the_reflowed_rows_after_a_resize() {
+    let mut term = fed(2, 10, "foo bar");
+    let mut finder = finder(&term, "bar");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 4), (0, 6))]
+    );
+    term.resize(2, 5);
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 4), (1, 1))]
+    );
+}
+
+#[test]
+fn finder_maps_only_the_matches_of_the_asked_lines() {
+    let term = fed(3, 10, "foo\r\nbar\r\nfoo");
+    let mut finder = finder(&term, "foo");
+    finder.scan(usize::MAX);
+    assert_eq!(finder.spans(&term, 1..3), [span((2, 0), (2, 2))]);
+    assert_eq!(finder.line(1), Some(2));
 }
 
 fn at(line: usize, column: usize) -> Point {
@@ -729,4 +872,129 @@ fn word_at_is_absent_past_the_cells_of_a_line_in_the_history() {
 fn target_at_is_absent_past_the_cells_of_a_line_in_the_history() {
     let term = fed(2, 10, "ab\r\ncd\r\nef");
     assert_eq!(term.target_at(at(0, 6)), None);
+}
+
+const ARROWS_PROMPT: &str = "\x1b]133;A;cl=m\x07$ \x1b]133;B\x07";
+
+#[test]
+fn prompt_click_moves_left_by_the_characters_between_the_click_and_the_cursor() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}abcdef"));
+    assert_eq!(term.prompt_click(at(0, 4)), Some(PromptClick::Arrows(-4)));
+}
+
+#[test]
+fn prompt_click_moves_right_by_the_characters_between_the_cursor_and_the_click() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}abcdef\x1b[4D"));
+    assert_eq!(term.prompt_click(at(0, 7)), Some(PromptClick::Arrows(3)));
+}
+
+#[test]
+fn prompt_click_on_the_cursor_moves_nothing() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}abc\x1b[D"));
+    assert_eq!(term.prompt_click(at(0, 4)), None);
+}
+
+#[test]
+fn prompt_click_in_the_prompt_stops_at_the_input_mark() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}abcdef"));
+    assert_eq!(term.prompt_click(at(0, 0)), Some(PromptClick::Arrows(-6)));
+}
+
+#[test]
+fn prompt_click_past_the_text_stops_at_its_last_character() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}abcdef\x1b[4D"));
+    assert_eq!(term.prompt_click(at(0, 15)), Some(PromptClick::Arrows(4)));
+}
+
+#[test]
+fn prompt_click_counts_a_wide_character_once() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}a\u{3042}b"));
+    assert_eq!(term.prompt_click(at(0, 3)), Some(PromptClick::Arrows(-2)));
+}
+
+#[test]
+fn prompt_click_on_the_right_half_of_a_wide_character_lands_before_it() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}a\u{3042}b"));
+    assert_eq!(term.prompt_click(at(0, 4)), Some(PromptClick::Arrows(-2)));
+}
+
+#[test]
+fn prompt_click_counts_the_characters_of_the_rows_that_a_line_wraps_onto() {
+    let term = fed(3, 10, &format!("{ARROWS_PROMPT}abcdefghijkl"));
+    assert_eq!(term.prompt_click(at(0, 4)), Some(PromptClick::Arrows(-10)));
+}
+
+#[test]
+fn prompt_click_skips_the_blank_that_a_wrapped_wide_character_leaves() {
+    let term = fed(3, 5, &format!("{ARROWS_PROMPT}ab\u{3042}"));
+    assert_eq!(term.prompt_click(at(0, 2)), Some(PromptClick::Arrows(-3)));
+}
+
+#[test]
+fn prompt_click_off_the_line_of_the_cursor_moves_nothing() {
+    let term = fed(3, 20, &format!("{ARROWS_PROMPT}abc"));
+    assert_eq!(term.prompt_click(at(1, 2)), None);
+}
+
+#[test]
+fn prompt_click_needs_the_input_mark() {
+    let term = fed(2, 20, "\x1b]133;A;cl=m\x07$ abc");
+    assert_eq!(term.prompt_click(at(0, 2)), None);
+}
+
+#[test]
+fn prompt_click_needs_a_prompt_mark_that_allows_clicks() {
+    let term = fed(2, 20, "\x1b]133;A\x07$ \x1b]133;B\x07abc");
+    assert_eq!(term.prompt_click(at(0, 2)), None);
+}
+
+#[test]
+fn prompt_click_also_takes_cl_line() {
+    let term = fed(2, 20, "\x1b]133;A;cl=line\x07$ \x1b]133;B\x07abc");
+    assert_eq!(term.prompt_click(at(0, 2)), Some(PromptClick::Arrows(-3)));
+}
+
+#[test]
+fn prompt_click_moves_nothing_while_a_command_runs() {
+    let term = fed(3, 20, &format!("{ARROWS_PROMPT}abc\r\n\x1b]133;C\x07"));
+    assert_eq!(term.prompt_click(at(0, 2)), None);
+}
+
+#[test]
+fn prompt_click_with_click_events_reports_the_point_on_the_screen() {
+    let term = fed(2, 20, "\x1b]133;A;click_events=1\x07$ abc");
+    assert_eq!(
+        term.prompt_click(at(0, 3)),
+        Some(PromptClick::Report(at(0, 3)))
+    );
+}
+
+#[test]
+fn prompt_click_with_click_events_reports_rows_below_the_prompt() {
+    let term = fed(3, 20, "\x1b]133;A;click_events=1\x07$ abc");
+    assert_eq!(
+        term.prompt_click(at(2, 5)),
+        Some(PromptClick::Report(at(2, 5)))
+    );
+}
+
+#[test]
+fn prompt_click_with_click_events_ignores_rows_above_the_prompt() {
+    let term = fed(3, 20, "out\r\n\x1b]133;A;click_events=1\x07$ abc");
+    assert_eq!(term.prompt_click(at(0, 1)), None);
+}
+
+#[test]
+fn prompt_click_with_click_events_counts_lines_from_the_top_of_the_screen() {
+    let term = fed(2, 20, "a\r\nb\r\nc\r\n\x1b]133;A;click_events=1\x07$ abc");
+    assert_eq!(
+        term.prompt_click(at(3, 4)),
+        Some(PromptClick::Report(at(1, 4)))
+    );
+}
+
+#[test]
+fn prompt_click_moves_nothing_on_the_alternate_screen() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}abc\x1b[?1049h"));
+    assert_eq!(term.prompt_click(at(0, 2)), None);
 }

@@ -128,6 +128,46 @@ impl Perform for CharCounter {
     fn osc_dispatch(&mut self, _: &[&[u8]], _: bool) {}
 }
 
+#[derive(Default)]
+struct Pausing {
+    printed: String,
+    held: bool,
+    resumed: usize,
+}
+
+impl Perform for Pausing {
+    fn print(&mut self, c: char) {
+        self.printed.push(c);
+    }
+
+    fn execute(&mut self, _byte: u8) {}
+
+    fn csi_dispatch(&mut self, _: &Params, _: &[u8], _: bool, _: u8) {}
+
+    fn esc_dispatch(&mut self, _: &[u8], _: bool, _: u8) {}
+
+    fn osc_dispatch(&mut self, _: &[&[u8]], _: bool) {
+        self.held = true;
+    }
+
+    fn unhook(&mut self) {
+        self.held = true;
+    }
+
+    fn apc_dispatch(&mut self, _: &[u8]) {
+        self.held = true;
+    }
+
+    fn paused(&self) -> bool {
+        self.held
+    }
+
+    fn resume(&mut self) {
+        self.held = false;
+        self.resumed += 1;
+    }
+}
+
 fn parse(chunks: &[&[u8]]) -> Vec<Action> {
     let mut parser = Parser::new();
     let mut recorder = Recorder::default();
@@ -581,6 +621,52 @@ fn every_split_position_yields_the_same_actions() {
             "split {split}"
         );
     }
+}
+
+#[test]
+fn advance_until_paused_stops_after_the_string_that_paused_the_performer() {
+    let mut pausing = Pausing::default();
+    let used = Parser::new().advance_until_paused(&mut pausing, b"a\x1b_Gx\x1b\\b");
+    assert_eq!((used, pausing.printed.as_str()), (6, "a"));
+}
+
+#[test]
+fn advance_until_paused_stops_after_a_bell_terminated_osc() {
+    let mut pausing = Pausing::default();
+    let used = Parser::new().advance_until_paused(&mut pausing, b"\x1b]0;t\x07b");
+    assert_eq!(used, 6);
+}
+
+#[test]
+fn advance_until_paused_stops_after_the_end_of_a_dcs() {
+    let mut pausing = Pausing::default();
+    let used = Parser::new().advance_until_paused(&mut pausing, b"\x1bPq#0\x1b\\b");
+    assert_eq!(used, 6);
+}
+
+#[test]
+fn advance_until_paused_reads_to_the_end_without_a_pause() {
+    let mut pausing = Pausing::default();
+    let used = Parser::new().advance_until_paused(&mut pausing, b"ab\x1b[1mc\r\n");
+    assert_eq!((used, pausing.printed.as_str()), (9, "abc"));
+}
+
+#[test]
+fn advance_until_paused_continues_where_it_stopped() {
+    let mut parser = Parser::new();
+    let mut pausing = Pausing::default();
+    let input = b"a\x1b_Gx\x1b\\b";
+    let used = parser.advance_until_paused(&mut pausing, input);
+    pausing.resume();
+    parser.advance_until_paused(&mut pausing, &input[used..]);
+    assert_eq!(pausing.printed, "ab");
+}
+
+#[test]
+fn advance_resumes_the_performer_after_each_pause() {
+    let mut pausing = Pausing::default();
+    Parser::new().advance(&mut pausing, b"a\x1b]0;t\x07b\x1bPq#0\x1b\\c\x1b_G\x1b\\");
+    assert_eq!((pausing.printed.as_str(), pausing.resumed), ("abc", 3));
 }
 
 #[test]

@@ -19,7 +19,9 @@ sequenceDiagram
     participant Clip as dartel-clipboard thread
 
     Shell->>Read: output bytes from the PTY
-    Read->>Term: lock and run Parser advance
+    Read->>Term: lock and run Parser advance_until_paused
+    Read->>Read: decode an image with the lock released
+    Read->>Term: lock, complete the image, and parse the rest
     Read->>Write: replies to queries
     Read->>UI: Signal Wake
     UI->>UI: wait until no read arrived for 1 ms, at most 8 ms
@@ -35,8 +37,14 @@ sequenceDiagram
 `Session` holds the state the threads share.
 
 - `term` is the `Mutex<Term>`. The reader thread locks it for one read buffer
-  at a time. The read buffer is 1 MiB. An image is decoded under this lock,
-  when the last byte of its sequence arrives.
+  at a time. The read buffer is 1 MiB. The last byte of an image sequence
+  ends that lock early. `Parser::advance_until_paused` returns there, and the
+  reader thread takes the `Decode` with `Term::take_decode`, unlocks, runs
+  `Decode::run`, and locks again to hand the `Decoded` to `Term::complete`
+  before it parses the rest of the buffer. A large image is therefore
+  decoded while frames are drawn and the control socket is answered. Each
+  part of a buffer counts in `fed`, and the replies, the clipboard jobs, and
+  the wake-up of a part are sent after it unlocks.
 - `frame_waiting` is set by the UI thread while it waits for the lock. The
   reader thread yields while the flag is set, so a flood of output cannot
   starve a frame.

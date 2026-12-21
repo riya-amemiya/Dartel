@@ -1,7 +1,10 @@
 # Invariants of Threads, Windows, Tabs, and the Control Socket
 
 - The reader thread parses into `Term` while it holds the mutex. Keep the work
-  under that lock short and never block on I/O there. The request threads of
+  under that lock short and never block on I/O there. An image is decoded
+  between two locks of one read buffer, and `Term::complete` applies the
+  `Decoded` under the second lock before the parse goes on, so the reader
+  thread never parses a byte while a `Decode` waits. The request threads of
   the control socket lock it through a `Handle`, copy what they need, and
   unlock before they write to the socket. A `Handle` reaches the PTY only
   through the `Foreground` in `Shared`, a copy of the master that
@@ -48,16 +51,30 @@
   the primary selection through `View::paste_text`, the path of the Paste
   shortcut, and swallows its release. Keep the primary selection code under
   `cfg(not(target_os = "macos"))`, because macOS has none.
-- Every tab is resized with the window, and `Scene::invalidate` runs when the
-  active tab changes, because `Scene` caches the rows of one `Term`.
+- `View::resize`, which `WindowEvent::Resized` and `View::rescale` call, only
+  keeps the size in `View::resized` and asks for a frame, and
+  `View::reshape` at the start of `View::redraw` applies the last one, so
+  the surface, the layout, and the grid change at most once per frame
+  however many sizes arrive in between. `View::size` stays the size of the
+  last frame until then, because the hit tests of the tab bar read the
+  layout of that frame with it.
+- `View::arrange` resizes only the active tab. `View::fit` resizes a tab
+  when the size that `View::fitting` gives differs from `Tab::fit`, the size
+  its `Term` and PTY last got, and `View::select` calls it before
+  `View::find`, so a background tab is reflowed, gets its `SIGWINCH`, and
+  is searched again only when it is shown. `Tab::fit` starts as the size the
+  session was spawned or connected with, so a new tab is not resized twice.
+  `Scene::invalidate` runs when the active tab changes, because `Scene`
+  caches the rows of one `Term`.
 - A `Signal::Wake` of the active tab never asks for a frame directly.
   `View::wake` puts a `Settle` in `View::quiet`, and `View::rest`, which
   `new_events` runs when a timer is reached, asks for the frame once
   `Session::fed` stayed the same for 1 ms or 8 ms have passed, so a redraw
   that a program sends in several writes is shown in one frame. The one
   exception is the first wake-up after input: a key press that sends bytes,
-  text that `View::ime` commits to the tab, and `View::pour` put the id of
-  the session in `View::echo`, and `View::wake` of the active tab with that
+  text that `View::ime` commits to the tab, `View::pour`, and `View::nudge`,
+  which sends the arrow keys or the mouse report of a click on a prompt, put
+  the id of the session in `View::echo`, and `View::wake` of the active tab with that
   id clears it, drops `View::quiet`, and asks for the frame at once, so the
   echo of a key is drawn without the wait. Any new path that sends what the
   user types to a tab sets `View::echo` too.
@@ -217,8 +234,12 @@
   `None` when the screen size or the history limit differs from the stamp or
   the history is shorter than it was, which covers a resize, an erase of the
   saved lines, and the switch to the other screen, and copy mode then only
-  keeps its points inside the grid. More rows than the grid holds between
-  two stamps are counted modulo its number of rows. A path that moves the
+  keeps its points inside the grid. `Grid::scrolled` counts every row that
+  leaves the top of the screen, so more rows than the grid holds between two
+  stamps are counted in full. The search prompt keeps a `Finder` and runs
+  `Term::follow` on every frame and before every key, under the same lock as
+  the frame, so the matches it draws belong to the rows of that frame, and
+  `Finder::scan` runs outside the lock. A path that moves the
   view, the wheel, a page or prompt jump, a selecting drag, and Run Command
   Again, calls `View::settle` first, so rows that arrived before the move are
   never counted against the view after it.

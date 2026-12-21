@@ -2,6 +2,7 @@ use std::io::Write;
 
 use dartel_base64 as base64;
 
+use super::decode::{Job, Payload};
 use super::{Anchor, Command, MAX_UPLOAD};
 use crate::Term;
 
@@ -87,7 +88,7 @@ impl Term {
                         quiet: first.quiet.max(command.quiet),
                         ..first
                     },
-                    buffer,
+                    Payload::Bytes(buffer),
                 );
             }
             return;
@@ -104,7 +105,7 @@ impl Term {
             b't' | b'T' | b'q' | b'f' if command.more => {
                 self.graphics.upload = Some((command, base64::decode(data)));
             }
-            b't' | b'T' | b'q' | b'f' => self.receive(&command, base64::decode(data)),
+            b't' | b'T' | b'q' | b'f' => self.receive(&command, Payload::Text(data.to_vec())),
             b'p' => self.put(&command),
             b'd' => self.delete(&command),
             b'a' => {
@@ -122,13 +123,14 @@ impl Term {
         }
     }
 
-    fn receive(&mut self, command: &Command, bytes: Option<Vec<u8>>) {
+    fn receive(&mut self, command: &Command, payload: Payload) {
         if command.action == b'f' {
-            let id = self.target(command);
-            let result = self.add_frame(command, id, bytes);
-            self.answer(command, id, result);
+            self.add_frame(command, payload);
         } else {
-            self.transmit(command, bytes);
+            self.defer(Job::Transmit {
+                command: *command,
+                payload,
+            });
         }
     }
 

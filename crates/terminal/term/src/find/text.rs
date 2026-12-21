@@ -1,22 +1,7 @@
-use dartel_search::{Query, find_all};
+use dartel_search::Query;
 
-use super::{Point, Span, push_cells, width_at};
-use crate::{Row, Term};
-
-fn column_at(row: &Row, offset: usize) -> usize {
-    let mut remaining = offset;
-    for (column, cell) in row.cells()[..row.occupied()].iter().enumerate() {
-        if cell.is_spacer() {
-            continue;
-        }
-        let width = width_at(row, column);
-        if remaining < width {
-            return column;
-        }
-        remaining -= width;
-    }
-    row.occupied().saturating_sub(1)
-}
+use super::{Finder, Point, Span, push_cells};
+use crate::Term;
 
 impl Term {
     #[must_use]
@@ -38,30 +23,11 @@ impl Term {
 
     #[must_use]
     pub fn search(&self, query: &Query, limit: usize) -> Vec<Span> {
-        let mut bytes = Vec::new();
-        let mut starts = Vec::with_capacity(self.grid.total());
-        for row in self.grid.rows() {
-            starts.push(bytes.len());
-            push_cells(&mut bytes, row, 0..row.occupied());
-            if !row.is_wrapped() {
-                bytes.push(b'\n');
-            }
-        }
-        find_all(query, &bytes, limit)
-            .into_iter()
-            .map(|found| Span {
-                start: self.locate(&starts, found.start()),
-                end: self.locate(&starts, found.end() - 1),
-            })
-            .collect()
-    }
-
-    fn locate(&self, starts: &[usize], offset: usize) -> Point {
-        let line = starts.partition_point(|&start| start <= offset) - 1;
-        Point {
-            line,
-            column: column_at(self.grid.absolute(line), offset - starts[line]),
-        }
+        let mut finder = Finder::default();
+        self.follow(&mut finder);
+        finder.set_query(Some(query.clone()));
+        finder.scan(limit);
+        finder.spans(self, 0..self.grid.total())
     }
 
     #[must_use]

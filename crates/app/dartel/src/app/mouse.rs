@@ -1,14 +1,14 @@
 use std::time::Instant;
 
 use dartel_render::Part;
-use dartel_term::{Modes, Point, Span, Target};
+use dartel_term::{Modes, Point, PromptClick, Span, Target};
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, Modifiers, MouseButton, MouseScrollDelta};
 use winit::window::CursorIcon;
 
 use super::tabs::Place;
 use super::{Grip, HOLD, Hiding, MULTI_CLICK, Opening, View};
-use crate::opener;
+use crate::{input, opener};
 
 const WHEEL_LINES: f64 = 3.0;
 
@@ -214,6 +214,26 @@ impl View {
         }
     }
 
+    fn nudge(&mut self, point: Point) {
+        let bytes = {
+            let term = self.session().term();
+            match term.prompt_click(point) {
+                Some(PromptClick::Arrows(steps)) => {
+                    input::arrows(steps, term.modes(), term.keyboard())
+                }
+                Some(PromptClick::Report(Point { line, column })) => format!(
+                    "\x1b[<0;{column};{line}M\x1b[<0;{column};{line}m",
+                    column = column + 1,
+                    line = line + 1
+                )
+                .into_bytes(),
+                None => return,
+            }
+        };
+        self.echo = Some(self.session().id());
+        self.session().send(bytes);
+    }
+
     pub(super) fn grab(&mut self) {
         self.grip = Some(Grip::Holding);
         if self.hover.take().is_some() {
@@ -303,9 +323,16 @@ impl View {
         } else if button == MouseButton::Left && state == ElementState::Pressed {
             self.click();
         } else if button == MouseButton::Left {
-            self.tabs[self.active].anchor = None;
+            let anchor = self.tabs[self.active].anchor.take();
             #[cfg(not(target_os = "macos"))]
             self.offer();
+            if let Some((point, _)) = anchor
+                && point == self.pointed()
+                && self.tabs[self.active].selection.is_none()
+                && self.modifiers.state().is_empty()
+            {
+                self.nudge(point);
+            }
         } else if button == MouseButton::Right && state == ElementState::Pressed {
             self.swallowed |= 1 << code;
             self.open_menu();

@@ -165,6 +165,23 @@ fn scrolled_since_counts_lines_that_fill_the_history_and_then_drop() {
 }
 
 #[test]
+fn scrolled_since_counts_lines_that_go_around_the_whole_grid() {
+    let mut term = Term::new(2, 5, 3);
+    feed(&mut term, "1\r\n2\r\n3\r\n4\r\n5");
+    let stamp = term.grid().stamp();
+    feed(&mut term, "\r\n6\r\n7\r\n8\r\n9\r\n0");
+    assert_eq!(term.grid().scrolled_since(stamp), Some(scrolled(5, 5)));
+}
+
+#[test]
+fn scrolled_since_counts_the_lines_before_a_reset_as_dropped() {
+    let mut term = fed(2, 5, "1\r\n2\r\n3");
+    let stamp = term.grid().stamp();
+    feed(&mut term, "\x1bc4\r\n5\r\n6\r\n7");
+    assert_eq!(term.grid().scrolled_since(stamp), Some(scrolled(2, 1)));
+}
+
+#[test]
 fn scrolled_since_counts_lines_scrolled_off_without_a_history() {
     let mut term = Term::new(2, 5, 0);
     feed(&mut term, "1\r\n2");
