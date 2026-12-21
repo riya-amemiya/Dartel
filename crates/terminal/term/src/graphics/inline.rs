@@ -6,6 +6,7 @@ use dartel_png as png;
 use dartel_vt::MAX_OSC_BYTES;
 use dartel_webp as webp;
 
+use super::decode::Job;
 use super::{Arguments, Gather, Length, Spot};
 use crate::Term;
 
@@ -135,6 +136,21 @@ fn decoded(data: &[u8]) -> Option<Image> {
     }
 }
 
+pub(super) fn render(
+    arguments: Arguments,
+    text: &[u8],
+    cell: [u16; 2],
+    window: [u32; 2],
+) -> Option<([u32; 2], Vec<u8>)> {
+    let image = base64::decode(text).and_then(|data| decoded(&data))?;
+    let size @ [width, height] =
+        arguments.size([image.width, image.height], cell.map(u32::from), window);
+    Some((
+        size,
+        image.premultiplied([0, 0, image.width, image.height], width, height),
+    ))
+}
+
 fn file<'a>(head: &'a [u8], others: &[&'a [u8]]) -> Option<(Arguments, &'a [u8])> {
     let pieces = std::iter::once(head).chain(others.iter().copied());
     let last = others.len();
@@ -157,7 +173,7 @@ impl Term {
         };
         if let Some(head) = first.strip_prefix(b"File=") {
             if let Some((arguments, text)) = file(head, others).filter(|(held, _)| held.inline) {
-                self.inline_image(arguments, text);
+                self.inline_image(arguments, text.to_vec());
             }
         } else if let Some(head) = first.strip_prefix(b"MultipartFile=") {
             self.multipart_begin(Arguments::of(head, others));
@@ -191,31 +207,41 @@ impl Term {
             .pending
             .take_if(|(gather, _)| matches!(gather, Gather::Multipart(_)))
         {
-            self.inline_image(arguments, &text);
+            self.inline_image(arguments, text);
         }
     }
 
-    fn inline_image(&mut self, arguments: Arguments, text: &[u8]) {
-        let Some(image) = base64::decode(text).and_then(|data| decoded(&data)) else {
-            return;
-        };
+    fn inline_image(&mut self, arguments: Arguments, text: Vec<u8>) {
         let cell = self.graphics.cell().map(u32::from);
         let window = [self.cols() as u32 * cell[0], self.lines() as u32 * cell[1]];
-        let [width, height] = arguments.size([image.width, image.height], cell, window);
-        let pixels = image.premultiplied([0, 0, image.width, image.height], width, height);
+        self.defer(Job::Inline {
+            arguments,
+            text,
+            window,
+        });
+    }
+
+    pub(super) fn lay_inline(
+        &mut self,
+        [width, height]: [u32; 2],
+        pixels: Vec<u8>,
+        cell: [u16; 2],
+    ) {
+        let [cell_w, cell_h] = cell.map(u32::from);
         let picture = self.picture(width, height, pixels);
         self.lay(
             &Spot {
                 picture,
                 left: 0,
                 top: 0,
-                rows: height.div_ceil(cell[1]),
+                rows: height.div_ceil(cell_h),
                 image: 0,
                 placement: 0,
                 fragile: true,
+                cell,
             },
             true,
         );
-        self.step_past(width.div_ceil(cell[0]));
+        self.step_past(width.div_ceil(cell_w));
     }
 }

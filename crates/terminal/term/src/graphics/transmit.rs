@@ -10,6 +10,7 @@ use dartel_image::{Image, MAX_SIDE};
 use dartel_png as png;
 use hc_internal::inflate;
 
+use super::place::Prepared;
 use super::{Command, MAX_INFLATED, MAX_UPLOAD, QUOTA};
 use crate::Term;
 
@@ -106,9 +107,15 @@ pub(super) fn load(command: &Command, bytes: Option<Vec<u8>>) -> Result<Image, &
 }
 
 impl Term {
-    pub(super) fn transmit(&mut self, command: &Command, bytes: Option<Vec<u8>>) {
-        let image = match load(command, bytes) {
-            Ok(image) => Arc::new(image),
+    pub(super) fn keep_image(
+        &mut self,
+        command: &Command,
+        image: Result<Arc<Image>, &'static str>,
+        placed: Option<Result<Prepared, &'static str>>,
+        cell: [u16; 2],
+    ) {
+        let image = match image {
+            Ok(image) => image,
             Err(message) => {
                 self.answer(command, command.id, Err(message));
                 return;
@@ -119,11 +126,9 @@ impl Term {
             return;
         }
         let id = self.store(command, &image);
-        let result = if command.action == b'T' {
-            self.place(command, id, &image)
-        } else {
-            Ok(())
-        };
+        let result = placed.map_or(Ok(()), |placed| {
+            placed.map(|prepared| self.present(command, id, cell, prepared))
+        });
         self.answer(command, id, result);
     }
 

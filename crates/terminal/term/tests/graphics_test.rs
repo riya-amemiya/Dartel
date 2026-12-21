@@ -2746,3 +2746,122 @@ fn file_parts_within_the_string_limit_are_kept() {
     );
     assert_eq!(size(&term), (2, 2));
 }
+
+fn held(mut term: Term, input: &[u8]) -> Term {
+    Parser::new().advance_until_paused(&mut term, input);
+    term
+}
+
+fn completed(mut term: Term) -> Term {
+    let decode = term.take_decode().unwrap();
+    term.complete(decode.run());
+    term
+}
+
+fn stored() -> Term {
+    let mut term = fed(6, 8, &[&pixel("a=t,i=1", RED)]);
+    term.take_reply();
+    term
+}
+
+#[test]
+fn advance_until_paused_stops_after_an_image_sequence() {
+    let input = [kitty("a=T,f=100", PNG), b"x".to_vec()].concat();
+    assert_eq!(
+        Parser::new().advance_until_paused(&mut term(6, 8), &input),
+        input.len() - 2
+    );
+}
+
+#[test]
+fn a_kitty_transmission_leaves_a_decode_to_take() {
+    assert!(
+        held(term(6, 8), &kitty("a=T,f=100", PNG))
+            .take_decode()
+            .is_some()
+    );
+}
+
+#[test]
+fn a_kitty_placement_leaves_a_decode_to_take() {
+    assert!(held(stored(), &order("a=p,i=1")).take_decode().is_some());
+}
+
+#[test]
+fn a_kitty_frame_leaves_a_decode_to_take() {
+    assert!(
+        held(stored(), &pixel("a=f,i=1", GREEN))
+            .take_decode()
+            .is_some()
+    );
+}
+
+#[test]
+fn a_sixel_image_leaves_a_decode_to_take() {
+    assert!(held(term(6, 8), &sixel("!10~")).take_decode().is_some());
+}
+
+#[test]
+fn an_inline_image_leaves_a_decode_to_take() {
+    assert!(
+        held(term(6, 8), &file("inline=1", PNG))
+            .take_decode()
+            .is_some()
+    );
+}
+
+#[test]
+fn an_image_is_not_placed_before_its_decode_completes() {
+    assert_eq!(counts(&held(term(6, 8), &kitty("a=T,f=100", PNG))), [0; 6]);
+}
+
+#[test]
+fn a_kitty_answer_waits_for_its_decode() {
+    assert_eq!(
+        reply(&mut held(term(6, 8), &kitty("a=t,f=100,i=3", PNG))),
+        ""
+    );
+}
+
+#[test]
+fn a_completed_decode_writes_the_kitty_answer() {
+    assert_eq!(
+        reply(&mut completed(held(
+            term(6, 8),
+            &kitty("a=t,f=100,i=3", PNG)
+        ))),
+        answer(3, "OK")
+    );
+}
+
+#[test]
+fn a_completed_decode_places_the_image_as_one_parse_does() {
+    let term = completed(held(term(6, 8), &kitty("a=T,f=100", PNG)));
+    let whole = fed(6, 8, &[&kitty("a=T,f=100", PNG)]);
+    assert_eq!(
+        (layout(&term), cursor(&term)),
+        (layout(&whole), cursor(&whole))
+    );
+}
+
+#[test]
+fn bytes_after_a_completed_decode_follow_the_image() {
+    let input = [kitty("a=T,f=100", PNG), b"x".to_vec()].concat();
+    let mut parser = Parser::new();
+    let mut term = term(6, 8);
+    let used = parser.advance_until_paused(&mut term, &input);
+    let mut term = completed(term);
+    parser.advance(&mut term, &input[used..]);
+    let whole = fed(6, 8, &[&input]);
+    assert_eq!(
+        (layout(&term), cursor(&term)),
+        (layout(&whole), cursor(&whole))
+    );
+}
+
+#[test]
+fn a_decode_keeps_the_cell_size_of_its_sequence() {
+    let mut term = held(term(6, 8), &kitty("a=T,f=100", PNG));
+    term.set_cell_size(5, 10);
+    assert_eq!(tiles(&completed(term), 0)[0].cell, [10, 20]);
+}

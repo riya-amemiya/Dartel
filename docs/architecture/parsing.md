@@ -13,6 +13,14 @@ payload into one buffer, and `DcsPassthrough` hands each run of data to
 `Perform::put`. An application program command ends in `Perform::apc_dispatch`
 with its whole payload. Every other state consumes one byte per step.
 
+A performer can stop the parse at the end of a string.
+`Parser::advance_until_paused` asks `Perform::paused` after each run of
+`OscString`, `DcsPassthrough`, and `ApcString`, and when the performer is
+paused it returns the number of bytes it consumed, so the caller can do slow
+work for that string without its lock and call it again with the rest of the
+buffer. `Parser::advance` calls `Perform::resume` at each pause and goes on,
+so it always reads the whole buffer.
+
 ```mermaid
 stateDiagram-v2
     [*] --> Ground

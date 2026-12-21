@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use dartel_image::Image;
 
+use super::decode::{Job, Payload};
 use super::transmit::load;
 use super::{Animation, Command, DEFAULT_GAP, Frame, MISSING_FRAME, MISSING_IMAGE, QUOTA};
 use crate::Term;
@@ -63,58 +64,78 @@ pub(super) fn gap(command: &Command) -> Option<i64> {
     (command.depth != 0).then(|| command.depth.clamp(i32::MIN.into(), i32::MAX.into()))
 }
 
+fn drawn_on(command: &Command) -> Option<usize> {
+    let (edit, base) = (command.rows as usize, command.columns as usize);
+    (if edit == 0 { base } else { edit }).checked_sub(1)
+}
+
+pub(super) fn painted(
+    command: &Command,
+    bytes: Option<Vec<u8>>,
+    root: &Image,
+    count: usize,
+    canvas: Option<&Image>,
+) -> Result<Image, &'static str> {
+    let data = load(command, bytes)?;
+    if command.rows as usize > count || command.columns as usize > count {
+        return Err(MISSING_FRAME);
+    }
+    if !fits([command.x, command.y], [data.width, data.height], root) {
+        return Err("EINVAL:the frame data is outside the image");
+    }
+    let mut canvas = match drawn_on(command) {
+        None => command.offset[1]
+            .to_be_bytes()
+            .repeat(root.pixels.len() / 4),
+        Some(_) => canvas.ok_or(MISSING_FRAME)?.pixels.clone(),
+    };
+    paint(
+        &mut canvas,
+        root.width,
+        &data,
+        [0, 0],
+        [command.x, command.y],
+        [data.width, data.height],
+        command.offset[0] == 1,
+    );
+    Ok(Image {
+        width: root.width,
+        height: root.height,
+        pixels: canvas,
+    })
+}
+
 impl Term {
-    pub(super) fn add_frame(
-        &mut self,
-        command: &Command,
-        id: u32,
-        bytes: Option<Vec<u8>>,
-    ) -> Result<(), &'static str> {
-        let root = self
-            .graphics
-            .images
-            .get(&id)
-            .cloned()
-            .ok_or(MISSING_IMAGE)?;
-        let data = load(command, bytes)?;
+    pub(super) fn add_frame(&mut self, command: &Command, payload: Payload) {
+        let id = self.target(command);
+        let Some(root) = self.graphics.images.get(&id).cloned() else {
+            self.answer(command, id, Err(MISSING_IMAGE));
+            return;
+        };
         let count = self
             .graphics
             .animations
             .get(&id)
             .map_or(1, Animation::count);
-        let (edit, base) = (command.rows as usize, command.columns as usize);
-        if edit > count || base > count {
-            return Err(MISSING_FRAME);
-        }
-        if !fits([command.x, command.y], [data.width, data.height], &root) {
-            return Err("EINVAL:the frame data is outside the image");
-        }
-        let mut canvas = match (if edit == 0 { base } else { edit }).checked_sub(1) {
-            None => command.offset[1]
-                .to_be_bytes()
-                .repeat(root.pixels.len() / 4),
-            Some(index) => self
-                .graphics
-                .frame(id, index)
-                .ok_or(MISSING_FRAME)?
-                .pixels
-                .clone(),
-        };
-        paint(
-            &mut canvas,
-            root.width,
-            &data,
-            [0, 0],
-            [command.x, command.y],
-            [data.width, data.height],
-            command.offset[0] == 1,
-        );
-        let image = Image {
-            width: root.width,
-            height: root.height,
-            pixels: canvas,
-        };
-        if let Some(index) = edit.checked_sub(1) {
+        let canvas = drawn_on(command).and_then(|index| self.graphics.frame(id, index));
+        self.defer(Job::Frame {
+            command: *command,
+            id,
+            payload,
+            root,
+            count,
+            canvas,
+        });
+    }
+
+    pub(super) fn keep_frame(
+        &mut self,
+        command: &Command,
+        id: u32,
+        root: &Image,
+        image: Image,
+    ) -> Result<(), &'static str> {
+        if let Some(index) = (command.rows as usize).checked_sub(1) {
             if let Some(gap) = gap(command) {
                 self.graphics
                     .animations
