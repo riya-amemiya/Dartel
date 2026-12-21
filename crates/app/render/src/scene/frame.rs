@@ -1,11 +1,11 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use dartel_term::{Attrs, CursorShape, Picture, Rgb, Selection, Span, Term};
+use dartel_term::{CursorShape, Picture, Rgb, Selection, Span, Term};
 
 use super::paint::{centering, look, solid, textured};
 use super::{Label, Overlay, Row, Scene};
-use crate::gpu::{Layer, MASK, Quad};
+use crate::gpu::{Layer, QUAD_SIZE, Quad, append, encode};
 
 const MATCH_ALPHA: u8 = 90;
 const LINK_ALPHA: u8 = 72;
@@ -21,7 +21,7 @@ fn thumb(track: i32, cell: i32, lines: usize, history: usize, first: usize) -> (
     )
 }
 
-fn stream(term: &Term, span: Span, line: usize) -> Range<usize> {
+pub(super) fn stream(term: &Term, span: Span, line: usize) -> Range<usize> {
     let start = if line == span.start.line {
         span.start.column
     } else {
@@ -44,7 +44,7 @@ fn stream(term: &Term, span: Span, line: usize) -> Range<usize> {
     start..end
 }
 
-fn column_of(rect: [i16; 4], left: i32, width: i32) -> Option<usize> {
+pub(super) fn column_of(rect: [i16; 4], left: i32, width: i32) -> Option<usize> {
     usize::try_from((i32::from(rect[0]) + i32::from(rect[2]) / 2 - left).div_euclid(width)).ok()
 }
 
@@ -58,7 +58,7 @@ impl Scene {
         pictures.sort_by_key(|(picture, _)| picture.serial);
         self.layers.push(Layer {
             picture: None,
-            count: self.quads.len() as u32,
+            count: (self.tail + self.quads.len()) as u32,
         });
         for (picture, quad) in pictures {
             match self.layers.last_mut() {
@@ -81,6 +81,7 @@ impl Scene {
             return;
         }
         self.rows.rotate_left(shift);
+        self.slots.clear();
         let rise = (shift as u32 * self.fonts.metrics().height) as i16;
         let kept = self.rows.len() - shift;
         for row in &mut self.rows[..kept] {
@@ -118,9 +119,7 @@ impl Scene {
         self.stale = false;
         self.quads.clear();
         self.layers.clear();
-        for row in &self.rows {
-            self.quads.extend_from_slice(&row.backgrounds);
-        }
+        self.writes.clear();
         match overlay.selection {
             Some(Selection::Stream(span)) => self.highlight(term, span, self.selection, u8::MAX),
             Some(Selection::Block(span)) => {
@@ -128,13 +127,8 @@ impl Scene {
             }
             None => {}
         }
-        let glyphs = self.quads.len();
-        for row in &self.rows {
-            self.quads.extend_from_slice(&row.glyphs);
-        }
-        if let (Some(ink), Some(selection)) = (self.ink, overlay.selection) {
-            self.ink_selection(term, selection, ink, glyphs);
-        }
+        self.write_rows(term, overlay.selection);
+        self.quads.clear();
         self.compose_pictures();
         let first = term.grid().history() - term.display_offset();
         for span in overlay.matches[overlay
@@ -213,9 +207,20 @@ impl Scene {
         }
         self.layers.push(Layer {
             picture: None,
-            count: self.quads.len() as u32
+            count: (self.tail + self.quads.len()) as u32
                 - self.layers.iter().map(|layer| layer.count).sum::<u32>(),
         });
+        let start = self.tail * QUAD_SIZE;
+        let end = start + self.quads.len() * QUAD_SIZE;
+        if self.bytes.len() == end {
+            if encode(&self.quads, &mut self.bytes[start..]) {
+                self.mark(start..end);
+            }
+        } else {
+            self.bytes.truncate(start);
+            append(&self.quads, 0, &mut self.bytes);
+            self.mark(start..end);
+        }
     }
 
     fn highlight(&mut self, term: &Term, span: Span, color: Rgb, alpha: u8) {
@@ -238,44 +243,6 @@ impl Scene {
                     color,
                     alpha,
                 ));
-            }
-        }
-    }
-
-    #[cold]
-    fn ink_selection(&mut self, term: &Term, selection: Selection, ink: Rgb, start: usize) {
-        let width = self.fonts.metrics().width as i32;
-        let first = term.grid().history() - term.display_offset();
-        let (Selection::Stream(span) | Selection::Block(span)) = selection;
-        for (index, range) in self
-            .rows
-            .iter()
-            .scan(start, |end, row| {
-                let range = *end..*end + row.glyphs.len();
-                *end = range.end;
-                Some(range)
-            })
-            .enumerate()
-        {
-            let line = first + index;
-            if !(span.start.line..=span.end.line).contains(&line) {
-                continue;
-            }
-            let columns = match selection {
-                Selection::Stream(span) => stream(term, span, line),
-                Selection::Block(span) => term.block_columns(line, span),
-            };
-            let cells = term.visible_row(index).cells();
-            for quad in &mut self.quads[range] {
-                if column_of(quad.rect, self.padding, width).is_some_and(|column| {
-                    columns.contains(&column)
-                        && !cells.get(column).is_some_and(|cell| {
-                            term.style(cell.style()).attrs.contains(Attrs::HIDDEN)
-                        })
-                }) && !(quad.source[2] > 0 && quad.source[0] & MASK == 0)
-                {
-                    quad.color = [ink.r, ink.g, ink.b, quad.color[3]];
-                }
             }
         }
     }
