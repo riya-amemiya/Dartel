@@ -129,15 +129,21 @@ flowchart TD
   atlas beside it, and draws its range of instances. A frame without quads,
   such as a scene without lines, only
   clears the surface, because wgpu panics on an empty vertex buffer slice.
-- `Gpu` creates the texture of a `Picture` when a frame first uses it. The key
+- `Gpu` gives a `Picture` a texture when a frame first uses it. The key
   is the address of the `Arc<Picture>`, because serial numbers repeat across
-  tabs. A texture is dropped when its `Picture` is gone, or when the textures
-  pass 256 MiB and the frame does not use it. A picture larger than the
-  texture limit of the device is not drawn. A frame change of an animation
-  replaces the `Picture` of each placement, so the next draw drops the texture
-  of the old frame and uploads the new one. The weak reference in the texture
-  entry keeps the old allocation, so the new `Picture` cannot take its
-  address before the entry is dropped.
+  tabs. A texture is dropped when its `Picture` is gone and no new `Picture`
+  takes it, or when the textures pass 256 MiB and the frame does not use it.
+  A picture larger than the texture limit of the device is not drawn. Each
+  draw first takes the entries
+  whose `Picture` is gone out of the map, and a new `Picture` of the same width
+  and height takes the texture and the bind group of one of them, so its
+  pixels are written into that texture and no texture or bind group is
+  created. The entries that no new `Picture` takes are dropped at the end of
+  the draw. A frame change of an animation replaces the `Picture` of each
+  placement with one of the same size, so the next draw writes the new frame
+  into the texture of the old one. The weak reference in the texture entry
+  keeps the old allocation, so the new `Picture` cannot take its address
+  before the entry is dropped.
 - The texture rectangle of a quad has an origin and a size, and a size of zero
   marks a solid quad. `MASK`, the top bit of the x of the origin, marks a
   quad that the shader reads from the mask atlas, and the shader multiplies
