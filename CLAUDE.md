@@ -171,7 +171,7 @@ it, so open the one whose work matches the change.
   `control/link.rs` unit-tests the lines
   of `list` and the message for an id that names no open tab, `app/calls.rs`
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
-  paths, `app/selection.rs` the rows that a selecting drag past the text
+  paths and the arrow keys that a click on a prompt sends, `app/selection.rs` the rows that a selecting drag past the text
   scrolls, `app/mouse.rs` the shape of the pointer over a link, the text,
   and the parts of the tab bar, `app/draw.rs` the wait of a frame for output to
   pause, which a pause without output and the limit end, `app/tabs.rs` the

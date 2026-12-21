@@ -366,7 +366,7 @@ impl Snapshot<'_> {
     fn tags(&mut self, row: &Row, line: usize) {
         if row.is_prompt() {
             self.at(line, 0);
-            self.out.extend_from_slice(b"\x1b]133;A\x1b\\");
+            let _ = write!(self.out, "\x1b]133;{}\x1b\\", self.term.click.prompt_mark());
             self.shell.0 = false;
             if row.is_failed() {
                 self.out.extend_from_slice(b"\x1b]133;D;1\x1b\\");
@@ -382,6 +382,18 @@ impl Snapshot<'_> {
             }
             self.out.extend_from_slice(b"\x1b\\");
             self.shell = (true, None);
+        }
+        if row.is_input() {
+            self.at(line, usize::from(self.term.input).min(self.term.cols() - 1));
+            self.out.extend_from_slice(b"\x1b]133;B\x1b\\");
+        }
+    }
+
+    fn mark<'a>(&self, mark: &'a str) -> &'a str {
+        if mark == "A" {
+            self.term.click.prompt_mark()
+        } else {
+            mark
         }
     }
 
@@ -400,6 +412,7 @@ impl Snapshot<'_> {
         if let Some(places) = places {
             for (mark, line) in marks.iter().zip(places) {
                 self.at(line, 0);
+                let mark = self.mark(mark);
                 let _ = write!(self.out, "\x1b]133;{mark}\x1b\\");
             }
             self.shell = wanted;
@@ -418,9 +431,10 @@ impl Snapshot<'_> {
         }
         self.at(line, 0);
         if wanted.1.is_some() {
-            self.out.extend_from_slice(b"\x1b]133;A\x1b\\");
+            let _ = write!(self.out, "\x1b]133;{}\x1b\\", self.mark("A"));
         }
         for mark in marks {
+            let mark = self.mark(&mark);
             let _ = write!(self.out, "\x1b]133;{mark}\x1b\\");
         }
         self.sgr(Style::default());

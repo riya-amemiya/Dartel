@@ -1,5 +1,5 @@
 use dartel_search::{Case, Query};
-use dartel_term::{Ambiguous, Point, Span, Target, Term, path_candidate};
+use dartel_term::{Ambiguous, Point, PromptClick, Span, Target, Term, path_candidate};
 use dartel_vt::Parser;
 
 fn fed(lines: usize, cols: usize, input: &str) -> Term {
@@ -729,4 +729,129 @@ fn word_at_is_absent_past_the_cells_of_a_line_in_the_history() {
 fn target_at_is_absent_past_the_cells_of_a_line_in_the_history() {
     let term = fed(2, 10, "ab\r\ncd\r\nef");
     assert_eq!(term.target_at(at(0, 6)), None);
+}
+
+const ARROWS_PROMPT: &str = "\x1b]133;A;cl=m\x07$ \x1b]133;B\x07";
+
+#[test]
+fn prompt_click_moves_left_by_the_characters_between_the_click_and_the_cursor() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}abcdef"));
+    assert_eq!(term.prompt_click(at(0, 4)), Some(PromptClick::Arrows(-4)));
+}
+
+#[test]
+fn prompt_click_moves_right_by_the_characters_between_the_cursor_and_the_click() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}abcdef\x1b[4D"));
+    assert_eq!(term.prompt_click(at(0, 7)), Some(PromptClick::Arrows(3)));
+}
+
+#[test]
+fn prompt_click_on_the_cursor_moves_nothing() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}abc\x1b[D"));
+    assert_eq!(term.prompt_click(at(0, 4)), None);
+}
+
+#[test]
+fn prompt_click_in_the_prompt_stops_at_the_input_mark() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}abcdef"));
+    assert_eq!(term.prompt_click(at(0, 0)), Some(PromptClick::Arrows(-6)));
+}
+
+#[test]
+fn prompt_click_past_the_text_stops_at_its_last_character() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}abcdef\x1b[4D"));
+    assert_eq!(term.prompt_click(at(0, 15)), Some(PromptClick::Arrows(4)));
+}
+
+#[test]
+fn prompt_click_counts_a_wide_character_once() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}a\u{3042}b"));
+    assert_eq!(term.prompt_click(at(0, 3)), Some(PromptClick::Arrows(-2)));
+}
+
+#[test]
+fn prompt_click_on_the_right_half_of_a_wide_character_lands_before_it() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}a\u{3042}b"));
+    assert_eq!(term.prompt_click(at(0, 4)), Some(PromptClick::Arrows(-2)));
+}
+
+#[test]
+fn prompt_click_counts_the_characters_of_the_rows_that_a_line_wraps_onto() {
+    let term = fed(3, 10, &format!("{ARROWS_PROMPT}abcdefghijkl"));
+    assert_eq!(term.prompt_click(at(0, 4)), Some(PromptClick::Arrows(-10)));
+}
+
+#[test]
+fn prompt_click_skips_the_blank_that_a_wrapped_wide_character_leaves() {
+    let term = fed(3, 5, &format!("{ARROWS_PROMPT}ab\u{3042}"));
+    assert_eq!(term.prompt_click(at(0, 2)), Some(PromptClick::Arrows(-3)));
+}
+
+#[test]
+fn prompt_click_off_the_line_of_the_cursor_moves_nothing() {
+    let term = fed(3, 20, &format!("{ARROWS_PROMPT}abc"));
+    assert_eq!(term.prompt_click(at(1, 2)), None);
+}
+
+#[test]
+fn prompt_click_needs_the_input_mark() {
+    let term = fed(2, 20, "\x1b]133;A;cl=m\x07$ abc");
+    assert_eq!(term.prompt_click(at(0, 2)), None);
+}
+
+#[test]
+fn prompt_click_needs_a_prompt_mark_that_allows_clicks() {
+    let term = fed(2, 20, "\x1b]133;A\x07$ \x1b]133;B\x07abc");
+    assert_eq!(term.prompt_click(at(0, 2)), None);
+}
+
+#[test]
+fn prompt_click_also_takes_cl_line() {
+    let term = fed(2, 20, "\x1b]133;A;cl=line\x07$ \x1b]133;B\x07abc");
+    assert_eq!(term.prompt_click(at(0, 2)), Some(PromptClick::Arrows(-3)));
+}
+
+#[test]
+fn prompt_click_moves_nothing_while_a_command_runs() {
+    let term = fed(3, 20, &format!("{ARROWS_PROMPT}abc\r\n\x1b]133;C\x07"));
+    assert_eq!(term.prompt_click(at(0, 2)), None);
+}
+
+#[test]
+fn prompt_click_with_click_events_reports_the_point_on_the_screen() {
+    let term = fed(2, 20, "\x1b]133;A;click_events=1\x07$ abc");
+    assert_eq!(
+        term.prompt_click(at(0, 3)),
+        Some(PromptClick::Report(at(0, 3)))
+    );
+}
+
+#[test]
+fn prompt_click_with_click_events_reports_rows_below_the_prompt() {
+    let term = fed(3, 20, "\x1b]133;A;click_events=1\x07$ abc");
+    assert_eq!(
+        term.prompt_click(at(2, 5)),
+        Some(PromptClick::Report(at(2, 5)))
+    );
+}
+
+#[test]
+fn prompt_click_with_click_events_ignores_rows_above_the_prompt() {
+    let term = fed(3, 20, "out\r\n\x1b]133;A;click_events=1\x07$ abc");
+    assert_eq!(term.prompt_click(at(0, 1)), None);
+}
+
+#[test]
+fn prompt_click_with_click_events_counts_lines_from_the_top_of_the_screen() {
+    let term = fed(2, 20, "a\r\nb\r\nc\r\n\x1b]133;A;click_events=1\x07$ abc");
+    assert_eq!(
+        term.prompt_click(at(3, 4)),
+        Some(PromptClick::Report(at(1, 4)))
+    );
+}
+
+#[test]
+fn prompt_click_moves_nothing_on_the_alternate_screen() {
+    let term = fed(2, 20, &format!("{ARROWS_PROMPT}abc\x1b[?1049h"));
+    assert_eq!(term.prompt_click(at(0, 2)), None);
 }

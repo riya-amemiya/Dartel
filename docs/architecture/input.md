@@ -88,6 +88,15 @@
   `Tab::mouse` is true for a new tab, and `Action::MouseReporting` flips it.
   While it is false, `View::reporting` returns `None`, so clicks, drags, and
   the wheel act as if no mouse mode were enabled.
+- A left release that `View::press` neither reports nor swallows calls
+  `View::nudge` when it lands on the cell of its press, the press was a
+  single click, no selection exists, and no modifier is held.
+  `View::nudge` asks `Term::prompt_click` what the shell wants for the cell.
+  `PromptClick::Arrows` becomes that many Left or Right arrow keys through
+  `input::arrows`, which encodes them as a key press of the keyboard would
+  be, with the kitty keyboard flags and the application cursor mode of the
+  tab. `PromptClick::Report` becomes an SGR press and release of the left
+  button at the cell. Both go to the session with `View::echo` set.
 - A right press that is not reported opens the context menu through
   `View::open_menu`, as [Context menu](context-menu.md) explains, and keeps
   the selection. While the menu of Linux is open, keys, IME text, dropped

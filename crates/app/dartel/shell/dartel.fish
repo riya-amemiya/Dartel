@@ -1,3 +1,8 @@
+set -g __dartel_mark A
+if string match -qr '^(4\.([1-9]|\d\d)|[5-9]|\d\d)' -- $version
+    set -g __dartel_mark 'A;click_events=1'
+end
+
 function __dartel_prompt --on-event fish_prompt
     set -l code $status
     if set -q __dartel_running
@@ -8,7 +13,7 @@ function __dartel_prompt --on-event fish_prompt
         set -g __dartel_directory $PWD
         printf '\e]7;file://%s%s\a' $hostname (string escape --style=url -- $PWD)
     end
-    printf '\e]133;A\a'
+    printf '\e]133;%s\a' $__dartel_mark
 end
 
 function __dartel_preexec --on-event fish_preexec
