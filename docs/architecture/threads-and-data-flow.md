@@ -131,35 +131,47 @@ still gathered into frames. The key press requests a frame only when it changes
 something on the UI thread: it clears a selection, returns a scrolled view to
 the bottom, or restarts the blink while the cursor is hidden.
 
-One more thread, `dartel-fonts`, scans the system fonts. `main` starts it
-before it builds the event loop, and `View::new` joins it after the window
-exists, so the scan runs while winit connects to the display and creates the
-window. The scan starts helper threads of `hc_internal::par`, at most one
-fewer than the CPUs, before it reads the font directories. The walk of the
-directories sends each font file to them through a channel, they parse the
-files while the walk goes on, and the `dartel-fonts` thread parses the files
-left after the walk.
+Two more threads run only until the first window exists. `dartel-gpu` opens
+the wgpu instance, an adapter, the device, the shader, and the atlas
+textures, and `dartel-fonts` scans the system fonts. `main` starts both
+before it builds the event loop, and `View::new` joins them after the window
+exists, so the device opens and the scan runs while winit connects to the
+display and creates the window. The scan starts helper threads of
+`hc_internal::par`, at most one fewer than the CPUs, before it reads the font
+directories. The walk of the directories sends each font file to them
+through a channel, they parse the files while the walk goes on, and the
+`dartel-fonts` thread parses the files left after the walk.
 
 ```mermaid
 sequenceDiagram
     participant Main as UI thread
+    participant Device as dartel-gpu thread
     participant Fonts as dartel-fonts thread
     participant Helpers as par helper threads
 
+    Main->>Device: app prepare
     Main->>Fonts: app scan
+    Device->>Device: instance, adapter, device, shader, atlas textures
     Fonts->>Helpers: start
-    Main->>Main: read the state file, build the event loop, create the window, Gpu new
+    Main->>Main: read the state file, build the event loop, create the window
     Fonts->>Helpers: each font file of the walk
     Helpers->>Helpers: parse the name, OS/2, and post tables
     Fonts->>Fonts: parse the files left after the walk
     Helpers-->>Fonts: faces with the position of their file
+    Device-->>Main: Hardware on join
+    Main->>Main: Graphics from the Hardware, Gpu new with the surface of the window
     Fonts-->>Main: Library on join
     Main->>Main: Scene new, first frame
 ```
 
-`View::new` creates the `Gpu` of the first window before it joins the scan,
-so the wgpu instance, adapter, and device open while the fonts are parsed.
-`App` keeps the handle of that thread in its `app::Fonts` until the first
+The `dartel-gpu` thread asks for the adapter without a surface, because the
+window does not exist yet. `View::new` joins it before the scan, builds the
+`Graphics` of the first window from the `Hardware` it returned, and passes
+it to `Gpu::new`, which creates the surface on its instance and keeps it only
+when the adapter supports that surface. Otherwise, and when the thread failed
+or panicked, `Gpu::new` opens the instance, the adapter, and the device again
+on the UI thread with the surface, as every window did before.
+`App` keeps the handle of the font thread in its `app::Fonts` until the first
 window joins it, and then keeps the `Library` that the join returned. A later
 window takes a clone of that `Library`, which shares the list of faces, so it
 scans nothing. When the scan thread panicked, the next window starts the
@@ -198,7 +210,8 @@ sequenceDiagram
     UI->>UI: App apply when the Config differs
 ```
 
-`run` calls `crash::install` before it starts the font scan, so the panic hook
+`run` calls `crash::install` before it starts the `dartel-gpu` thread and
+the font scan, so the panic hook
 covers every thread above. A panic appends a report to `crash.log` next to the
 state file, with the version, the platform, the Unix time, the thread name,
 the panic message and location, and a backtrace, and then the previous hook

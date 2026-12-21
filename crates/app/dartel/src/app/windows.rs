@@ -8,7 +8,7 @@ use std::thread::JoinHandle;
 #[cfg(target_os = "macos")]
 use dartel_config::{Action, Shortcut};
 use dartel_config::{Config, FONT_SIZE, Locations};
-use dartel_render::Library;
+use dartel_render::{Hardware, Library};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 
 use super::{App, Common, Fonts, Request, View};
@@ -27,6 +27,7 @@ impl App {
         config: Config,
         locations: Option<Locations>,
         library: JoinHandle<Library>,
+        hardware: Option<JoinHandle<Option<Hardware>>>,
     ) -> App {
         let (caller, calls) = mpsc::channel();
         let mut app = App {
@@ -36,6 +37,7 @@ impl App {
                 socket: RefCell::new(None),
                 font_size: Cell::new(config.font_size),
                 graphics: RefCell::new(Weak::new()),
+                hardware: Cell::new(hardware),
             }),
             config,
             locations,
