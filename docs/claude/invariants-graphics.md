@@ -27,8 +27,11 @@
 - A `Picture` holds premultiplied RGBA. Its serial number orders the pictures
   of one `Term` and repeats across tabs, so `Gpu` keys textures by the address
   of the `Arc<Picture>`. The pixels of a `Picture` never change. A frame change
-  of an animation builds a new `Picture` with the serial number of the old one
-  and swaps it into the tiles, so `Gpu` uploads it as a new texture.
+  of an animation builds a new `Picture` with the serial number and the size
+  of the old one and swaps it into the tiles, so the old one is gone before
+  `Gpu::draw` and `Gpu` writes the new pixels into its texture. Keep every
+  reference to the old `Picture`, such as a row of `Scene`, dropped by the
+  frame that shows the new one, or `Gpu` creates a new texture for it.
 - `dartel_icat::render` reads no reply, so every command it writes carries
   `q=2`. It sends a PNG as it is while both sides are at most `MAX_SIDE`, with
   `c` set to the columns of the window when the image is wider. Every other
