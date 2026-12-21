@@ -1,0 +1,75 @@
+[package]
+name = "dartel-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+dartel-gif = { path = "../crates/image/codec/gif" }
+dartel-image = { path = "../crates/image/core" }
+dartel-jpeg = { path = "../crates/image/codec/jpeg" }
+dartel-png = { path = "../crates/image/codec/png" }
+dartel-remote = { path = "../crates/app/remote" }
+dartel-sixel = { path = "../crates/image/codec/sixel" }
+dartel-term = { path = "../crates/terminal/term" }
+dartel-vt = { path = "../crates/terminal/vt" }
+dartel-webp = { path = "../crates/image/codec/webp" }
+libfuzzer-sys = "=0.4.13"
+
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "vt_term"
+path = "fuzz_targets/vt_term.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "png_decode"
+path = "fuzz_targets/png_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gif_decode"
+path = "fuzz_targets/gif_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "jpeg_decode"
+path = "fuzz_targets/jpeg_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "webp_decode"
+path = "fuzz_targets/webp_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sixel_decode"
+path = "fuzz_targets/sixel_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "remote_frame"
+path = "fuzz_targets/remote_frame.rs"
+test = false
+doc = false
+bench = false
