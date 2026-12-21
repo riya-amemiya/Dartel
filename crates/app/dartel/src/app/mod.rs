@@ -17,6 +17,7 @@ mod windows;
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::error::Error;
 use std::io;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -55,7 +56,7 @@ pub struct App {
     proxy: EventLoopProxy<Signal>,
     config: Config,
     locations: Option<Locations>,
-    library: Option<JoinHandle<Library>>,
+    fonts: Fonts,
     common: Rc<Common>,
     views: Vec<View>,
     settings: Option<Settings>,
@@ -69,6 +70,11 @@ pub struct App {
     context: Option<(WindowId, ContextMenu)>,
     #[cfg(target_os = "macos")]
     secure: crate::secure::Secure,
+}
+
+struct Fonts {
+    scan: Option<JoinHandle<Library>>,
+    library: Option<Library>,
 }
 
 struct Common {
@@ -272,4 +278,20 @@ pub fn scan() -> io::Result<JoinHandle<Library>> {
     thread::Builder::new()
         .name("dartel-fonts".into())
         .spawn(Library::load)
+}
+
+impl Fonts {
+    fn library(&mut self) -> Result<Library, Box<dyn Error>> {
+        if let Some(library) = &self.library {
+            return Ok(library.clone());
+        }
+        let library = self
+            .scan
+            .take()
+            .map_or_else(scan, Ok)?
+            .join()
+            .map_err(|_| "the system fonts could not be read")?;
+        self.library = Some(library.clone());
+        Ok(library)
+    }
 }
