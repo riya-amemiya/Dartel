@@ -30,7 +30,7 @@ use dartel_config::{Action, Config, Locations, Parsed};
 use dartel_palette::Usage;
 use dartel_pty::{Exit, Size};
 use dartel_remote::client::Target;
-use dartel_render::{Choice, Gpu, Graphics, Library, Part, Scene, TabState};
+use dartel_render::{Choice, Gpu, Graphics, Hardware, Library, Part, Scene, TabState};
 use dartel_term::{Finder, Point, Progress, Selection};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::Modifiers;
@@ -82,6 +82,7 @@ struct Common {
     socket: RefCell<Option<PathBuf>>,
     font_size: Cell<f64>,
     graphics: RefCell<Weak<Graphics>>,
+    hardware: Cell<Option<JoinHandle<Option<Hardware>>>>,
 }
 
 enum Request {
@@ -282,6 +283,12 @@ pub fn scan() -> io::Result<JoinHandle<Library>> {
     thread::Builder::new()
         .name("dartel-fonts".into())
         .spawn(Library::load)
+}
+
+pub fn prepare() -> io::Result<JoinHandle<Option<Hardware>>> {
+    thread::Builder::new()
+        .name("dartel-gpu".into())
+        .spawn(|| Hardware::open().ok())
 }
 
 impl Fonts {

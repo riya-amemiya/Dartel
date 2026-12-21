@@ -111,7 +111,7 @@ Dartel/
 │   │   │       ├── lib.rs        # Exports
 │   │   │       ├── atlas.rs      # Shelf packers of the mask atlas and the color atlas that all windows share, their growth, generation, and the pixels they keep until an upload
 │   │   │       ├── form.rs       # Painter of the settings window, its glyph cache, clipping, and line breaks
-│   │   │       ├── gpu.rs        # Graphics, the wgpu device, pipelines, and atlas textures that all windows share, and Gpu, the surface, picture textures, and draw calls of one window
+│   │   │       ├── gpu.rs        # Hardware, the wgpu device opened before the first window, Graphics, the device, pipelines, and atlas textures that all windows share, and Gpu, the surface, picture textures, and draw calls of one window
 │   │   │       ├── scene/        # Terminal state to quads
 │   │   │       │   ├── mod.rs    # Scene, its shared types, cell geometry
 │   │   │       │   ├── drawn.rs  # Masks of box drawing characters, block elements, and Powerline arrows
@@ -138,7 +138,7 @@ Dartel/
 │   │       ├── skill/
 │   │       │   └── SKILL.md      # Claude Code skill on the dartel subcommands, embedded in the binary
 │   │       └── src/
-│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, mux, find, key, serve, and control subcommands, font scan and event loop start
+│   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, mux, find, key, serve, and control subcommands, GPU thread, font scan, and event loop start
 │   │           ├── app/          # winit handler, windows, and tabs
 │   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action

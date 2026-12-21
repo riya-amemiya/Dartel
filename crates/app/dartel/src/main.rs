@@ -77,12 +77,19 @@ fn run() -> Result<(), Box<dyn Error>> {
     if let Some(locations) = &locations {
         crash::install(locations.state.with_file_name("crash.log"));
     }
+    let hardware = app::prepare().ok();
     let library = app::scan()?;
     let config = locations
         .as_ref()
         .map_or_default(|locations| dartel_config::active(&locations.state));
     let event_loop = EventLoop::<Signal>::with_user_event().build()?;
-    let mut app = App::new(event_loop.create_proxy(), config, locations, library);
+    let mut app = App::new(
+        event_loop.create_proxy(),
+        config,
+        locations,
+        library,
+        hardware,
+    );
     event_loop.run_app(&mut app)?;
     Ok(())
 }

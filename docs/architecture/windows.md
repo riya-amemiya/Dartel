@@ -38,7 +38,8 @@ flowchart TD
   finds the tab of a signal by its id across all windows. `Common` also holds
   the path of the open control socket for the shells of new tabs, the font
   size in use, which a `View` reads whenever it builds or rescales its
-  `Scene`, and a weak reference to the `Graphics` of the open windows.
+  `Scene`, a weak reference to the `Graphics` of the open windows, and the
+  handle of the `dartel-gpu` thread until the first window joins it.
 - `View::seen` is the time the window was created or last gained the focus,
   and `dartel open` without a known session picks the window where it is
   latest.
@@ -75,11 +76,13 @@ flowchart TD
   the banner, Enter calls `Session::close` for each tab, and Escape keeps the
   window. Otherwise every tab closes at once. A window whose last tab closed
   is removed, and the event loop exits after the last window.
-- All windows share one wgpu instance, adapter, and device. The first
-  `Gpu::new` opens them in a `Graphics` with the shader, the bind group
-  layout, the two atlas textures, and the `Atlas` that places glyphs in them,
-  and `View::new` keeps a weak reference to it in `Common`. A later window and
-  the settings window pass it to `Gpu::new`, which creates the surface of the
+- All windows share one wgpu instance, adapter, and device. The
+  `dartel-gpu` thread opens them in a `Hardware` with the shader, the bind
+  group layout, and the two atlas textures while the first window is
+  created, and the first `View::new` builds a `Graphics` from it with the
+  `Atlas` that places glyphs in the textures and keeps a weak reference to it
+  in `Common`. The first window, a later window, and the settings window pass
+  it to `Gpu::new`, which creates the surface of the
   window on the shared instance and keeps the shared `Graphics` when its
   adapter supports that surface, and opens a new one otherwise. `Graphics`
   builds one pipeline per surface format and hands it to every `Gpu` with
