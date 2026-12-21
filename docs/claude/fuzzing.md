@@ -33,6 +33,20 @@ cargo clippy --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings -W cli
   `fuzz/` depends on `libfuzzer-sys`.
 - ClusterFuzzLite GitHub Actions use `language: rust` and AddressSanitizer
   only. Do not add `undefined` or `memory` sanitizers.
+- The nightly of `gcr.io/oss-fuzz-base/base-builder-rust` was built on
+  2025-09-04, so a std API that a target reaches and that became stable later
+  fails the `PR (address)` build. `nightly-2025-09-05` carries the same
+  compiler, and this command shows every such error before a push:
+
+  ```sh
+  rustup toolchain install nightly-2025-09-05 --profile minimal
+  RUSTFLAGS="--cfg fuzzing -Zcrate-attr=feature(cold_path)" \
+    cargo +nightly-2025-09-05 check --manifest-path fuzz/Cargo.toml --bins --keep-going
+  ```
+
+  Enable the feature of each such API in `build.sh` with another
+  `-Zcrate-attr=feature(<name>)` in `RUSTFLAGS`, as it does for
+  `cold_path`, and leave the crates under `crates/` unchanged.
 - When a dependency of a target changes in the root `Cargo.lock`, copy the
   root `Cargo.lock` to `fuzz/Cargo.lock` and run
   `cargo metadata --format-version 1 --manifest-path fuzz/Cargo.toml` so that

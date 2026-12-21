@@ -160,7 +160,12 @@ repository of the project.
 `build.sh` runs under `bash -eu`. From `$SRC/dartel` it runs
 `cargo fuzz build -O --debug-assertions` and passes no `-Z` sanitizer flags,
 because cargo-fuzz takes the sanitizer and coverage flags from the
-environment of ClusterFuzzLite. It copies the binaries from
+environment of ClusterFuzzLite. Before the build it appends
+`-Zcrate-attr=feature(cold_path)` to `RUSTFLAGS`, because the nightly of the
+image was built on 2025-09-04 and still gates `std::hint::cold_path`, which
+`screen/write.rs` of `dartel-term` calls and the stable toolchain of the root
+workspace compiles. cargo-fuzz appends the `RUSTFLAGS` of the environment to
+its own flags, so every crate of a target builds with the gate. It copies the binaries from
 `fuzz/target/x86_64-unknown-linux-gnu/release`, or from
 `target/x86_64-unknown-linux-gnu/release` when the first directory is
 missing. The loop names each binary after the stem of a file in

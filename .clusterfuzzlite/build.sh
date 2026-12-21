@@ -2,6 +2,8 @@
 
 cd "$SRC/dartel"
 
+export RUSTFLAGS="${RUSTFLAGS:-} -Zcrate-attr=feature(cold_path)"
+
 cargo fuzz build -O --debug-assertions
 
 FUZZ_TARGET_OUTPUT_DIR="fuzz/target/x86_64-unknown-linux-gnu/release"
