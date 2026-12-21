@@ -51,6 +51,8 @@ impl Command {
                 b'P' if count != 0 => command.anchor = Anchor::Relative,
                 b'd' => command.delete = letter,
                 b'z' => command.depth = number,
+                b'S' => command.size = count,
+                b'O' => command.start = count,
                 _ => {}
             }
         }

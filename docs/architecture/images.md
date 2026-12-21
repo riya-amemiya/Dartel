@@ -110,6 +110,17 @@ flowchart TD
 - Replies to graphics commands and to `CSI 14 t` and `CSI 16 t` go through the
   reply buffer that other queries use. The window sets the cell size with
   `Term::set_cell_size`.
+- A transfer through a file (`t=f`) or a temporary file (`t=t`) carries the
+  absolute path of the file as its payload. `load` in `graphics/transmit.rs`
+  resolves symbolic links, refuses anything that is not a regular file and
+  anything under `/proc`, `/sys`, and `/dev` other than `/dev/shm` before it
+  opens the file, and reads `S` bytes from the offset `O`, or the rest of the
+  file, up to the bytes of one image of 4096 by 4096 pixels. Every failure of
+  such a transfer, decoding included, gets the one reply
+  `EBADF:Failed to read image file`, so a program cannot tell from the reply
+  which files exist. A temporary file is deleted after the read when its
+  resolved path lies under `/tmp`, `/dev/shm`, or the temporary directory of
+  the process and contains `tty-graphics-protocol`.
 - Relative placements, the indexed formats, feature queries, and transmission
-  through files or shared memory are refused, with an `EINVAL` reply when the
-  command names an image. Image payloads are decoded by `dartel-base64`.
+  through shared memory are refused, with an `EINVAL` reply when the command
+  names an image. Image payloads are decoded by `dartel-base64`.

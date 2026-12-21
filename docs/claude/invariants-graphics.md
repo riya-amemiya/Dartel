@@ -15,6 +15,15 @@
   `sixel_end` takes the slot only while it holds a Sixel image, because the
   parser calls `unhook` at the end of every DCS that reached passthrough,
   Sixel or not.
+- A kitty transfer through a file or a temporary file checks the resolved path
+  before `File::open`, because opening a pipe or a device can block the reader
+  thread or act on the device. Every failure of such a transfer, decoding
+  included, answers `EBADF:Failed to read image file`, since the path can come
+  from a program on the far side of ssh that must not learn which local files
+  exist. A temporary file is deleted only when its resolved path, not the path
+  in the payload, is in a temporary directory and holds
+  `tty-graphics-protocol`, so a link in a temporary directory never deletes a
+  file outside one or a file without that name.
 - A `Picture` holds premultiplied RGBA. Its serial number orders the pictures
   of one `Term` and repeats across tabs, so `Gpu` keys textures by the address
   of the `Arc<Picture>`. The pixels of a `Picture` never change. A frame change
