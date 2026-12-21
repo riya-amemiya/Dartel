@@ -151,7 +151,9 @@ it, so open the one whose work matches the change.
   the plus, `text.rs` the layout of the command palette and the lines that
   `wrap` breaks a notice into, `ligature.rs`
   the split of ligature runs and the swap of glyph quads, `emoji.rs` the
-  search for emoji sequences, `frame.rs` the scroll thumb, `popup.rs` the
+  search for emoji sequences, `frame.rs` the scroll thumb, `slots.rs` the
+  joining of the byte ranges a frame writes and the rows that a selection
+  covers, `popup.rs` the
   place of the context menu on each axis and its width in columns, and
   `mod.rs` the leftover height of the grid. `form.rs` of `dartel-render`
   unit-tests the lines that `wrap` breaks the messages of the settings window

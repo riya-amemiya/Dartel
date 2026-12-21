@@ -249,7 +249,8 @@ impl View {
         self.scene.flush(&mut self.gpu);
         self.window.pre_present_notify();
         if !self.gpu.draw(
-            self.scene.quads(),
+            self.scene.bytes(),
+            self.scene.writes(),
             self.scene.layers(),
             [
                 f64::from(clear.r) / 255.0,
