@@ -56,6 +56,16 @@ struct Textures {
     version: u64,
 }
 
+pub struct Hardware {
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    shader: wgpu::ShaderModule,
+    layout: wgpu::BindGroupLayout,
+    textures: Textures,
+}
+
 pub struct Graphics {
     instance: wgpu::Instance,
     adapter: wgpu::Adapter,
@@ -251,13 +261,22 @@ fn key(picture: &Arc<Picture>) -> usize {
     Arc::as_ptr(picture).addr()
 }
 
-impl Graphics {
-    fn open(window: Arc<Window>) -> Result<(Rc<Graphics>, wgpu::Surface<'static>), Box<dyn Error>> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let surface = instance.create_surface(window)?;
+fn instance() -> wgpu::Instance {
+    wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle())
+}
+
+impl Hardware {
+    pub fn open() -> Result<Hardware, Box<dyn Error>> {
+        Hardware::request(instance(), None)
+    }
+
+    fn request(
+        instance: wgpu::Instance,
+        surface: Option<&wgpu::Surface>,
+    ) -> Result<Hardware, Box<dyn Error>> {
         let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::LowPower,
-            compatible_surface: Some(&surface),
+            compatible_surface: surface,
             ..Default::default()
         }))?;
         let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
@@ -311,21 +330,41 @@ impl Graphics {
             colors: texture(&device, 1, 1, wgpu::TextureFormat::Rgba8Unorm, ATLAS_USAGE),
             version: 0,
         };
-        Ok((
-            Rc::new(Graphics {
-                instance,
-                adapter,
-                device,
-                queue,
-                shader,
-                layout,
-                pipelines: RefCell::new(Vec::new()),
-                textures: RefCell::new(textures),
-                atlas: Atlas::default(),
-                windows: Cell::new(0),
-            }),
-            surface,
-        ))
+        Ok(Hardware {
+            instance,
+            adapter,
+            device,
+            queue,
+            shader,
+            layout,
+            textures,
+        })
+    }
+}
+
+impl From<Hardware> for Graphics {
+    fn from(hardware: Hardware) -> Graphics {
+        Graphics {
+            instance: hardware.instance,
+            adapter: hardware.adapter,
+            device: hardware.device,
+            queue: hardware.queue,
+            shader: hardware.shader,
+            layout: hardware.layout,
+            pipelines: RefCell::new(Vec::new()),
+            textures: RefCell::new(hardware.textures),
+            atlas: Atlas::default(),
+            windows: Cell::new(0),
+        }
+    }
+}
+
+impl Graphics {
+    fn open(window: Arc<Window>) -> Result<(Rc<Graphics>, wgpu::Surface<'static>), Box<dyn Error>> {
+        let instance = instance();
+        let surface = instance.create_surface(window)?;
+        let hardware = Hardware::request(instance, Some(&surface))?;
+        Ok((Rc::new(Graphics::from(hardware)), surface))
     }
 
     #[must_use]

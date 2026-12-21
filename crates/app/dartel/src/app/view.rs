@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use dartel_config::{Config, Ligatures, Locations, Meta};
-use dartel_render::{Atlas, Gpu, Library, Scene};
+use dartel_render::{Atlas, Gpu, Graphics, Library, Scene};
 use dartel_term::Modes;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::Modifiers;
@@ -76,10 +76,11 @@ impl View {
         let window = Arc::new(event_loop.create_window(attributes(config.option_as_meta))?);
         window.set_ime_allowed(true);
         let scale = window.scale_factor();
-        let mut gpu = Gpu::new(
-            Arc::clone(&window),
-            common.graphics.borrow().upgrade().as_ref(),
-        )?;
+        let shared = common.graphics.borrow().upgrade().or_else(|| {
+            let hardware = common.hardware.take()?.join().ok()??;
+            Some(Rc::new(Graphics::from(hardware)))
+        });
+        let mut gpu = Gpu::new(Arc::clone(&window), shared.as_ref())?;
         common.graphics.replace(Rc::downgrade(gpu.graphics()));
         let scene = scene(
             gpu.graphics().atlas(),

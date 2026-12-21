@@ -82,6 +82,19 @@
   join returned, every later window takes a clone of it, and `View::apply`
   builds the `Scene` of a font setting change from `Scene::library`. A
   `Library` is an `Arc` of the `Database`, so a clone copies no face.
+- `Hardware::open` opens the wgpu instance, the adapter, the device, the
+  shader, the bind group layout, and the atlas textures without a window.
+  `main` starts it on the `dartel-gpu` thread before the font scan, and
+  `View::new` of the first window joins the thread through
+  `Common::hardware` after the window exists and builds the `Graphics` from
+  what it returned. `Gpu::new` keeps that `Graphics` only when its adapter
+  supports the surface of the window, and otherwise opens a new one that
+  asks for an adapter with that surface. `request_adapter` sorts the
+  adapters by their type and a surface only removes the ones that cannot
+  present to it, so the window gets the adapter that the request with the
+  surface picks either way. Keep this work off the UI thread between the
+  start of the process and the first window, and fall back to `Gpu::new`
+  without a `Graphics` when the thread failed or panicked.
 - `Database::load` leases helpers of `hc_internal::par` before it reads the
   directories, sends each font file that the walk finds to them through a
   channel with its position in the walk, and parses what is left on its own
