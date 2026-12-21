@@ -160,7 +160,8 @@ flowchart TD
   press on a tab `View::grip` is `None`, and a pointer move checks only that.
 - The tab bar is drawn while two or more tabs are open. It takes one cell
   height plus the padding at the top of the window, so opening the second tab
-  and closing it resize every session.
+  and closing it resize the active session and leave the others to
+  `View::fit` when they are shown.
 - `Scene::controls` gives the width of the new tab button and of the close
   area of a tab, both the height of the bar, and the button never takes more
   than half of the window. The button takes the right end of the bar, and the
@@ -186,8 +187,16 @@ flowchart TD
   leftover. `Scene::top` adds the lift, and every vertical position of the
   grid, the overlays, and `Scene::cell_at` goes through `Scene::top`. A change
   of the lift marks the scene stale.
-- Every session is resized with the window, so a background tab has the right
-  size when it becomes active.
+- Only the session of the active tab is resized with the window. A
+  background tab keeps the size in `Tab::fit` until `View::select` shows it,
+  and `View::fit` then resizes its `Term` and its PTY once to the size of the
+  window at that moment, so dragging the edge of a window with many tabs
+  reflows one grid per frame and sends no `SIGWINCH` to the shells that are
+  not shown.
+- `WindowEvent::Resized` only keeps the new size in `View::resized`, and the
+  next frame applies the last kept size through `View::reshape` before it
+  draws, so the many sizes of one drag between two frames resize the surface
+  and the grid once.
 - Closing a tab calls `Session::close`. The shell is reaped at once when it has
   exited. Otherwise `Pty::kill_job` sends `SIGKILL` to the foreground process
   group of the terminal when that group is not the shell, the process group
