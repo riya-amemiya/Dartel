@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use dartel_font::{Fonts, Library, Ligature, Metrics, Typeface};
 use dartel_term::{Attrs, Picture, Progress, Rgb, SELECTION, Selection, Span};
+use hc_internal::walker::glob::FnvMap;
 
 use crate::atlas::Atlas;
 use crate::gpu::{Layer, Quad};
@@ -144,7 +145,7 @@ struct Seen {
 pub struct Scene {
     fonts: Fonts,
     ascii: [[Option<Glyph>; 128]; 4],
-    glyphs: HashMap<(char, usize), Glyph>,
+    glyphs: FnvMap<(char, usize), Glyph>,
     shaped: HashMap<(u16, usize), Glyph>,
     joins: Vec<Ligature>,
     chains: Vec<Range<usize>>,
@@ -207,7 +208,7 @@ impl Scene {
                 ligatures,
             )?,
             ascii: [[None; 128]; 4],
-            glyphs: HashMap::new(),
+            glyphs: HashMap::default(),
             shaped: HashMap::new(),
             joins: Vec::new(),
             chains: Vec::new(),
