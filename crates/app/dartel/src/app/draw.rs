@@ -246,7 +246,7 @@ impl View {
                 PhysicalSize::new(self.scene.metrics().width, self.scene.metrics().height),
             );
         }
-        self.scene.flush(&self.gpu);
+        self.scene.flush(&mut self.gpu);
         self.window.pre_present_notify();
         if !self.gpu.draw(
             self.scene.quads(),
