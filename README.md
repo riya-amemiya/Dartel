@@ -43,7 +43,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - The kitty keyboard protocol
 - The left, the right, both, or neither Option key as Meta on macOS
 - Secure Keyboard Entry on macOS, which keeps other programs from reading the keys typed into Dartel
-- Shell integration through OSC 133 and OSC 7, with completion of the `dartel` subcommands, their options, and the ids of the open tabs in zsh, bash, and fish
+- Shell integration through OSC 133 and OSC 7, with a click on the command line that moves the cursor there, and completion of the `dartel` subcommands, their options, and the ids of the open tabs in zsh, bash, and fish
 - `dartel` subcommands that list, read, type into, open, and wait on tabs through a Unix socket, for agents and scripts, off by default
 - A button in the settings window that writes a Claude Code skill on the `dartel` subcommands to `~/.claude/skills/dartel/SKILL.md`
 - Links from OSC 8, and URLs and file paths that open with a click

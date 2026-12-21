@@ -19,6 +19,12 @@ pub struct Span {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptClick {
+    Arrows(isize),
+    Report(Point),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Selection {
     Stream(Span),
     Block(Span),
