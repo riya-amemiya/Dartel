@@ -1,8 +1,9 @@
 use std::str;
 use std::time::Duration;
 
+use hc_internal::json::{Value, parse};
+
 use crate::Error;
-use crate::json::{Value, parse};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -25,11 +26,16 @@ pub struct Recording {
     pub events: Vec<Event>,
 }
 
-fn count(value: Option<&Value>) -> Option<u16> {
+fn number(value: Option<&Value>) -> Option<f64> {
     match value {
-        Some(&Value::Number(number))
-            if number.fract() == 0.0 && (0.0..=f64::from(u16::MAX)).contains(&number) =>
-        {
+        Some(Value::Number(number)) => Some(number.as_f64()),
+        _ => None,
+    }
+}
+
+fn count(value: Option<&Value>) -> Option<u16> {
+    match number(value) {
+        Some(number) if number.fract() == 0.0 && (0.0..=f64::from(u16::MAX)).contains(&number) => {
             Some(number as u16)
         }
         _ => None,
@@ -40,17 +46,11 @@ fn header(value: Value) -> Result<(u16, u16), &'static str> {
     let Value::Object(entries) = value else {
         return Err("the header is not an object");
     };
-    let field = |name: &str| {
-        entries
-            .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value)
-    };
-    if field("version") != Some(&Value::Number(2.0)) {
+    if number(entries.get("version")) != Some(2.0) {
         return Err("the header does not name version 2");
     }
-    let width = count(field("width")).ok_or("the width is not a number of columns")?;
-    let height = count(field("height")).ok_or("the height is not a number of lines")?;
+    let width = count(entries.get("width")).ok_or("the width is not a number of columns")?;
+    let height = count(entries.get("height")).ok_or("the height is not a number of lines")?;
     Ok((width, height))
 }
 
@@ -74,8 +74,8 @@ fn event(value: Value, previous: Duration) -> Result<(Duration, Option<Event>), 
     let Value::Number(seconds) = time else {
         return Err("the time is not a number of seconds");
     };
-    let time =
-        Duration::try_from_secs_f64(seconds).map_err(|_| "the time is not a number of seconds")?;
+    let time = Duration::try_from_secs_f64(seconds.as_f64())
+        .map_err(|_| "the time is not a number of seconds")?;
     if time < previous {
         return Err("the time is earlier than the time of the line before");
     }
@@ -112,7 +112,7 @@ pub fn read(bytes: &[u8]) -> Result<Recording, Error> {
             reason,
         };
         let text = str::from_utf8(line).map_err(|_| damaged("the line is not UTF-8"))?;
-        let value = parse(text).ok_or_else(|| damaged("the line is not valid JSON"))?;
+        let value = parse(text).map_err(|_| damaged("the line is not valid JSON"))?;
         if index == 0 {
             (recording.width, recording.height) = header(value).map_err(damaged)?;
         } else {

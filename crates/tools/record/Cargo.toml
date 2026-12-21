@@ -8,6 +8,7 @@ publish = false
 [target.'cfg(unix)'.dependencies]
 dartel-pty.workspace = true
 dartel-tty.workspace = true
+hc-internal.workspace = true
 rustix.workspace = true
 
 [lints]
