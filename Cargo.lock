@@ -353,16 +353,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "dartel-base64"
-version = "1.1.0"
-
-[[package]]
 name = "dartel-clipboard"
 version = "1.1.0"
 dependencies = [
- "dartel-base64",
  "dartel-tty",
  "dartel-vt",
+ "hc-internal",
  "rustix 1.1.6",
 ]
 
@@ -421,13 +417,13 @@ dependencies = [
 name = "dartel-icat"
 version = "1.1.0"
 dependencies = [
- "dartel-base64",
  "dartel-gif",
  "dartel-image",
  "dartel-jpeg",
  "dartel-png",
  "dartel-pty",
  "dartel-webp",
+ "hc-internal",
  "rustix 1.1.6",
 ]
 
@@ -450,12 +446,12 @@ version = "1.1.0"
 name = "dartel-mux"
 version = "1.1.0"
 dependencies = [
- "dartel-base64",
  "dartel-pty",
  "dartel-term",
  "dartel-tty",
  "dartel-vt",
  "dartel-width",
+ "hc-internal",
  "rustix 1.1.6",
 ]
 
@@ -495,7 +491,6 @@ dependencies = [
 name = "dartel-remote"
 version = "1.1.0"
 dependencies = [
- "dartel-base64",
  "dartel-pty",
  "dartel-term",
  "dartel-vt",
@@ -542,7 +537,6 @@ dependencies = [
 name = "dartel-term"
 version = "1.1.0"
 dependencies = [
- "dartel-base64",
  "dartel-color",
  "dartel-gif",
  "dartel-image",
@@ -832,21 +826,27 @@ dependencies = [
 
 [[package]]
 name = "hc-args"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c5f0e7829ae65e955039fd61296f3054d71a1b98d4a7a42f1d5bc05cc34a4500"
+checksum = "08c05ef67534a233910669a16e0c99143ca930cbff4ff81e3b4f4c86c280bda8"
+
+[[package]]
+name = "hc-base64"
+version = "2.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3dfbfe70ec7b8714be77fd3eddb025f05a14f52f8e87bbfc4df90b07c8134102"
 
 [[package]]
 name = "hc-charset"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e7bcb4f931c47a30ee32ccbccc052489c0f1937010768c4551cad62d43da38a"
+checksum = "7093e9e8ef4cbf541a50ccc0b815cdb0b50fda040c8ffa822536baaadb0d676a"
 
 [[package]]
 name = "hc-find"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e6ac69344b9cfd763f9d80b71b3396639e0adf2d646f36bacf00964fc01a71c5"
+checksum = "244c75156a0073e75850c1d79766bc59a36ce07ea2213b832e6a45c60a3213d1"
 dependencies = [
  "hc-args",
  "hc-fs",
@@ -858,9 +858,9 @@ dependencies = [
 
 [[package]]
 name = "hc-fs"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dedfaf025f6e6b86cacc4ae1b9908bcdd4aa4dece6efca7c7425b9728add2af4"
+checksum = "6e47067adb5a4ba2e17b819a14d6761f140e84da43f0e2aef893c1b95e5edf2e"
 dependencies = [
  "hc-memchr",
  "hc-re",
@@ -869,9 +869,9 @@ dependencies = [
 
 [[package]]
 name = "hc-gnu"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc526cab5e39f02eaa17fc32c6ebb836eb7afcf7f497a24887c730257cf4d144"
+checksum = "f2f696cd2ce471a3c737e8a6b7d9c5387bdc008208dc280142d1c07ac621ce61"
 dependencies = [
  "hc-memchr",
  "hc-re",
@@ -879,9 +879,9 @@ dependencies = [
 
 [[package]]
 name = "hc-grep"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a29aeba8788601599a4b74a3f5598e9b2c4f875879cc91eb85742ac762d38abf"
+checksum = "c51e718c2ea9e8fbeeef64bc6f0f4987ecae3af4fa6190b4ee1531e0ac47c3eb"
 dependencies = [
  "hc-json",
  "hc-memchr",
@@ -892,17 +892,18 @@ dependencies = [
 
 [[package]]
 name = "hc-inflate"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02031843d04a28417a5f9a6f5ac5fbf8f4c6635cd5f93b9887e3ad1ebe22ca0c"
+checksum = "d7e5dc5c14085db694f215dfa8f27358cb043c9770fecbf40ea1b61caee63972"
 
 [[package]]
 name = "hc-internal"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f4465f0700dd8e2fe4288b3bbad957892b9abfa9828838b6b6a883439f267547"
+checksum = "a60e0bf83beb481c4fda4b9652190110e1de5d3cd693e2f7d4d275645840bb51"
 dependencies = [
  "hc-args",
+ "hc-base64",
  "hc-charset",
  "hc-find",
  "hc-fs",
@@ -922,33 +923,33 @@ dependencies = [
 
 [[package]]
 name = "hc-json"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1056f05ecbc665b4abfa5884aa585961c283c51691c8718241af2b96ee6736d0"
+checksum = "a9d6a6a36a24fef7339211c748d0223b2c9bd98b484e7aa5818c2fec412750f4"
 
 [[package]]
 name = "hc-memchr"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "81cddc83c1fa5b363a85ae4557f6002dbcb7dd5ca78b121a7236aa15cceb74f4"
+checksum = "4280feaf2c370146ab103784081bb80d931d1e1e28245920c99c95b566458373"
 
 [[package]]
 name = "hc-noise"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fdf9ac6fd08eee97bb0ac51317a7feaeae0fbb82de0a9e5ab2006b06616915d1"
+checksum = "48fe1ec3cadaaa47e5be386011cbfacebda10858798046b52248a9994c72e270"
 
 [[package]]
 name = "hc-par"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1baa81778d80a9631fc1567d0ab9248fe423d6884ec02b2efe19d72b415a84fc"
+checksum = "ee2a13c89f915120ede6c01777d8a72025c166e538d0f0d6d127cb08b7053da5"
 
 [[package]]
 name = "hc-pcre"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "252cb8396a03ad0b5f30a141d0d4f63e4736edc9cce19caf9b2b27f7592e915f"
+checksum = "d37d41f39e38792bae86cf509463b2bf21753556282bb6c36fed34a01699e369"
 dependencies = [
  "hc-memchr",
  "hc-re",
@@ -957,9 +958,9 @@ dependencies = [
 
 [[package]]
 name = "hc-re"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2e7f34472d9ac8c0fce16d879f07d7544519cfc12ba15674cfa90dce3858ef36"
+checksum = "d57a0366715df52192315192af5e4e4d145263f079ee4ed30a60126211e8ccdf"
 dependencies = [
  "hc-memchr",
  "hc-ucd",
@@ -967,24 +968,24 @@ dependencies = [
 
 [[package]]
 name = "hc-ucd"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "73b408796197ba63314311ba0384fc5a49afc6a9f1ba37f77f2e8d7c1b3566a3"
+checksum = "352c7a83e35f48f36dadcef84a53b33f74d35e4a92c08d5d8f380c5055594651"
 
 [[package]]
 name = "hc-url"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4ed46c192240b7e78f7ed29913e2dd970e03a6ae8a05617b35889c58590c4a3"
+checksum = "00c0bb4bcadd0958ffe7471655e42ac09c9be740cc845eab7342a01fc92f10e4"
 dependencies = [
  "hc-ucd",
 ]
 
 [[package]]
 name = "hc-walker"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d723b38fb9b7209a4e7c2b4eebb411b84d31399fe409be7b3313c76da98138ee"
+checksum = "7db1467f460f8d882764a12f898cbe96e247aa6b9e11b379ac1ba3d521ad32e4"
 dependencies = [
  "hc-memchr",
  "hc-re",

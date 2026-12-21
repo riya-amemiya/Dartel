@@ -121,7 +121,7 @@ fn encode(bytes: &[u8]) -> Vec<u8> {
 
 fn clipboard(text: &str) -> Vec<u8> {
     let mut out = b"\x1b]52;c;".to_vec();
-    out.extend(dartel_base64::encode(text.as_bytes()));
+    out.extend(hc_internal::base64::encode(text.as_bytes()));
     out.push(BELL);
     out
 }

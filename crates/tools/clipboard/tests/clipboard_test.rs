@@ -244,7 +244,12 @@ fn reply_that_is_not_utf8_is_kept_as_it_is() {
 #[test]
 fn reply_of_more_than_one_read_buffer_is_decoded() {
     let text = vec![b'z'; 100_000];
-    let reply = [b"\x1b]52;c;", &dartel_base64::encode(&text)[..], b"\x07"].concat();
+    let reply = [
+        b"\x1b]52;c;",
+        &hc_internal::base64::encode(&text)[..],
+        b"\x07",
+    ]
+    .concat();
     assert_eq!(data(&[&reply[..5000], &reply[5000..]]), text);
 }
 

@@ -135,4 +135,4 @@ flowchart TD
   the process and contains `tty-graphics-protocol`.
 - Relative placements, the indexed formats, feature queries, and transmission
   through shared memory are refused, with an `EINVAL` reply when the command
-  names an image. Image payloads are decoded by `dartel-base64`.
+  names an image. Image payloads are decoded by `hc_internal::base64`.

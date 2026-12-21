@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use dartel_base64 as base64;
 use dartel_image::Image;
 use dartel_sixel as sixel;
+use hc_internal::base64;
 
 use super::place::Prepared;
 use super::{Arguments, Command, frames, inline, place, transmit};
@@ -17,7 +17,7 @@ pub(super) enum Payload {
 impl Payload {
     fn bytes(self) -> Option<Vec<u8>> {
         match self {
-            Payload::Text(text) => base64::decode(&text),
+            Payload::Text(text) => base64::decode(&text).ok(),
             Payload::Bytes(bytes) => bytes,
         }
     }

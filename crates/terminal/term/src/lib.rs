@@ -90,7 +90,7 @@ impl ClipboardQuery {
         };
         [
             b"\x1b]52;c;".as_slice(),
-            dartel_base64::encode(text.as_bytes()).as_slice(),
+            hc_internal::base64::encode(text.as_bytes()).as_slice(),
             terminator,
         ]
         .concat()

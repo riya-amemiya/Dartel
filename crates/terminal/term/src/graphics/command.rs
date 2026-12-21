@@ -1,6 +1,6 @@
 use std::io::Write;
 
-use dartel_base64 as base64;
+use hc_internal::base64;
 
 use super::decode::{Job, Payload};
 use super::{Anchor, Command, MAX_UPLOAD};
@@ -76,10 +76,12 @@ impl Term {
         if let Some((first, buffer)) = self.graphics.upload.take()
             && command.action != b'd'
         {
-            let buffer = buffer.zip(base64::decode(data)).map(|(mut buffer, bytes)| {
-                append(&mut buffer, &bytes, MAX_UPLOAD);
-                buffer
-            });
+            let buffer = buffer
+                .zip(base64::decode(data).ok())
+                .map(|(mut buffer, bytes)| {
+                    append(&mut buffer, &bytes, MAX_UPLOAD);
+                    buffer
+                });
             if command.more {
                 self.graphics.upload = Some((first, buffer));
             } else {
@@ -103,7 +105,7 @@ impl Term {
         }
         match command.action {
             b't' | b'T' | b'q' | b'f' if command.more => {
-                self.graphics.upload = Some((command, base64::decode(data)));
+                self.graphics.upload = Some((command, base64::decode(data).ok()));
             }
             b't' | b'T' | b'q' | b'f' => self.receive(&command, Payload::Text(data.to_vec())),
             b'p' => self.put(&command),
