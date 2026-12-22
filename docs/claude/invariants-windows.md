@@ -88,8 +88,13 @@
   cursor or a window without the focus draws no frame for the cursor. A blink
   marks no damage and rebuilds no line, because the cursor is an overlay over
   the cached lines of `Scene`.
+- A tab opened with `Place::Background` never runs `View::select`,
+  `View::leave`, or, while the size of the grid stays the same,
+  `View::arrange`, so the keys, the selection, the search, and the IME text of
+  the user stay in the active tab. Code after `View::open` finds the new tab
+  by the index it returns, never through `View::active`.
 - `View::labels`, `View::states`, and `View::progress` hold one entry per
-  tab, `View::arrange` rebuilds them after a tab opens or closes, and
+  tab, `View::enumerate` rebuilds them after a tab opens or closes, and
   `View::shift` rotates them with `View::tabs` when a tab moves, because
   `View::wake` indexes them by the position of the tab.
 - `View::grip` is set by a left press on a tab and cleared by the release of
@@ -119,7 +124,7 @@
   action that a click or a key starts reaches `App` in the same event.
 - `View::hover` changes only through `View::skim` and `View::grab`, and a
   frame is requested only when it changes, so a pointer move inside one part
-  of the bar draws nothing. `View::arrange` runs `View::skim`, because a tab
+  of the bar draws nothing. `View::enumerate` runs `View::skim`, because a tab
   that opens or closes moves the parts under a still pointer.
 - `View::aim` takes the pointing hand over the close area and the new tab
   button from `View::hover`, and `View::redraw` runs `View::aim` after every

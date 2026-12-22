@@ -137,8 +137,8 @@ impl App {
             .near(connecting.near)
             .map(|index| &mut self.views[index])?;
         view.connect(target)
-            .map_err(|error| format!("a tab could not be opened: {error}"))?;
-        Ok(view.session().id())
+            .map(|index| view.tabs[index].session.id())
+            .map_err(|error| format!("a tab could not be opened: {error}"))
     }
 
     fn open_tab(&mut self, opening: Opening) -> Result<u64, String> {
@@ -146,9 +146,15 @@ impl App {
             .near(opening.near)
             .map(|index| &mut self.views[index])?;
         let directory = opening.directory.or_else(|| view.directory());
-        view.open(directory, Place::Beside)
+        let place = if opening.background {
+            Place::Background
+        } else {
+            Place::Beside
+        };
+        let index = view
+            .open(directory, place)
             .map_err(|error| format!("a tab could not be opened: {error}"))?;
-        let session = view.session();
+        let session = &view.tabs[index].session;
         if !opening.input.is_empty() {
             session.handle().send(opening.input);
         }
