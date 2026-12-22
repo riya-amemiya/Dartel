@@ -1,3 +1,4 @@
+use std::iter;
 use std::path::Path;
 use std::time::Instant;
 
@@ -5,7 +6,7 @@ use dartel_term::Modes;
 use winit::event::{ElementState, Ime, KeyEvent};
 
 use super::{Ask, BLINK, Mode, View};
-use crate::clipboard;
+use crate::clipboard::{Done, Job};
 use crate::input;
 use crate::session::Session;
 
@@ -19,72 +20,103 @@ fn unsafe_lines(text: &str) -> Option<usize> {
         })
 }
 
-pub(super) fn send_text(session: &Session, text: &str) {
-    session.send(
-        if session.term().modes().contains(Modes::BRACKETED_PASTE) {
-            format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', ""))
-        } else {
-            text.replace("\r\n", "\r").replace('\n', "\r")
-        }
-        .into_bytes(),
-    );
+fn typed(session: &Session, text: &str) -> Vec<u8> {
+    if session.term().modes().contains(Modes::BRACKETED_PASTE) {
+        format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', ""))
+    } else {
+        text.replace("\r\n", "\r").replace('\n', "\r")
+    }
+    .into_bytes()
 }
 
 impl View {
     pub(super) fn paste(&mut self) {
-        if let Some(text) = clipboard::read() {
-            self.paste_text(&text);
-        }
+        self.fetch(Job::Read);
     }
 
     #[cfg(not(target_os = "macos"))]
     pub(super) fn paste_primary(&mut self) {
-        if let Some(text) = clipboard::read_primary() {
-            self.paste_text(&text);
-        }
+        self.fetch(Job::ReadPrimary);
     }
 
-    fn paste_text(&mut self, text: &str) {
+    fn fetch(&mut self, job: fn(Instant, Done) -> Job) {
         if matches!(self.ask, Some(Ask::Paste { .. })) {
             return;
         }
-        if self.palette.is_none()
-            && self.ask.is_none()
-            && let Some(Mode::Search(search)) = &mut self.tabs[self.active].mode
-        {
-            search
-                .query
-                .extend(text.chars().filter(|character| !character.is_control()));
-            self.find();
-        } else if self.config.paste.confirm
-            && let Some(lines) = unsafe_lines(text)
-            && !self
-                .session()
-                .term()
-                .modes()
-                .contains(Modes::BRACKETED_PASTE)
-        {
-            self.confirm(Ask::Paste {
-                id: self.session().id(),
-                text: text.to_owned(),
-                lines,
-            });
-        } else {
-            self.pour(self.active, text);
+        let Some(paste) = self.common.read(&self.proxy, job) else {
+            return;
+        };
+        let tab = &mut self.tabs[self.active];
+        match &mut tab.mode {
+            Some(Mode::Search(search)) if self.palette.is_none() && self.ask.is_none() => {
+                search.wait(paste);
+            }
+            _ => tab.session.wait(paste),
         }
     }
 
-    pub(super) fn pour(&mut self, index: usize, text: &str) {
+    pub(super) fn waiting(&self, paste: u64) -> Option<usize> {
+        self.tabs.iter().position(|tab| {
+            tab.session.waits(paste)
+                || matches!(&tab.mode, Some(Mode::Search(search)) if search.waits(paste))
+        })
+    }
+
+    pub(super) fn pasted(&mut self, index: usize, paste: u64, text: Option<String>) {
+        let tab = &mut self.tabs[index];
+        let Some(held) = tab.session.arrive(paste) else {
+            if let Some(Mode::Search(search)) = &mut tab.mode {
+                search.fill(paste, &text.unwrap_or_default());
+                if index == self.active {
+                    self.find();
+                }
+            }
+            return;
+        };
+        let session = &tab.session;
+        let asked = match &mut self.ask {
+            Some(Ask::Paste { id, after, .. }) if *id == session.id() => {
+                after.extend(held);
+                return;
+            }
+            ask => matches!(ask, Some(Ask::Paste { .. })),
+        };
+        let Some(text) = text else {
+            return session.pass(held);
+        };
+        let lines = unsafe_lines(&text).filter(|_| {
+            self.config.paste.confirm && !session.term().modes().contains(Modes::BRACKETED_PASTE)
+        });
+        match lines {
+            None => self.pour(index, &text, held),
+            Some(_) if asked => session.pass(held),
+            Some(lines) => {
+                let id = session.id();
+                if index != self.active {
+                    self.leave();
+                    self.select(index);
+                }
+                self.confirm(Ask::Paste {
+                    id,
+                    text,
+                    lines,
+                    after: held,
+                });
+            }
+        }
+    }
+
+    pub(super) fn pour(&mut self, index: usize, text: &str, after: Vec<Vec<u8>>) {
         self.settle_tab(index);
         let session = &self.tabs[index].session;
         self.echo = Some(session.id());
         session.term().reset_display();
-        send_text(session, text);
+        session.pass(iter::once(typed(session, text)).chain(after));
         self.window.request_redraw();
     }
 
     pub(super) fn type_text(&self, text: &str) {
-        send_text(self.session(), text);
+        self.session().send(typed(self.session(), text));
     }
 
     pub(super) fn key(&mut self, event: &KeyEvent) {

@@ -17,8 +17,6 @@ use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::ModifiersState;
 use winit::window::{CursorIcon, Window, WindowId};
 
-#[cfg(target_os = "macos")]
-use crate::clipboard;
 use crate::words::words;
 use ui::{Board, Input};
 
@@ -40,6 +38,11 @@ struct Model {
     warnings: Vec<Warning>,
     home: Option<PathBuf>,
     exported: Option<Result<PathBuf, String>>,
+}
+
+pub enum Request {
+    Adopt(Box<Config>),
+    Paste,
 }
 
 pub struct Settings {
@@ -183,28 +186,39 @@ impl Settings {
         self.window.request_redraw();
     }
 
-    #[cfg(target_os = "macos")]
-    pub fn paste(&mut self) {
-        if let Some(text) = clipboard::read() {
-            self.input.push(ui::Event::Paste(text));
-            self.window.request_redraw();
-        }
+    pub fn wait(&mut self, paste: u64) {
+        self.input.wait(paste);
+    }
+
+    pub fn waits(&self, paste: u64) -> bool {
+        self.input.waits(paste)
+    }
+
+    pub fn fill(&mut self, paste: u64, text: Option<String>) {
+        self.input.fill(paste, text);
+        self.window.request_redraw();
     }
 
     #[cfg(target_os = "macos")]
     pub fn copy(&mut self) {
-        self.input.push(ui::Event::Copy);
+        self.input.copy();
         self.window.request_redraw();
     }
 
-    pub fn event(&mut self, event: &WindowEvent) -> Option<Config> {
+    pub fn event(&mut self, event: &WindowEvent) -> Option<Request> {
         match event {
-            WindowEvent::RedrawRequested => return self.redraw(),
+            WindowEvent::RedrawRequested => {
+                return self.redraw().map(Box::new).map(Request::Adopt);
+            }
             WindowEvent::Resized(size) => self.form.resize(size.width, size.height),
             #[cfg(target_os = "macos")]
             WindowEvent::Focused(focused) => self.focused = *focused,
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
-            WindowEvent::KeyboardInput { event, .. } => self.input.key(event, self.modifiers),
+            WindowEvent::KeyboardInput { event, .. } => {
+                if self.input.key(event, self.modifiers) {
+                    return Some(Request::Paste);
+                }
+            }
             WindowEvent::Ime(ime) => self.input.ime(ime),
             WindowEvent::CursorMoved { position, .. } => self
                 .input
@@ -230,7 +244,7 @@ impl Settings {
         let scale = self.window.scale_factor() as f32;
         let inner = self.window.inner_size();
         let size = [inner.width as f32, inner.height as f32];
-        let input = std::mem::take(&mut self.input);
+        let input = self.input.batch();
         let model = &mut self.model;
         ui::run(
             &mut self.form,
@@ -243,13 +257,12 @@ impl Settings {
                 model.ui(ui);
             },
         );
-        self.input = input.rest();
         if self.board.unsettled() {
             self.form.discard();
             ui::run(
                 &mut self.form,
                 &mut self.board,
-                &self.input,
+                &self.input.batch(),
                 theme,
                 scale,
                 size,
@@ -263,6 +276,7 @@ impl Settings {
             .form
             .present([theme.panel.r, theme.panel.g, theme.panel.b])
             || unsettled
+            || self.input.ready()
         {
             self.window.request_redraw();
         }
