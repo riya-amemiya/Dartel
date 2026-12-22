@@ -22,11 +22,25 @@ pub enum Direction {
     Down,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub border: u16,
+    pub cols: u16,
+    pub lines: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Share {
+    part: u16,
+    whole: u16,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Layout {
     Pane(u32),
     Split {
         side: Side,
+        share: Share,
         first: Box<Layout>,
         second: Box<Layout>,
     },
@@ -36,53 +50,95 @@ pub enum Layout {
 pub struct Arrangement {
     pub panes: Vec<(u32, Rect)>,
     pub borders: Vec<(Side, Rect)>,
+    pub gap: u16,
+}
+
+impl Side {
+    fn across(self) -> Side {
+        match self {
+            Side::Right => Side::Below,
+            Side::Below => Side::Right,
+        }
+    }
+}
+
+impl Limits {
+    fn least(self, side: Side) -> u16 {
+        match side {
+            Side::Right => self.cols,
+            Side::Below => self.lines,
+        }
+    }
+}
+
+impl Default for Share {
+    fn default() -> Share {
+        Share { part: 1, whole: 2 }
+    }
+}
+
+impl Share {
+    fn of(self, space: u16) -> u16 {
+        (u32::from(space) * u32::from(self.part) / u32::from(self.whole)) as u16
+    }
 }
 
 impl Rect {
     #[must_use]
-    pub fn fits(self, side: Side) -> bool {
+    pub fn fits(self, side: Side, limits: Limits) -> bool {
+        let least = limits.least(side);
+        self.span(side).1 >= least.saturating_add(limits.border).saturating_add(least)
+    }
+
+    #[must_use]
+    pub fn holds(self, x: u16, y: u16) -> bool {
+        x.checked_sub(self.x).is_some_and(|x| x < self.cols)
+            && y.checked_sub(self.y).is_some_and(|y| y < self.lines)
+    }
+
+    fn span(self, side: Side) -> (u16, u16) {
         match side {
-            Side::Right => self.cols >= 5,
-            Side::Below => self.lines >= 3,
+            Side::Right => (self.x, self.cols),
+            Side::Below => (self.y, self.lines),
         }
     }
 
-    fn halves(self, side: Side) -> (Rect, Rect, Rect) {
+    fn part(self, side: Side, offset: u16, length: u16) -> Rect {
         match side {
-            Side::Right => {
-                let cols = self.cols.saturating_sub(1) / 2;
-                (
-                    Rect { cols, ..self },
-                    Rect {
-                        x: self.x.saturating_add(cols),
-                        cols: self.cols.min(1),
-                        ..self
-                    },
-                    Rect {
-                        x: self.x.saturating_add(cols).saturating_add(1),
-                        cols: self.cols.saturating_sub(cols).saturating_sub(1),
-                        ..self
-                    },
-                )
-            }
-            Side::Below => {
-                let lines = self.lines.saturating_sub(1) / 2;
-                (
-                    Rect { lines, ..self },
-                    Rect {
-                        y: self.y.saturating_add(lines),
-                        lines: self.lines.min(1),
-                        ..self
-                    },
-                    Rect {
-                        y: self.y.saturating_add(lines).saturating_add(1),
-                        lines: self.lines.saturating_sub(lines).saturating_sub(1),
-                        ..self
-                    },
-                )
-            }
+            Side::Right => Rect {
+                x: self.x.saturating_add(offset),
+                cols: length,
+                ..self
+            },
+            Side::Below => Rect {
+                y: self.y.saturating_add(offset),
+                lines: length,
+                ..self
+            },
         }
     }
+}
+
+fn divide(
+    side: Side,
+    share: Share,
+    first: &Layout,
+    second: &Layout,
+    area: Rect,
+    limits: Limits,
+) -> (Rect, Rect, Rect) {
+    let length = area.span(side).1;
+    let space = length.saturating_sub(limits.border);
+    let least = first.need(side, limits);
+    let part = space
+        .checked_sub(second.need(side, limits))
+        .filter(|most| *most >= least)
+        .map_or(share.of(space), |most| share.of(space).clamp(least, most));
+    (
+        area.part(side, 0, part),
+        area.part(side, part, length.min(limits.border)),
+        area.part(side, part.saturating_add(limits.border), space - part),
+    )
 }
 
 impl Layout {
@@ -116,6 +172,7 @@ impl Layout {
             Layout::Pane(id) if *id == pane => {
                 *self = Layout::Split {
                     side,
+                    share: Share::default(),
                     first: Box::new(Layout::Pane(pane)),
                     second: Box::new(Layout::Pane(new)),
                 };
@@ -144,54 +201,139 @@ impl Layout {
     }
 
     #[must_use]
-    pub fn arrange(&self, area: Rect) -> Arrangement {
-        let mut arrangement = Arrangement::default();
-        self.place(area, &mut arrangement);
+    pub fn arrange(&self, area: Rect, limits: Limits) -> Arrangement {
+        let mut arrangement = Arrangement {
+            gap: limits.border,
+            ..Arrangement::default()
+        };
+        self.place(area, limits, &mut arrangement);
         arrangement
     }
 
-    fn place(&self, area: Rect, arrangement: &mut Arrangement) {
+    fn place(&self, area: Rect, limits: Limits, arrangement: &mut Arrangement) {
         match self {
             Layout::Pane(pane) => arrangement.panes.push((*pane, area)),
             Layout::Split {
                 side,
+                share,
                 first,
                 second,
             } => {
-                let (one, border, two) = area.halves(*side);
-                first.place(one, arrangement);
+                let (one, border, two) = divide(*side, *share, first, second, area, limits);
+                first.place(one, limits, arrangement);
                 arrangement.borders.push((*side, border));
-                second.place(two, arrangement);
+                second.place(two, limits, arrangement);
+            }
+        }
+    }
+
+    pub fn shift(&mut self, border: usize, to: u16, area: Rect, limits: Limits) -> bool {
+        let Layout::Split {
+            side,
+            share,
+            first,
+            second,
+        } = self
+        else {
+            return false;
+        };
+        let old = divide(*side, *share, first, second, area, limits);
+        let before = first.borders();
+        if border < before {
+            return first.shift(border, to, old.0, limits);
+        }
+        if border > before {
+            return second.shift(border - before - 1, to, old.2, limits);
+        }
+        let (start, length) = area.span(*side);
+        let whole = length.saturating_sub(limits.border);
+        let least = first.need(*side, limits);
+        let Some(most) = whole
+            .checked_sub(second.need(*side, limits))
+            .filter(|most| *most >= least && whole > 0)
+        else {
+            return false;
+        };
+        let part = to.saturating_sub(start).clamp(least, most);
+        if part == old.0.span(*side).1 {
+            return false;
+        }
+        *share = Share { part, whole };
+        let new = divide(*side, *share, first, second, area, limits);
+        first.hold(*side, old.0, new.0, limits);
+        second.hold(*side, old.2, new.2, limits);
+        true
+    }
+
+    fn hold(&mut self, axis: Side, old: Rect, new: Rect, limits: Limits) {
+        let Layout::Split {
+            side,
+            share,
+            first,
+            second,
+        } = self
+        else {
+            return;
+        };
+        let was = divide(*side, *share, first, second, old, limits);
+        let (start, length) = new.span(axis);
+        let whole = length.saturating_sub(limits.border);
+        if *side == axis && whole > 0 {
+            *share = Share {
+                part: was.1.span(axis).0.saturating_sub(start).min(whole),
+                whole,
+            };
+        }
+        let now = divide(*side, *share, first, second, new, limits);
+        first.hold(axis, was.0, now.0, limits);
+        second.hold(axis, was.2, now.2, limits);
+    }
+
+    fn borders(&self) -> usize {
+        match self {
+            Layout::Pane(_) => 0,
+            Layout::Split { first, second, .. } => first.borders() + 1 + second.borders(),
+        }
+    }
+
+    fn need(&self, axis: Side, limits: Limits) -> u16 {
+        match self {
+            Layout::Pane(_) => limits.least(axis),
+            Layout::Split {
+                side,
+                first,
+                second,
+                ..
+            } => {
+                let one = first.need(axis, limits);
+                let two = second.need(axis, limits);
+                if *side == axis {
+                    one.saturating_add(limits.border).saturating_add(two)
+                } else {
+                    one.max(two)
+                }
             }
         }
     }
 }
 
-fn overlap(start: u16, length: u16, other: u16, other_length: u16) -> bool {
+fn overlap((start, length): (u16, u16), (other, other_length): (u16, u16)) -> bool {
     u32::from(start) < u32::from(other) + u32::from(other_length)
         && u32::from(other) < u32::from(start) + u32::from(length)
 }
 
-fn after(start: u16, length: u16) -> u32 {
-    u32::from(start) + u32::from(length) + 1
+fn meets(from: Rect, to: Rect, side: Side, gap: u16) -> bool {
+    let (start, length) = from.span(side);
+    u32::from(start) + u32::from(length) + u32::from(gap) == u32::from(to.span(side).0)
+        && overlap(from.span(side.across()), to.span(side.across()))
 }
 
-fn beside(from: Rect, to: Rect, direction: Direction) -> bool {
+fn beside(from: Rect, to: Rect, direction: Direction, gap: u16) -> bool {
     match direction {
-        Direction::Right => {
-            u32::from(to.x) == after(from.x, from.cols)
-                && overlap(from.y, from.lines, to.y, to.lines)
-        }
-        Direction::Left => {
-            after(to.x, to.cols) == u32::from(from.x) && overlap(from.y, from.lines, to.y, to.lines)
-        }
-        Direction::Down => {
-            u32::from(to.y) == after(from.y, from.lines)
-                && overlap(from.x, from.cols, to.x, to.cols)
-        }
-        Direction::Up => {
-            after(to.y, to.lines) == u32::from(from.y) && overlap(from.x, from.cols, to.x, to.cols)
-        }
+        Direction::Right => meets(from, to, Side::Right, gap),
+        Direction::Left => meets(to, from, Side::Right, gap),
+        Direction::Down => meets(from, to, Side::Below, gap),
+        Direction::Up => meets(to, from, Side::Below, gap),
     }
 }
 
@@ -209,11 +351,38 @@ impl Arrangement {
         let from = self.rect(pane)?;
         self.panes
             .iter()
-            .filter(|(id, rect)| *id != pane && beside(from, *rect, direction))
+            .filter(|(id, rect)| *id != pane && beside(from, *rect, direction, self.gap))
             .min_by_key(|(_, rect)| match direction {
                 Direction::Left | Direction::Right => rect.y.abs_diff(from.y),
                 Direction::Up | Direction::Down => rect.x.abs_diff(from.x),
             })
             .map(|(id, _)| *id)
+    }
+
+    #[must_use]
+    pub fn pane_at(&self, x: u16, y: u16) -> Option<u32> {
+        self.panes
+            .iter()
+            .find(|(_, rect)| rect.holds(x, y))
+            .map(|(id, _)| *id)
+    }
+
+    #[must_use]
+    pub fn border_at(&self, x: u16, y: u16) -> Option<usize> {
+        self.borders.iter().position(|(_, rect)| rect.holds(x, y))
+    }
+
+    #[must_use]
+    pub fn edge(&self, pane: u32, side: Side) -> Option<usize> {
+        let from = self.rect(pane)?;
+        let after = self
+            .borders
+            .iter()
+            .position(|(own, border)| *own == side && meets(from, *border, side, 0));
+        after.or_else(|| {
+            self.borders
+                .iter()
+                .position(|(own, border)| *own == side && meets(*border, from, side, 0))
+        })
     }
 }

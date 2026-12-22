@@ -1,10 +1,17 @@
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
+use std::sync::Arc;
 
 use dartel_term::{Attrs, Color, CursorShape, Modes, Style, Term};
 
 use crate::layout::Rect;
 
 pub const SPACER: char = '\0';
+
+const GONE: u16 = u16::MAX;
+const DRAGS: &[u8] = b"\x1b[?1003l\x1b[?1002h\x1b[?1006h";
+const MOTION: &[u8] = b"\x1b[?1003h\x1b[?1006h";
 
 const ATTRS: [(Attrs, &str); 12] = [
     (Attrs::BOLD, "1"),
@@ -49,16 +56,24 @@ pub struct Cursor {
     pub blinking: bool,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Links {
+    uris: Vec<Arc<str>>,
+    ids: HashMap<Arc<str>, u16>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     pub cols: u16,
     pub lines: Vec<Line>,
+    pub links: Links,
     pub cursor: Option<Cursor>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Outer {
     pub modes: [bool; 4],
+    pub motion: bool,
     pub keyboard: u8,
 }
 
@@ -84,8 +99,35 @@ impl Outer {
     pub fn of(term: &Term) -> Outer {
         Outer {
             modes: FORWARDED.map(|(mode, _, _)| term.modes().contains(mode)),
+            motion: term.modes().contains(Modes::MOUSE_MOTION),
             keyboard: term.keyboard(),
         }
+    }
+}
+
+impl Links {
+    pub fn id(&mut self, uri: &str) -> u16 {
+        if let Some(&id) = self.ids.get(uri) {
+            return id;
+        }
+        if uri.is_empty()
+            || uri.chars().any(char::is_control)
+            || self.uris.len() + 1 >= usize::from(GONE)
+        {
+            return 0;
+        }
+        let uri: Arc<str> = Arc::from(uri);
+        self.uris.push(Arc::clone(&uri));
+        let id = self.uris.len() as u16;
+        self.ids.insert(uri, id);
+        id
+    }
+
+    #[must_use]
+    pub fn uri(&self, id: u16) -> Option<&str> {
+        id.checked_sub(1)
+            .and_then(|index| self.uris.get(usize::from(index)))
+            .map(|uri| &**uri)
     }
 }
 
@@ -101,7 +143,26 @@ impl Frame {
                 };
                 usize::from(lines)
             ],
+            links: Links::default(),
             cursor: None,
+        }
+    }
+
+    fn relink(&mut self, links: &Links) {
+        if self.links.uris == links.uris {
+            return;
+        }
+        let ids: Vec<u16> = self
+            .links
+            .uris
+            .iter()
+            .map(|uri| links.ids.get(uri).copied().unwrap_or(GONE))
+            .collect();
+        for glyph in self.lines.iter_mut().flat_map(|line| &mut line.glyphs) {
+            let index = usize::from(glyph.style.link);
+            if index > 0 {
+                glyph.style.link = ids.get(index - 1).copied().unwrap_or(GONE);
+            }
         }
     }
 
@@ -126,6 +187,7 @@ impl Frame {
     pub fn pane(&mut self, area: Rect, term: &Term) {
         let cols = usize::from(area.cols);
         let start = usize::from(area.x);
+        let mut links = HashMap::new();
         for line in 0..usize::from(area.lines).min(term.lines()) {
             let row = term.visible_row(line);
             let Some(target) = self.lines.get_mut(usize::from(area.y) + line) else {
@@ -135,9 +197,16 @@ impl Frame {
                 let Some(glyph) = target.glyphs.get_mut(start + column) else {
                     break;
                 };
+                let own = term.style(cell.style());
                 let style = Style {
-                    link: 0,
-                    ..term.style(cell.style())
+                    link: if own.link == 0 {
+                        0
+                    } else {
+                        *links.entry(own.link).or_insert_with(|| {
+                            term.link(own.link).map_or(0, |uri| self.links.id(uri))
+                        })
+                    },
+                    ..own
                 };
                 *glyph = if cell.is_spacer() {
                     Glyph {
@@ -281,13 +350,34 @@ fn span(line: &[Glyph], old: &[Glyph]) -> (usize, usize) {
     (from, to)
 }
 
-struct Brush {
+struct Brush<'a> {
     out: Vec<u8>,
     pen: Option<Style>,
     at: Option<(usize, usize)>,
+    links: &'a Links,
+    link: u16,
 }
 
-impl Brush {
+impl Brush<'_> {
+    fn point(&mut self, link: u16) {
+        if self.link == link {
+            return;
+        }
+        self.link = link;
+        if let Some(uri) = self.links.uri(link) {
+            let mut hasher = DefaultHasher::new();
+            uri.hash(&mut hasher);
+            let _ = write!(self.out, "\x1b]8;id={:x};{uri}\x1b\\", hasher.finish());
+        } else {
+            self.out.extend_from_slice(b"\x1b]8;;\x1b\\");
+        }
+    }
+
+    fn dress(&mut self, style: Style) {
+        self.point(style.link);
+        sgr(&mut self.out, &mut self.pen, Style { link: 0, ..style });
+    }
+
     fn go(&mut self, line: usize, column: usize) {
         if self.at != Some((line, column)) {
             let _ = write!(self.out, "\x1b[{};{}H", line + 1, column + 1);
@@ -304,7 +394,7 @@ impl Brush {
                 .all(|(column, _)| usize::from(*column) < from)
         {
             self.go(index, from);
-            sgr(&mut self.out, &mut self.pen, blank.style);
+            self.dress(blank.style);
             self.out.extend_from_slice(b"\x1b[K");
             return;
         }
@@ -313,7 +403,7 @@ impl Brush {
                 continue;
             }
             self.go(index, column);
-            sgr(&mut self.out, &mut self.pen, glyph.style);
+            self.dress(glyph.style);
             let mut buffer = [0; 4];
             self.out
                 .extend_from_slice(glyph.ch.encode_utf8(&mut buffer).as_bytes());
@@ -344,9 +434,14 @@ impl Painter {
             out: b"\x1b[?2026h\x1b[?25l".to_vec(),
             pen: None,
             at: None,
+            links: &frame.links,
+            link: 0,
         };
         let shown = match self.shown.take() {
-            Some(shown) if shown.cols == frame.cols && shown.lines.len() == frame.lines.len() => {
+            Some(mut shown)
+                if shown.cols == frame.cols && shown.lines.len() == frame.lines.len() =>
+            {
+                shown.relink(&frame.links);
                 shown
             }
             _ => {
@@ -368,6 +463,7 @@ impl Painter {
                 brush.row(index, line, from, to);
             }
         }
+        brush.point(0);
         let mut out = brush.out;
         for (index, (_, on, off)) in FORWARDED.iter().enumerate() {
             if self
@@ -376,6 +472,9 @@ impl Painter {
             {
                 out.extend_from_slice(if outer.modes[index] { on } else { off });
             }
+        }
+        if self.outer.is_none_or(|shown| shown.motion != outer.motion) {
+            out.extend_from_slice(if outer.motion { MOTION } else { DRAGS });
         }
         if self
             .outer
