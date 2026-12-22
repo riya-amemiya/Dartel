@@ -90,8 +90,13 @@
   own cursor on such a click from that release on, and a plain `A`
   otherwise.
 - OSC 8 interns the URI in a table of `Term` and stores its id in the `Style`,
-  so a link adds no bytes to a cell. The table holds 65535 URIs of at most
-  4096 bytes each, and `Scene` underlines the cells that carry a link id.
+  so a link adds no bytes to a cell. The table, `Links`, holds 65535 URIs of
+  at most 4096 bytes each, and `Scene` underlines the cells that carry a link
+  id. When a new URI finds the table full, `Term::release_links` reads the
+  styles of the cells from the newest row to the oldest, on both screens, and
+  frees the ids that no cell, pen, or saved cursor uses. It keeps at most
+  49149 links, so when the scrollback shows more than that, the oldest rows
+  lose their links and keep their text and colors.
 - `Term::target_at` resolves a point for a modified click. A cell with an OSC
   8 link gives that link when its scheme is `http`, `https`, `ftp`, `file`, or
   `mailto`, and nothing otherwise. Without a link, `dartel_search::url_at`
