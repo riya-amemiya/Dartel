@@ -9,8 +9,8 @@ use crate::toml::{self, Entry, Table, Value};
 use crate::{
     ARGUMENT_BYTES, ARGUMENTS, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES,
     FEATURES, FONT_SIZE, FontFeature, HOST_BYTES, HOSTS, Hold, Host, Issue, LANGUAGE_CODES, LINES,
-    Language, Ligatures, Meta, NAME_BYTES, PADDING, PORT, Parsed, SCROLLBACK, SHADES, Warning,
-    split_host,
+    Language, Ligatures, Meta, NAME_BYTES, PADDING, PORT, Parsed, SCROLLBACK, SHADES, Scope,
+    Warning, split_host,
 };
 
 #[derive(Default)]
@@ -263,6 +263,14 @@ fn hold(section: &str, entry: &Entry<'_>) -> Result<Hold, toml::Error> {
         _ => None,
     }
     .ok_or_else(|| invalid(section, entry, "\"never\", \"non-zero\", or \"always\""))
+}
+
+fn scope(section: &str, entry: &Entry<'_>) -> Result<Scope, toml::Error> {
+    match &entry.value {
+        Value::String(text) => Scope::ALL.into_iter().find(|scope| scope.name() == text),
+        _ => None,
+    }
+    .ok_or_else(|| invalid(section, entry, "\"read\", \"opened\", or \"all\""))
 }
 
 fn integer(
@@ -520,6 +528,7 @@ impl Config {
         for entry in table.entries() {
             match &*entry.key {
                 "enabled" => report.set(&mut self.control, boolean("control.", entry)),
+                "scope" => report.set(&mut self.control_scope, scope("control.", entry)),
                 _ => report.fail(unknown("control.", entry)),
             }
         }

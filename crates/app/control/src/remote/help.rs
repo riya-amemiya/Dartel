@@ -7,14 +7,22 @@ while a loaded settings file has enabled = true under [control]. The socket is
 found through --socket PATH, then DARTEL_SOCKET, which a shell that Dartel
 starts has while the socket is open, and otherwise as the only control-*.sock
 in $XDG_STATE_HOME/dartel or ~/.local/state/dartel.
+
+control.scope in the settings says what the socket allows. "all", the default,
+allows every command on every tab. "read" allows only list, read, and wait, on
+every tab. "opened" allows every command, but only on tabs that dartel open or
+dartel connect opened, and list and a read --selection without ID know only
+those tabs. A command that it does not allow fails with a message that names
+the setting.
 "#
     };
 }
 
 macro_rules! failure {
     () => {
-        r"  1  The tab is unknown or closed, the socket was not found or did not
-     answer, or an argument is wrong, with one line on standard error
+        r"  1  The tab is unknown or closed, control.scope does not allow the command,
+     the socket was not found or did not answer, or an argument is wrong, with
+     one line on standard error
 "
     };
 }
@@ -154,7 +162,9 @@ const SEND: &str = concat!(
 
 Type TEXT into the tab ID as if it were typed on the keyboard, byte for byte,
 with the words joined by single spaces. Control characters go in as they are.
-A tab whose shell has exited takes no text, and send fails for it.
+A tab whose shell has exited takes no text, and send fails for it. A magenta
+line along the top of a tab in the tab bar, or of the window while it has one
+tab, shows that send, or open with a COMMAND, has typed into the tab.
 
 With --keys, every word of TEXT is the name of a key to press, and the tab gets
 the bytes that the keyboard sends for it in the mode that the program in the
@@ -226,8 +236,9 @@ Example:
     r"
 Exit status:
   0  The tab was opened
-  1  DIR is not a directory, the socket was not found or did not answer, or an
-     argument is wrong, with one line on standard error
+  1  DIR is not a directory, control.scope does not allow the command, the
+     socket was not found or did not answer, or an argument is wrong, with one
+     line on standard error
 "
 );
 
@@ -384,8 +395,8 @@ Options:
     r"
 Exit status:
   0  The tab was opened
-  1  The socket was not found or did not answer, or an argument is wrong, with
-     one line on standard error
+  1  control.scope does not allow the command, the socket was not found or did
+     not answer, or an argument is wrong, with one line on standard error
 "
 );
 

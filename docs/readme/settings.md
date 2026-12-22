@@ -15,7 +15,7 @@ In the window, Command+S and Command+L on macOS, or Ctrl+Shift+S and Ctrl+Shift+
 
 Command+, on macOS, or Ctrl+Shift+, on Linux, opens the settings window, and so does Settings… in the Dartel menu. It shows every key below as a control, except `keyboard.option-as-meta` and `keys.secure-input`, which it shows only on macOS.
 
-- The language, Option as Meta, the font family, the cursor shape, and When the shell exits under Shell are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button. The OpenType features are added from a menu of the features that the chosen font has, with the name that the font gives a feature after its tag, and removed with a button. A feature that Dartel applies without being asked, such as `calt`, is in the menu as `-calt`, which turns it off.
+- The language, Socket access under General, Option as Meta, the font family, the cursor shape, and When the shell exits under Shell are menus. The font family menu lists the installed monospaced fonts, and the fallback fonts are added from a menu of every installed font, moved up and down with the arrow buttons, and removed with a button. The OpenType features are added from a menu of the features that the chosen font has, with the name that the font gives a feature after its tag, and removed with a button. A feature that Dartel applies without being asked, such as `calt`, is in the menu as `-calt`, which turns it off.
 - The control socket, clipboard reading, paste confirmation, the ligatures, Wide ambiguous characters under Font, the blinking of the cursor, and Hide while typing under Mouse are checkboxes.
 - Claude Code skill under General has an Export button. It writes a Claude Code skill that describes the `dartel` subcommands to `.claude/skills/dartel/SKILL.md` in the directory named by `HOME`, creates the directories that are missing, and replaces the file when it exists, so pressing the button again puts back the text of the running Dartel. Under the button, the window shows the path it wrote, or the error in English. The button changes no setting.
 - The sizes, the cell height and width, the scrollback limit, and the port under Remote are number fields that change by dragging or by typing.
@@ -51,6 +51,7 @@ language = "en"
 
 [control]
 enabled = false
+scope = "all"
 
 [clipboard]
 read = false
@@ -170,6 +171,7 @@ stop-host = ""
 | --- | --- | --- |
 | `interface.language` | `"en"` for English or `"ja"` for Japanese | `"en"` |
 | `control.enabled` | `true` opens the [control socket](control-socket.md), `false` keeps it closed | `false` |
+| `control.scope` | What the control socket allows: `"read"` to list, read, and wait for every tab and change none, `"opened"` to use only the tabs opened through the socket, `"all"` to use every tab | `"all"` |
 | `clipboard.read` | `true` answers an OSC 52 query with the clipboard, `false` ignores it | `false` |
 | `paste.confirm` | `true` asks before a paste of text with a newline or another control character other than the tab character into a tab without bracketed paste, `false` pastes it at once | `true`, and `false` for a result kept by an earlier version |
 | `font.family` | A font family name that is not empty | `Menlo` on macOS, `DejaVu Sans Mono` on Linux |

@@ -5,17 +5,35 @@ Programs such as coding agents can list the tabs, read their text, type into the
 ```toml
 [control]
 enabled = true
+scope = "all"
 ```
 
 A change in the settings window or a load opens or closes the socket in the running Dartel at once.
 
-While the socket is open, any program that runs as your user can read every tab and type into it, which is as much as typing commands into your shell. Turn it off when you do not use it.
+While the socket is open, any program that runs as your user can use it. `scope`, Socket access under General in the settings window, says what the socket allows:
+
+| `control.scope` | `list`, `read`, `wait` | `send`, `focus`, `close`, `title` | `open`, `connect` |
+| --- | --- | --- | --- |
+| `"read"` | Every tab | Refused | Refused |
+| `"opened"` | The tabs opened through the socket | The tabs opened through the socket | Allowed |
+| `"all"`, the default | Every tab | Every tab | Allowed |
+
+A tab counts as opened through the socket when `dartel open` or `dartel connect` opened it, whoever types into it later, and until it closes. With `"opened"`, `dartel list` prints only those tabs, and `dartel read --selection` without an id finds text selected in those tabs alone. With `"all"`, a program can type commands into every shell you have open, so turn the socket off when you do not use it. A change applies at once, to every later command, and a `wait` that has started goes on. A refused command prints the setting that refuses it and exits with status 1:
+
+```console
+$ dartel send 3 --enter make
+dartel: the setting control.scope is "opened", and tab 3 was not opened through the control socket
+```
+
+The setting keeps an agent to the tabs that you gave it, also when text that it reads tells it to type somewhere else. It is no wall against a program that runs as your user and means harm, because such a program can change the settings of Dartel.
+
+A tab that got text or keys through the socket, by `dartel send` or by `dartel open` with a command, has a line in `colors.normal.magenta` along its top edge in the tab bar, or along the top of the window while the window has one tab. The line stays until the tab closes.
 
 - Dartel listens on `control-PID.sock` in the directory of the kept settings, `$XDG_STATE_HOME/dartel` or `~/.local/state/dartel`, where `PID` is the process id of Dartel. The socket file has mode 0600, and the directory is created with mode 0700 when it is missing. A file left at the same path is replaced, and the file is removed when the socket closes and when Dartel exits.
 - macOS allows 104 bytes in the path of a socket and Linux 108, so a long `XDG_STATE_HOME` keeps the socket from opening, and the error names the path.
 - A shell that Dartel starts has `DARTEL_SESSION` set to the id of its tab. While the socket is open, it also has `DARTEL_SOCKET` set to the path of the socket. A shell that started before the socket opened has no `DARTEL_SOCKET`.
 - The subcommands find the socket through `--socket PATH`, then `DARTEL_SOCKET`, and otherwise take the only `control-*.sock` in the directory above. With none or several there, they stop and ask for `DARTEL_SOCKET`.
-- An unknown id, a closed tab, a closed socket, and a malformed request print one line on standard error and exit with status 1.
+- An unknown id, a closed tab, a command that `control.scope` refuses, a closed socket, and a malformed request print one line on standard error and exit with status 1.
 
 ```sh
 dartel list

@@ -106,6 +106,25 @@ the label, and the tabs left. Without a window manager the window does not
 take the input focus after `focus`, so only the change of the active tab can
 be checked this way.
 
+`control.scope` was checked in the same window by loading a file with each
+value and running every subcommand on tab 0, which the window opened itself,
+and on a tab of `dartel open`. With `"opened"`, `list` left out tab 0 and
+every command that names it failed, and with `"read"` only `list`, `read`, and
+`wait` worked. A tab that got text from `send` or `open` had a magenta line of
+2 pixels along its top edge, a tab typed into with `xdotool` had none, and
+with one tab the line ran along the top of the window with the progress line
+right below it:
+
+```sh
+printf '[control]\nenabled = true\nscope = "opened"\n' > opened.toml
+./target/debug/dartel config load opened.toml
+./target/debug/dartel open --background -- echo hi
+./target/debug/dartel list
+./target/debug/dartel send 0 ls
+./target/debug/dartel send 1 --enter "printf '\e]9;4;1;50\e\\\\'"
+import -window root shot.png
+```
+
 The reload socket was checked with two Dartel processes on one display, the
 first with two windows. `config load` with another background color, typed in
 a tab of either process, changed the background of all three windows at once,
