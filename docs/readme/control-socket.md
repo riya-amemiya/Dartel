@@ -19,7 +19,7 @@ While the socket is open, any program that runs as your user can read every tab 
 
 ```sh
 dartel list
-dartel read ID [--lines N | --output]
+dartel read ID [--lines N | --output | --json]
 dartel send ID [--enter] TEXT...
 dartel open [--background] [--cwd DIR] [COMMAND...]
 dartel wait ID [--timeout SECONDS]
@@ -60,6 +60,33 @@ $ dartel list
 $ dartel read 3 --lines 2
 ok 41 tests
 /Users/me/src/app %
+```
+
+`dartel read ID --json` prints the screen of the tab as one line of JSON, so a program can tell where the cursor is and which item of a menu is selected. It prints the screen that the program in the tab writes to, also while the window shows the scrollback. The output is broken into lines here:
+
+```console
+$ dartel read 3 --json
+{"lines":24,"columns":80,"alternate_screen":false,
+ "cursor":{"line":3,"column":1,"visible":false},
+ "rows":[{"line":1,"text":"Pick a framework","runs":[{"column":1,"text":"Pick a framework","bold":true}]},
+         {"line":2,"text":"  React","runs":[]},
+         {"line":3,"text":"> Svelte","runs":[{"column":1,"text":"> Svelte","foreground":6,"reverse":true}]}]}
+```
+
+| Field | Value |
+| --- | --- |
+| `lines`, `columns` | The size of the screen |
+| `alternate_screen` | `true` while a full-screen program such as `vim` shows its own screen |
+| `cursor` | `line` and `column` of the cursor, and `visible`, which is `false` while the program hides it |
+| `rows` | The rows that hold text, each with its `line`, its `text`, and its `runs` |
+| `runs` | The parts of the row that have a color or an attribute, each with the `column` where it starts and its `text` |
+| `foreground`, `background` | The color of a run when it is not the default color, as the number of a palette color from 0 to 255 or as a string such as `"#ff8700"` |
+| `bold`, `dim`, `italic`, `underline`, `blink`, `reverse`, `hidden`, `strikethrough` | `true` for each attribute of a run, and left out otherwise |
+
+Lines and columns are counted from 1, and a wide character takes two columns. Colored blanks after the last character of a row are left out.
+
+```sh
+dartel read 3 --json | jq '.rows[].runs[] | select(.reverse).text'
 ```
 
 `dartel send ID TEXT...` types the words, joined by single spaces, into the tab as if they were typed on the keyboard, byte for byte. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are, so `dartel send 3 $'\x03'` in zsh or bash sends Ctrl+C. `send` is not a paste, so it never waits for the question of `paste.confirm` and never wraps the text in bracketed paste markers. A tab whose shell has exited, or whose output is no longer read after a [panic](crash-log.md), takes no text, and `send` fails for it with status 1.

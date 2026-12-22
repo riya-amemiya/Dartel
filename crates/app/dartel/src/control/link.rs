@@ -186,6 +186,11 @@ impl Link {
                 text.map(|text| Reply::Success(lined(text.trim_end())))
                     .ok_or_else(|| format!("tab {id} has no command output"))
             }
+            Request::Screen { id } => {
+                let handle = self.tab(id)?;
+                let screen = handle.term().screen_json();
+                Ok(Reply::Success(lined(&screen)))
+            }
             Request::Send { id, text } => {
                 let handle = self.tab(id)?;
                 if handle.send(text) {

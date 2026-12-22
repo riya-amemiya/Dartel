@@ -23,7 +23,7 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 
 ```sh
 "$DARTEL_BIN" list [--socket PATH]
-"$DARTEL_BIN" read ID [--lines N | --output] [--socket PATH]
+"$DARTEL_BIN" read ID [--lines N | --output | --json] [--socket PATH]
 "$DARTEL_BIN" send ID [--enter] [--socket PATH] TEXT...
 "$DARTEL_BIN" open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
 "$DARTEL_BIN" wait ID [--timeout SECONDS] [--socket PATH]
@@ -42,6 +42,13 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 `list` prints one line per tab of every window, with fields separated by tabs: the tab id, the window number counted from 1, the tab number in its window counted from 1, `1` for the active tab of its window or `0`, `1` while a command runs in the tab or `0`, the working directory the shell reported with OSC 7 or nothing, and the title. A command runs while the foreground process group of the terminal is not the shell, so a program such as `vim` counts without shell integration, and with shell integration also from `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`. A tab whose shell has exited and that stays open shows `0` there.
 
 `read ID` prints the last lines of the tab, as many as the screen has, without blank lines at the bottom. `--lines N` prints the last `N` rows, reaching into the scrollback, and a wrapped line is printed without a break. `--output` prints the output of the last command instead and fails when the tab has none. It needs shell integration.
+
+`read ID --json` prints the screen as one line of JSON. Use it when the plain text does not show what matters, such as the selected item of a menu, the position of the cursor, or whether a full-screen program runs. Lines and columns are counted from 1, and a wide character takes two columns.
+
+- `lines` and `columns` are the size of the screen, and `alternate_screen` is `true` while a full-screen program such as `vim` shows its own screen.
+- `cursor` has `line`, `column`, and `visible`, which is `false` while the program hides the cursor.
+- `rows` lists the rows that hold text, each with `line`, `text`, and `runs`.
+- `runs` lists the parts of the row that have a color or an attribute, each with the `column` where it starts and its `text`. `foreground` and `background` are there when they are not the default color, as the number of a palette color from 0 to 255 or as a string such as `"#ff8700"`. `bold`, `dim`, `italic`, `underline`, `blink`, `reverse`, `hidden`, and `strikethrough` are `true` when they are on and left out otherwise.
 
 `send ID TEXT...` types the words, joined by single spaces, into the tab byte for byte, as if typed on the keyboard. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are, so `"$DARTEL_BIN" send 3 $'\x03'` in zsh or bash sends Ctrl+C. It is not a paste, so the question that the setting `paste.confirm` asks before a paste never stops it. It fails for a tab whose shell has exited.
 
@@ -175,6 +182,12 @@ Read what a tab shows:
 ```sh
 "$DARTEL_BIN" list
 "$DARTEL_BIN" read 3 --lines 50
+```
+
+Find the selected item of a menu that marks it with reverse video. When nothing is printed, compare the `foreground` and `background` of the runs instead:
+
+```sh
+"$DARTEL_BIN" read 3 --json | jq -r '.rows[].runs[] | select(.reverse).text'
 ```
 
 Type into a tab and run the line:

@@ -28,6 +28,7 @@ crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-png`,
 | `noise::noise::Handshake`, `Transport`, and `Keypair` | Noise XX handshake, transport encryption, and key pairs of `transport.rs` in `dartel-remote` |
 | `base64::encode` and `base64::decode` | The Base64 of OSC 52 in `dartel-term`, `dartel-clipboard`, and `dartel-mux`, the payloads of kitty graphics and iTerm2 images in `dartel-term` and `dartel-icat`, and the text of the keys of `dartel-remote` |
 | `json::parse` and `json::Value` | The header and event lines of a recording, which `reader.rs` of `dartel-record` reads |
+| `json::to_string` and `json::ToJson` | The screen of a tab for `dartel read --json`, which `json.rs` of `dartel-term` writes |
 | `walker::glob::FnvMap` | The glyph cache of `Scene` in `dartel-render` for the characters outside ASCII, keyed by character and face |
 
 `decode` and the `memmem` path that `RegexMatcher` takes under smart case with
