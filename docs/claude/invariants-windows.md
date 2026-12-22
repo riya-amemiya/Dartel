@@ -23,6 +23,28 @@
   copies nothing while `Common::socket` is `None`. Only `View::click` clears
   it, so typing, a new layout, and output, which take the highlight away or
   move its rows, leave the text for the agent that the user asks next.
+- Every request of the control socket passes `Gate::admit`, which compares
+  `Request::reach` with `Config::control_scope`. `Request::reach` names every
+  variant and has no wildcard arm, so a new request does not compile without a
+  class. A request that returns text or state of one tab, or waits for it, is
+  `Reach::Read`, one that types into a tab, runs something in it, or changes
+  how it looks or where it is shown is `Reach::Change`, one that opens a tab
+  is `Reach::Open`, and one that names no tab and reports on several, as
+  `list` does, or picks one itself, as `read --selection` without an id does,
+  is `Reach::Tabs`. A request with an option that changes a tab gets
+  `Reach::Change` for that option too.
+- `Link::serve` takes an `Admitted`, which only `Gate::admit` makes, so do not
+  give it a `Request`. A reply that is about more than the tab the request
+  names takes its tabs from `Gate::entries`, which leaves out the tabs that
+  the scope `"opened"` hides, and never reads the entries of `Tabs` in another
+  way.
+- Every path on which the control socket opens a tab calls `Handle::claim`
+  before it sends the id, because `"opened"` allows nothing on a tab without
+  it. Every input that the control socket gives a tab goes through
+  `Handle::send`, which sets the mark `Shared::typed`, and through
+  `Link::deliver` from a request thread, which wakes the window for the first
+  mark. No other code sends through a `Handle`, so the keys of the user never
+  set the mark.
 - The start and the stop of the remote host from the window run on a
   `dartel-host` thread that `hosting::spawn` starts, never on the UI thread,
   and come back the same way, as `Call::Hosted` with the `WindowId` and
@@ -124,8 +146,8 @@
   `View::arrange`, so the keys, the selection, the search, and the IME text of
   the user stay in the active tab. Code after `View::open` finds the new tab
   by the index it returns, never through `View::active`.
-- `View::labels`, `View::states`, and `View::progress` hold one entry per
-  tab, `View::enumerate` rebuilds them after a tab opens or closes, and
+- `View::labels`, `View::states`, `View::progress`, and `View::typed` hold one
+  entry per tab, `View::enumerate` rebuilds them after a tab opens or closes, and
   `View::shift` rotates them with `View::tabs` when a tab moves, because
   `View::wake` indexes them by the position of the tab.
 - `View::grip` is set by a left press on a tab and cleared by the release of

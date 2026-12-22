@@ -1,3 +1,4 @@
+mod gate;
 mod link;
 mod wait;
 
@@ -13,6 +14,7 @@ use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::Instant;
 
+use dartel_config::Scope;
 use dartel_control::{Connecting, Opening, Reply, Request};
 use dartel_term::Selection;
 use winit::event_loop::EventLoopProxy;
@@ -20,6 +22,9 @@ use winit::window::WindowId;
 
 use crate::hosting::Outcome;
 use crate::session::{Handle, Signal};
+use gate::Gate;
+
+pub use gate::Tabs;
 
 #[derive(Clone)]
 pub enum Picked {
@@ -37,11 +42,6 @@ pub struct Entry {
     pub handle: Handle,
 }
 
-pub struct Tabs {
-    pub entries: Vec<Entry>,
-    pub next: u64,
-}
-
 pub enum Call {
     Tabs(Sender<Tabs>),
     Open(Opening, Sender<Result<u64, String>>),
@@ -55,6 +55,7 @@ pub enum Call {
 
 pub struct Control {
     path: PathBuf,
+    gate: Gate,
     stopped: Arc<AtomicBool>,
 }
 
@@ -62,12 +63,14 @@ pub struct Control {
 struct Link {
     calls: Sender<Call>,
     proxy: EventLoopProxy<Signal>,
+    gate: Gate,
     stopped: Arc<AtomicBool>,
 }
 
 impl Control {
     pub fn start(
         directory: &Path,
+        scope: Scope,
         calls: Sender<Call>,
         proxy: EventLoopProxy<Signal>,
     ) -> io::Result<Control> {
@@ -86,12 +89,14 @@ impl Control {
         })?;
         let control = Control {
             path,
+            gate: Gate::new(scope),
             stopped: Arc::new(AtomicBool::new(false)),
         };
         fs::set_permissions(&control.path, Permissions::from_mode(0o600))?;
         let link = Link {
             calls,
             proxy,
+            gate: control.gate.clone(),
             stopped: Arc::clone(&control.stopped),
         };
         thread::Builder::new()
@@ -102,6 +107,10 @@ impl Control {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    pub fn limit(&self, scope: Scope) {
+        self.gate.set(scope);
     }
 }
 

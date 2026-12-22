@@ -23,6 +23,7 @@ sequenceDiagram
     participant Write as dartel-write thread
 
     CLI->>Request: NUL-separated fields, then shutdown of the write side
+    Request->>Request: Gate::admit compares Request::reach with control.scope, and asks Call Tabs for the tab with "opened"
     Request->>UI: Call Tabs, Open, Focus, Close, Title, or Connect on the channel, then Signal Control
     UI-->>Request: one Entry per tab with a Handle, a new id, or the next id for a missing tab
     Request->>Term: lock, take the text, the title, the state, or the modes, unlock
@@ -55,6 +56,32 @@ sequenceDiagram
   the same message as `Call::Tabs`. The UI thread only clones handles and
   opens, selects, closes, and renames tabs, so a slow or silent client never
   holds it.
+- `Config::control_scope` says what the socket allows, and `control/gate.rs`
+  is the one place that checks it. `Control` and every `Link` share a `Gate`,
+  an atomic byte with the `Scope`, and `App::steer` stores a new value in it
+  with `Control::limit`, so a change applies to the next request without
+  closing the socket. `Request::reach` in `dartel-control` classifies a
+  request as `Reach::Tabs` for `list` and for `read --selection` without an
+  id, `Reach::Read` or `Reach::Change` with the id of the tab, or
+  `Reach::Open` for a new tab. It
+  matches every variant without a wildcard arm, so a new request does not
+  compile until it has a class. `Gate::admit` refuses with the text of the
+  error, or wraps the request in an `Admitted`, whose field is private to
+  `gate.rs`, and `Link::serve` takes nothing else, so no request reaches a
+  tab without the check. The entries of `Tabs` are private there too.
+  `Gate::entries` returns the ones that the scope shows, for `list` and for
+  `read --selection` without an id, and `Tabs::entry` returns the one tab that
+  a request names.
+- `Shared::opened` marks a session that the socket opened. `Handle::claim`
+  sets it in `App::open_tab` and `App::connect_tab`, on the UI thread before
+  the id is sent, and nothing clears it. With `Scope::Opened`, `Gate::admit`
+  reads it through one `Call::Tabs`, and with the other scopes it asks
+  nothing. An unknown or a closed tab keeps its own message there.
+- `Shared::typed` marks a session that got input through a `Handle`, which
+  only the control socket uses. `Handle::send` sets it for bytes that are not
+  empty, once the session has not ended, and nothing clears it. The first such
+  `send` of a tab also sends `Signal::Wake`, so the mark that
+  [Tabs](tabs.md) describes shows without waiting for output of the tab.
 - `focus` selects the tab through `View::select` and calls `focus_window` on
   its window. `close` sends its reply first and then closes the tab through
   `View::close` and `App::finish`, as the Close Tab action does once it
@@ -119,7 +146,7 @@ sequenceDiagram
   selection and returns it as `Picked::Marked`, and the request thread reads
   its text from the `Term`, so the UI thread copies no text for a request.
   Without an id, the request thread takes the entry with the least
-  `Picked::age`.
+  `Picked::age` among those of `Gate::entries`.
 - `Link::wait` in `control/wait.rs` locks the `Term` every 100 ms to read the
   running state, `Term::last_status`, and `Term::finished`, the count of
   `OSC 133 ; D` marks, and stops when the command ends, a condition of its
