@@ -1,6 +1,6 @@
 use std::ffi::OsString;
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::net::Shutdown;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use dartel_config::Locations;
 
-use crate::{Reply, Request};
+use crate::{Reply, Report, Request};
 
 fn pick(names: Vec<OsString>) -> Result<OsString, usize> {
     let mut candidates: Vec<OsString> = names
@@ -68,17 +68,74 @@ pub(super) fn exchange(path: &Path, request: &Request) -> Result<Reply, String> 
     })?;
     stream.write_all(&request.encode()).map_err(failed)?;
     stream.shutdown(Shutdown::Write).map_err(failed)?;
-    let mut bytes = Vec::new();
-    stream.read_to_end(&mut bytes).map_err(failed)?;
-    Reply::decode(&bytes).ok_or_else(|| "the reply of the control socket is malformed".to_owned())
+    receive(BufReader::new(stream))
+        .map_err(failed)?
+        .ok_or_else(|| "the reply of the control socket is malformed".to_owned())
+}
+
+fn receive(mut stream: impl BufRead) -> io::Result<Option<Reply>> {
+    let mut head = Vec::new();
+    stream.read_until(b'\n', &mut head)?;
+    let mut reply = Reply::decode(&head);
+    match &mut reply {
+        Some(
+            Reply::Success(payload)
+            | Reply::Lost(payload)
+            | Reply::Ended(payload)
+            | Reply::Timeout(payload)
+            | Reply::Report(Report {
+                output: payload, ..
+            }),
+        ) => {
+            stream.read_to_end(payload)?;
+        }
+        Some(Reply::Failure(_)) | None => {}
+    }
+    Ok(reply)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+    use crate::Outcome;
 
     fn names(names: &[&str]) -> Vec<OsString> {
         names.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn receive_reads_the_payload_after_the_first_line() {
+        let payload = b"one\ntwo\n".to_vec();
+        for reply in [
+            Reply::Success(payload.clone()),
+            Reply::Lost(payload.clone()),
+            Reply::Ended(payload.clone()),
+            Reply::Timeout(payload.clone()),
+            Reply::Report(Report {
+                outcome: Outcome::Ended(Some(1)),
+                elapsed: Duration::from_millis(1234),
+                cut: false,
+                output: payload,
+            }),
+        ] {
+            assert_eq!(receive(reply.encode().as_slice()).unwrap(), Some(reply));
+        }
+    }
+
+    #[test]
+    fn receive_takes_the_message_of_a_failure() {
+        assert_eq!(
+            receive(b"error tab 3 is closed\n".as_slice()).unwrap(),
+            Some(Reply::Failure("tab 3 is closed".to_owned()))
+        );
+    }
+
+    #[test]
+    fn receive_refuses_a_reply_without_a_first_line() {
+        assert_eq!(receive(b"".as_slice()).unwrap(), None);
+        assert_eq!(receive(b"ok".as_slice()).unwrap(), None);
     }
 
     #[test]

@@ -204,4 +204,5 @@ pub(super) struct Graphics {
     placed: Vec<Weak<Picture>>,
     serial: u64,
     assigned: u32,
+    sealed: bool,
 }

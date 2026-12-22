@@ -366,6 +366,42 @@ default style is only in the text of the row. Links and underline colors are
 not reported and split no run. While `Modes::REVERSE_VIDEO` is on, `reverse`
 of every run is flipped, as `look` of `dartel-render` flips the drawn cells.
 
+## Replay of an output
+
+`replay.rs` holds what `dartel read --output` needs to print an output whose
+first rows have left the scrollback. The reader thread keeps the bytes of the
+output as they came, and a `Replay` turns them into text when a request asks.
+
+- `Term::follow_output` turns the marks on. A `Mark` is noted at the end of
+  `OSC 133 ; C` as `Start`, at `OSC 133 ; A` as `End`, at `ESC [ 3 J` on the
+  primary screen as `Clear`, and at a full reset as `Reset`. While a mark waits,
+  `Perform::paused` is true, so `Parser::advance_until_paused` stops right after
+  the shell mark, and the bytes on both sides of it are told apart.
+  `Term::take_mark` takes the mark, and `Parser::advance` drops it and goes on.
+  Printing and scrolling do nothing for the marks.
+- The parser does not stop inside a run of CSI sequences, so a `Clear` is taken
+  only at the end of the bytes at hand. When another mark follows it there, the
+  two become `Reset`, because the place of the first one is no longer known.
+- `Term::replay` copies the state that decides where text lands: the rows of the
+  screen without styles, the cursor, the modes, the margins, the tab stops, the
+  charsets, and the `Parser`, which may be inside a sequence. Its second
+  argument adds the scrollback, which holds the rows written since a `Clear`.
+  Only the tag of the last output row is copied, and the text starts at that
+  row, or at the oldest row when no row has the tag.
+- `Replay::advance` parses the bytes in steps of 1 KiB. Once more than 2,000 rows
+  are above its screen, it writes the oldest ones as text the way `Term::text`
+  does and keeps 1,000, so the memory does not grow with the output.
+  `Replay::resize` applies a size that the tab took during the output, and
+  `Replay::finish` writes the rest up to the next prompt row or the cursor.
+- The `Graphics` of a `Replay` are sealed. They refuse an image that is sent as
+  the path of a file, so a replay never reads a file and never deletes a
+  temporary one. The rows of such an image are missing from the text.
+- `Term::cut_output` sets the cut tag at the place where the rows of the screen
+  start, or at the output row when it is still on the screen. Erasing the
+  screen keeps the tag. `Replay::finish` with `cut` ends at the same place, so
+  the text of the replay and that of `Term::output_after_cut` join without a gap
+  or a repeated line as long as the row with the tag is in the scrollback.
+
 ## Snapshot
 
 `Term::snapshot` in `snapshot.rs` writes the state of a terminal as bytes.

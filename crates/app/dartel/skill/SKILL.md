@@ -97,7 +97,7 @@ The setting is the limit that the user has set for you. When it refuses a comman
 - `--timeout SECONDS` stops waiting, prints the output so far, and exits with status 124. The command keeps running in the tab, so follow it with `wait` and `read`, or stop it with `send ID --keys ctrl+c`.
 - Without `--timeout`, a command that never ends, such as a server or an editor, holds `run`. Start it with `open --background -- COMMAND` instead.
 - When a program asks a question, such as a password, `run` waits for the answer in the tab. What a full-screen program such as `vim` draws is not part of the output.
-- When the start of the output has left the scrollback, the line on standard error says so, and only the rest is printed.
+- When the start of the output has left the scrollback, the line on standard error says so, and only the rest is printed. `read ID --output` then prints the output of the last command from its first line, until the next command starts in the tab.
 
 `wait ID` waits until no command runs in the tab and prints the exit code the shell reported for the last command, or nothing when it reported none. It exits with status 0 when the command ended and with 2 when `--timeout SECONDS` passed first. A command runs by the same rule as in `list`, so without shell integration it waits for a program such as `vim` to exit and prints nothing. A program that keeps the terminal, such as a shell started inside the tab or `ssh`, holds such a `wait` until that program exits. A `wait` that starts after a `send` or an `open` with a command, before a command ended after that input, waits instead for a command to end after that input, which only shell integration reports, and returns when it ends, even inside a shell started in the tab. Without shell integration, or after input that ends no command, such as text without `--enter`, such a `wait` lasts until its timeout, so give it a `--timeout`. For a tab whose shell has exited and that stays open, it returns at once with the exit status of the shell, or 128 plus the signal that ended it.
 
@@ -239,6 +239,15 @@ id=$("$DARTEL_BIN" open --background --cwd "$PWD")
 ```
 
 The exit status of `run` is that of the command. Without shell integration in the new tab, `run` fails with status 125, so type the command with `send "$id" --enter` and read the screen with `read "$id" --lines 100` instead.
+
+`read --output` prints an output from its first line even when it is longer than the scrollback, so take the part that matters from a long one, such as its first lines or its first errors with their line numbers, instead of printing all of it:
+
+```sh
+"$DARTEL_BIN" read "$id" --output | head -n 50
+"$DARTEL_BIN" read "$id" --output | awk '/error/ { print NR ": " $0 }' | head -n 20
+```
+
+An output longer than the scrollback can be read only while its command is the last one of the tab, so read it before the next command starts or the tab closes. Of an output of more than 16 MiB, `read --output` prints the first 16 MiB and the lines that the scrollback still holds, with the line `[dartel: lines after the first 16 MiB left out]` between them when lines are missing there.
 
 Read what a tab shows:
 

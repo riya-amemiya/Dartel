@@ -50,6 +50,14 @@
   new `Stamp` after it, or cuts the scrollback to the history limit when it is
   0. The rows that are counted end with the last row of a logical line, so a
   logical line is never rewrapped in part.
+- A `Replay` parses the bytes of an output again and must place every character
+  where the `Term` placed it. New state of `Term` that changes where text lands,
+  such as a mode, a margin, or a width rule, is copied in `Term::replay`. A
+  sequence that reads or changes anything outside the `Term`, as an image sent
+  as the path of a file does, must do nothing in a `Replay`.
+- The cut tag of a row survives `Row::clear` and `Grid::clear`, unlike the other
+  tags, because `Term::output_after_cut` starts at it. A recycled row loses it.
+  It can stay on a row of a later command line, so `Term::typed` masks it.
 - A row of the scrollback whose cells up to the last one that differs from
   the default cell fill at most half of its width stores only those cells,
   so `Row::cells` of a scrollback row can be shorter than the grid. Read a

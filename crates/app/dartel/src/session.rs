@@ -15,7 +15,7 @@ use std::time::Instant;
 
 #[cfg(target_os = "macos")]
 use dartel_config::Action;
-use dartel_config::{Ambiguous, Config, CursorShape, Hold};
+use dartel_config::{Ambiguous, Config, CursorShape, Hold, Locations};
 use dartel_pty::{Exit, Foreground, Leader, Pty, Size, failure, login_shell, program};
 use dartel_remote::client::{self, Choice, Event, Target};
 use dartel_remote::frame::{self, Entry, Frame};
@@ -25,6 +25,7 @@ use dartel_vt::Parser;
 use winit::event_loop::EventLoopProxy;
 
 use crate::clipboard::{self, Job};
+use crate::output::{Keeper, Output};
 
 const READ_BUFFER: usize = 1 << 20;
 const UNSENT: u64 = u64::MAX;
@@ -98,6 +99,7 @@ struct Shared {
     viewed: Mutex<Option<Viewed>>,
     opened: AtomicBool,
     typed: AtomicBool,
+    output: Keeper,
 }
 
 enum Out {
@@ -237,6 +239,10 @@ impl Shared {
             viewed: Mutex::new(None),
             opened: AtomicBool::new(false),
             typed: AtomicBool::new(false),
+            output: Keeper::new(
+                Locations::from_env()
+                    .and_then(|locations| locations.state.parent().map(Path::to_path_buf)),
+            ),
         }
     }
 
@@ -245,6 +251,20 @@ impl Shared {
             fed: Some(self.fed.load(Ordering::Acquire)),
             seen: term.seen(),
         }
+    }
+
+    fn open(
+        size: Size,
+        cell: [u16; 2],
+        config: &Config,
+        foreground: Option<Foreground>,
+    ) -> Arc<Shared> {
+        let shared = Shared {
+            hold: AtomicU8::new(config.hold as u8),
+            ..Shared::new(terminal(size, cell, config), foreground)
+        };
+        shared.output.keep(&mut lock(&shared.term), config.control);
+        Arc::new(shared)
     }
 
     fn running(&self, term: &Term) -> bool {
@@ -271,10 +291,18 @@ impl Shared {
                 if let Some(decoded) = decoded.take() {
                     term.complete(decoded);
                 }
-                index += parser.advance_until_paused(&mut *term, &bytes[index..]);
+                let decode = loop {
+                    let start = index;
+                    index += parser.advance_until_paused(&mut *term, &bytes[start..]);
+                    let decode = term.take_decode();
+                    self.output.collect(&mut term, parser, &bytes[start..index]);
+                    if decode.is_some() || index == bytes.len() {
+                        break decode;
+                    }
+                };
                 self.fed.fetch_add(1, Ordering::Release);
                 (
-                    term.take_decode(),
+                    decode,
                     term.take_reply(),
                     term.take_clipboard(),
                     term.take_clipboard_query(),
@@ -562,10 +590,7 @@ impl Session {
             Ok(pty) => pty,
             Err(error) => Pty::spawn(failure(&name, &error), size)?,
         };
-        let shared = Arc::new(Shared {
-            hold: AtomicU8::new(config.hold as u8),
-            ..Shared::new(terminal(size, cell, config), Some(pty.foreground()?))
-        });
+        let shared = Shared::open(size, cell, config, Some(pty.foreground()?));
         let (input, pending) = mpsc::channel::<Vec<u8>>();
         let mut writer = pty.writer()?;
         thread::Builder::new()
@@ -608,10 +633,7 @@ impl Session {
         config: &Config,
         proxy: EventLoopProxy<Signal>,
     ) -> io::Result<Session> {
-        let shared = Arc::new(Shared {
-            hold: AtomicU8::new(config.hold as u8),
-            ..Shared::new(terminal(size, cell, config), None)
-        });
+        let shared = Shared::open(size, cell, config, None);
         let (input, pending) = mpsc::channel::<Vec<u8>>();
         let (out, outgoing) = mpsc::channel();
         thread::Builder::new().name("dartel-write".into()).spawn({
@@ -753,7 +775,12 @@ impl Session {
         self.shared.running(term)
     }
 
+    pub fn keep_output(&self, term: &mut Term, on: bool) {
+        self.shared.output.keep(term, on);
+    }
+
     pub fn close(self) {
+        self.keep_output(&mut self.waited(), false);
         match self.link {
             Link::Local(mut pty) => {
                 if !matches!(pty.try_wait(), Ok(Some(_))) {
@@ -778,6 +805,10 @@ impl Handle {
 
     pub fn term(&self) -> MutexGuard<'_, Term> {
         lock(&self.shared.term)
+    }
+
+    pub fn output(&self) -> Option<Output> {
+        self.shared.output.read(&mut self.term())
     }
 
     pub fn running(&self, term: &Term) -> bool {

@@ -178,6 +178,7 @@ Dartel/
 │   │           │   └── press.rs  # Bytes of a key named by a Shortcut, for dartel send --keys and the arrow keys of a click on a prompt, the symbols of a US keyboard
 │   │           ├── menu.rs       # macOS menu bar, one item per action, and the context menu at the pointer
 │   │           ├── opener.rs     # Links and paths through the platform opener, local paths of file URLs
+│   │           ├── output.rs     # Bytes of the last output, their file without a name, the dartel-output thread that writes it, and the text of a request
 │   │           ├── reload.rs     # Reload socket and its listener thread, the connections after a load or a settings change
 │   │           ├── secure.rs     # Secure Input of macOS through Carbon, held while Dartel is active, macOS only
 │   │           ├── session.rs    # Reader and writer threads around the PTY or the connection of a remote session, the choice of a remote session, the Alive of a remote session, handles for the control socket, the marks of a session that the socket opened or typed into, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read, the end of a session whose reader thread panics, the end of the command that runs when a session ends
@@ -314,6 +315,7 @@ Dartel/
 │   │   │   │   ├── osc.rs        # OSC title, palette, clipboard write and query, directory, link, notification, progress, shell mark, and iTerm2 image sequences
 │   │   │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
 │   │   │   │   ├── placeholder.rs # Unicode placeholder character, row and column diacritics, cell resolution
+│   │   │   │   ├── replay.rs     # Marks of the start and end of an output, Replay that turns its bytes into text, the cut
 │   │   │   │   ├── request.rs    # Answers to XTGETTCAP and DECRQSS, the table of capabilities
 │   │   │   │   ├── row/          # One row of cells
 │   │   │   │   │   ├── mod.rs    # Row, Extras, flags, cells, shell marks
@@ -335,6 +337,7 @@ Dartel/
 │   │   │       ├── fresh_test.rs # Term::position and Term::since
 │   │   │       ├── graphics_test.rs
 │   │   │       ├── json_test.rs  # Term::screen_json, its cursor, rows, runs, and colors
+│   │   │       ├── replay_test.rs # Term::take_mark, Replay, Term::output_after_cut
 │   │   │       ├── snapshot_test.rs # Term::snapshot fed into a new Term
 │   │   │       ├── term_test.rs
 │   │   │       ├── trace_test.rs # Term::input_line and the trace, with the bytes that zsh, bash, and fish print

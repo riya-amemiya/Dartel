@@ -31,8 +31,8 @@
   through `Term::defer` and carries in its `Job` everything that it reads,
   such as the cell size, the window size, and the images it draws on,
   because the window can change both sizes while the reader thread holds no
-  lock. `Term` stays paused while `Graphics::decode` holds a `Decode`, so
-  only the end of an OSC, DCS, or APC string may defer one.
+  lock. `Term` stays paused while `Graphics::decode` holds a `Decode` or a
+  `Mark` waits, so only the end of an OSC, DCS, or APC string may defer one.
 - A `Picture` holds premultiplied RGBA. Its serial number names one placement
   of one `Term` and repeats across tabs, so `Gpu` keys textures by the address
   of the `Arc<Picture>`. The pixels of a `Picture` never change. A frame change

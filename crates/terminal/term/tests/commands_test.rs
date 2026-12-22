@@ -181,6 +181,17 @@ fn line_without_a_report_is_read_on_the_row_of_a_command_that_printed_nothing() 
 }
 
 #[test]
+fn line_without_a_report_wraps_over_the_row_of_an_earlier_cut() {
+    let mut term = fed(6, 8, "\r\n\x1b]133;C\x07a\r\n");
+    term.cut_output();
+    feed(
+        &mut term,
+        "\x1b[2J\x1b[H\x1b]133;A\x07$ \x1b]133;B\x07echo abcdefgh\r\n\x1b]133;C\x07",
+    );
+    assert_eq!(last(&term).line(), Some("echo abcdefgh"));
+}
+
+#[test]
 fn line_without_a_report_is_unknown_without_an_input_mark() {
     assert_eq!(typed(20, "\x1b]133;A\x07$ ls\r\n\x1b]133;C\x07"), None);
 }

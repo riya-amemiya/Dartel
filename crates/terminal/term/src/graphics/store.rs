@@ -3,7 +3,7 @@ use std::sync::{Arc, Weak};
 
 use dartel_image::Image;
 
-use super::{Animation, DEFAULT_CELL, Graphics};
+use super::{Animation, Command, DEFAULT_CELL, Graphics};
 
 impl Default for Graphics {
     fn default() -> Graphics {
@@ -28,6 +28,25 @@ impl Graphics {
             placed: Vec::new(),
             serial: 0,
             assigned: 0,
+            sealed: false,
+        }
+    }
+
+    pub(crate) fn sealed(cell: [u16; 2]) -> Graphics {
+        Graphics {
+            sealed: true,
+            ..Graphics::new(cell)
+        }
+    }
+
+    pub(super) fn admit(&self, command: Command) -> Command {
+        Command {
+            medium: if self.sealed && command.medium != b'd' {
+                0
+            } else {
+                command.medium
+            },
+            ..command
         }
     }
 

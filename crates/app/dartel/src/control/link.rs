@@ -16,6 +16,7 @@ use super::history::entry;
 use super::{Call, Entry, Link, Picked, Reply, Request, Snapshot};
 use crate::app::SYNC_TIMEOUT;
 use crate::input;
+use crate::output::Output;
 use crate::session::{Ending, Handle, Signal};
 
 const REQUEST_LIMIT: u64 = 1 << 24;
@@ -23,6 +24,11 @@ const STREAM_TIMEOUT: Duration = Duration::from_secs(10);
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
 const RETRY: Duration = Duration::from_millis(100);
 const UPDATE_POLL: Duration = Duration::from_millis(5);
+
+enum Answer {
+    Whole(Reply),
+    Output(Output),
+}
 
 struct Record<'a> {
     id: u64,
@@ -137,6 +143,18 @@ fn missing(id: u64, number: u64, known: bool) -> String {
         format!("the output of command {number} is no longer in tab {id}")
     } else {
         format!("tab {id} has no command {number}")
+    }
+}
+
+impl Answer {
+    fn write(self, out: &mut impl Write) -> io::Result<()> {
+        match self {
+            Answer::Whole(reply) => out.write_all(&reply.encode()),
+            Answer::Output(output) => {
+                out.write_all(&Reply::Success(Vec::new()).encode())?;
+                output.write(out)
+            }
+        }
     }
 }
 
@@ -274,8 +292,19 @@ impl Link {
         Ok(Reply::Success(listing.into_bytes()))
     }
 
-    fn serve(&self, admitted: Admitted) -> Result<Reply, String> {
-        match admitted.request() {
+    fn output(&self, id: u64) -> Result<Answer, String> {
+        let output = self
+            .tab(id)?
+            .output()
+            .ok_or_else(|| format!("tab {id} has no command output"))?;
+        output
+            .wait()
+            .map_err(|error| format!("the output in tab {id} could not be stored: {error}"))?;
+        Ok(Answer::Output(output))
+    }
+
+    fn serve(&self, admitted: Admitted) -> Result<Answer, String> {
+        let reply = match admitted.request() {
             Request::List => self.list(),
             Request::Read { id, lines } => {
                 let handle = self.tab(id)?;
@@ -311,16 +340,7 @@ impl Link {
                     Reply::Success(payload)
                 })
             }
-            Request::Output { id } => {
-                let handle = self.tab(id)?;
-                let text = {
-                    let mut term = handle.term();
-                    term.rewrap();
-                    term.last_output().map(|span| term.text(span))
-                };
-                text.map(|text| Reply::Success(lined(text.trim_end())))
-                    .ok_or_else(|| format!("tab {id} has no command output"))
-            }
+            Request::Output { id } => return self.output(id),
             Request::Command { id, number } => {
                 let handle = self.tab(id)?;
                 let mut term = handle.term();
@@ -377,7 +397,8 @@ impl Link {
             Request::Focus { id } => self.change(id, |reply| Call::Focus(id, reply)),
             Request::Close { id } => self.change(id, |reply| Call::Close(id, reply)),
             Request::Title { id, text } => self.change(id, |reply| Call::Title(id, text, reply)),
-        }
+        };
+        reply.map(Answer::Whole)
     }
 
     fn converse(&self, mut stream: UnixStream) -> io::Result<()> {
@@ -387,20 +408,17 @@ impl Link {
         Read::by_ref(&mut stream)
             .take(REQUEST_LIMIT + 1)
             .read_to_end(&mut bytes)?;
-        let reply = if bytes.len() as u64 > REQUEST_LIMIT {
-            Reply::Failure("the request is too long".to_owned())
+        let answer = if bytes.len() as u64 > REQUEST_LIMIT {
+            Err("the request is too long".to_owned())
         } else {
-            Request::decode(&bytes).map_or_else(
-                || Reply::Failure("malformed request".to_owned()),
-                |request| {
-                    self.gate
-                        .admit(request, |id| Ok(self.tab(id)?.opened()))
-                        .and_then(|admitted| self.serve(admitted))
-                        .unwrap_or_else(Reply::Failure)
-                },
-            )
+            Request::decode(&bytes)
+                .ok_or_else(|| "malformed request".to_owned())
+                .and_then(|request| self.gate.admit(request, |id| Ok(self.tab(id)?.opened())))
+                .and_then(|admitted| self.serve(admitted))
         };
-        stream.write_all(&reply.encode())?;
+        answer
+            .unwrap_or_else(|message| Answer::Whole(Reply::Failure(message)))
+            .write(&mut stream)?;
         stream.shutdown(Shutdown::Both)
     }
 
@@ -431,6 +449,27 @@ mod tests {
     use dartel_vt::Parser;
 
     use super::*;
+    use crate::output::Keeper;
+
+    fn sent(answer: Answer) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        answer.write(&mut bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn answer_of_a_reply_is_its_encoding() {
+        let reply = Reply::Failure("tab 3 is closed".to_owned());
+        assert_eq!(sent(Answer::Whole(reply)), b"error tab 3 is closed\n");
+    }
+
+    #[test]
+    fn answer_of_an_output_ends_after_its_last_line_with_text() {
+        let mut term = Term::new(5, 10, 0);
+        Parser::new().advance(&mut term, b"\x1b]133;C\x07one\r\ntwo\r\n");
+        let output = Keeper::new(None).read(&mut term).unwrap();
+        assert_eq!(sent(Answer::Output(output)), b"ok\none\ntwo\n");
+    }
 
     const RECORD: Record = Record {
         id: 5,

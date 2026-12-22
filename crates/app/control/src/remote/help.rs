@@ -87,9 +87,14 @@ Options:
                  A line that wraps onto the next row is printed without a
                  break.
   --output       Print the output of the last command instead, as Copy Output
-                 copies it while the view is at the bottom. It needs shell
-                 integration, which dartel shell --help explains, and fails
-                 when the tab has no output.
+                 copies it while the view is at the bottom, and from its first
+                 line even when that line has left the scrollback. Of an output
+                 of more than 16 MiB, the lines after the first 16 MiB are
+                 printed as far as the scrollback holds them, below the line
+                 [dartel: lines after the first 16 MiB left out] when some of
+                 them are missing. It needs shell integration, which
+                 dartel shell --help explains, and fails when the tab has no
+                 output.
   --command N    Print the output of the command with the number N in
                  dartel history instead, up to now while it runs. It fails
                  when the first line of the output has left the scrollback or

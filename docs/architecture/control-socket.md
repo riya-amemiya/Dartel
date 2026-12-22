@@ -243,6 +243,22 @@ sequenceDiagram
     turn off all three. Two looks in a row have to agree, because a program
     can turn off the echo for a moment while it changes the attributes. A
     remote session has no `Foreground`, so the request fails there.
+- Once the first row of the last output has left the scrollback,
+  `Term::last_output` gives nothing, and `Keeper::read` in `output.rs` answers
+  `read --output` from the bytes that the reader thread has kept. Under the lock
+  of the `Term` it takes a copy of the `Replay` that the output starts from, the
+  sizes that the tab had, and the bytes that are still in memory, and, past the
+  limit of 16 MiB, the text of the rows after the cut. `Link::output` then waits
+  with `Output::wait` until the `dartel-output` thread has written the other
+  bytes, and fails with the reason when it could not. `Answer::write` sends
+  `ok` and calls `Output::write`, which reads the file in blocks of 256 KiB,
+  feeds them to the `Replay`, and sends the text of each block, so parsing the
+  output a second time happens on the request thread and only for a request.
+  [Threads and data flow](threads-and-data-flow.md) describes the file and
+  [Terminal state](terminal-state.md#replay-of-an-output) the `Replay`.
+- The client reads the first line of a reply and then the payload into memory
+  until EOF before it prints anything, so a pager that stops reading the
+  output of `dartel read` does not run into the write timeout of the socket.
 - The socket opens in `App::new` and after every `App::apply`, the path of a
   load and of a change in the settings window, when the setting is on and no
   `Control` exists, and closes when the setting is off. Dropping `Control`
