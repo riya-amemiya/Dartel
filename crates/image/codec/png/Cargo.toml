@@ -4,7 +4,7 @@ edition.workspace = true
 version.workspace = true
 repository.workspace = true
 license.workspace = true
-description = "PNG decoding into RGBA pixels for the Dartel terminal emulator"
+description = "PNG decoding into RGBA pixels and PNG encoding of RGBA pixels for the Dartel terminal emulator"
 
 [dependencies]
 dartel-image.workspace = true

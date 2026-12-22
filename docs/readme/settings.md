@@ -171,7 +171,7 @@ stop-host = ""
 | --- | --- | --- |
 | `interface.language` | `"en"` for English or `"ja"` for Japanese | `"en"` |
 | `control.enabled` | `true` opens the [control socket](control-socket.md), `false` keeps it closed | `false` |
-| `control.scope` | What the control socket allows: `"read"` to list, read, and wait for every tab and change none, `"opened"` to use only the tabs opened through the socket, `"all"` to use every tab | `"all"` |
+| `control.scope` | What the control socket allows: `"read"` to list, read, save as an image, and wait for every tab and change none, `"opened"` to use only the tabs opened through the socket, `"all"` to use every tab | `"all"` |
 | `clipboard.read` | `true` answers an OSC 52 query with the clipboard, `false` ignores it | `false` |
 | `paste.confirm` | `true` asks before a paste of text with a newline or another control character other than the tab character into a tab without bracketed paste, `false` pastes it at once | `true`, and `false` for a result kept by an earlier version |
 | `font.family` | A font family name that is not empty | `Menlo` on macOS, `DejaVu Sans Mono` on Linux |

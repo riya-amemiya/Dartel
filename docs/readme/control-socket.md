@@ -1,6 +1,6 @@
 # Control socket
 
-Programs such as coding agents can list the tabs, read their text, type into them, open new ones, run a command in them and get its output, wait for their commands, list the commands that ran in them, bring them to the front, close them, and name them, from a shell inside Dartel or from anywhere else on the machine. The `list`, `read`, `history`, `send`, `open`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
+Programs such as coding agents can list the tabs, read their text, save them as images, type into them, open new ones, run a command in them and get its output, wait for their commands, list the commands that ran in them, bring them to the front, close them, and name them, from a shell inside Dartel or from anywhere else on the machine. The `list`, `read`, `history`, `screenshot`, `send`, `open`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
 
 ```toml
 [control]
@@ -12,7 +12,7 @@ A change in the settings window or a load opens or closes the socket in the runn
 
 While the socket is open, any program that runs as your user can use it. `scope`, Socket access under General in the settings window, says what the socket allows:
 
-| `control.scope` | `list`, `read`, `history`, `wait` | `send`, `run`, `focus`, `close`, `title` | `open`, `connect` |
+| `control.scope` | `list`, `read`, `history`, `screenshot`, `wait` | `send`, `run`, `focus`, `close`, `title` | `open`, `connect` |
 | --- | --- | --- | --- |
 | `"read"` | Every tab | Refused | Refused |
 | `"opened"` | The tabs opened through the socket | The tabs opened through the socket | Allowed |
@@ -42,6 +42,7 @@ dartel read ID --since POSITION
 dartel read ID [--output | --command N | --json | --visible]
 dartel read [ID] --selection
 dartel history ID
+dartel screenshot ID FILE
 dartel send ID [--keys | --paste] [--enter] TEXT...
 dartel open [--background] [--cwd DIR] [COMMAND...]
 dartel run ID [--timeout SECONDS] COMMAND...
@@ -163,6 +164,19 @@ Lines and columns are counted from 1, and a wide character takes two columns. Co
 ```sh
 dartel read 3 --json | jq '.rows[].runs[] | select(.reverse).text'
 ```
+
+`dartel screenshot ID FILE` saves the tab to `FILE` as a PNG image, drawn as its window draws it, with the same font, size, and colors, so a program that reads images can check the colors, the box drawing characters, and the images of a tab. It prints nothing and replaces a file that exists.
+
+```sh
+dartel screenshot 3 tab.png
+```
+
+- The image holds the text area of the tab with the padding around it, one pixel for each pixel of the display, so on a Retina display it is twice as wide and as high as the window. It shows the text, the images, the selection, and the cursor, at the place that the tab is scrolled to.
+- The cursor is a filled shape in the active tab of the window that has the focus and an outline otherwise, as in the window. It is in the image also while it blinks in the window.
+- The tab bar, the line of a tab that got input through the socket, a prompt, the marks of a search, the command palette, and menus are left out.
+- The tab can be in the background, and its window can be covered or on another desktop. No tab comes to the front, and nothing changes on the screen.
+- A program that redraws its screen in one synchronized update gets up to 150 ms to finish it, as in the window, so the image does not show half of the update.
+- A file that cannot be written and an image that is larger than the GPU can draw fail with status 1.
 
 `dartel send ID TEXT...` types the words, joined by single spaces, into the tab as if they were typed on the keyboard, byte for byte. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are. A tab whose shell has exited, or whose output is no longer read after a [panic](crash-log.md), takes no text, and `send` fails for it with status 1.
 

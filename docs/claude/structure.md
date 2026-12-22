@@ -47,8 +47,8 @@ Dartel/
 │   │   ├── control/              # dartel-control, the protocol and the clients of the control socket, depends on hc-internal, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Requests and replies
-│   │   │   │   ├── remote/       # list, read, history, send, open, run, wait, focus, close, title, and connect subcommands
-│   │   │   │   │   ├── mod.rs    # Run of a subcommand and its output
+│   │   │   │   ├── remote/       # list, read, history, screenshot, send, open, run, wait, focus, close, title, and connect subcommands
+│   │   │   │   │   ├── mod.rs    # Run of a subcommand, its output, and the file of screenshot
 │   │   │   │   │   ├── connection.rs # Socket discovery and the exchange with the socket
 │   │   │   │   │   ├── help.rs   # Help of each subcommand
 │   │   │   │   │   └── parse.rs  # Argument parsing on the Reader of hc_internal::args, connect through split_host of dartel-config, --help in the options
@@ -114,12 +114,12 @@ Dartel/
 │   │   │       ├── lib.rs        # Exports
 │   │   │       ├── atlas.rs      # Shelf packers of the mask atlas and the color atlas that all windows share, their growth, generation, and the pixels they keep until an upload
 │   │   │       ├── form.rs       # Painter of the settings window, its glyph cache, clipping, and line breaks
-│   │   │       ├── gpu.rs        # Hardware, the wgpu device opened before the first window, Graphics, the device, pipelines, and atlas textures that all windows share, and Gpu, the surface, picture textures, and draw calls of one window
+│   │   │       ├── gpu.rs        # Hardware, the wgpu device opened before the first window, Graphics, the device, pipelines, and atlas textures that all windows share, Gpu, the surface, picture textures, and draw calls of one window, and Shot, a tab drawn into a texture and read back
 │   │   │       ├── scene/        # Terminal state to quads
 │   │   │       │   ├── mod.rs    # Scene, its shared types, cell geometry
 │   │   │       │   ├── drawn.rs  # Masks of box drawing characters, block elements, and Powerline arrows
 │   │   │       │   ├── emoji.rs  # Emoji sequences
-│   │   │       │   ├── frame.rs  # Scene::compose, pictures, selection, search matches, links, cursor, scroll thumb
+│   │   │       │   ├── frame.rs  # Scene::compose, Scene::portray, which composes one tab alone, pictures, selection, search matches, links, cursor, scroll thumb
 │   │   │       │   ├── glyphs.rs # Glyph cache, atlas placement, underline masks, tab state dot, cross and rounded square of the tab bar buttons
 │   │   │       │   ├── ligature.rs # Ligatures
 │   │   │       │   ├── paint.rs  # Colors of a style, quads
@@ -149,7 +149,7 @@ Dartel/
 │   │           │   ├── command_palette.rs # Command palette and the filter of output lines
 │   │           │   ├── context_menu.rs # Items of the context menu, its keys, clicks, and choices
 │   │           │   ├── copy_mode.rs # Copy mode, its caret, keys, and selection
-│   │           │   ├── draw.rs   # Redraw of a window and the time of its next frame
+│   │           │   ├── draw.rs   # Redraw of a window, the picture of one of its tabs, and the time of its next frame
 │   │           │   ├── handler.rs # ApplicationHandler of winit
 │   │           │   ├── keyboard.rs # Key events, IME, the request for a paste of the clipboard or of the primary selection and its arrival, the check that asks before an unsafe paste, dropped files
 │   │           │   ├── mouse.rs  # Pointer, its shape, and hiding it while typing, link hover, mouse reports, wheel, clicks on the tab bar, long press on a tab, middle click paste
@@ -165,7 +165,7 @@ Dartel/
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   ├── gate.rs   # Check of every request against control.scope, the tabs that a scope shows
 │   │           │   ├── history.rs # Lines of dartel history, the time of a command in UTC
-│   │           │   ├── link.rs   # Listener and request threads, the lines of list, the visible rows, the selected text, the output of a command, the keys and the paste of send
+│   │           │   ├── link.rs   # Listener and request threads, the lines of list, the visible rows, the selected text, the output of a command, the PNG of screenshot, the keys and the paste of send
 │   │           │   ├── run.rs    # Link::run, the check of the input line, the typed bytes, and the report of the command
 │   │           │   └── wait.rs   # Link::wait, the end of a command, a text, a pause of the output, a password prompt, and the timeout
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log, the path of that file
@@ -196,7 +196,7 @@ Dartel/
 │   │   │   └── tests/
 │   │   │       ├── image_test.rs
 │   │   │       └── scale_test.rs
-│   │   ├── codec/                # Decoders, one crate per format, each depends on dartel-image
+│   │   ├── codec/                # Decoders and the PNG encoder, one crate per format, each depends on dartel-image
 │   │   │   ├── gif/                  # dartel-gif
 │   │   │   │   ├── src/
 │   │   │   │   │   ├── lib.rs        # Size from the header, extensions, the frames of an animation one screen at a time
@@ -222,7 +222,7 @@ Dartel/
 │   │   │   │       └── jpeg_test.rs
 │   │   │   ├── png/                  # dartel-png, depends on hc-internal
 │   │   │   │   ├── src/
-│   │   │   │   │   └── lib.rs        # PNG decoder with a side limit, size from the header
+│   │   │   │   │   └── lib.rs        # PNG decoder with a side limit, size from the header, PNG encoder
 │   │   │   │   └── tests/
 │   │   │   │       └── png_test.rs
 │   │   │   ├── sixel/                # dartel-sixel

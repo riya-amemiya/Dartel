@@ -26,10 +26,10 @@
 - Every request of the control socket passes `Gate::admit`, which compares
   `Request::reach` with `Config::control_scope`. `Request::reach` names every
   variant and has no wildcard arm, so a new request does not compile without a
-  class. A request that returns text or state of one tab, or waits for it, is
-  `Reach::Read`, one that types into a tab, runs something in it, or changes
-  how it looks or where it is shown is `Reach::Change`, one that opens a tab
-  is `Reach::Open`, and one that names no tab and reports on several, as
+  class. A request that returns text, state, or a picture of one tab, or waits
+  for it, is `Reach::Read`, one that types into a tab, runs something in it, or
+  changes how it looks or where it is shown is `Reach::Change`, one that opens
+  a tab is `Reach::Open`, and one that names no tab and reports on several, as
   `list` does, or picks one itself, as `read --selection` without an id does,
   is `Reach::Tabs`. A request with an option that changes a tab gets
   `Reach::Change` for that option too.
@@ -45,6 +45,18 @@
   `Link::deliver` from a request thread, which wakes the window for the first
   mark. No other code sends through a `Handle`, so the keys of the user never
   set the mark.
+- `dartel screenshot` draws on the UI thread through `Call::Screenshot` and
+  `View::shoot`, because the `Scene` and the `Gpu` of a window live there, and
+  gets back a `Shot`, a copy of the picture that the GPU still has to finish.
+  The request thread waits for it in `Shot::read` and encodes the PNG, so the
+  UI thread is held for about the time of one frame. `View::shoot` locks the
+  `Term` with `Session::term` and takes no damage, so the next frame of the
+  window still redraws every row that changed. A tab inside a synchronized
+  update answers `Snapshot::Updating`, and the request thread asks again every
+  5 ms until the update ends or `SYNC_TIMEOUT` has passed, after which it is
+  drawn as it is. The picture holds that one tab and nothing of the window
+  around it, because `control.scope` admits the request as `Reach::Read` of
+  its tab.
 - The start and the stop of the remote host from the window run on a
   `dartel-host` thread that `hosting::spawn` starts, never on the UI thread,
   and come back the same way, as `Call::Hosted` with the `WindowId` and

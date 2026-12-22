@@ -116,6 +116,7 @@ it, so open the one whose work matches the change.
   packs Huffman codes there for the cases ImageMagick does not write.
   `webp_test.rs` writes lossless streams bit by bit there, and compares the
   frames of an animation with digests of the frames that libwebp decodes.
+  `png_test.rs` checks `encode` by its header and by decoding what it wrote.
 - `state_test.rs` of `dartel-config` builds the state files of 0.2.0 to 0.7.2
   with an encoder of each released layout in the test file, which writes the
   same bytes as the `encode` of that release, and builds the cases of the

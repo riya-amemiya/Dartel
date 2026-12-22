@@ -18,6 +18,20 @@
   frame that gets no surface would otherwise lose it. Every frame of
   `Scene::compose` must reach `Gpu::draw`, because the next frame clears
   `Scene::writes`.
+- `Scene::portray` and `Gpu::shoot` draw a tab for `dartel screenshot` with the
+  `Scene` and the `Gpu` of its window, and the next frame of that window looks
+  as if they never ran. `Scene::portray` composes without the tab bar, the
+  overlays, and the prompts, puts back the fields that `Scene::compose` sets for
+  the hit tests, and sets `Scene::stale` before and after, so no cached row of
+  one tab shows in the other. `Gpu::shoot` sets `Gpu::blank`, so the next
+  `Gpu::draw` writes the whole buffer, and writes the size of the surface back
+  to the globals. A field that `Scene::compose` starts to set, or a uniform
+  that depends on the surface, is put back there too. `Gpu::shoot` draws into
+  a texture that is `Rgba8Unorm` on every platform, so the picture needs no
+  swap of its channels.
+- `Shot::read` polls the device every millisecond instead of waiting in
+  `PollType::Wait`, because that wait holds the lock of wgpu that every window
+  needs to present a frame.
 - `Scene::compose` takes no `Gpu`. The pixels of a new glyph wait in the
   `Atlas` that all windows share, and `Scene::flush` uploads them to the
   atlas. The window calls it after `Scene::compose` and before `Gpu::draw`,

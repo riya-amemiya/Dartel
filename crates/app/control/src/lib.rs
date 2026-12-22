@@ -85,6 +85,9 @@ pub enum Request {
     History {
         id: u64,
     },
+    Screenshot {
+        id: u64,
+    },
     Send {
         id: u64,
         text: Vec<u8>,
@@ -140,6 +143,7 @@ impl Request {
             | Request::Position { id, .. }
             | Request::Since { id, .. }
             | Request::History { id }
+            | Request::Screenshot { id }
             | Request::Wait { id, .. } => Reach::Read(id),
             Request::Send { id, .. }
             | Request::Keys { id, .. }
