@@ -22,13 +22,14 @@ Dartel/
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Config and its defaults, the language, the Option keys that are Meta, the limits of the settings
 │   │   │   │   ├── edit.rs       # One-key edits, the list of settings for the settings window, the record of its changes and the keys a load drops
+│   │   │   │   ├── features.rs   # An OpenType feature with its value, its text in the settings file
 │   │   │   │   ├── files.rs      # File locations, save, read, load, the atomic write and start-up rewrite of the state file, and the error type
 │   │   │   │   ├── from_toml.rs  # Config from a TOML document, the checks of each entry, every error at once, suggestions of close names
 │   │   │   │   ├── hosts.rs      # Saved remote hosts, the host and port of connect, the TOML of the list
 │   │   │   │   ├── keys.rs       # Shortcuts, actions, their names and defaults, the rule for typing keys, the two bytes of a shortcut in the state file
 │   │   │   │   ├── state.rs      # State file records and their ids, the upgrade values, the layouts of released versions
 │   │   │   │   ├── to_toml.rs    # Config as a TOML document
-│   │   │   │   └── warnings.rs   # Warning, Issue and its English text, Parsed, contrast and installed font checks
+│   │   │   │   └── warnings.rs   # Warning, Issue and its English text, Parsed, contrast, installed font, and font feature checks
 │   │   │   └── tests/
 │   │   │       ├── config_test.rs
 │   │   │       └── state_test.rs
@@ -89,6 +90,7 @@ Dartel/
 │   │   │       ├── coverage.rs   # Table of the first text face and the first color face that hold each character
 │   │   │       ├── fallback.rs   # Face that holds a character, text faces and color faces
 │   │   │       ├── families.rs   # Font list, installed family names, and the fonts of the settings window
+│   │   │       ├── features.rs   # GSUB features of a family with the names that the font gives them
 │   │   │       ├── be.rs         # Big-endian reads of font tables
 │   │   │       ├── face.rs       # Table directory, character map, metrics, advances, and side bearings of a face
 │   │   │       ├── fixed.rs      # 16.16 fixed point arithmetic of the outline scalers
@@ -101,9 +103,9 @@ Dartel/
 │   │   │       ├── raster.rs     # Rasterization of a glyph
 │   │   │       ├── cluster.rs    # Character clusters of shaping, their normal forms, and their nominal glyphs
 │   │   │       ├── glyphs.rs     # Glyph buffer of shaping, its substitutions, ligatures, insertions, and clusters
-│   │   │       ├── gsub.rs       # Lookups of GSUB and the writing systems that ligate
+│   │   │       ├── gsub.rs       # Lookups of GSUB, the chosen features, the replacement of a single glyph, the list of features, and the writing systems that ligate
 │   │   │       ├── morx.rs       # Subtables of the AAT morx table and its ligature features
-│   │   │       ├── shape.rs      # Ligature shaping and joined emoji sequences
+│   │   │       ├── shape.rs      # Ligature shaping, the glyph of a character with the chosen features, and joined emoji sequences
 │   │   │       └── typeset.rs    # Faces, line height, advances, and glyphs of the two families of the settings window
 │   │   ├── render/               # dartel-render, the GPU renderer
 │   │   │   ├── benches/

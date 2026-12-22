@@ -201,8 +201,13 @@ fn measure(scene: &mut Scene, load: &Load, setup: &Setup, width: u32) -> [[f64; 
 
 fn main() {
     let setup = setup();
-    let Some(mut scene) = Scene::new(Library::load(), "", &[], FONT_SIZE, PADDING, [0, 0], true)
-    else {
+    let fonts = dartel_render::Setup {
+        family: "",
+        fallback: &[],
+        features: &[],
+        ligatures: true,
+    };
+    let Some(mut scene) = Scene::new(Library::load(), fonts, FONT_SIZE, PADDING, [0, 0]) else {
         eprintln!("no monospace font is installed");
         return;
     };
