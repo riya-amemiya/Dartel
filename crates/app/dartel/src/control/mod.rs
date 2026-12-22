@@ -10,19 +10,29 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::thread;
+use std::time::Instant;
 
 use dartel_control::{Connecting, Opening, Reply, Request};
+use dartel_term::Selection;
 use winit::event_loop::EventLoopProxy;
 use winit::window::WindowId;
 
 use crate::hosting::Outcome;
 use crate::session::{Handle, Signal};
 
+#[derive(Clone)]
+pub enum Picked {
+    Kept(Arc<str>, Instant),
+    Marked(Selection),
+}
+
 pub struct Entry {
     pub window: usize,
     pub tab: usize,
     pub active: bool,
+    pub used: bool,
     pub title: Option<String>,
+    pub picked: Option<Picked>,
     pub handle: Handle,
 }
 

@@ -17,6 +17,12 @@
   reply. `App::answer` clones handles, opens, selects, closes, and renames
   tabs, and does nothing that waits. `Signal` stays `Copy`, so a new request
   that needs the windows adds a `Call` variant, not data in `Signal`.
+- `Tab::kept` holds the text that `dartel read --selection` prints. A new way
+  to select text calls `View::keep` once the selection is complete, not for
+  each step of a drag, because it copies the text on the UI thread, and it
+  copies nothing while `Common::socket` is `None`. Only `View::click` clears
+  it, so typing, a new layout, and output, which take the highlight away or
+  move its rows, leave the text for the agent that the user asks next.
 - The start and the stop of the remote host from the window run on a
   `dartel-host` thread that `hosting::spawn` starts, never on the UI thread,
   and come back the same way, as `Call::Hosted` with the `WindowId` and

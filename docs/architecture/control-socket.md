@@ -35,7 +35,9 @@ sequenceDiagram
   an mpsc channel that `App` drains when `Signal::Control` arrives, and the
   `Call` carries the sender of its own reply. `Call::Tabs` returns an `Entry`
   for every tab, with its window number, tab number, whether it is active,
-  the title that `dartel title` set in `Entry::title`, and a `Handle`, and
+  whether its window is the one that `App::near` picks, which has the focus
+  or had it last, the title that `dartel title` set in `Entry::title`, the
+  selected text in `Entry::picked`, and a `Handle`, and
   the id the next session will take, so an id below it names a closed tab.
   `Call::Open` opens a tab through `View::open` and returns its id, with
   `Place::Background` when `Opening::background` is set, which
@@ -59,7 +61,10 @@ sequenceDiagram
   last window ends the event loop. `title` replaces control
   characters with spaces and keeps the text in `Tab::named`, and an empty
   text clears it. `list` prints `Entry::title` when it is set and
-  `Term::title` otherwise, and `Handle::running` in its running field.
+  `Term::title` otherwise, and `Handle::running` in its running field. The
+  rows that a tab shows start `Term::display_offset` rows above the first row
+  after the scrollback, and `list` reads them, the count of all rows, and the
+  other fields of a tab under one lock.
 - A `Handle` is a clone of the `Arc` that the threads of a session share and
   of the sender of its writer thread. A request thread locks the `Term`
   through it, copies what it needs, and unlocks before it writes to the
@@ -81,18 +86,31 @@ sequenceDiagram
   with text, and copies it with `Term::text`. `read --output` copies
   `Term::last_output`. `read --json` sends `Request::Screen` and prints what
   `Term::screen_json` writes, which
-  [Terminal state](terminal-state.md#screen-as-json) describes. `send` puts
-  the bytes on the channel of the writer thread, as a key press does.
-  `send --keys` arrives as `Request::Keys` with the names of the keys, which
-  the client has already parsed as `Shortcut`s, so an unknown name fails
-  before the socket is opened. The request thread
-  reads `Term::modes` and `Term::keyboard` under one lock, joins the bytes of
+  [Terminal state](terminal-state.md#screen-as-json) describes. `read
+  --visible` copies the rows between the same bounds as `list` with
+  `Term::text`. `send` puts the bytes on the channel of the writer thread, as
+  a key press does. `send --keys` arrives as `Request::Keys` with the names of
+  the keys, which the client has already parsed as `Shortcut`s, so an unknown
+  name fails before the socket is opened. The request thread reads
+  `Term::modes` and `Term::keyboard` under one lock, joins the bytes of
   `input::press` for every key, and sends them as one input, or answers with
-  the first key that has no sequence in that mode and sends nothing.
-  `send --paste` arrives as `Request::Paste` and becomes the bytes of
+  the first key that has no sequence in that mode and sends nothing. `send
+  --paste` arrives as `Request::Paste` and becomes the bytes of
   `input::pasted`, with `input::press` of Enter after them for `--enter`.
   `open` writes the command line to the new session right after
   `Session::spawn`, and the PTY keeps it until the shell reads it.
+- `read --selection` prints an `Entry::picked`. `View::keep` copies the
+  selected text into `Tab::kept` with the time when a selection ends, on the
+  left release, on y or Enter of copy mode, and when the command palette
+  selects a line, and only while `Common::socket` holds a path. The highlight
+  in `Tab::selection` goes away on a key press, on a new layout, and when copy
+  mode ends, and its rows move with the output, so the copy is what a client
+  reads. A click in the text clears it. `View::picked` clones the `Arc` of the
+  copy as `Picked::Kept`. While copy mode has a mark, it settles the
+  selection and returns it as `Picked::Marked`, and the request thread reads
+  its text from the `Term`, so the UI thread copies no text for a request.
+  Without an id, the request thread takes the entry with the least
+  `Picked::age`.
 - `wait` locks the `Term` every 100 ms to read the running state,
   `Term::last_status`, and `Term::finished`, the count of `OSC 133 ; D`
   marks, and stops when the command ends, the timeout passes, the shell
