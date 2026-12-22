@@ -72,7 +72,7 @@ fn push_char(bytes: &mut Vec<u8>, c: char) {
     }
 }
 
-fn push_cells(bytes: &mut Vec<u8>, row: &Row, columns: std::ops::Range<usize>) {
+pub(super) fn push_cells(bytes: &mut Vec<u8>, row: &Row, columns: std::ops::Range<usize>) {
     for (column, cell) in row.cells()[columns.clone()].iter().enumerate() {
         if cell.is_spacer() {
             continue;

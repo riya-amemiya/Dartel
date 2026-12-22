@@ -1,4 +1,5 @@
-use crate::{Cursor, Term};
+use crate::replay::Mark;
+use crate::{Cursor, Modes, Term};
 
 impl Term {
     #[inline]
@@ -118,6 +119,9 @@ impl Term {
             3 => {
                 self.grid.clear_history();
                 self.display_offset = 0;
+                if !self.modes.contains(Modes::ALTERNATE) {
+                    self.outbox.marks.note(Mark::Clear);
+                }
             }
             _ => return,
         }

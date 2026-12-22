@@ -1,5 +1,6 @@
 use crate::charset::Charset;
 use crate::graphics::Graphics;
+use crate::replay::Mark;
 use crate::{Cell, Cursor, Modes, Outbox, Saved, Style, StyleId, Term};
 
 impl Term {
@@ -80,5 +81,6 @@ impl Term {
         self.grid.count_from(scrolled);
         self.count_epochs_from(epoch);
         self.set_default_cursor(shape, blinking);
+        self.outbox.marks.note(Mark::Reset);
     }
 }

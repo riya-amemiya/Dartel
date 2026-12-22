@@ -79,6 +79,11 @@ impl Cell {
     }
 
     #[inline]
+    pub(crate) const fn unstyled(self) -> Cell {
+        Cell(self.0 & ((1 << STYLE) - 1))
+    }
+
+    #[inline]
     pub(crate) fn set_style(&mut self, style: StyleId) {
         self.0 = self.0 & ((1 << STYLE) - 1) | u64::from(style.raw()) << STYLE;
     }

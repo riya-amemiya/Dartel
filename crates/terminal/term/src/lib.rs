@@ -10,6 +10,7 @@ mod modes;
 mod osc;
 mod perform;
 mod placeholder;
+mod replay;
 mod request;
 mod row;
 mod screen;
@@ -26,6 +27,7 @@ pub use graphics::{Decode, Decoded, Picture, Tile};
 pub use grid::{Grid, Scrolled, Stamp};
 pub use modes::Modes;
 pub use placeholder::PLACEHOLDER;
+pub use replay::{Mark, Replay};
 pub use row::Row;
 pub use style::{Attrs, Style, StyleId};
 pub use trace::{Captured, InputLine, Stage};
@@ -34,6 +36,7 @@ use charset::Charset;
 use commands::Commands;
 use graphics::Graphics;
 use links::Links;
+use replay::Marks;
 use request::Request;
 use style::StyleTable;
 use trace::Trace;
@@ -186,6 +189,7 @@ struct Outbox {
     progress_changed: bool,
     clipboard_query: Option<ClipboardQuery>,
     clipboard_reads: ClipboardReads,
+    marks: Marks,
     request: Option<Request>,
     trace: Trace,
 }

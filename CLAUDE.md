@@ -243,7 +243,11 @@ it, so open the one whose work matches the change.
   exit code of an exit status and of a signal. `hosting.rs` unit-tests the outcome that the start and the stop
   of the remote host read from a line, a starter, or `serve.sock` in a
   scratch directory, the thread that hands it over, and its notice in both
-  languages.
+  languages. `output.rs` unit-tests the text of an output longer than the
+  scrollback, also with a small limit and after a new size, the mode and the
+  missing name of its file in a scratch directory, the end of the file with the
+  next command and when keeping is turned off, and the reason of a file that
+  cannot be created.
   `skill.rs` unit-tests the path of the skill file under a
   home directory, the export into missing directories, over an existing
   file, and to a destination that cannot be created, the refusal of a
@@ -305,10 +309,10 @@ it, so open the one whose work matches the change.
   marks that zsh 5.9, bash 5.2, and fish 3.7 were seen to print into a `Term`,
   and checks `Term::input_line`, the stages of a trace, and the captured output.
 - In `dartel-control`, `remote/parse.rs` unit-tests the argument parsing,
-  `remote/connection.rs` the choice of the socket, and `remote/mod.rs` the line
-  and the exit status that `run` ends with, and `wire_test.rs` checks
-  the encoding and decoding of requests and replies. `parse.rs` also
-  unit-tests the host and the port of `connect`.
+  `remote/connection.rs` the choice of the socket and the reading of a reply,
+  and `remote/mod.rs` the line and the exit status that `run` ends with, and
+  `wire_test.rs` checks the encoding and decoding of requests and replies.
+  `parse.rs` also unit-tests the host and the port of `connect`.
 - `client_test.rs` of `dartel-remote` runs the steps of the guest against a
   host that the test builds from `transport::accept` on loopback TCP, keeps
   the key files in scratch directories under the temporary directory, and
