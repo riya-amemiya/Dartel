@@ -8,7 +8,7 @@ use winit::window::WindowId;
 use super::draw::Settle;
 use super::{App, Grip, View};
 use crate::session::Signal;
-use crate::settings::Settings;
+use crate::settings::{Request, Settings};
 
 impl ApplicationHandler<Signal> for App {
     fn new_events(&mut self, _event_loop: &ActiveEventLoop, cause: StartCause) {
@@ -72,8 +72,12 @@ impl ApplicationHandler<Signal> for App {
         {
             if matches!(event, WindowEvent::CloseRequested) {
                 self.settings = None;
-            } else if let Some(config) = settings.event(&event) {
-                self.adopt(config);
+            } else {
+                match settings.event(&event) {
+                    Some(Request::Adopt(config)) => self.adopt(*config),
+                    Some(Request::Paste) => self.paste_settings(),
+                    None => {}
+                }
             }
             return;
         }

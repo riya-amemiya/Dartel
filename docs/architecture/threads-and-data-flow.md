@@ -5,9 +5,9 @@ threads. A session on a shell of another machine runs a `dartel-remote`
 thread in place of the PTY, which [Remote mode](remote.md) describes. The reader
 thread parses output straight into the shared `Term`, so no byte is copied into
 a channel between the PTY and the parser. One `dartel-clipboard` thread,
-started at the first OSC 52 write or query, or on Linux at the first
-selection, and shared by every session, runs the clipboard work of all of
-them and the writes of the primary selection.
+started at the first copy, paste, or OSC 52 write or query, or on Linux at
+the first selection, and shared by every session and window, runs all of the
+clipboard work.
 
 ```mermaid
 sequenceDiagram
@@ -28,9 +28,11 @@ sequenceDiagram
     UI->>Term: lock, compose the scene, reset damage
     UI->>UI: draw
     Read->>Clip: OSC 52 write and query jobs, in that order
-    UI->>Clip: primary selection jobs, Linux only
+    UI->>Clip: copy, paste, and primary selection jobs
     Clip->>Write: the clipboard as an OSC 52 reply
-    UI->>Write: key, mouse, and paste bytes
+    Clip->>UI: Call Pasted with the text of a paste
+    UI->>Write: key and mouse bytes, held while a paste is on its way
+    UI->>Write: the paste, then the held bytes
     Write->>Shell: input bytes to the PTY
 ```
 
@@ -77,25 +79,73 @@ that read. The reader thread takes them with `Term::take_clipboard` and
 read. After it unlocks, it hands them to `clipboard::submit` as a
 `Job::Write` and then a `Job::Query`. `clipboard::submit` starts the
 `dartel-clipboard` thread the first time and sends each job on its channel.
-That thread runs the jobs one at a time in the order they were sent: a write
-runs `clipboard::write`, and a query runs `clipboard::read` and sends the
-reply built by `ClipboardQuery::reply` to the writer thread of the session
-that asked. A query therefore reads the clipboard after every write that a
-session sent before it. No lock is held while a job runs, and neither the
-reader thread nor the UI thread waits for the platform command. The UI
-thread has no part in OSC 52, so neither a write nor a reply waits for a
-frame. The reply is written whenever the clipboard thread sends it, so a
-reply to a later query in the same output can reach the shell first.
+That thread runs the jobs one at a time in the order they were sent. A write
+runs `put` with the commands of `WRITERS`, and a query runs `take` with those
+of `READERS` and sends the reply built by `ClipboardQuery::reply` to the
+writer thread of the session that asked. A query therefore reads the
+clipboard after every write that a session sent before it. No lock is held
+while a job runs, and neither the reader thread nor the UI thread waits for
+the platform command. The UI thread has no part in OSC 52, so neither a
+write nor a reply waits for a frame. The reply is written whenever the
+clipboard thread sends it, so a reply to a later query in the same output can
+reach the shell first.
 
-On Linux, the end of a selection in a window submits a `Job::Select` with
-its text through `clipboard::select`, and the clipboard thread writes it with
-the commands of `PRIMARY_WRITERS`, `wl-copy --primary` and then
-`xclip -selection primary`. The UI thread therefore never waits for those
-commands while the user selects, and a selection made after an OSC 52 write
-reaches the primary selection after that write ran. The Paste shortcut and a
-middle click read with `clipboard::read` and `clipboard::read_primary` on
-the UI thread, because the text goes to the shell or the search prompt of
-that key or click.
+`take` gives the command one end of a `UnixStream` pair as its standard
+output, and `put` gives it one as its standard input. The other end has a
+timeout. `wl-paste` and `xclip` ask the program that owns the selection for
+its text, so they never end while that program hangs. A paste has `LIMIT`,
+5 seconds, from the moment it was asked for, so several pastes in a row from
+a program that hangs end 5 seconds after the last one and not 5 seconds after
+each other. A command that is still silent then is killed, the paste brings
+no text, and the next job runs. A query and `put` count `LIMIT` from the start
+of their own job, and `put` also waits that long for the exit of the command.
+
+A copy in a window submits a `Job::Write` through `clipboard::write`. On
+Linux, the end of a selection submits a `Job::Select` with its text through
+`clipboard::select`, which runs `put` with the commands of
+`PRIMARY_WRITERS`, `wl-copy --primary` and then `xclip -selection primary`.
+After the event loop ends, `clipboard::finish` submits a `Job::Finish` and
+waits at most `LIMIT` for its answer, so the jobs before it still run.
+
+A paste goes to the clipboard thread and comes back, and the UI thread draws
+and takes input meanwhile:
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant UI as UI thread
+    participant Clip as dartel-clipboard thread
+    participant Write as dartel-write thread
+
+    User->>UI: Paste
+    UI->>Clip: Job Read with the number 7
+    UI->>UI: Session wait 7
+    User->>UI: a key
+    UI->>UI: Session send holds its bytes behind 7
+    Clip->>UI: Call Pasted 7 with the text
+    UI->>UI: Session arrive 7 returns the held bytes
+    UI->>Write: the text, then the held bytes
+```
+
+`Common::read` numbers each paste and submits a `Job::Read`, or on Linux a
+`Job::ReadPrimary` for a middle click. The job holds a closure that sends
+`Call::Pasted` with the number and the text over the channel of
+`App::calls` and wakes the event loop with `Signal::Control`.
+`App::deliver` looks for the one that waits for the number.
+
+- A `Session` keeps `Keys`, the sender of the writer thread and a queue with
+  one entry for each paste on its way, which holds the number and the byte
+  strings that `Session::send` got after it. `Session::arrive` takes the
+  first entry out, and `Session::pass` sends without looking at the queue.
+  The bytes of a key pressed after a paste therefore reach the shell after
+  the paste, also with several pastes in a row. A paste without text only
+  lets its held bytes go. The replies of the reader thread and
+  `dartel send` have their own clone of the sender and are never held.
+- `Search` keeps the number and the length that the query had, and
+  `Search::fill` inserts the text there, so the characters typed after the
+  paste show at once and stay behind it.
+- The settings window keeps the number as an `Event::Wait` in the queue of
+  its input, which [Settings window](settings-window.md) describes.
 
 A program that redraws part of the screen without synchronized update mode,
 such as a progress bar that erases its lines and prints them again, often

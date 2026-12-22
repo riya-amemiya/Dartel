@@ -61,7 +61,6 @@ pub struct App {
     views: Vec<View>,
     settings: Option<Settings>,
     calls: Receiver<Call>,
-    caller: Sender<Call>,
     control: Option<Control>,
     reload: Option<Reload>,
     #[cfg(target_os = "macos")]
@@ -78,6 +77,8 @@ struct Fonts {
 }
 
 struct Common {
+    caller: Sender<Call>,
+    pastes: Cell<u64>,
     spawned: Cell<u64>,
     socket: RefCell<Option<PathBuf>>,
     font_size: Cell<f64>,
@@ -105,10 +106,11 @@ struct Search {
     query: String,
     finder: Finder,
     current: usize,
+    pastes: VecDeque<(u64, usize)>,
 }
 
 enum Mode {
-    Search(Search),
+    Search(Box<Search>),
     Copy(CopyMode),
 }
 
@@ -138,6 +140,7 @@ enum Ask {
         id: u64,
         text: String,
         lines: usize,
+        after: Vec<Vec<u8>>,
     },
     Host {
         address: String,

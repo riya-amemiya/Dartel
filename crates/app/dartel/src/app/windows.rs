@@ -14,6 +14,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use super::{App, Common, Fonts, Request, View};
 #[cfg(target_os = "macos")]
 use super::{Ask, Entry};
+use crate::clipboard;
 use crate::control::Call;
 use crate::hosting::{self, Job, Outcome};
 use crate::reload::{self, Reload};
@@ -33,6 +34,8 @@ impl App {
         let mut app = App {
             proxy,
             common: Rc::new(Common {
+                caller,
+                pastes: Cell::new(0),
                 spawned: Cell::new(0),
                 socket: RefCell::new(None),
                 font_size: Cell::new(config.font_size),
@@ -48,7 +51,6 @@ impl App {
             views: Vec::new(),
             settings: None,
             calls,
-            caller,
             control: None,
             reload: None,
             #[cfg(target_os = "macos")]
@@ -167,8 +169,16 @@ impl App {
         }
     }
 
+    pub(super) fn paste_settings(&mut self) {
+        if let Some(settings) = &mut self.settings
+            && let Some(paste) = self.common.read(&self.proxy, clipboard::Job::Read)
+        {
+            settings.wait(paste);
+        }
+    }
+
     fn host(&mut self, index: usize, job: Job) {
-        let caller = self.caller.clone();
+        let caller = self.common.caller.clone();
         let proxy = self.proxy.clone();
         let window = self.views[index].window.id();
         let directory = self
@@ -365,7 +375,7 @@ impl App {
             && settings.focused()
         {
             match action {
-                Action::Paste => return settings.paste(),
+                Action::Paste => return self.paste_settings(),
                 Action::Copy => return settings.copy(),
                 Action::CloseTab => {
                     self.settings = None;

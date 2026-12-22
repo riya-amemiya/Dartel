@@ -32,7 +32,7 @@ flowchart LR
   of its own for an action. An action that needs `App`, such as Settings,
   reaches it through `View::request`, which `App::window_event` serves after
   every window event. Open Link goes through `launch`, the function of a
-  click with the link modifier, and Copy Link writes the URL or the path with
+  click with the link modifier, and Copy Link hands the URL or the path to
   `clipboard::write`.
 - On macOS, `Request::Menu` reaches `App::pop_up`, which builds a muda `Menu`
   with one item per row, whose id is `context-` and the row index, and shows

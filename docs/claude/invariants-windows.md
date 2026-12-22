@@ -35,22 +35,47 @@
   another one lives at the same path. `App::finish` drops it before the event
   loop exits. `Common::socket` holds its path, which every new shell gets as
   `DARTEL_SOCKET`.
-- OSC 52 writes and queries run on one `dartel-clipboard` thread per process,
-  never on the UI thread or the reader thread, because `clipboard::read` and
-  `clipboard::write` wait for a platform command. That thread runs the jobs of
-  every session one at a time in the order `clipboard::submit` received them.
-  The reader thread takes the write and the query after each read, next to
+- Everything that reads or writes the clipboard or the primary selection runs
+  on one `dartel-clipboard` thread per process, never on the UI thread or a
+  reader thread, because `take` and `put` of `clipboard.rs` wait for a
+  platform command, and `wl-paste` and `xclip` wait for the program that owns
+  the selection. That thread runs the jobs of every session and window one at
+  a time in the order `clipboard::submit` received them, so a paste after a
+  copy reads the text of that copy. `take` and `put` give a command up and
+  kill it when it stays silent for `LIMIT`, 5 seconds, so a program that
+  hangs ends its own paste and never the thread. The time of a paste starts
+  when it is asked for, in `Common::read`, so pastes that queue up behind one
+  that hangs do not add their limits up. The pipes are `UnixStream` pairs,
+  whose timeouts need no `unsafe`.
+- The reader thread takes the OSC 52 write and query after each read, next to
   the reply bytes, and submits the write before the query after it unlocks.
   `Outbox` keeps one write and one query of one read. The UI thread has no
   part in OSC 52, so neither waits for a frame, and a window that is not
-  drawn still copies and answers. Copies the user starts in the window stay
-  on the UI thread. On Linux, the primary selection is written on that
-  thread too: the left release that ends a selection and y or Enter of copy
-  mode call `View::offer`, which submits a `Job::Select`, so selecting never
-  waits for a platform command. A middle press that is not reported pastes
-  the primary selection through `View::paste_text`, the path of the Paste
-  shortcut, and swallows its release. Keep the primary selection code under
+  drawn still copies and answers.
+- A copy in a window calls `clipboard::write`, which submits a `Job::Write`.
+  `main::run` calls `clipboard::finish` after the event loop, which waits for
+  the jobs in the queue, at most `LIMIT`, so a copy made just before the last
+  window closes is not lost. On Linux, the left release that ends a selection
+  and y or Enter of copy mode call `View::offer`, which submits a
+  `Job::Select`. A middle press that is not reported pastes the primary
+  selection through `View::fetch`, the path of the Paste shortcut, and
+  swallows its release. Keep the primary selection code under
   `cfg(not(target_os = "macos"))`, because macOS has none.
+- A paste has two halves. `Common::read` numbers it, submits a `Job::Read` or
+  a `Job::ReadPrimary`, and returns the number, and the text comes back as
+  `Call::Pasted` with that number over `App::calls` and `Signal::Control`.
+  Whoever asked keeps the number until then: `Session::wait` for a shell,
+  `Search::wait` for the search prompt, and `Settings::wait` for the settings
+  window. `App::deliver` gives the text to the one that `waits` for the
+  number, and a text whose tab, prompt, or window is gone is dropped.
+- Keys never overtake a paste. While a session waits for one,
+  `Session::send` holds every byte string of the UI thread behind the last
+  paste that waits, and `Session::arrive` hands the held ones out with the
+  text. Send what the user does in a tab through `Session::send`, and call
+  `Session::pass`, which skips the hold, only for a paste that arrived and
+  the keys that `arrive` returned. The hold belongs to one session, so the
+  other tabs, the shortcuts, the replies of the reader thread, and
+  `dartel send` go on.
 - `View::resize`, which `WindowEvent::Resized` and `View::rescale` call, only
   keeps the size in `View::resized` and asks for a frame, and
   `View::reshape` at the start of `View::redraw` applies the last one, so
@@ -145,21 +170,24 @@
   another, and `View::close` drops each when its tab closes. `Ask::Host`
   holds the address it saves instead, so its answer stays valid after the
   tab closes.
-- Every paste into a tab goes through `View::paste_text`: the Paste action
-  of the shortcut, the menu bar, the context menu, and the command palette
-  through `View::paste`, and the middle click on Linux through
-  `View::paste_primary`. While `Config::paste` has `confirm` set, it puts
-  `Ask::Paste` with the text and its line count in `View::ask` instead of
-  sending text that `unsafe_lines` finds a control character other than `\t`
-  in, unless the active tab has `Modes::BRACKETED_PASTE`. Enter sends the
-  text to that tab through `View::pour`, whose `send_text` reads the mode
-  again, and Escape drops it. `View::pour` is the one place where a paste
-  reaches a tab, and it returns the view of that tab to the bottom first. While `View::ask` holds `Ask::Paste`, `View::paste_text`
-  returns at its start, so a second paste never replaces the question and
-  never reaches a tab before Enter or Escape. A new way to paste calls
-  `View::paste_text`. `View::type_text` and
-  `send_text` never ask, because Run Command Again, a dropped file, and
-  `dartel send` are not pastes.
+- Every paste into a tab goes through `View::fetch` and `View::pasted`: the
+  Paste action of the shortcut, the menu bar, the context menu, and the
+  command palette through `View::paste`, and the middle click on Linux
+  through `View::paste_primary`. While `Config::paste` has `confirm` set,
+  `View::pasted` puts `Ask::Paste` with the text, its line count, and the
+  held keys in `View::ask` instead of sending text that `unsafe_lines` finds
+  a control character other than `\t` in, unless the tab has
+  `Modes::BRACKETED_PASTE`, and selects the tab first when another one is
+  active. Enter sends the text and then the keys to that tab through
+  `View::pour`, whose `typed` reads the mode again, and Escape drops both.
+  `View::pour` is the one place where a paste reaches a tab, and it returns
+  the view of that tab to the bottom first. While `View::ask` holds
+  `Ask::Paste`, `View::fetch` returns at its start, and a paste of the same
+  tab that was already on its way adds only its held keys to the question,
+  so a second paste never replaces the question and never reaches the tab
+  before Enter or Escape. A new way to paste calls `View::fetch`.
+  `View::type_text` never asks, because Run Command Again, a dropped file,
+  and `dartel send` are not pastes.
 - The close request of a window and Quit Dartel on macOS ask on the banner
   before they close a busy tab. The close request runs `View::close_window`,
   and Quit Dartel is a menu item of its own that sends `Signal::Quit` to

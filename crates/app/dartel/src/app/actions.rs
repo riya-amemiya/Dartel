@@ -4,7 +4,7 @@ use dartel_term::Modes;
 use winit::window::Fullscreen;
 
 use super::tabs::Place;
-use super::{CommandPalette, Mode, Request, Search, Source, Transfer, View};
+use super::{CommandPalette, Mode, Request, Source, Transfer, View};
 use crate::clipboard;
 use crate::hosting::Job;
 use crate::words::words;
@@ -48,7 +48,7 @@ impl View {
                 .map(|span| term.text(span))
         };
         if let Some(text) = output {
-            clipboard::write(text.trim_end());
+            clipboard::write(text.trim_end().to_owned());
         }
     }
 
@@ -84,7 +84,7 @@ impl View {
             Action::CopyOutput => self.copy_output(),
             Action::Search => {
                 self.ask = None;
-                self.tabs[self.active].mode = Some(Mode::Search(Search::default()));
+                self.tabs[self.active].mode = Some(Mode::Search(Box::default()));
                 self.window.request_redraw();
             }
             Action::PreviousPrompt => self.jump(false),

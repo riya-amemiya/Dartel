@@ -91,6 +91,8 @@ fn run() -> Result<(), Box<dyn Error>> {
         hardware,
     );
     event_loop.run_app(&mut app)?;
+    drop(app);
+    clipboard::finish();
     Ok(())
 }
 

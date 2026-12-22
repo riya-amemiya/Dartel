@@ -39,6 +39,7 @@ pub enum Call {
     Title(u64, String, Sender<Result<(), u64>>),
     Connect(Connecting, Sender<Result<u64, String>>),
     Hosted(WindowId, Outcome),
+    Pasted(u64, Option<String>),
 }
 
 pub struct Control {

@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::env;
 use std::ffi::OsStr;
 use std::fs::File;
@@ -66,11 +68,16 @@ enum Link {
     Remote(Sender<Out>),
 }
 
+struct Keys {
+    input: Sender<Vec<u8>>,
+    pastes: RefCell<VecDeque<(u64, Vec<Vec<u8>>)>>,
+}
+
 pub struct Session {
     id: u64,
     shared: Arc<Shared>,
     link: Link,
-    input: Sender<Vec<u8>>,
+    keys: Keys,
 }
 
 #[derive(Clone)]
@@ -122,6 +129,47 @@ fn terminal(size: Size, cell: [u16; 2], config: &Config) -> Term {
     term.set_ambiguous(ambiguous(config));
     style_cursor(&mut term, config);
     term
+}
+
+impl Keys {
+    fn new(input: Sender<Vec<u8>>) -> Keys {
+        Keys {
+            input,
+            pastes: RefCell::default(),
+        }
+    }
+
+    fn send(&self, bytes: Vec<u8>) {
+        if let Some((_, held)) = self.pastes.borrow_mut().back_mut() {
+            held.push(bytes);
+        } else {
+            self.pass([bytes]);
+        }
+    }
+
+    fn pass(&self, pieces: impl IntoIterator<Item = Vec<u8>>) {
+        for bytes in pieces {
+            let _ = self.input.send(bytes);
+        }
+    }
+
+    fn wait(&self, paste: u64) {
+        self.pastes.borrow_mut().push_back((paste, Vec::new()));
+    }
+
+    fn waits(&self, paste: u64) -> bool {
+        self.pastes
+            .borrow()
+            .iter()
+            .any(|(waiting, _)| *waiting == paste)
+    }
+
+    fn arrive(&self, paste: u64) -> Option<Vec<Vec<u8>>> {
+        self.pastes
+            .borrow_mut()
+            .pop_front_if(|(waiting, _)| *waiting == paste)
+            .map(|(_, held)| held)
+    }
 }
 
 impl Shared {
@@ -462,7 +510,7 @@ impl Session {
                 id,
                 shared,
                 link: Link::Local(pty),
-                input,
+                keys: Keys::new(input),
             },
             missing,
         ))
@@ -510,7 +558,7 @@ impl Session {
             id,
             shared,
             link: Link::Remote(out),
-            input,
+            keys: Keys::new(input),
         })
     }
 
@@ -519,7 +567,23 @@ impl Session {
     }
 
     pub fn send(&self, bytes: Vec<u8>) {
-        let _ = self.input.send(bytes);
+        self.keys.send(bytes);
+    }
+
+    pub fn pass(&self, pieces: impl IntoIterator<Item = Vec<u8>>) {
+        self.keys.pass(pieces);
+    }
+
+    pub fn wait(&self, paste: u64) {
+        self.keys.wait(paste);
+    }
+
+    pub fn waits(&self, paste: u64) -> bool {
+        self.keys.waits(paste)
+    }
+
+    pub fn arrive(&self, paste: u64) -> Option<Vec<Vec<u8>>> {
+        self.keys.arrive(paste)
     }
 
     pub fn ended(&self) -> bool {
@@ -546,7 +610,7 @@ impl Session {
         Handle {
             id: self.id,
             shared: Arc::clone(&self.shared),
-            input: self.input.clone(),
+            input: self.keys.input.clone(),
         }
     }
 
@@ -728,6 +792,64 @@ mod tests {
     #[test]
     fn several_typed_digits_choose_nothing() {
         assert_eq!(pressed(&[entry(4)], b"11"), None);
+    }
+
+    fn sent(input: &mpsc::Receiver<Vec<u8>>) -> Vec<u8> {
+        input.try_iter().flatten().collect()
+    }
+
+    #[test]
+    fn keys_go_out_at_once_while_no_paste_waits() {
+        let (sender, input) = mpsc::channel();
+        super::Keys::new(sender).send(b"a".to_vec());
+        assert_eq!(sent(&input), b"a");
+    }
+
+    #[test]
+    fn keys_typed_after_a_paste_are_held_until_it_arrives() {
+        let (sender, input) = mpsc::channel();
+        let keys = super::Keys::new(sender);
+        keys.wait(1);
+        keys.send(b"a".to_vec());
+        keys.send(b"b".to_vec());
+        assert_eq!(sent(&input), b"");
+        assert_eq!(keys.arrive(1), Some(vec![b"a".to_vec(), b"b".to_vec()]));
+        keys.send(b"c".to_vec());
+        assert_eq!(sent(&input), b"c");
+    }
+
+    #[test]
+    fn keys_between_two_pastes_come_with_the_first() {
+        let (sender, input) = mpsc::channel();
+        let keys = super::Keys::new(sender);
+        keys.wait(1);
+        keys.send(b"a".to_vec());
+        keys.wait(2);
+        keys.send(b"b".to_vec());
+        assert_eq!(keys.arrive(1), Some(vec![b"a".to_vec()]));
+        keys.send(b"c".to_vec());
+        assert_eq!(sent(&input), b"");
+        assert_eq!(keys.arrive(2), Some(vec![b"b".to_vec(), b"c".to_vec()]));
+    }
+
+    #[test]
+    fn passed_bytes_go_out_while_a_paste_waits() {
+        let (sender, input) = mpsc::channel();
+        let keys = super::Keys::new(sender);
+        keys.wait(1);
+        keys.pass([b"x".to_vec(), b"y".to_vec()]);
+        assert_eq!(sent(&input), b"xy");
+    }
+
+    #[test]
+    fn paste_of_another_tab_releases_no_keys() {
+        let (sender, _input) = mpsc::channel();
+        let keys = super::Keys::new(sender);
+        keys.wait(2);
+        keys.send(b"a".to_vec());
+        assert_eq!(keys.arrive(1), None);
+        assert!(keys.waits(2));
+        assert!(!keys.waits(1));
     }
 
     struct Stalled;
