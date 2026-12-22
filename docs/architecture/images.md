@@ -19,7 +19,9 @@ flowchart TD
     osc["OSC 1337 File, or FileEnd after MultipartFile and FilePart, through Perform osc_dispatch"] --> inline["Decode the base64, then read PNG, JPEG, GIF, or WebP"]
     inline --> place
     place --> tiles["One Tile on each Row the picture covers"]
+    place --> relative["One Relative in Graphics when P names a parent"]
     tiles --> quads["Scene builds one quad per tile"]
+    relative -- "Term relative_tiles on each frame" --> quads
     quads --> draw["Gpu draws each Picture from its own texture"]
 ```
 
@@ -74,13 +76,37 @@ flowchart TD
   once per frame, so its frames equal the output of `WebPAnimDecoder` of
   libwebp.
 - A `Picture` is the premultiplied RGBA pixels of one placement at its display
-  size, with a serial number that orders the pictures of one `Term`.
-  `Image::premultiplied` crops the source rectangle and scales it by averaging
-  the source pixels under each output pixel.
+  size, with a serial number that names the placement within one `Term` and
+  grows from one placement to the next. `Image::premultiplied` crops the
+  source rectangle and scales it by averaging the source pixels under each
+  output pixel.
 - A `Tile` is the part of a `Picture` that one row shows. It holds the first
-  column, the offset inside the cell, the source rectangle, and the cell size
-  at placement. Tiles live in `Row`, so scrolling, the scrollback limit, and
-  reflow move and drop them with their row.
+  column, the offset inside the cell, the source rectangle, the cell size
+  at placement, the image id, and the depth. The depth is the `z` of a kitty
+  placement and 0 for the other protocols, and
+  [Rendering](rendering.md) explains how `Scene` draws by it. Tiles live in
+  `Row`, so scrolling, the scrollback limit, and reflow move and drop them
+  with their row.
+- A placement with `P` puts no tile on a row. `Graphics::relatives` keeps a
+  `Relative` with its `Picture`, the serial number of the picture of its
+  parent, the shift in columns and rows, and whether it was made on the
+  alternate screen. No code that scrolls, inserts, or reflows rows moves it.
+  `Term::relative_tiles` finds the top left cell of each parent when a frame
+  is composed, adds the shifts from a parent down to its children, and
+  returns the tiles on the visible lines, cut at the edges of the screen. It
+  reads the visible rows and as many rows above and below them as the shifts
+  and the heights of the relative placements can span, never the whole
+  scrollback. For a virtual parent it takes the first line and the leftmost
+  column of the placeholder tiles on the screen. A `Term` without a relative
+  placement pays one check for a frame.
+- `Term::parent` picks the parent before the old placement with the same ids
+  is removed, and refuses a missing parent, a cycle, and more than
+  `DEPTH_LIMIT` parents in a row. The children of a placement that is
+  replaced under its ids move to the serial number of the new one.
+  `Term::prune` drops the relative placements whose parent is gone, with the
+  images that lose their last placement, when a command places, transmits,
+  or deletes. A parent that scrolls out of the scrollback leaves its
+  children in the list until then, and they show nothing.
 - Tiles of the kitty protocol stay when cells are written or erased, and
   `Row::clear`, which the partial forms of erase display use, keeps them.
   Sixel tiles and the tiles of iTerm2 inline images are fragile.
@@ -133,6 +159,6 @@ flowchart TD
   which files exist. A temporary file is deleted after the read when its
   resolved path lies under `/tmp`, `/dev/shm`, or the temporary directory of
   the process and contains `tty-graphics-protocol`.
-- Relative placements, the indexed formats, feature queries, and transmission
-  through shared memory are refused, with an `EINVAL` reply when the command
-  names an image. Image payloads are decoded by `hc_internal::base64`.
+- The indexed formats, feature queries, and transmission through shared memory
+  are refused, with an `EINVAL` reply when the command names an image. Image
+  payloads are decoded by `hc_internal::base64`.

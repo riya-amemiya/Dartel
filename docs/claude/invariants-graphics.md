@@ -33,7 +33,7 @@
   because the window can change both sizes while the reader thread holds no
   lock. `Term` stays paused while `Graphics::decode` holds a `Decode`, so
   only the end of an OSC, DCS, or APC string may defer one.
-- A `Picture` holds premultiplied RGBA. Its serial number orders the pictures
+- A `Picture` holds premultiplied RGBA. Its serial number names one placement
   of one `Term` and repeats across tabs, so `Gpu` keys textures by the address
   of the `Arc<Picture>`. The pixels of a `Picture` never change. A frame change
   of an animation builds a new `Picture` with the serial number and the size
@@ -64,6 +64,17 @@
   it rebuilt, through `Term::placeholder_tiles`, so a change to virtual
   placements sets `damage.full`. Keep placeholder checks out of
   `Scene::compose_row` and the write paths.
+- A relative placement lives in `Graphics::relatives` and puts no tile on a
+  row. It names its parent by the serial number of the `Picture`, so a frame
+  change of an animation keeps that number, and a placement that replaces
+  another one under the same ids hands its number to the children in
+  `Term::present`. Its place is worked out on each frame by
+  `Term::relative_tiles` and never stored, so the code that moves rows knows
+  nothing of it. `Term::prune` drops the ones whose parent is gone. It runs
+  after a delete and before a command looks for a parent, so no command
+  finds a placement that hangs on nothing. Code that removes, lists, or
+  counts placements looks at the rows, at `Graphics::virtuals`, and at
+  `Graphics::relatives`.
 - `Term` has no clock. `Term::animate` takes the time, shows the frames that
   are due, and returns the next deadline only for a running animation with a
   tile on the screen. It returns at once when no image has animation state,

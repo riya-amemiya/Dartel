@@ -122,13 +122,22 @@ flowchart TD
   opacity. The line runs along the bottom of each tab in the tab bar, and
   along the top of the window for the active tab while the bar is hidden.
 - `Scene` keeps the picture quads of each line beside its background and glyph
-  quads. A frame writes them to the tail after the glyph slots, ordered by
-  serial number, and lists the quads as layers: the text, one layer for each
-  run of quads that share a `Picture`, and the overlays. `Gpu::draw` binds the
-  color atlas or the texture of the picture for each layer, with the mask
-  atlas beside it, and draws its range of instances. A frame without quads,
-  such as a scene without lines, only
-  clears the surface, because wgpu panics on an empty vertex buffer slice.
+  quads, and the quads of the relative placements, which it builds again on
+  every frame, in a list of their own. A frame writes them to the tail after
+  the glyph slots, ordered by depth, then image id, then serial number, and
+  `arrange` in `scene/frame.rs` lists the quads as layers, each a range of
+  instances and the `Picture` it reads. The pictures with a depth below half
+  of the smallest `i32` come first, then the background slots, the other
+  pictures with a negative depth, the selection and the glyph slots, the
+  pictures with a depth of 0 or more, and the overlays. The quads stay at
+  their place in the buffer whatever the order, so a picture under the text
+  moves no slot, and a selected cell covers it as it covers a background
+  color. Adjacent quads of one `Picture` share a layer, and so do adjacent
+  ranges without a `Picture`, so a frame without pictures is one layer.
+  `Gpu::draw` binds the color atlas or the texture of the picture for each
+  layer, with the mask atlas beside it, and draws its range of instances. A
+  frame without quads, such as a scene without lines, only clears the
+  surface, because wgpu panics on an empty vertex buffer slice.
 - `Gpu` gives a `Picture` a texture when a frame first uses it. The key
   is the address of the `Arc<Picture>`, because serial numbers repeat across
   tabs. A texture is dropped when its `Picture` is gone and no new `Picture`

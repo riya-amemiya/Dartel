@@ -1,35 +1,53 @@
 use std::sync::Arc;
 
-use dartel_term::{Attrs, Modes, Rgb, Term};
+use dartel_term::{Attrs, Modes, Rgb, Term, Tile};
 
-use super::Scene;
 use super::glyphs::pattern_of;
 use super::paint::{centering, look, pictured, solid, textured};
+use super::{Scene, Tiled};
 
 impl Scene {
-    #[cold]
-    pub(super) fn compose_placeholders(&mut self, term: &Term) {
+    fn tiled(&self, tile: &Tile, line: usize) -> Tiled {
         let metrics = self.fonts.metrics();
         let (width, height) = (metrics.width as i32, metrics.height as i32);
-        let (padding, top) = (self.padding, self.top());
+        Tiled {
+            picture: Arc::clone(&tile.picture),
+            quad: pictured(
+                tile,
+                [
+                    self.padding + i32::from(tile.column) * width,
+                    self.top() + line as i32 * height,
+                ],
+                [width, height],
+            ),
+            depth: tile.depth,
+            image: tile.image,
+        }
+    }
+
+    #[cold]
+    pub(super) fn compose_placeholders(&mut self, term: &Term) {
         for line in 0..term.lines() {
             if !(self.stale || term.damage().line(line)) {
                 continue;
             }
-            let origin = top + line as i32 * height;
-            self.rows[line]
-                .pictures
-                .extend(term.placeholder_tiles(line).iter().map(|tile| {
-                    (
-                        Arc::clone(&tile.picture),
-                        pictured(
-                            tile,
-                            [padding + i32::from(tile.column) * width, origin],
-                            [width, height],
-                        ),
-                    )
-                }));
+            let mut pictures = std::mem::take(&mut self.rows[line].pictures);
+            pictures.extend(
+                term.placeholder_tiles(line)
+                    .iter()
+                    .map(|tile| self.tiled(tile, line)),
+            );
+            self.rows[line].pictures = pictures;
         }
+    }
+
+    #[cold]
+    pub(super) fn compose_relatives(&mut self, term: &Term) {
+        self.relatives = term
+            .relative_tiles()
+            .iter()
+            .map(|(line, tile)| self.tiled(tile, *line))
+            .collect();
     }
 
     pub(super) fn compose_rows(&mut self, term: &Term) -> bool {
@@ -47,16 +65,8 @@ impl Scene {
         row.backgrounds.clear();
         row.glyphs.clear();
         row.pictures.clear();
-        row.pictures.extend(source.tiles().iter().map(|tile| {
-            (
-                Arc::clone(&tile.picture),
-                pictured(
-                    tile,
-                    [self.padding + i32::from(tile.column) * width, top],
-                    [width, height],
-                ),
-            )
-        }));
+        row.pictures
+            .extend(source.tiles().iter().map(|tile| self.tiled(tile, line)));
         let padding = self.padding;
         let strip = |start: usize, end: usize, color: Rgb| {
             solid(
