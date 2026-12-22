@@ -50,7 +50,8 @@ sequenceDiagram
 - `frame_waiting` is set by the UI thread while it waits for the lock. The
   reader thread yields while the flag is set, so a flood of output cannot
   starve a frame.
-- `fed` counts the reads that the reader thread has parsed. The UI thread
+- `fed` counts the reads that the reader thread has parsed, and it rises
+  before the thread unlocks the `Term`. The UI thread
   reads it to see whether output arrived since it last looked.
 - `wake_pending` collapses wake-ups. The reader thread sends `Signal::Wake`
   only when the flag was clear, and the UI thread clears it when it starts a

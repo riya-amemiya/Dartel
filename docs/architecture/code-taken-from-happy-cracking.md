@@ -30,6 +30,7 @@ crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-png`,
 | `json::parse` and `json::Value` | The header and event lines of a recording, which `reader.rs` of `dartel-record` reads |
 | `json::to_string` and `json::ToJson` | The screen of a tab for `dartel read --json`, which `json.rs` of `dartel-term` writes |
 | `walker::glob::FnvMap` | The glyph cache of `Scene` in `dartel-render` for the characters outside ASCII, keyed by character and face |
+| `memchr::memmem::Finder` | The text that `dartel wait --text` looks for, in `find/watch.rs` of `dartel-term` |
 
 `decode` and the `memmem` path that `RegexMatcher` takes under smart case with
 an uppercase letter came from Dartel. Both were faster than what `hc-internal`

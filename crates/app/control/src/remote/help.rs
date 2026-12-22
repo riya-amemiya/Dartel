@@ -232,7 +232,8 @@ Exit status:
 );
 
 const WAIT: &str = concat!(
-    r"Usage: dartel wait ID [--timeout SECONDS] [--socket PATH]
+    r"Usage: dartel wait ID [--text TEXT] [--idle SECONDS] [--password]
+                      [--timeout SECONDS] [--socket PATH]
 
 Wait until no command runs in the tab ID, looking every 100 ms, and print the
 exit code that the shell reported for the last command, or nothing when it
@@ -255,7 +256,33 @@ When the shell of the tab has exited and the tab stays open, as shell.hold in
 the settings decides, wait returns at once and prints the exit status of the
 shell, or 128 plus the number of the signal that ended it.
 
+--text, --idle, and --password make wait return earlier. Each can be given
+once and with the others, the first one that is met ends the wait, and wait
+prints its name: text, idle, or password. When the command ends before any of
+them is met, wait prints the exit code as above and exits with status 3.
+
+--text looks for TEXT as it is, in the same case and within one line, in what
+was printed after the last send or open with a command, also before wait
+started. Text that an earlier wait --text found does not count again, so
+several waits can follow the steps of one command. When nothing was sent to
+the tab, the text has to come after the start of the first such wait. With
+shell integration the command line itself does not count, and without it, the
+echo of the command counts too.
+
+--idle counts from the start of the wait, or from the last output when some
+came after it. A program that draws a clock or a spinner is never idle.
+
+--password sees a program that has turned off the echo of the terminal to read
+a line, as sudo and ssh do for a password. The prompt of sudo with pwfeedback
+in sudoers, which looks like an editor, and of a program on another machine,
+such as sudo inside ssh, needs --text, and a tab of dartel connect refuses
+--password.
+
 Options:
+  --text TEXT        Return once TEXT is printed
+  --idle SECONDS     Return once no output has come for SECONDS, which can have
+                     a fraction
+  --password         Return once a program reads a password
   --timeout SECONDS  Stop waiting after SECONDS, which can have a fraction
   --socket PATH      Talk to the control socket at PATH
   --help             Print this help
@@ -263,10 +290,11 @@ Options:
     socket!(),
     r"
 Exit status:
-  0  The command ended
+  0  The command ended, or a condition that was given was met
 ",
     failure!(),
     r"  2  The timeout passed first
+  3  The command ended before any condition that was given was met
 "
 );
 

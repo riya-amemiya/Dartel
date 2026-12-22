@@ -1,4 +1,5 @@
 mod link;
+mod wait;
 
 use std::fs::{self, DirBuilder, Permissions};
 use std::io::{self, ErrorKind};
