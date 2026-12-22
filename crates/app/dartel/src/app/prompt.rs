@@ -32,18 +32,31 @@ impl View {
     }
 
     pub(super) fn close_tab(&mut self, index: usize) {
-        let session = &self.tabs[index].session;
+        let tab = &self.tabs[index];
+        if tab
+            .panes
+            .iter()
+            .any(|pane| pane.session.running(&pane.session.term()))
+        {
+            self.confirm(Ask::Tab(tab.pane().session.id()));
+        } else {
+            self.shut(index);
+        }
+    }
+
+    pub(super) fn close_pane(&mut self) {
+        let session = self.session();
         if session.running(&session.term()) {
             self.confirm(Ask::Close(session.id()));
         } else {
-            self.close(index);
+            self.close(self.here());
         }
     }
 
     pub(super) fn ask_title(&mut self) {
         let tab = &self.tabs[self.active];
         self.confirm(Ask::Rename {
-            id: tab.session.id(),
+            id: tab.pane().session.id(),
             text: tab.name().to_owned(),
         });
     }
@@ -59,7 +72,8 @@ impl View {
     pub(super) fn busy(&self) -> bool {
         self.tabs
             .iter()
-            .any(|tab| tab.session.running(&tab.session.term()))
+            .flat_map(|tab| &tab.panes)
+            .any(|pane| pane.session.running(&pane.session.term()))
     }
 
     pub(super) fn confirm(&mut self, ask: Ask) {
@@ -68,13 +82,9 @@ impl View {
         self.window.request_redraw();
     }
 
-    fn position(&self, id: u64) -> Option<usize> {
-        self.tabs.iter().position(|tab| tab.session.id() == id)
-    }
-
     pub(super) fn close_tabs(&mut self) {
-        for tab in self.tabs.drain(..) {
-            tab.session.close();
+        for pane in self.tabs.drain(..).flat_map(|tab| tab.panes) {
+            pane.session.close();
         }
     }
 
@@ -84,12 +94,17 @@ impl View {
             (Key::Named(NamedKey::Enter), ask) => match ask.take() {
                 Some(Ask::Path { transfer, path }) => self.transfer(transfer, &path),
                 Some(Ask::Close(id)) => {
-                    if let Some(index) = self.position(id) {
-                        self.close(index);
+                    if let Some(place) = self.position(id) {
+                        self.close(place);
+                    }
+                }
+                Some(Ask::Tab(id)) => {
+                    if let Some((index, _)) = self.position(id) {
+                        self.shut(index);
                     }
                 }
                 Some(Ask::Rename { id, text }) => {
-                    if let Some(index) = self.position(id) {
+                    if let Some((index, _)) = self.position(id) {
                         self.rename(index, named(&text));
                     }
                 }
@@ -102,8 +117,8 @@ impl View {
                 Some(Ask::Paste {
                     id, text, after, ..
                 }) => {
-                    if let Some(index) = self.position(id) {
-                        self.pour(index, &text, after);
+                    if let Some(place) = self.position(id) {
+                        self.pour(place, &text, after);
                     }
                 }
                 #[cfg(target_os = "macos")]
@@ -138,7 +153,14 @@ impl View {
             }
             (
                 _,
-                Some(Ask::Close(_) | Ask::Load { .. } | Ask::Window | Ask::Paste { .. }) | None,
+                Some(
+                    Ask::Close(_)
+                    | Ask::Tab(_)
+                    | Ask::Load { .. }
+                    | Ask::Window
+                    | Ask::Paste { .. },
+                )
+                | None,
             ) => {}
             #[cfg(target_os = "macos")]
             (_, Some(Ask::Quit)) => {}

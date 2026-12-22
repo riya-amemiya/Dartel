@@ -201,8 +201,8 @@ cargo run -p dartel -- serve install
 
 Drive the tabs of a running Dartel through its control socket, which opens
 only while `control.enabled` is on. A shell that Dartel starts has
-`DARTEL_SESSION` set to its tab id and, while the socket is open,
-`DARTEL_SOCKET` set to the socket path:
+`DARTEL_SESSION` set to the id of its tab or pane and, while the socket is
+open, `DARTEL_SOCKET` set to the socket path:
 
 ```sh
 cargo run -p dartel -- list
@@ -214,6 +214,7 @@ cargo run -p dartel -- history ID
 cargo run -p dartel -- screenshot ID FILE
 cargo run -p dartel -- send ID [--keys | --paste] [--enter] TEXT...
 cargo run -p dartel -- open [--background] [--cwd DIR] [COMMAND...]
+cargo run -p dartel -- split ID [--below] [--background] [--cwd DIR] [COMMAND...]
 cargo run -p dartel -- run ID [--timeout SECONDS] COMMAND...
 cargo run -p dartel -- wait ID [--text TEXT] [--idle SECONDS] [--password] [--timeout SECONDS]
 cargo run -p dartel -- focus ID

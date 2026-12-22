@@ -15,7 +15,9 @@ flowchart LR
 ```
 
 - A right press that `View::press` neither reports nor swallows calls
-  `View::open_menu`, so a press off the text, a press while mouse reporting is
+  `View::open_menu` after it moved the focus to the pane under the pointer, so
+  the items act on that pane. A press off the text, a press while mouse
+  reporting is
   on and Shift is up, and a press while another popup is open never open one.
   The press marks its button in `View::swallowed`, so the release is not
   reported to the application when Shift goes up before the button.
@@ -45,7 +47,8 @@ flowchart LR
   another window has focus when the signal arrives. `Signal` stays `Copy`,
   because the signal carries only the row index.
 - On Linux, `View::popup` holds the open menu and `View::redraw` passes it to
-  `Scene::compose` as `Overlay::popup`. While it is open, `View::key` hands
+  `Scene` as `Chrome::popup`, inside the `Overlay` of the only pane or to
+  `Scene::compose_frame`. While it is open, `View::key` hands
   every pressed key to `View::popup_key`, which closes on Escape, runs the
   highlighted row on Enter, and moves the highlight with Up and Down past the
   separators, and `View::enter` drops IME text and dropped files. A pointer

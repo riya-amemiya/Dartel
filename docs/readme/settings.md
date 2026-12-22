@@ -165,6 +165,13 @@ fullscreen = "cmd+ctrl+f"
 secure-input = ""
 start-host = ""
 stop-host = ""
+split-right = "cmd+d"
+split-below = "cmd+shift+d"
+focus-left = "cmd+alt+left"
+focus-right = "cmd+alt+right"
+focus-up = "cmd+alt+up"
+focus-down = "cmd+alt+down"
+enlarge-pane = "cmd+shift+enter"
 ```
 
 | Key | Range | Default |
@@ -200,7 +207,7 @@ stop-host = ""
 | `colors.*` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored, and a warning unless the alpha is `FF` | The values above |
 | `colors.selection.background` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored, and a warning unless the alpha is `FF` | `"#264F78"` |
 | `colors.selection.foreground` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored, and a warning unless the alpha is `FF`, or `""` to keep the color of the text | `""` |
-| `keys.*` | A shortcut as described in [Shortcuts](shortcuts.md), or `""` for none | The values above on macOS, with `ctrl+shift` in place of `cmd` on Linux, except `fullscreen`, which is `ctrl+shift+f11` there |
+| `keys.*` | A shortcut as described in [Shortcuts](shortcuts.md), or `""` for none | The values above on macOS, with `ctrl+shift` in place of `cmd` on Linux, except `fullscreen`, which is `ctrl+shift+f11` there, and `split-below`, which is `ctrl+shift+e` |
 
 A program in a tab copies text to the clipboard with `OSC 52 ; c ; base64 ST`, whatever the setting. A program asks for the clipboard with `OSC 52 ; c ; ? ST`. While `clipboard.read` is `true`, Dartel answers from the system clipboard with `OSC 52 ; c ; base64 ST`, whatever selection the query names, where the base64 holds the clipboard text in UTF-8 and the answer ends with BEL when the query ended with BEL. The base64 is empty when the clipboard is empty or cannot be read. While the setting is `false`, a query gets no answer. It is `false` by default because any program that runs in a tab, including one on a remote host reached over ssh, can read what the user copied while it is `true`.
 
@@ -208,7 +215,7 @@ A program in a tab copies text to the clipboard with `OSC 52 ; c ; base64 ST`, w
 
 `cursor.shape` and `cursor.blink` give the cursor of a tab when it starts. A program in the tab can change both with `CSI Ps SP q`, where 1 and 2 ask for a block, 3 and 4 for an underline, and 5 and 6 for a bar, an odd number blinking and an even one steady, and can start and stop the blinking with `CSI ? 12 h` and `CSI ? 12 l`. `CSI 0 SP q` and a full reset with `ESC c` return to the settings. A change of the settings reaches at once every open tab whose cursor still has the earlier settings, and a tab whose program set another cursor keeps it until the program sets one again. The cursor blinks every 500 ms only while the window has the focus, and a key press shows it again and restarts the blinking. A window without the focus draws a steady hollow block.
 
-A new tab takes the directory of the active tab when its shell reported one with OSC 7, and a tab that `dartel open --cwd` opens takes the given directory, while that directory exists. Every other tab starts in `shell.directory`, and in the home directory when the setting is `""` or names no directory that exists. In the second case the window shows a notice in the language of `interface.language`, such as `` `shell.directory` "~/src" does not exist, the tab started in the home directory ``, each time such a tab opens. A program set in `shell.program` runs under its own name, not as a login shell, so a shell that should read its login files needs an argument such as `-l` or `--login` in `shell.arguments`. It gets `TERM`, `COLORTERM`, `LANG`, `DARTEL_BIN`, `DARTEL_SESSION`, and `DARTEL_SOCKET` the same way the login shell does. When the program cannot start, Dartel runs `/bin/sh` in the tab in its place, which prints `dartel: cannot start PROGRAM: REASON` and exits with status 127 when the program does not exist and 126 otherwise, so the tab ends as a tab whose shell failed, and with `shell.hold` at `"non-zero"` it stays open with the message.
+A new tab takes the directory of the active tab when its shell reported one with OSC 7, a new [pane](tabs-and-windows.md#panes) takes that of the pane that is split, and a tab of `dartel open --cwd` or a pane of `dartel split --cwd` takes the given directory, while that directory exists. Every other tab and pane starts in `shell.directory`, and in the home directory when the setting is `""` or names no directory that exists. In the second case the window shows a notice in the language of `interface.language`, such as `` `shell.directory` "~/src" does not exist, the shell started in the home directory ``, each time such a tab or pane opens. A program set in `shell.program` runs under its own name, not as a login shell, so a shell that should read its login files needs an argument such as `-l` or `--login` in `shell.arguments`. It gets `TERM`, `COLORTERM`, `LANG`, `DARTEL_BIN`, `DARTEL_SESSION`, and `DARTEL_SOCKET` the same way the login shell does. When the program cannot start, Dartel runs `/bin/sh` in the tab in its place, which prints `dartel: cannot start PROGRAM: REASON` and exits with status 127 when the program does not exist and 126 otherwise, so the tab ends as a tab whose shell failed, and with `shell.hold` at `"non-zero"` it stays open with the message.
 
 `shell.hold` decides what a tab does when its shell exits. The shell fails when it exits with a status other than 0 or is ended by a signal, such as after `exit 3` or `kill -9 $$`, and a shell that stops at start with an error fails too. A tab that stays open prints a line with the exit status or the signal at the bottom of its text, and [Tabs and windows](tabs-and-windows.md) describes how it looks and closes. A tab whose output can no longer be read because the thread that reads it panicked stays open whatever the setting. A change applies at once to every open tab whose shell still runs.
 

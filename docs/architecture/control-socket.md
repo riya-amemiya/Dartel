@@ -4,8 +4,8 @@ While `Config::control` is set, `App` holds a `Control`, which owns the
 socket file `control-PID.sock` in the directory of the state file and a
 `dartel-control` thread that accepts connections on it. Each connection gets
 a short-lived `dartel-request` thread. The `list`, `read`, `history`,
-`screenshot`, `send`, `open`, `run`, `wait`, `focus`, `close`, `title`, and
-`connect` subcommands of the same binary are the clients. `dartel-control`
+`screenshot`, `send`, `open`, `split`, `run`, `wait`, `focus`, `close`,
+`title`, and `connect` subcommands of the same binary are the clients. `dartel-control`
 holds `Request`, `Reply`, their wire format in `wire`, and the clients in
 `remote`, and the `dartel` crate holds the socket and its threads. The reload
 socket `reload-PID.sock` in the same directory is open whatever
@@ -24,8 +24,8 @@ sequenceDiagram
 
     CLI->>Request: NUL-separated fields, then shutdown of the write side
     Request->>Request: Gate::admit compares Request::reach with control.scope, and asks Call Tabs for the tab with "opened"
-    Request->>UI: Call Tabs, Screenshot, Open, Focus, Close, Title, or Connect on the channel, then Signal Control
-    UI-->>Request: one Entry per tab with a Handle, a Snapshot, a new id, or the next id for a missing tab
+    Request->>UI: Call Tabs, Screenshot, Open, Split, Focus, Close, Title, or Connect on the channel, then Signal Control
+    UI-->>Request: one Entry per pane with a Handle, a Snapshot, a new id, or the next id for a missing tab
     Request->>Term: lock, take the text, the title, the state, or the modes, unlock
     Request->>PTY: tcgetpgrp through Foreground for list and wait, while the Term is locked and Term::running is clear
     Request->>PTY: tcgetattr through Foreground for wait with --password, with the Term unlocked
@@ -36,7 +36,9 @@ sequenceDiagram
 - `Signal` stays `Copy`. A request that needs the windows sends a `Call` on
   an mpsc channel that `App` drains when `Signal::Control` arrives, and the
   `Call` carries the sender of its own reply. `Call::Tabs` returns an `Entry`
-  for every tab, with its window number, tab number, whether it is active,
+  for every pane of every tab, and a tab without a split has one. An `Entry`
+  holds its window number, tab number, whether it is active, which holds for
+  the pane with the focus of the active tab,
   whether its window is the one that `App::near` picks, which has the focus
   or had it last, the title that `dartel title` set in `Entry::title`, the
   selected text in `Entry::picked`, and a `Handle`, and
@@ -45,6 +47,16 @@ sequenceDiagram
   `Place::Background` when `Opening::background` is set, which
   [Tabs](tabs.md) describes. `wire` writes such a request with
   `open-background` as its first field and the other fields of `open`.
+  `Call::Split` carries a `Splitting` with the id of the pane to split, the
+  side, the directory, the input, and whether the focus stays.
+  `App::split_pane` answers with the next id when no pane has the id, as the
+  calls below do, and with an error text when `View::roomy` finds the pane too
+  small or the shell does not start. Otherwise it takes the directory of the
+  split pane when none was given, opens the pane through `View::split`, which
+  [Panes](panes.md) describes, and returns the id of its session. The active
+  tab of the window stays. `wire` writes the request with `split` as its first
+  field, then the id, `1` or `0` for the lower half, `1` or `0` for a focus
+  that stays, and then the directory and the input as `open` writes them.
   `Call::Connect` carries a `Connecting` with the host, the port when one was
   given, and the tab of `DARTEL_SESSION`, fills a missing port with
   `Config::remote.port`, opens a tab through `View::connect` in the window
@@ -54,16 +66,16 @@ sequenceDiagram
   reply with `Ok(())`, or with `Err` holding the id the next session will
   take when no open tab has the id, and the request thread turns that into
   the same message as `Call::Tabs`. The UI thread only clones handles, draws
-  a tab for `screenshot`, and opens, selects, closes, and renames tabs, so a
-  slow or silent client never holds it.
+  a pane for `screenshot`, and opens, splits, selects, closes, and renames
+  tabs, so a slow or silent client never holds it.
 - `Config::control_scope` says what the socket allows, and `control/gate.rs`
   is the one place that checks it. `Control` and every `Link` share a `Gate`,
   an atomic byte with the `Scope`, and `App::steer` stores a new value in it
   with `Control::limit`, so a change applies to the next request without
   closing the socket. `Request::reach` in `dartel-control` classifies a
   request as `Reach::Tabs` for `list` and for `read --selection` without an
-  id, `Reach::Read` or `Reach::Change` with the id of the tab, or
-  `Reach::Open` for a new tab. It
+  id, `Reach::Read` or `Reach::Change` with the id of the tab, which `split`
+  is with the id of the pane that it splits, or `Reach::Open` for a new tab. It
   matches every variant without a wildcard arm, so a new request does not
   compile until it has a class. `Gate::admit` refuses with the text of the
   error, or wraps the request in an `Admitted`, whose field is private to
@@ -73,7 +85,8 @@ sequenceDiagram
   `read --selection` without an id, and `Tabs::entry` returns the one tab that
   a request names.
 - `Shared::opened` marks a session that the socket opened. `Handle::claim`
-  sets it in `App::open_tab` and `App::connect_tab`, on the UI thread before
+  sets it in `App::open_tab`, `App::split_pane`, and `App::connect_tab`, on the
+  UI thread before
   the id is sent, and nothing clears it. With `Scope::Opened`, `Gate::admit`
   reads it through one `Call::Tabs`, and with the other scopes it asks
   nothing. An unknown or a closed tab keeps its own message there.
@@ -83,7 +96,7 @@ sequenceDiagram
   `send` of a tab also sends `Signal::Wake`, so the mark that
   [Tabs](tabs.md) describes shows without waiting for output of the tab.
 - `screenshot` sends `Call::Screenshot`, and `View::shoot` answers it on the UI
-  thread with a `Snapshot`. It locks the `Term` of the tab, composes it with
+  thread with a `Snapshot`. It locks the `Term` of the pane, composes it with
   `Scene::portray`, unlocks, and starts the drawing with `Gpu::shoot`, which
   [Rendering](rendering.md) describes, without a wait for the GPU. The
   `Shot` in the reply holds the buffer that the GPU fills. The request thread
@@ -94,9 +107,10 @@ sequenceDiagram
   until `SYNC_TIMEOUT` has passed and the call says that it is late. The call
   leaves `Damage`, `wake_pending`, and the bell of the `Term` to the next
   frame of the window.
-- `focus` selects the tab through `View::select` and calls `focus_window` on
-  its window. `close` sends its reply first and then closes the tab through
-  `View::close` and `App::finish`, as the Close Tab action does once it
+- `focus` selects the tab, and in a split tab the pane, through `View::visit`
+  and calls `focus_window` on its window. `close` sends its reply first and then closes the tab through
+  `View::close`, which closes one pane of a split tab, and `App::finish`, as the
+  Close Pane or Tab action does once it
   closes, without the question for a running command, so the last tab of the
   last window ends the event loop. `title` replaces control
   characters with spaces and keeps the text in `Tab::named`, and an empty
@@ -148,10 +162,10 @@ sequenceDiagram
   falls between them. The window keeps nothing about a reader, so any number
   of readers follow one tab.
 - `read --selection` prints an `Entry::picked`. `View::keep` copies the
-  selected text into `Tab::kept` with the time when a selection ends, on the
+  selected text into `Pane::kept` with the time when a selection ends, on the
   left release, on y or Enter of copy mode, and when the command palette
   selects a line, and only while `Common::socket` holds a path. The highlight
-  in `Tab::selection` goes away on a key press, on a new layout, and when copy
+  in `Pane::selection` goes away on a key press, on a new layout, and when copy
   mode ends, and its rows move with the output, so the copy is what a client
   reads. A click in the text clears it. `View::picked` clones the `Arc` of the
   copy as `Picked::Kept`. While copy mode has a mark, it settles the
@@ -268,7 +282,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    cli["dartel list, read, history, screenshot, send, open, run, wait, focus, close, title, or connect"] --> parse["Parse the arguments into a Request"]
+    cli["dartel list, read, history, screenshot, send, open, split, run, wait, focus, close, title, or connect"] --> parse["Parse the arguments into a Request"]
     parse --> find{"--socket, DARTEL_SOCKET, or one control-*.sock in the state directory"}
     find -- none or several --> fail["One line on standard error, exit 1, or 125 for run"]
     find -- found --> connect["Connect, write the Request, shut down the write side"]

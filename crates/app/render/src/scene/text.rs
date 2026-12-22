@@ -1,8 +1,8 @@
 use dartel_font::REGULAR;
-use dartel_term::Term;
+use dartel_term::{Palette, Term};
 
 use super::paint::{blend, centering, solid, textured, tint};
-use super::{Banner, Label, Picker, Scene};
+use super::{Banner, Field, Label, Picker, Scene};
 
 const RULE_ALPHA: u8 = 48;
 const PICKER_COLUMNS: usize = 64;
@@ -70,8 +70,7 @@ fn first_shown(selected: usize, rows: usize) -> usize {
     (selected + 1).saturating_sub(rows)
 }
 
-#[must_use]
-pub fn picker_caret(cols: usize, query: &str) -> usize {
+pub(super) fn picker_caret(cols: usize, query: &str) -> usize {
     let (column, span) = picker_columns(cols);
     column + 2 + cells_of(tail(query, span.saturating_sub(3)))
 }
@@ -86,11 +85,12 @@ impl Scene {
         let shown = &lines[lines.len().saturating_sub(term.lines())..];
         let first = term.lines() - shown.len();
         let metrics = self.fonts.metrics();
-        let top = self.top() + first as i32 * metrics.height as i32;
-        self.banner = Some(top);
+        let field = self.pane(term);
+        let top = field.top + first as i32 * metrics.height as i32;
+        self.sheet.banner = Some(top);
         let palette = term.palette();
         self.quads.push(solid(
-            self.padding,
+            field.left,
             top,
             term.cols() as i32 * metrics.width as i32,
             shown.len() as i32 * metrics.height as i32,
@@ -99,7 +99,7 @@ impl Scene {
         ));
         for (offset, text) in shown.iter().enumerate() {
             self.label(
-                term,
+                field,
                 &Label {
                     line: first + offset,
                     column: 0,
@@ -116,18 +116,13 @@ impl Scene {
         let metrics = self.fonts.metrics();
         let (height, stroke) = (metrics.height as i32, metrics.stroke as i32);
         let width = term.cols() as i32 * metrics.width as i32;
+        let field = self.pane(term);
         let palette = term.palette();
         let paper = tint(palette.background, palette.foreground);
-        self.quads.push(solid(
-            self.padding,
-            self.top(),
-            width,
-            height,
-            paper,
-            u8::MAX,
-        ));
+        self.quads
+            .push(solid(field.left, field.top, width, height, paper, u8::MAX));
         self.label(
-            term,
+            field,
             &Label {
                 line: 0,
                 column: 0,
@@ -138,8 +133,8 @@ impl Scene {
             },
         );
         self.quads.push(solid(
-            self.padding,
-            self.top() + height - stroke,
+            field.left,
+            field.top + height - stroke,
             width,
             stroke,
             palette.foreground,
@@ -147,22 +142,22 @@ impl Scene {
         ));
     }
 
-    pub(super) fn compose_picker(&mut self, term: &Term, picker: &Picker<'_>) {
+    pub(super) fn compose_picker(&mut self, palette: &Palette, picker: &Picker<'_>) {
+        let field = self.field();
         let metrics = self.fonts.metrics();
         let (width, height) = (metrics.width as i32, metrics.height as i32);
-        let (column, span) = picker_columns(term.cols());
+        let (column, span) = picker_columns(field.cols);
         let rows = picker
             .choices
             .len()
             .min(PICKER_ROWS)
-            .min(term.lines().saturating_sub(1));
+            .min(field.lines.saturating_sub(1));
         let first = first_shown(picker.selected, rows);
-        let palette = term.palette();
         let paper = tint(palette.background, palette.foreground);
-        let left = self.padding + column as i32 * width;
+        let left = field.left + column as i32 * width;
         self.quads.push(solid(
             left,
-            self.top(),
+            field.top,
             span as i32 * width,
             (rows + 1) as i32 * height,
             paper,
@@ -171,7 +166,7 @@ impl Scene {
         let query = tail(picker.query, span.saturating_sub(3));
         for (column, text) in [(column, ">"), (column + 2, query)] {
             self.label(
-                term,
+                field,
                 &Label {
                     line: 0,
                     column,
@@ -183,8 +178,8 @@ impl Scene {
             );
         }
         self.quads.push(solid(
-            self.padding + (column + 2 + cells_of(query)) as i32 * width,
-            self.top(),
+            field.left + (column + 2 + cells_of(query)) as i32 * width,
+            field.top,
             2 * metrics.stroke as i32,
             height,
             palette.foreground,
@@ -192,7 +187,7 @@ impl Scene {
         ));
         self.quads.push(solid(
             left,
-            self.top() + height - metrics.stroke as i32,
+            field.top + height - metrics.stroke as i32,
             span as i32 * width,
             metrics.stroke as i32,
             palette.foreground,
@@ -207,7 +202,7 @@ impl Scene {
             };
             self.quads.push(solid(
                 left,
-                self.top() + line as i32 * height,
+                field.top + line as i32 * height,
                 span as i32 * width,
                 height,
                 back,
@@ -217,7 +212,7 @@ impl Scene {
             let hint = cells_of(&choice.hint);
             let fits = hint + 2 < room;
             self.label(
-                term,
+                field,
                 &Label {
                     line,
                     column: column + 1,
@@ -229,7 +224,7 @@ impl Scene {
             );
             if fits {
                 self.label(
-                    term,
+                    field,
                     &Label {
                         line,
                         column: column + span - 1 - hint,
@@ -243,17 +238,26 @@ impl Scene {
         }
     }
 
-    pub(super) fn label(&mut self, term: &Term, label: &Label<'_>) {
+    pub(super) fn pane(&self, term: &Term) -> Field {
+        Field {
+            left: self.left(),
+            top: self.top(),
+            cols: term.cols(),
+            lines: term.lines(),
+        }
+    }
+
+    pub(super) fn label(&mut self, field: Field, label: &Label<'_>) {
         let metrics = self.fonts.metrics();
         let (width, height) = (metrics.width as i32, metrics.height as i32);
-        let top = self.top() + label.line as i32 * height;
+        let top = field.top + label.line as i32 * height;
         let mut column = label.column;
         for c in label.text.chars() {
             let cells = dartel_width::width(c).unwrap_or(0);
-            if cells == 0 || column + cells > term.cols() {
+            if cells == 0 || column + cells > field.cols {
                 continue;
             }
-            let left = self.padding + column as i32 * width;
+            let left = field.left + column as i32 * width;
             let span = cells as i32 * width;
             self.quads
                 .push(solid(left, top, span, height, label.paper, u8::MAX));

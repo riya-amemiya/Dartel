@@ -47,7 +47,7 @@ Dartel/
 │   │   ├── control/              # dartel-control, the protocol and the clients of the control socket, depends on hc-internal, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Requests and replies
-│   │   │   │   ├── remote/       # list, read, history, screenshot, send, open, run, wait, focus, close, title, and connect subcommands
+│   │   │   │   ├── remote/       # list, read, history, screenshot, send, open, split, run, wait, focus, close, title, and connect subcommands
 │   │   │   │   │   ├── mod.rs    # Run of a subcommand, its output, and the file of screenshot
 │   │   │   │   │   ├── connection.rs # Socket discovery and the exchange with the socket
 │   │   │   │   │   ├── help.rs   # Help of each subcommand
@@ -119,7 +119,7 @@ Dartel/
 │   │   │       │   ├── mod.rs    # Scene, its shared types, cell geometry
 │   │   │       │   ├── drawn.rs  # Masks of box drawing characters, block elements, and Powerline arrows
 │   │   │       │   ├── emoji.rs  # Emoji sequences
-│   │   │       │   ├── frame.rs  # Scene::compose, Scene::portray, which composes one tab alone, pictures, selection, search matches, links, cursor, scroll thumb
+│   │   │       │   ├── frame.rs  # Scene::compose, Scene::portray, which composes one pane alone, pictures, selection, search matches, links, cursor, scroll thumb
 │   │   │       │   ├── glyphs.rs # Glyph cache, atlas placement, underline masks, tab state dot, cross and rounded square of the tab bar buttons
 │   │   │       │   ├── ligature.rs # Ligatures
 │   │   │       │   ├── paint.rs  # Colors of a style, quads
@@ -142,8 +142,8 @@ Dartel/
 │   │       │   └── SKILL.md      # Claude Code skill on the dartel subcommands, embedded in the binary
 │   │       └── src/
 │   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, mux, find, key, serve, and control subcommands, GPU thread, font scan, and event loop start
-│   │           ├── app/          # winit handler, windows, and tabs
-│   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
+│   │           ├── app/          # winit handler, windows, tabs, and panes
+│   │           │   ├── mod.rs    # App, View, Tab, Pane, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action
 │   │           │   ├── calls.rs  # Calls from the control socket, the outcome of the host thread, and the text of a paste from the clipboard thread
 │   │           │   ├── command_palette.rs # Command palette and the filter of output lines
@@ -153,6 +153,7 @@ Dartel/
 │   │           │   ├── handler.rs # ApplicationHandler of winit
 │   │           │   ├── keyboard.rs # Key events, IME, the request for a paste of the clipboard or of the primary selection and its arrival, the check that asks before an unsafe paste, dropped files
 │   │           │   ├── mouse.rs  # Pointer, its shape, and hiding it while typing, link hover, mouse reports, wheel, clicks on the tab bar, long press on a tab, middle click paste
+│   │           │   ├── panes.rs  # Panes of a tab, their places and sizes, split, focus, enlarging, closing, the drag of a border, the state and progress of a tab from its panes
 │   │           │   ├── prompt.rs # Prompts that save and load the settings with a notice for each error or warning of a load, ask before a load drops changes of the settings window, rename a tab, ask before closing, and paste after the question
 │   │           │   ├── search.rs # Search prompt and the place of a paste that is on its way
 │   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy, the primary selection on Linux, the text kept for dartel read --selection

@@ -118,7 +118,7 @@ impl ApplicationHandler<Signal> for App {
         #[cfg(target_os = "macos")]
         if let Some(menu) = &mut self.menu {
             if let Some(view) = self.views.iter().find(|view| view.focused) {
-                menu.check(view.tabs[view.active].mouse);
+                menu.check(view.pane().mouse);
             }
             menu.secure(self.secure.wanted());
         }

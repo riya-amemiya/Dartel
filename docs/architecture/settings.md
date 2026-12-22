@@ -114,7 +114,7 @@ flowchart LR
   `Fonts::new` decides `Fonts::ligatures` and the lookups of each face depend
   on the features. A change of an adjustment goes through `Scene::rescale`,
   and then the window asks for the size that `Scene::window_size` gives for
-  the columns and lines of the active tab, unless it is full screen or
+  the columns and lines that the window held before, unless it is full screen or
   maximized.
 - `Config::hold` is `[shell] hold`, one of `"never"`, `"non-zero"`, and
   `"always"`, and a record of one byte in the state file, the index of the
@@ -140,7 +140,8 @@ flowchart LR
   `Config::missing_directory` is true when the path it gives is not a
   directory.
 - `Session::spawn` builds the command in `launch`. The directory of the
-  active tab or of `dartel open --cwd` wins while it is a directory, then
+  pane with the focus, of the pane that is split, or of `dartel open --cwd` and
+  `dartel split --cwd` wins while it is a directory, then
   `Config::start_directory`, and `dartel_pty` falls back to `HOME` when that
   is not a directory either. When no directory of a tab won and
   `Config::missing_directory` holds, `launch` reports it and

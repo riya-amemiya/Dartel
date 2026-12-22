@@ -7,9 +7,9 @@ A right click on the terminal area opens a menu at the pointer. Its items come i
 | Editing | Copy, Paste | Always |
 | Link | Open Link, Copy Link | Only over a link, a URL, or a path that a click with Command on macOS, or Ctrl+Shift on Linux, would open |
 | Commands | Copy Output, Filter Output…, Run Command Again | Always |
-| Window | New Tab, Close Tab, Find…, Settings…, Command Palette… | Always |
+| Window | New Tab, Split Right, Split Below, Close Pane or Tab, Find…, Settings…, Command Palette… | Always |
 
-An item other than the two link items runs the same action as its shortcut and its entry in the command palette, and shows that shortcut, so a `[keys]` table changes the hints. The right click keeps the selection, so Copy copies what was selected before it. Open Link opens what a click with the link modifier would open, as [Links](links.md) explains, and Copy Link copies its URL or path to the clipboard. [Commands](commands.md) explains Copy Output, Filter Output, and Run Command Again. With `interface.language` set to `"ja"`, the items are in Japanese.
+An item other than the two link items runs the same action as its shortcut and its entry in the command palette, and shows that shortcut, so a `[keys]` table changes the hints. In a split tab, the right click gives the focus to the pane under the pointer, and the items act on that pane. The right click keeps the selection, so Copy copies what was selected before it. Open Link opens what a click with the link modifier would open, as [Links](links.md) explains, and Copy Link copies its URL or path to the clipboard. [Commands](commands.md) explains Copy Output, Filter Output, and Run Command Again. With `interface.language` set to `"ja"`, the items are in Japanese.
 
 While the application of the tab has enabled mouse reporting, a right click goes to the application, and a right click with Shift held opens the menu. After Command+R on macOS, or Ctrl+Shift+R on Linux, stops mouse reporting for the tab, a right click opens the menu again, as [Selection](selection.md) explains.
 

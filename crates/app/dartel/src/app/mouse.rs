@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use dartel_mux::layout::Side;
 use dartel_render::Part;
 use dartel_term::{Modes, Point, PromptClick, Span, Target};
 use winit::dpi::PhysicalPosition;
@@ -19,9 +20,20 @@ pub(super) fn launch(opening: &Opening) {
     }
 }
 
-fn shape(link: bool, hover: Option<Part>, reporting: bool, text: bool) -> CursorIcon {
+fn shape(
+    link: bool,
+    hover: Option<Part>,
+    border: Option<Side>,
+    reporting: bool,
+    text: bool,
+) -> CursorIcon {
     if link || matches!(hover, Some(Part::Close(_) | Part::New)) {
         CursorIcon::Pointer
+    } else if let Some(side) = border {
+        match side {
+            Side::Right => CursorIcon::ColResize,
+            Side::Below => CursorIcon::RowResize,
+        }
     } else if reporting || !text {
         CursorIcon::Default
     } else {
@@ -31,8 +43,10 @@ fn shape(link: bool, hover: Option<Part>, reporting: bool, text: bool) -> Cursor
 
 impl View {
     pub(super) fn aimed(&self) -> Option<(Opening, Span)> {
-        let point = self.pointed();
-        let (target, span) = self.session().term().link_at(point)?;
+        let under = self.under();
+        let point = self.pointed(under);
+        let pane = &self.tabs[self.active].panes[under];
+        let (target, span) = pane.session.term().link_at(point)?;
         let opening = match target {
             Target::Url(url) => match opener::local_file(&url, &self.host) {
                 Some(path) => Opening::File(path.exists().then_some(path)?),
@@ -40,7 +54,7 @@ impl View {
             },
             Target::Path(path) => Opening::File(opener::resolve(
                 &path,
-                self.directory().as_deref(),
+                self.located(pane).as_deref(),
                 self.home.as_deref(),
             )?),
         };
@@ -66,9 +80,19 @@ impl View {
         self.modifiers.state().alt_key()
     }
 
-    pub(super) fn pointed(&self) -> Point {
-        let (line, column) = self.scene.cell_at(self.pointer.x, self.pointer.y);
-        let term = self.session().term();
+    pub(super) fn over_text(&self, pane: usize) -> bool {
+        self.scene
+            .over_text(self.place(pane), self.pointer.x, self.pointer.y)
+    }
+
+    fn cell(&self, pane: usize) -> (usize, usize) {
+        self.scene
+            .cell_at(self.place(pane), self.pointer.x, self.pointer.y)
+    }
+
+    pub(super) fn pointed(&self, pane: usize) -> Point {
+        let (line, column) = self.cell(pane);
+        let term = self.tabs[self.active].panes[pane].session.term();
         Point {
             line: term.grid().history() - term.display_offset() + line.min(term.lines() - 1),
             column: column.min(term.cols() - 1),
@@ -113,14 +137,15 @@ impl View {
     }
 
     pub(super) fn aim(&mut self, link: bool, reporting: bool) {
-        if self.grip == Some(Grip::Holding) {
+        if matches!(self.grip, Some(Grip::Holding)) {
             return;
         }
         self.show(shape(
             link,
             self.hover,
+            self.bounded(),
             reporting,
-            self.scene.over_text(self.pointer.x, self.pointer.y),
+            self.over_text(self.under()),
         ));
     }
 
@@ -128,7 +153,7 @@ impl View {
         if self.commanding() {
             self.window.request_redraw();
         } else {
-            let reporting = self.reporting().is_some();
+            let reporting = self.reporting(self.under()).is_some();
             self.aim(false, reporting);
         }
     }
@@ -171,20 +196,22 @@ impl View {
         }
     }
 
-    pub(super) fn reports(&self, modes: Modes) -> bool {
-        self.tabs[self.active].mouse
+    pub(super) fn reports(&self, pane: usize, modes: Modes) -> bool {
+        self.tabs[self.active].panes[pane].mouse
             && modes.contains(Modes::ANY_MOUSE)
             && !self.modifiers.state().shift_key()
     }
 
-    pub(super) fn reporting(&self) -> Option<Modes> {
-        Some(self.session().modes()).filter(|&modes| self.reports(modes))
+    pub(super) fn reporting(&self, pane: usize) -> Option<Modes> {
+        Some(self.tabs[self.active].panes[pane].session.modes())
+            .filter(|&modes| self.reports(pane, modes))
     }
 
-    fn report(&self, modes: Modes, button: u8, released: bool) {
+    fn report(&self, pane: usize, modes: Modes, button: u8, released: bool) {
+        let session = &self.tabs[self.active].panes[pane].session;
         let (line, column) = {
-            let (line, column) = self.scene.cell_at(self.pointer.x, self.pointer.y);
-            let term = self.session().term();
+            let (line, column) = self.cell(pane);
+            let term = session.term();
             (line.min(term.lines() - 1), column.min(term.cols() - 1))
         };
         let state = self.modifiers.state();
@@ -193,7 +220,7 @@ impl View {
             + 8 * u8::from(state.alt_key())
             + 16 * u8::from(state.control_key());
         if modes.contains(Modes::MOUSE_SGR) {
-            self.session().send(
+            session.send(
                 format!(
                     "\x1b[<{code};{};{}{}",
                     column + 1,
@@ -203,7 +230,7 @@ impl View {
                 .into_bytes(),
             );
         } else if line < 223 && column < 223 {
-            self.session().send(vec![
+            session.send(vec![
                 0x1B,
                 b'[',
                 b'M',
@@ -244,7 +271,12 @@ impl View {
     }
 
     pub(super) fn loosen(&mut self) {
-        if self.grip.take() == Some(Grip::Holding) {
+        self.tug();
+        let grip = self.grip.take();
+        if matches!(grip, Some(Grip::Border { .. })) {
+            self.window.request_redraw();
+        }
+        if matches!(grip, Some(Grip::Holding | Grip::Border { .. })) {
             self.skim();
             self.refresh();
         }
@@ -257,7 +289,7 @@ impl View {
             .part_at(self.pointer.x, self.tabs.len(), self.size.width)
         {
             Some(Part::Tab(index)) => {
-                let id = self.tabs[index].session.id();
+                let id = self.tabs[index].pane().session.id();
                 if index != self.active {
                     self.leave();
                     self.select(index);
@@ -291,7 +323,18 @@ impl View {
             self.popup_press(button);
             return;
         }
-        if state == ElementState::Pressed && !self.scene.over_text(self.pointer.x, self.pointer.y) {
+        if state == ElementState::Pressed {
+            if button == MouseButton::Left
+                && let Some((index, offset)) = self.border()
+            {
+                self.swallowed |= 1;
+                self.grip = Some(Grip::Border { index, offset });
+                return;
+            }
+            self.turn(self.under());
+        }
+        let pane = self.here().1;
+        if state == ElementState::Pressed && !self.over_text(pane) {
             self.swallowed |= 1 << code;
             if button == MouseButton::Left && self.scene.over_tabs(self.pointer.y) {
                 self.tap();
@@ -311,25 +354,25 @@ impl View {
         #[cfg(not(target_os = "macos"))]
         if button == MouseButton::Middle
             && state == ElementState::Pressed
-            && self.reporting().is_none()
+            && self.reporting(pane).is_none()
         {
             self.swallowed |= 1 << code;
             self.paste_primary();
             return;
         }
-        if let Some(modes) = self.reporting() {
+        if let Some(modes) = self.reporting(pane) {
             self.pressed = (state == ElementState::Pressed).then_some(code);
-            self.report(modes, code, state == ElementState::Released);
+            self.report(pane, modes, code, state == ElementState::Released);
         } else if button == MouseButton::Left && state == ElementState::Pressed {
             self.click();
         } else if button == MouseButton::Left {
-            let anchor = self.tabs[self.active].anchor.take();
+            let anchor = self.pane_mut().anchor.take();
             #[cfg(not(target_os = "macos"))]
             self.offer();
             self.keep();
             if let Some((point, _)) = anchor
-                && point == self.pointed()
-                && self.tabs[self.active].selection.is_none()
+                && point == self.pointed(pane)
+                && self.pane().selection.is_none()
                 && self.modifiers.state().is_empty()
             {
                 self.nudge(point);
@@ -357,38 +400,41 @@ impl View {
                 self.grab();
                 return;
             }
-            _ => {}
+            Some(Grip::Border { .. }) => {
+                self.window.request_redraw();
+                return;
+            }
+            Some(Grip::Waiting(_)) | None => {}
         }
         self.skim();
-        let spot = (
-            self.scene.over_text(position.x, position.y),
-            self.scene.cell_at(position.x, position.y),
-        );
+        let pane = self.under();
+        let cell = self.cell(pane);
+        let spot = (pane, self.over_text(pane), cell);
         let moved = self.spot.replace(spot) != Some(spot);
-        let reporting = self.reporting();
+        let reporting = self.reporting(pane);
         if !self.commanding() {
             self.aim(false, reporting.is_some());
         } else if moved {
             self.window.request_redraw();
         }
         if let Some(modes) = reporting {
-            let cell = self.scene.cell_at(position.x, position.y);
-            if self.reported != Some(cell) {
-                self.reported = Some(cell);
+            if self.reported.replace((pane, cell)) != Some((pane, cell)) {
                 match self.pressed {
                     Some(code)
                         if modes.contains(Modes::MOUSE_DRAG)
                             || modes.contains(Modes::MOUSE_MOTION) =>
                     {
-                        self.report(modes, code + 32, false);
+                        self.report(pane, modes, code + 32, false);
                     }
-                    None if modes.contains(Modes::MOUSE_MOTION) => self.report(modes, 35, false),
+                    None if modes.contains(Modes::MOUSE_MOTION) => {
+                        self.report(pane, modes, 35, false);
+                    }
                     _ => {}
                 }
             }
             return;
         }
-        if let Some((anchor, block)) = self.tabs[self.active].anchor {
+        if let Some((anchor, block)) = self.pane().anchor {
             self.extend(anchor, block);
             if self.drift.is_none() {
                 self.glide();
@@ -396,9 +442,10 @@ impl View {
         }
     }
 
-    pub(super) fn scroll(&mut self, lines: isize) {
-        self.settle();
-        let mut term = self.session().term();
+    pub(super) fn scroll(&mut self, pane: usize, lines: isize) {
+        self.settle_pane((self.active, pane));
+        let session = &self.tabs[self.active].panes[pane].session;
+        let mut term = session.term();
         if !term.modes().contains(Modes::ALTERNATE) {
             term.scroll_display(lines);
             self.window.request_redraw();
@@ -409,7 +456,7 @@ impl View {
                 (false, true) => b"\x1bOB",
                 (false, false) => b"\x1b[B",
             };
-            self.session().send(key.repeat(lines.unsigned_abs()));
+            session.send(key.repeat(lines.unsigned_abs()));
         }
     }
 
@@ -425,19 +472,21 @@ impl View {
         if lines == 0 {
             return;
         }
-        match self.reporting() {
+        let pane = self.under();
+        match self.reporting(pane) {
             Some(modes) => {
                 for _ in 0..lines.unsigned_abs() {
-                    self.report(modes, if lines > 0 { 64 } else { 65 }, false);
+                    self.report(pane, modes, if lines > 0 { 64 } else { 65 }, false);
                 }
             }
-            None => self.scroll(lines),
+            None => self.scroll(pane, lines),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use dartel_mux::layout::Side;
     use dartel_render::Part;
     use winit::window::CursorIcon;
 
@@ -446,7 +495,7 @@ mod tests {
     #[test]
     fn close_button_shows_a_pointing_hand() {
         assert_eq!(
-            shape(false, Some(Part::Close(1)), false, false),
+            shape(false, Some(Part::Close(1)), None, false, false),
             CursorIcon::Pointer
         );
     }
@@ -454,7 +503,7 @@ mod tests {
     #[test]
     fn new_tab_button_shows_a_pointing_hand() {
         assert_eq!(
-            shape(false, Some(Part::New), false, false),
+            shape(false, Some(Part::New), None, false, false),
             CursorIcon::Pointer
         );
     }
@@ -462,31 +511,47 @@ mod tests {
     #[test]
     fn rest_of_a_tab_shows_an_arrow() {
         assert_eq!(
-            shape(false, Some(Part::Tab(0)), false, false),
+            shape(false, Some(Part::Tab(0)), None, false, false),
             CursorIcon::Default
         );
     }
 
     #[test]
     fn link_shows_a_pointing_hand() {
-        assert_eq!(shape(true, None, false, true), CursorIcon::Pointer);
+        assert_eq!(shape(true, None, None, false, true), CursorIcon::Pointer);
     }
 
     #[test]
     fn text_shows_a_text_cursor() {
-        assert_eq!(shape(false, None, false, true), CursorIcon::Text);
+        assert_eq!(shape(false, None, None, false, true), CursorIcon::Text);
     }
 
     #[test]
     fn text_under_mouse_reporting_shows_an_arrow() {
-        assert_eq!(shape(false, None, true, true), CursorIcon::Default);
+        assert_eq!(shape(false, None, None, true, true), CursorIcon::Default);
     }
 
     #[test]
     fn button_under_mouse_reporting_shows_a_pointing_hand() {
         assert_eq!(
-            shape(false, Some(Part::New), true, false),
+            shape(false, Some(Part::New), None, true, false),
             CursorIcon::Pointer
+        );
+    }
+
+    #[test]
+    fn border_between_panes_side_by_side_shows_a_sideways_arrow() {
+        assert_eq!(
+            shape(false, None, Some(Side::Right), true, false),
+            CursorIcon::ColResize
+        );
+    }
+
+    #[test]
+    fn border_between_stacked_panes_shows_an_up_and_down_arrow() {
+        assert_eq!(
+            shape(false, None, Some(Side::Below), false, false),
+            CursorIcon::RowResize
         );
     }
 }

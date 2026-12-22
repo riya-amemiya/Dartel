@@ -11,7 +11,7 @@ use dartel_config::{
     Remote, Scope, Shortcut, Warning, active, expand, keep, load, save, split_host, toml,
 };
 
-const MACOS_SHORTCUTS: [&str; 37] = [
+const MACOS_SHORTCUTS: [&str; 44] = [
     "cmd+v",
     "cmd+c",
     "cmd+o",
@@ -49,8 +49,15 @@ const MACOS_SHORTCUTS: [&str; 37] = [
     "",
     "",
     "",
+    "cmd+d",
+    "cmd+shift+d",
+    "cmd+alt+left",
+    "cmd+alt+right",
+    "cmd+alt+up",
+    "cmd+alt+down",
+    "cmd+shift+enter",
 ];
-const LINUX_SHORTCUTS: [&str; 37] = [
+const LINUX_SHORTCUTS: [&str; 44] = [
     "ctrl+shift+v",
     "ctrl+shift+c",
     "ctrl+shift+o",
@@ -88,11 +95,18 @@ const LINUX_SHORTCUTS: [&str; 37] = [
     "",
     "",
     "",
+    "ctrl+shift+d",
+    "ctrl+shift+e",
+    "ctrl+shift+alt+left",
+    "ctrl+shift+alt+right",
+    "ctrl+shift+alt+up",
+    "ctrl+shift+alt+down",
+    "ctrl+shift+enter",
 ];
 #[cfg(target_os = "macos")]
-const DEFAULT_SHORTCUTS: [&str; 37] = MACOS_SHORTCUTS;
+const DEFAULT_SHORTCUTS: [&str; 44] = MACOS_SHORTCUTS;
 #[cfg(not(target_os = "macos"))]
-const DEFAULT_SHORTCUTS: [&str; 37] = LINUX_SHORTCUTS;
+const DEFAULT_SHORTCUTS: [&str; 44] = LINUX_SHORTCUTS;
 
 const DOCUMENT: &str = "[interface]
 language = \"en\"
@@ -213,6 +227,13 @@ fullscreen = \"ctrl+shift+f11\"
 secure-input = \"\"
 start-host = \"\"
 stop-host = \"\"
+split-right = \"ctrl+shift+d\"
+split-below = \"ctrl+shift+e\"
+focus-left = \"ctrl+shift+alt+left\"
+focus-right = \"ctrl+shift+alt+right\"
+focus-up = \"ctrl+shift+alt+up\"
+focus-down = \"ctrl+shift+alt+down\"
+enlarge-pane = \"ctrl+shift+enter\"
 ";
 
 fn portable() -> Keys {
@@ -221,6 +242,8 @@ fn portable() -> Keys {
         let shortcut = keys.get(action).map(|shortcut| Shortcut {
             modifiers: if shortcut.modifiers == Modifiers::SHIFT {
                 Modifiers::SHIFT
+            } else if shortcut.modifiers.contains(Modifiers::ALT) {
+                Modifiers::CTRL | Modifiers::SHIFT | Modifiers::ALT
             } else {
                 Modifiers::CTRL | Modifiers::SHIFT
             },
@@ -233,6 +256,13 @@ fn portable() -> Keys {
         Some(Shortcut {
             modifiers: Modifiers::CTRL | Modifiers::SHIFT,
             key: Key::Named(Named::F11),
+        }),
+    );
+    keys.set(
+        Action::SplitBelow,
+        Some(Shortcut {
+            modifiers: Modifiers::CTRL | Modifiers::SHIFT,
+            key: Key::Character('e'),
         }),
     );
     keys
@@ -327,7 +357,7 @@ fn longest_names() -> Vec<String> {
         .collect()
 }
 
-fn keys_document(shortcuts: &[&str; 37]) -> String {
+fn keys_document(shortcuts: &[&str; 44]) -> String {
     Action::ALL
         .into_iter()
         .zip(shortcuts)
@@ -3344,6 +3374,13 @@ fn action_names_are_the_keys_of_the_keys_table() {
             "secure-input",
             "start-host",
             "stop-host",
+            "split-right",
+            "split-below",
+            "focus-left",
+            "focus-right",
+            "focus-up",
+            "focus-down",
+            "enlarge-pane",
         ]
     );
 }
@@ -3421,6 +3458,23 @@ fn stop_host_reads_its_shortcut_from_the_keys_table() {
     assert_eq!(
         bound("[keys]\nstop-host = \"ctrl+alt+j\"", Action::StopHost),
         Some(chord(Modifiers::CTRL | Modifiers::ALT, Key::Character('j')))
+    );
+}
+
+#[test]
+fn splits_read_their_shortcuts_from_the_keys_table() {
+    let document = "[keys]\nsplit-right = \"ctrl+alt+r\"\nsplit-below = \"ctrl+alt+b\"";
+    assert_eq!(
+        [Action::SplitRight, Action::SplitBelow].map(|action| bound(document, action)),
+        ['r', 'b'].map(|key| Some(chord(Modifiers::CTRL | Modifiers::ALT, Key::Character(key))))
+    );
+}
+
+#[test]
+fn enlarge_pane_without_a_shortcut_is_read_from_an_empty_value() {
+    assert_eq!(
+        bound("[keys]\nenlarge-pane = \"\"", Action::EnlargePane),
+        None
     );
 }
 

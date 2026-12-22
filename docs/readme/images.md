@@ -47,7 +47,7 @@ An image is at most 4096 pixels on each side. Each tab keeps up to 256 MiB of im
 - `a=c` copies the rectangle of size `w` by `h` at `X`, `Y` in frame `r` onto `x`, `y` in frame `c`, blending by default and replacing with `C=1`. A missing image or frame gets `ENOENT`, and a rectangle outside the image or two overlapping rectangles in one frame get `EINVAL`.
 - A new animation is stopped. The root frame has no gap until `a=a` gives it one, so a running animation skips it.
 - A frame number past the last frame gets `ENOENT`, and frame data outside the image gets `EINVAL`. A frame that would make the frames of one image larger than 256 MiB gets `ENOSPC`.
-- An animation plays only while one of its placements is on the screen of the active tab, and it waits where it is while it is out of view.
+- An animation plays only while one of its placements is on the screen of the active tab, or of a pane that the window shows, and it waits where it is while it is out of view.
 
 ## iTerm2 inline images
 

@@ -23,9 +23,10 @@ flowchart LR
 - Under the actions, `Source::Actions` lists the saved hosts of
   `Remote::hosts` that `dartel_palette::hosts` keeps, the label `Connect to`
   and the name with the address as the hint, and then Save This Host… while
-  the focused tab is remote and `Remote::knows` finds its host and port in no
-  saved address. `Tab::remote` holds the `Target` of a tab that
-  `View::connect` opened, and `None` for a local tab.
+  the pane with the focus is remote and `Remote::knows` finds its host and port
+  in no saved address. `Pane::remote` holds the `Target` of the pane of a tab
+  that `View::connect` opened, and `None` for a local pane, a split of a remote
+  tab included.
 - Enter runs a `Pick::Action` through `View::perform` and records it, and
   scrolls a `Pick::Line` to the middle of the screen and selects it. A
   `Pick::Host` resolves the address with `Remote::resolve` and opens a tab

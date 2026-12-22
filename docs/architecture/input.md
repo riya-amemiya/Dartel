@@ -1,5 +1,8 @@
 # Input
 
+In a split tab, the keys go to the pane with the focus and the pointer acts on
+the pane under it, which [Panes](panes.md) describes.
+
 - `input::encode` turns a key event into bytes. While kitty keyboard flags are
   set it asks `dartel_keys::encode` first, and otherwise it uses the terminal
   modes for application cursor keys. A key release is encoded only for that
@@ -54,8 +57,9 @@
   may rest outside the window while the view keeps scrolling.
   `App::new_events` runs it again when the deadline passes. It stops when the
   view cannot scroll further, when the pointer comes back over the text, and
-  when the button is released.
-- On Linux, `View::offer` hands the text of `Tab::selection` to
+  when the button is released. The text is that of the pane where the drag
+  began, so a selection ends at the border of its pane.
+- On Linux, `View::offer` hands the text of `Pane::selection` to
   `clipboard::select`, which submits a `Job::Select` to the
   `dartel-clipboard` thread, so the UI thread never waits for `wl-copy` or
   `xclip`. It runs on the left release that `View::press` neither reports
@@ -75,14 +79,14 @@
   `Job::ReadPrimary` exist only on Linux, so on macOS the left release writes
   no clipboard and the middle press pastes nothing.
 - A settings prompt, the prompt with the title of a tab, and the questions
-  before closing a busy tab or window, before quitting, and before an unsafe
+  before closing a busy pane, tab, or window, before quitting, and before an unsafe
   paste, which share `View::ask`, take keys before the search prompt, and the search prompt takes them before the shell. A question takes
   Enter and Escape and drops other keys and text. Copy mode takes keys at the
   place of the search prompt, after the shortcuts, so its own shortcut leaves
   it. While it is open, no key, IME text, or dropped file reaches the shell.
-- Copy mode lives in `Tab::mode` as `Mode::Copy`. Its caret and its anchor
+- Copy mode lives in `Pane::mode` as `Mode::Copy`. Its caret and its anchor
   are absolute rows of the grid. `copy_key` turns a key into a command, and a
-  move, a word jump, or a mark rebuilds `Tab::selection` from the anchor and
+  move, a word jump, or a mark rebuilds `Pane::selection` from the anchor and
   the caret: `Stream` from one to the other, `Stream` over the whole logical
   lines of `Term::line_at`, or `Block`. After the command the view scrolls
   just enough to show the caret. y and Enter copy through the path of Copy,
@@ -92,14 +96,15 @@
   A view at the bottom scrolls back by the rows that entered, so output does
   not move the text under the caret, and rows that left the scrollback move
   the caret and the anchor up by the same count. A view already scrolled
-  back keeps its place through `Term::scroll_up`. `View::settle` runs that
+  back keeps its place through `Term::scroll_up`. `View::settle_pane`, or
+  `View::settle` for the pane with the focus, runs that
   count before the wheel, a page or prompt jump, a selecting drag, or Run
   Command Again moves the view, so the count never spans a move.
 - Mouse events are reported to the application when it enabled a mouse mode,
   in SGR or X10 encoding. Holding Shift keeps the event for local selection.
-  `Tab::mouse` is true for a new tab, and `Action::MouseReporting` flips it.
-  While it is false, `View::reporting` returns `None`, so clicks, drags, and
-  the wheel act as if no mouse mode were enabled.
+  `Pane::mouse` is true for a new pane, and `Action::MouseReporting` flips it.
+  While it is false, `View::reporting` returns `None` for the pane, so clicks,
+  drags, and the wheel act as if no mouse mode were enabled.
 - A left release that `View::press` neither reports nor swallows calls
   `View::nudge` when it lands on the cell of its press, the press was a
   single click, no selection exists, and no modifier is held.
@@ -113,6 +118,12 @@
   `View::open_menu`, as [Context menu](context-menu.md) explains, and keeps
   the selection. While the menu of Linux is open, keys, IME text, dropped
   files, and presses go to it and never to the shell.
+- Every press first moves the focus to the pane under the pointer with
+  `View::turn`, and is then reported, or selects, pastes, or opens the menu
+  there. A left press on a border between two panes grabs the border instead
+  and moves no focus. The wheel scrolls the pane under the pointer, or is
+  reported to its application, and moves no focus either. The motion of the
+  pointer is reported to the application of the pane under it.
 - A press where `Scene::over_text` is false, on the tab bar, the scroll
   position bar, or the banner, is never reported or used for selection, and
   neither is its release. A left press on the tab bar selects a tab, closes
@@ -121,13 +132,14 @@
   pointer move moves the tab and is neither reported nor used for selection.
 - `View::aim` picks the pointer shape through `shape`: `CursorIcon::Pointer`
   while a link would open or while `View::hover` holds `Part::Close` or
-  `Part::New`, `CursorIcon::Default` elsewhere off the text or while the
+  `Part::New`, `CursorIcon::ColResize` or `CursorIcon::RowResize` over a border
+  between two panes, `CursorIcon::Default` elsewhere off the text or while the
   application gets mouse reports, and `CursorIcon::Text` otherwise.
   `View::show` calls `Window::set_cursor` only when the shape differs from
   `View::icon`, and a held tab keeps `CursorIcon::Grabbing`. Without the
   link modifier a pointer
   move picks the shape at once. With it, a pointer move asks for a frame only
-  when `View::spot`, the cell under the pointer and whether it is over the
+  when `View::spot`, the pane and the cell under the pointer and whether it is over the
   text, changed, and `View::redraw` looks the link up and picks the shape
   after it composes, from the modes it read under the same lock.
 - `View::hiding` hides the pointer while typing, for `mouse.hide-while-typing`.
@@ -151,8 +163,8 @@
   text and wraps it in the markers. Otherwise it converts line breaks to
   carriage returns. `input::pasted` does both, `typed` calls it with the
   modes of one session, and `View::type_text` sends the bytes of `typed` to
-  the active tab. A paste goes through
-  `View::pour`, which runs `View::settle_tab` for the tab, puts the id of its
+  the pane with the focus. A paste goes through
+  `View::pour`, which runs `View::settle_pane` for the pane that it goes to, puts the id of its
   session in `View::echo` so the echo of the paste is drawn without the wait
   of a `Settle`, returns its view to the bottom with `Term::reset_display`,
   sends the bytes of `typed` and then the keys pressed while the text was on
@@ -162,7 +174,7 @@
   action, whether it comes from the shortcut, the menu bar, the context
   menu, or the command palette, calls it from `View::paste`, and the middle
   click on Linux from `View::paste_primary`. It asks the `dartel-clipboard`
-  thread for the text and marks the active tab, or its search prompt, as the
+  thread for the text and marks the pane with the focus, or its search prompt, as the
   one that waits for it. `View::pasted` gets the text later, as
   [Threads and data flow](threads-and-data-flow.md) describes, and the keys
   pressed in between are held behind it.
@@ -177,12 +189,12 @@
   enabled bracketed paste, text in which `unsafe_lines` finds a control
   character other than the tab character, a newline, a carriage return, an
   escape, or a C1 control among them, becomes `Ask::Paste` with the session
-  id of the tab, the text, its number of lines, where `\r\n`, `\n`, and a
+  id of the pane, the text, its number of lines, where `\r\n`, `\n`, and a
   lone `\r` each end a line and a line break at the end starts no new line,
-  and the keys pressed after the paste. When another tab became active in
-  between, the tab of the paste is selected first, so the question shows
+  and the keys pressed after the paste. When another tab or pane got the focus
+  in between, `View::visit` goes back to that of the paste first, so the question shows
   over the shell it is about. The banner shows the count, Enter sends the
-  text and then the keys to the tab with that id through `View::pour`, and
+  text and then the keys to the pane with that id through `View::pour`, and
   Escape drops both, so a tab switch in between never pastes into another
   tab. Text whose only control characters are tab characters, text without
   control characters, a tab with bracketed paste, and the setting off go to

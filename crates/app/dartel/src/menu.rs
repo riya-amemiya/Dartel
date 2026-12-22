@@ -22,9 +22,12 @@ const HELD: [(Modifiers, Held); 4] = [
     (Modifiers::SHIFT, Held::SHIFT),
     (Modifiers::ALT, Held::ALT),
 ];
-const SHELL: [Option<Action>; 12] = [
+const SHELL: [Option<Action>; 15] = [
     Some(Action::NewWindow),
     Some(Action::NewTab),
+    None,
+    Some(Action::SplitRight),
+    Some(Action::SplitBelow),
     None,
     Some(Action::CloseTab),
     None,
@@ -57,6 +60,13 @@ const SCROLL: [Option<Action>; 4] = [
     Some(Action::NextPrompt),
     Some(Action::PageUp),
     Some(Action::PageDown),
+];
+const PANES: [Option<Action>; 5] = [
+    Some(Action::FocusLeft),
+    Some(Action::FocusRight),
+    Some(Action::FocusUp),
+    Some(Action::FocusDown),
+    Some(Action::EnlargePane),
 ];
 const TABS: [Option<Action>; 12] = [
     Some(Action::PreviousTab),
@@ -204,6 +214,8 @@ impl Bar {
             &PredefinedMenuItem::maximize(Some(titles.zoom)),
             &PredefinedMenuItem::separator(),
         ])?;
+        fill(&window, &PANES, words, &mut items)?;
+        window.append(&PredefinedMenuItem::separator())?;
         fill(&window, &TABS, words, &mut items)?;
         window.append_items(&[
             &PredefinedMenuItem::separator(),

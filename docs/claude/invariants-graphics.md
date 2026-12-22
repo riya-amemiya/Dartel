@@ -78,7 +78,7 @@
 - `Term` has no clock. `Term::animate` takes the time, shows the frames that
   are due, and returns the next deadline only for a running animation with a
   tile on the screen. It returns at once when no image has animation state,
-  and the window calls it for the active tab on every frame. The 15 second
-  timeout of a progress line lives in `View` for the same reason, and
+  and the window calls it for each pane on the screen on every frame. The 15
+  second timeout of a progress line lives in `View` for the same reason, and
   `Term::take_progress_change` reports every `OSC 9 ; 4` so that a repeated
   value renews it.

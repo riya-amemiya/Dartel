@@ -8,9 +8,9 @@ use dartel_config::{Named, Shortcut, split_host};
 use hc_internal::args::{Reader, Token};
 
 use super::{Command, Options};
-use crate::{Connecting, Opening, Request, Running, Until};
+use crate::{Connecting, Opening, Request, Running, Splitting, Until};
 
-const FLAGS: [&str; 11] = [
+const FLAGS: [&str; 12] = [
     "enter",
     "keys",
     "paste",
@@ -20,6 +20,7 @@ const FLAGS: [&str; 11] = [
     "selection",
     "position",
     "background",
+    "below",
     "password",
     "help",
 ];
@@ -234,6 +235,7 @@ fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
         )),
         "send" => Ok((&["socket", "enter", "keys", "paste"], 1)),
         "open" => Ok((&["socket", "cwd", "background"], 0)),
+        "split" => Ok((&["socket", "cwd", "background", "below"], 1)),
         "run" => Ok((&["socket", "timeout"], 1)),
         "wait" => Ok((
             &["socket", "timeout", "text", "idle", "password"],
@@ -288,6 +290,13 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
             background: options.has("background"),
             input: typed(command, !command.is_empty()),
         }),
+        ("split", [id, command @ ..]) => Request::Split(Splitting {
+            id: identifier(id)?,
+            below: options.has("below"),
+            background: options.has("background"),
+            directory: options.cwd.map(directory).transpose()?,
+            input: typed(command, !command.is_empty()),
+        }),
         ("run", [id, command @ ..]) if !typed(command, false).trim_ascii().is_empty() => {
             Request::Run(Running {
                 id: identifier(id)?,
@@ -324,6 +333,7 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
         }
         ("connect", _) => return Err("connect takes one host".to_owned()),
         ("list", _) => return Err("list takes no arguments".to_owned()),
+        ("split", _) => return Err("split takes a tab id and the command to type".to_owned()),
         ("run", _) => return Err("run takes a tab id and the command to run".to_owned()),
         ("screenshot", _) => {
             return Err("screenshot takes a tab id and the file to write".to_owned());
@@ -961,6 +971,75 @@ mod tests {
     }
 
     #[test]
+    fn split_without_options_opens_the_pane_on_the_right() {
+        assert_eq!(
+            request(&["split", "3"]),
+            Request::Split(Splitting {
+                id: 3,
+                below: false,
+                background: false,
+                directory: None,
+                input: Vec::new()
+            })
+        );
+    }
+
+    #[test]
+    fn split_takes_the_side_the_directory_and_the_command() {
+        let directory = env::temp_dir();
+        assert_eq!(
+            request(&[
+                "split",
+                "--below",
+                "3",
+                "--background",
+                "--cwd",
+                directory.to_str().unwrap(),
+                "echo",
+                "hello"
+            ]),
+            Request::Split(Splitting {
+                id: 3,
+                below: true,
+                background: true,
+                directory: Some(directory),
+                input: b"echo hello\r".to_vec()
+            })
+        );
+    }
+
+    #[test]
+    fn split_reads_an_option_after_the_command_starts_as_a_word() {
+        assert_eq!(
+            request(&["split", "3", "sleep", "--below"]),
+            Request::Split(Splitting {
+                id: 3,
+                below: false,
+                background: false,
+                directory: None,
+                input: b"sleep --below\r".to_vec()
+            })
+        );
+    }
+
+    #[test]
+    fn split_needs_a_tab_id() {
+        assert_eq!(
+            refusal(&["split"]),
+            "split takes a tab id and the command to type"
+        );
+        assert_eq!(refusal(&["split", "ls"]), "`ls` is not a tab id");
+    }
+
+    #[test]
+    fn split_refuses_a_missing_directory() {
+        assert_eq!(
+            refusal(&["split", "3", "--cwd", "/nonexistent/dartel-directory"]),
+            "`/nonexistent/dartel-directory` is not a directory"
+        );
+    }
+
+    #[test]
     fn wait_takes_a_timeout_in_seconds() {
         assert_eq!(
             request(&["wait", "4", "--timeout", "1.5"]),
@@ -1287,6 +1366,7 @@ mod tests {
             &["screenshot", "1", "--socket", "/tmp/s.sock", "a.png"],
             &["send", "1", "--socket", "/tmp/s.sock", "x"],
             &["open", "--socket", "/tmp/s.sock"],
+            &["split", "1", "--socket", "/tmp/s.sock"],
             &["run", "1", "--socket", "/tmp/s.sock", "x"],
             &["wait", "--socket", "/tmp/s.sock", "1"],
             &["focus", "1", "--socket", "/tmp/s.sock"],
@@ -1327,6 +1407,10 @@ mod tests {
             (
                 ["connect", "--background", "box"],
                 "`--background` is not an option of connect",
+            ),
+            (
+                ["open", "--below", "ls"],
+                "`--below` is not an option of open",
             ),
         ] {
             assert_eq!(refusal(&arguments), message);

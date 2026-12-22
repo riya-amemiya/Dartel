@@ -1,7 +1,8 @@
 use std::time::Instant;
 
 use dartel_control::wire::field;
-use dartel_control::{Connecting, Opening};
+use dartel_control::{Connecting, Opening, Splitting};
+use dartel_mux::layout::Side;
 use dartel_remote::client::Target;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 
@@ -76,11 +77,14 @@ impl App {
                 Call::Screenshot(id, late, reply) => {
                     let _ = reply.send(
                         self.find(id)
-                            .map(|(window, index)| self.views[window].shoot(index, late)),
+                            .map(|(window, place)| self.views[window].shoot(place, late)),
                     );
                 }
                 Call::Open(opening, reply) => {
                     let _ = reply.send(self.open_tab(opening));
+                }
+                Call::Split(splitting, reply) => {
+                    let _ = reply.send(self.split_pane(splitting));
                 }
                 Call::Connect(connecting, reply) => {
                     let _ = reply.send(self.connect_tab(connecting));
@@ -91,8 +95,8 @@ impl App {
                 Call::Close(id, reply) => {
                     let found = self.find(id);
                     let _ = reply.send(found.map(|_| ()));
-                    if let Ok((window, index)) = found {
-                        self.views[window].close(index);
+                    if let Ok((window, place)) = found {
+                        self.views[window].close(place);
                         if !self.views[window].tabs.is_empty() {
                             self.views[window].window.request_redraw();
                         }
@@ -101,7 +105,7 @@ impl App {
                 }
                 Call::Title(id, text, reply) => {
                     let found = self.find(id);
-                    if let Ok((window, index)) = found {
+                    if let Ok((window, (index, _))) = found {
                         self.views[window].rename(index, named(&text));
                     }
                     let _ = reply.send(found.map(|_| ()));
@@ -127,12 +131,12 @@ impl App {
             && settings.waits(paste)
         {
             settings.fill(paste, text);
-        } else if let Some((view, index)) = self
+        } else if let Some((view, place)) = self
             .views
             .iter_mut()
-            .find_map(|view| view.waiting(paste).map(|index| (view, index)))
+            .find_map(|view| view.waiting(paste).map(|place| (view, place)))
         {
-            view.pasted(index, paste, text);
+            view.pasted(place, paste, text);
         }
     }
 
@@ -141,35 +145,36 @@ impl App {
         let mut entries = Vec::new();
         for (window, view) in self.views.iter_mut().enumerate() {
             for index in 0..view.tabs.len() {
-                let picked = view.picked(index);
-                let tab = &view.tabs[index];
-                entries.push(Entry {
-                    window: window + 1,
-                    tab: index + 1,
-                    active: index == view.active,
-                    used: used == Some(window),
-                    title: tab.named.clone(),
-                    picked,
-                    handle: tab.session.handle(),
-                });
+                for pane in 0..view.tabs[index].panes.len() {
+                    let picked = view.picked((index, pane));
+                    let tab = &view.tabs[index];
+                    entries.push(Entry {
+                        window: window + 1,
+                        tab: index + 1,
+                        active: (index, pane) == view.here(),
+                        used: used == Some(window),
+                        title: tab.named.clone(),
+                        picked,
+                        handle: tab.panes[pane].session.handle(),
+                    });
+                }
             }
         }
         Tabs::new(entries, self.common.spawned.get())
     }
 
-    fn find(&self, id: u64) -> Result<(usize, usize), u64> {
+    fn find(&self, id: u64) -> Result<(usize, (usize, usize)), u64> {
         self.locate(id)
-            .filter(|&(window, index)| !self.views[window].tabs[index].session.closing())
+            .filter(|&(window, (index, pane))| {
+                !self.views[window].tabs[index].panes[pane].session.closing()
+            })
             .ok_or(self.common.spawned.get())
     }
 
     fn focus_tab(&mut self, id: u64) -> Result<(), u64> {
-        let (window, index) = self.find(id)?;
+        let (window, place) = self.find(id)?;
         let view = &mut self.views[window];
-        if index != view.active {
-            view.leave();
-            view.select(index);
-        }
+        view.visit(place);
         view.window.focus_window();
         view.window.request_redraw();
         Ok(())
@@ -193,7 +198,7 @@ impl App {
         let index = view
             .connect(target)
             .map_err(|error| format!("a tab could not be opened: {error}"))?;
-        let handle = view.tabs[index].session.handle();
+        let handle = view.tabs[index].pane().session.handle();
         handle.claim();
         Ok(handle.id())
     }
@@ -211,13 +216,41 @@ impl App {
         let index = view
             .open(directory, place)
             .map_err(|error| format!("a tab could not be opened: {error}"))?;
-        let handle = view.tabs[index].session.handle();
+        let handle = view.tabs[index].pane().session.handle();
         handle.claim();
         if !opening.input.is_empty() {
             handle.send(opening.input);
-            view.wake(index);
+            view.wake((index, 0));
         }
         Ok(handle.id())
+    }
+
+    fn split_pane(&mut self, splitting: Splitting) -> Result<Result<u64, String>, u64> {
+        let (window, place) = self.find(splitting.id)?;
+        let view = &mut self.views[window];
+        let side = if splitting.below {
+            Side::Below
+        } else {
+            Side::Right
+        };
+        if !view.roomy(place, side) {
+            return Ok(Err(format!("tab {} is too small to split", splitting.id)));
+        }
+        let directory = splitting
+            .directory
+            .or_else(|| view.located(&view.tabs[place.0].panes[place.1]));
+        Ok(view
+            .split(place, side, directory, splitting.background)
+            .map(|place| {
+                let handle = view.tabs[place.0].panes[place.1].session.handle();
+                handle.claim();
+                if !splitting.input.is_empty() {
+                    handle.send(splitting.input);
+                    view.wake(place);
+                }
+                handle.id()
+            })
+            .map_err(|error| format!("a pane could not be opened: {error}")))
     }
 }
 

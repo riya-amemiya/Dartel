@@ -1,85 +1,22 @@
-use std::borrow::Cow;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use dartel_config::quoted;
 use dartel_pty::{Exit, Size};
 use dartel_remote::client::Target;
-use dartel_render::{Part, Scene, TabState};
+use dartel_render::Part;
 use dartel_term::{Modes, Progress, Term};
-use winit::dpi::PhysicalSize;
 
 use super::draw::Settle;
-use super::{Ask, Mode, PROGRESS_TIMEOUT, Tab, View};
+use super::{Ask, Pane, Tab, View};
 use crate::crash;
 use crate::session::{Ending, Session};
 use crate::words::{Words, words};
 
-const REWRAP_DELAY: Duration = Duration::from_millis(200);
-
 pub(super) fn take_progress(slot: &mut Option<(Progress, Instant)>, term: &mut Term) {
     if term.take_progress_change() {
         *slot = term.progress().map(|progress| (progress, Instant::now()));
-    }
-}
-
-impl Tab {
-    pub(super) fn name(&self) -> &str {
-        self.named.as_deref().unwrap_or(&self.title)
-    }
-
-    pub(super) fn heading(&self, words: &Words) -> Cow<'_, str> {
-        match self.exit {
-            Some(_) => Cow::Owned(format!("{}{}", words.exited_tab, caption(self.name()))),
-            None => Cow::Borrowed(self.name()),
-        }
-    }
-
-    pub(super) fn expire(&mut self) {
-        if self
-            .progress
-            .is_some_and(|(_, since)| since.elapsed() >= PROGRESS_TIMEOUT)
-        {
-            self.progress = None;
-        }
-    }
-
-    pub(super) fn shown(&self) -> Option<Progress> {
-        self.progress.map(|(progress, _)| progress)
-    }
-
-    pub(super) fn state(&self) -> TabState {
-        if let Some(exit) = self.exit {
-            if exit.success() {
-                TabState::Exited
-            } else {
-                TabState::Failed
-            }
-        } else if self.attention {
-            TabState::Attention
-        } else if self.running {
-            TabState::Running
-        } else {
-            TabState::Idle
-        }
-    }
-}
-
-fn cell_size(scene: &Scene) -> [u16; 2] {
-    [scene.metrics().width, scene.metrics().height]
-        .map(|side| u16::try_from(side).unwrap_or(u16::MAX))
-}
-
-fn pty_size(scene: &Scene, size: PhysicalSize<u32>) -> Size {
-    let (lines, cols) = scene.grid_size(size.width, size.height);
-    let [width, height] = cell_size(scene).map(usize::from);
-    let clamp = |value: usize| u16::try_from(value).unwrap_or(u16::MAX);
-    Size {
-        lines: clamp(lines),
-        cols: clamp(cols),
-        width: clamp(cols * width),
-        height: clamp(lines * height),
     }
 }
 
@@ -117,8 +54,8 @@ pub(super) fn label(index: usize, title: &str) -> String {
     format!("{} {title}", index + 1)
 }
 
-fn farewell(words: &Words, ending: Ending, log: Option<&Path>) -> String {
-    match (ending, log) {
+fn farewell(words: &Words, ending: Ending, log: Option<&Path>, split: bool) -> String {
+    let line = match (ending, log) {
         (Ending::Exited(Exit::Code(code)), _) => {
             format!("{}{code}{}", words.exit_code[0], words.exit_code[1])
         }
@@ -132,7 +69,8 @@ fn farewell(words: &Words, ending: Ending, log: Option<&Path>) -> String {
             words.panicked_log[1]
         ),
         (Ending::Panicked, None) => words.panicked.to_owned(),
-    }
+    };
+    line + words.close_key[usize::from(split)]
 }
 
 impl View {
@@ -144,27 +82,38 @@ impl View {
 
     pub(super) fn open(&mut self, directory: Option<PathBuf>, place: Place) -> io::Result<usize> {
         self.scene.show_tabs(!self.tabs.is_empty());
-        let socket = self.common.socket.borrow().clone();
-        let fit = self.fitting();
-        let opened = Session::spawn(
-            self.common.spawned.get(),
+        let fit = self.fitting(None);
+        let opened = self.spawn(directory, fit);
+        self.adopt(opened, String::new(), None, place, fit)
+    }
+
+    pub(super) fn spawn(
+        &self,
+        directory: Option<PathBuf>,
+        fit: (Size, [u16; 2]),
+    ) -> io::Result<(Session, bool)> {
+        Session::spawn(
+            self.number(),
             fit.0,
             fit.1,
             directory,
-            socket.as_deref(),
+            self.common.socket.borrow().as_deref(),
             &self.config,
             self.proxy.clone(),
-        );
-        self.adopt(opened, String::new(), None, place, fit)
+        )
+    }
+
+    fn number(&self) -> u64 {
+        self.common.spawned.replace(self.common.spawned.get() + 1)
     }
 
     pub(super) fn connect(&mut self, target: Target) -> io::Result<usize> {
         self.scene.show_tabs(!self.tabs.is_empty());
         let title = target.name();
         let remote = Some(target.clone());
-        let fit = self.fitting();
+        let fit = self.fitting(None);
         let opened = Session::connect(
-            self.common.spawned.get(),
+            self.number(),
             fit.0,
             fit.1,
             target,
@@ -188,50 +137,25 @@ impl View {
         fit: (Size, [u16; 2]),
     ) -> io::Result<usize> {
         let background = place == Place::Background;
+        let settled = background && self.tabs.len() > 1;
         let opened = opened.map(|(session, missing)| {
             if !background {
                 self.leave();
             }
-            self.common.spawned.set(self.common.spawned.get() + 1);
             let index = slot(place, self.active, self.tabs.len());
-            self.tabs.insert(
-                index,
-                Tab {
-                    session,
-                    remote,
-                    title,
-                    named: None,
-                    anchor: None,
-                    selection: None,
-                    kept: None,
-                    mode: None,
-                    held: None,
-                    mouse: true,
-                    running: false,
-                    attention: false,
-                    progress: None,
-                    exit: None,
-                    fit,
-                    rewrap: None,
-                },
-            );
+            self.tabs
+                .insert(index, Tab::new(Pane::new(0, session, remote, title, fit)));
             if background {
                 self.caret = None;
             } else {
                 self.select(index);
             }
             if missing {
-                let words = words(self.config.language);
-                self.notify(format!(
-                    "{}{}{}",
-                    words.missing_directory[0],
-                    quoted(&self.config.directory),
-                    words.missing_directory[1]
-                ));
+                self.miss();
             }
             index
         });
-        if background && self.tabs.get(self.active).is_some_and(|tab| tab.fit == fit) {
+        if settled {
             self.enumerate();
             self.window.request_redraw();
         } else if !self.tabs.is_empty() {
@@ -240,57 +164,41 @@ impl View {
         opened
     }
 
+    pub(super) fn miss(&mut self) {
+        let words = words(self.config.language);
+        self.notify(format!(
+            "{}{}{}",
+            words.missing_directory[0],
+            quoted(&self.config.directory),
+            words.missing_directory[1]
+        ));
+    }
+
     pub(super) fn leave(&self) {
         if let Some(tab) = self.tabs.get(self.active)
             && self.focused
-            && tab.session.modes().contains(Modes::FOCUS)
+            && tab.pane().session.modes().contains(Modes::FOCUS)
         {
-            tab.session.send(b"\x1b[O".to_vec());
+            tab.pane().session.send(b"\x1b[O".to_vec());
         }
     }
 
     pub(super) fn select(&mut self, index: usize) {
         let left = departed(self.active, index, self.tabs.len());
         self.active = index;
-        self.fit(index);
         self.scene.invalidate();
-        self.preedit.clear();
-        self.pressed = None;
-        self.reported = None;
-        self.caret = None;
-        self.blink = Instant::now();
-        let tab = &mut self.tabs[index];
-        tab.attention &= !self.focused;
-        if let Some(state) = self.states.get_mut(index) {
-            *state = tab.state();
-        }
-        self.window
-            .set_title(caption(&tab.heading(words(self.config.language))));
-        if self.focused && tab.session.modes().contains(Modes::FOCUS) {
-            tab.session.send(b"\x1b[I".to_vec());
-        }
+        self.lay();
+        self.land();
         self.find();
         if let Some(index) = left {
-            self.wake(index);
-        }
-    }
-
-    pub(super) fn arrange(&mut self) {
-        self.enumerate();
-        for tab in &mut self.tabs {
-            tab.anchor = None;
-            tab.selection = None;
-            if let Some(Mode::Copy(copy)) = &mut tab.mode {
-                copy.unmark();
+            for pane in self.tabs[index].span() {
+                self.wake((index, pane));
             }
         }
-        self.fit(self.active);
-        self.find();
     }
 
-    fn enumerate(&mut self) {
+    pub(super) fn enumerate(&mut self) {
         self.scene.show_tabs(self.tabs.len() > 1);
-        self.scene.balance(self.size.height);
         self.labels = self
             .tabs
             .iter()
@@ -299,70 +207,45 @@ impl View {
             .collect();
         self.states = self.tabs.iter().map(Tab::state).collect();
         self.progress = self.tabs.iter().map(Tab::shown).collect();
-        self.typed = self.tabs.iter().map(|tab| tab.session.typed()).collect();
+        self.typed = self.tabs.iter().map(Tab::typed).collect();
         self.skim();
     }
 
-    fn fitting(&self) -> (Size, [u16; 2]) {
-        (pty_size(&self.scene, self.size), cell_size(&self.scene))
-    }
-
-    fn fit(&mut self, index: usize) {
-        let fit = self.fitting();
+    pub(super) fn wake(&mut self, (index, pane): (usize, usize)) {
         let tab = &mut self.tabs[index];
-        let stale = if tab.fit == fit {
-            tab.rewrap.is_some()
-        } else {
-            tab.fit = fit;
-            tab.session.resize(fit.0, fit.1)
-        };
-        if stale && tab.mode.is_some() {
-            tab.session.rewrap();
-        }
-        tab.rewrap = (stale && tab.mode.is_none()).then(|| Instant::now() + REWRAP_DELAY);
-    }
-
-    pub(super) fn rewrap(&mut self) {
-        for tab in &mut self.tabs {
-            if tab.rewrap.is_some_and(|due| due <= Instant::now()) {
-                tab.rewrap = None;
-                tab.session.rewrap();
-                self.window.request_redraw();
-            }
-        }
-    }
-
-    pub(super) fn wake(&mut self, index: usize) {
-        if index == self.active {
-            if self.echo == Some(self.tabs[index].session.id()) {
+        if index == self.active && tab.span().contains(&pane) {
+            if self.echo == Some(tab.panes[pane].session.id()) {
                 self.echo = None;
                 self.quiet = None;
                 self.window.request_redraw();
             } else if self.quiet.is_none() {
-                self.quiet = Some(Settle::new(Instant::now(), self.tabs[index].session.fed()));
+                self.quiet = Some(Settle::new(Instant::now(), tab.fed()));
             }
             return;
         }
-        let tab = &mut self.tabs[index];
-        let bell = {
-            let mut term = tab.session.frame();
-            if term.take_title_change() {
-                term.title().clone_into(&mut tab.title);
-                self.labels[index] = label(index, &tab.heading(words(self.config.language)));
-                self.window.request_redraw();
+        let hidden = &mut tab.panes[pane];
+        let (titled, bell) = {
+            let mut term = hidden.session.frame();
+            let titled = term.take_title_change();
+            if titled {
+                term.title().clone_into(&mut hidden.title);
             }
-            tab.running = tab.session.running(&term);
-            take_progress(&mut tab.progress, &mut term);
-            term.take_bell()
+            hidden.running = hidden.session.running(&term);
+            take_progress(&mut hidden.progress, &mut term);
+            (titled, term.take_bell())
         };
-        tab.attention |= bell;
+        hidden.attention |= bell;
+        if titled && pane == tab.focus {
+            self.labels[index] = label(index, &tab.heading(words(self.config.language)));
+            self.window.request_redraw();
+        }
         if self.states[index] != tab.state()
             || self.progress[index] != tab.shown()
-            || self.typed[index] != tab.session.typed()
+            || self.typed[index] != tab.typed()
         {
             self.states[index] = tab.state();
             self.progress[index] = tab.shown();
-            self.typed[index] = tab.session.typed();
+            self.typed[index] = tab.typed();
             self.window.request_redraw();
         }
         self.deliver(bell);
@@ -376,7 +259,9 @@ impl View {
 
     pub(super) fn retitle(&mut self, index: usize) {
         let heading = self.tabs[index].heading(words(self.config.language));
-        self.labels[index] = label(index, &heading);
+        if let Some(shown) = self.labels.get_mut(index) {
+            *shown = label(index, &heading);
+        }
         if index == self.active {
             self.window.set_title(caption(&heading));
         }
@@ -415,12 +300,14 @@ impl View {
         }
     }
 
-    pub(super) fn end(&mut self, index: usize) {
+    pub(super) fn end(&mut self, (index, pane): (usize, usize)) {
         let tab = &mut self.tabs[index];
-        let Some(ending) = tab.session.held() else {
-            return self.close(index);
+        let split = tab.panes.len() > 1;
+        let ended = &mut tab.panes[pane];
+        let Some(ending) = ended.session.held() else {
+            return self.close((index, pane));
         };
-        tab.session.report(&farewell(
+        ended.session.report(&farewell(
             words(self.config.language),
             ending,
             self.locations
@@ -428,21 +315,28 @@ impl View {
                 .map(crash::log)
                 .filter(|log| log.is_file())
                 .as_deref(),
+            split,
         ));
-        tab.exit = Some(ending.exit());
-        tab.running = false;
+        ended.exit = Some(ending.exit());
+        ended.running = false;
         self.states[index] = tab.state();
         self.retitle(index);
     }
 
-    pub(super) fn close(&mut self, index: usize) {
-        let session = self.tabs.remove(index).session;
-        if let Some(Ask::Close(id) | Ask::Rename { id, .. } | Ask::Paste { id, .. }) = self.ask
-            && id == session.id()
+    pub(super) fn forget(&mut self, session: u64) {
+        if let Some(Ask::Close(id) | Ask::Tab(id) | Ask::Rename { id, .. } | Ask::Paste { id, .. }) =
+            self.ask
+            && id == session
         {
             self.ask = None;
         }
-        session.close();
+    }
+
+    pub(super) fn shut(&mut self, index: usize) {
+        for pane in self.tabs.remove(index).panes {
+            self.forget(pane.session.id());
+            pane.session.close();
+        }
         if self.tabs.is_empty() {
             return;
         }
@@ -460,6 +354,7 @@ mod tests {
     use std::path::Path;
 
     use dartel_config::Language;
+    use dartel_pty::Exit;
 
     use super::{Place, carry, departed, farewell, slot};
     use crate::session::Ending;
@@ -471,7 +366,8 @@ mod tests {
             farewell(
                 words(Language::English),
                 Ending::Panicked,
-                Some(Path::new("/state/crash.log"))
+                Some(Path::new("/state/crash.log")),
+                false
             ),
             "the thread that reads the output panicked, the report is in /state/crash.log, press a key to close the tab"
         );
@@ -480,8 +376,21 @@ mod tests {
     #[test]
     fn line_of_a_panicked_reader_without_a_crash_log_names_no_file() {
         assert_eq!(
-            farewell(words(Language::English), Ending::Panicked, None),
+            farewell(words(Language::English), Ending::Panicked, None, false),
             "the thread that reads the output panicked, press a key to close the tab"
+        );
+    }
+
+    #[test]
+    fn line_of_a_shell_that_exited_beside_another_pane_closes_the_pane() {
+        assert_eq!(
+            farewell(
+                words(Language::English),
+                Ending::Exited(Exit::Code(3)),
+                None,
+                true
+            ),
+            "the process exited with status 3, press a key to close the pane"
         );
     }
 
