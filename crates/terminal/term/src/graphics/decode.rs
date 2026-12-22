@@ -156,7 +156,7 @@ impl Term {
                 id,
                 placed,
             } => {
-                let result = placed.map(|prepared| self.present(&command, id, cell, prepared));
+                let result = placed.and_then(|prepared| self.present(&command, id, cell, prepared));
                 self.answer(&command, id, result);
             }
             Done::Frame {

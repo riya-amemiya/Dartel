@@ -43,11 +43,19 @@ enum Pattern {
     Dashed,
 }
 
+#[derive(Debug)]
+struct Tiled {
+    picture: Arc<Picture>,
+    quad: Quad,
+    depth: i32,
+    image: u32,
+}
+
 #[derive(Debug, Default)]
 struct Row {
     backgrounds: Vec<Quad>,
     glyphs: Vec<Quad>,
-    pictures: Vec<(Arc<Picture>, Quad)>,
+    pictures: Vec<Tiled>,
     dirty: bool,
 }
 
@@ -158,6 +166,7 @@ pub struct Scene {
     atlas: Atlas,
     generation: u64,
     rows: Vec<Row>,
+    relatives: Vec<Tiled>,
     slots: Vec<Slot>,
     marks: Range<usize>,
     tail: usize,
@@ -221,6 +230,7 @@ impl Scene {
             atlas: Atlas::default(),
             generation: 0,
             rows: Vec::new(),
+            relatives: Vec::new(),
             slots: Vec::new(),
             marks: 0..0,
             tail: 0,

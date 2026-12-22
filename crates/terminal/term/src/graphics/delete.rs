@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use super::{Command, Tile};
-use crate::{Row, Term};
+use crate::{Modes, Row, Term};
 
 impl Term {
     pub(super) fn delete(&mut self, command: &Command) {
@@ -34,21 +34,39 @@ impl Term {
             b'a' => true,
             b'c' => at == cursor.line && tile.columns().contains(&cursor.column),
             b'p' => at == line && tile.columns().contains(&column),
-            b'q' => at == line && tile.columns().contains(&column) && command.depth == 0,
+            b'q' => at == line && tile.columns().contains(&column) && tile.depth == command.depth,
             b'x' => tile.columns().contains(&column),
             b'y' => at == line,
-            b'z' => command.depth == 0,
+            b'z' => tile.depth == command.depth,
             _ => false,
         };
-        let hit: HashSet<u64> = (0..self.lines())
-            .flat_map(|at| {
+        let (history, alternate) = (self.grid.history(), self.modes.contains(Modes::ALTERNATE));
+        let hit: HashSet<u64> = (if kind == b'z' { 0 } else { history }..self.grid.total())
+            .flat_map(|index| {
                 self.grid
-                    .row(at)
+                    .absolute(index)
                     .tiles()
                     .iter()
-                    .filter(move |tile| !tile.fragile && touched(at, tile))
+                    .filter(move |tile| !tile.fragile && touched(index.wrapping_sub(history), tile))
                     .map(|tile| tile.picture.serial)
             })
+            .chain(
+                self.relatives_from(history)
+                    .iter()
+                    .filter(|(at, tile)| touched(*at, tile))
+                    .map(|(_, tile)| tile.picture.serial),
+            )
+            .chain(
+                self.graphics
+                    .relatives
+                    .iter()
+                    .filter(|held| {
+                        kind == b'z'
+                            && held.alternate == alternate
+                            && held.spot.depth == command.depth
+                    })
+                    .map(|held| held.spot.picture.serial),
+            )
             .collect();
         let named = |image: u32| match kind {
             b'i' | b'n' => id != 0 && image == id,
@@ -58,20 +76,27 @@ impl Term {
         let chosen = |image: u32, placement: u32| {
             named(image) && (command.placement == 0 || placement == command.placement)
         };
-        let doomed = |tile: &Tile| {
-            !tile.fragile
-                && (hit.contains(&tile.picture.serial) || chosen(tile.image, tile.placement))
+        let doomed = |serial: u64, image: u32, placement: u32| {
+            hit.contains(&serial) || chosen(image, placement)
         };
         self.graphics
             .virtuals
             .retain(|held| !chosen(held.image, held.placement));
-        let mut freed: HashSet<u32> = if command.delete.is_ascii_uppercase() {
+        let freed: HashSet<u32> = if command.delete.is_ascii_uppercase() {
             self.grid
                 .rows()
                 .chain(self.inactive.rows())
                 .flat_map(Row::tiles)
-                .filter(|tile| doomed(tile))
+                .filter(|tile| doomed(tile.picture.serial, tile.image, tile.placement))
                 .map(|tile| tile.image)
+                .chain(
+                    self.graphics
+                        .relatives
+                        .iter()
+                        .map(|held| &held.spot)
+                        .filter(|spot| doomed(spot.picture.serial, spot.image, spot.placement))
+                        .map(|spot| spot.image),
+                )
                 .chain(
                     self.graphics
                         .images
@@ -83,7 +108,22 @@ impl Term {
         } else {
             HashSet::new()
         };
-        self.strip(doomed);
+        self.strip(|tile| doomed(tile.picture.serial, tile.image, tile.placement));
+        self.graphics.relatives.retain(|held| {
+            !doomed(
+                held.spot.picture.serial,
+                held.spot.image,
+                held.spot.placement,
+            )
+        });
+        self.free(freed);
+        self.prune();
+    }
+
+    pub(super) fn free(&mut self, mut freed: HashSet<u32>) {
+        if freed.is_empty() {
+            return;
+        }
         for image in self
             .grid
             .rows()
@@ -91,6 +131,7 @@ impl Term {
             .flat_map(Row::tiles)
             .map(|tile| tile.image)
             .chain(self.graphics.virtuals.iter().map(|held| held.image))
+            .chain(self.graphics.relatives.iter().map(|held| held.spot.image))
         {
             freed.remove(&image);
         }
