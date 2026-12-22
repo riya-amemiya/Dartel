@@ -1,6 +1,6 @@
 ---
 name: dartel
-description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, read the text the user selected or the rows the user is looking at, type into them, press keys in them, open new tabs, run a command in a tab and get its output and exit status, wait for their commands, for a text, or for a password prompt, list the commands that ran in them with their exit codes and durations and read the output of any of them, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Use it also when the user points at something in the terminal without quoting it, such as "fix this" or "what does this error mean" after selecting text there. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
+description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, save them as a PNG image, read the text the user selected or the rows the user is looking at, type into them, press keys in them, open new tabs, run a command in a tab and get its output and exit status, wait for their commands, for a text, or for a password prompt, list the commands that ran in them with their exit codes and durations and read the output of any of them, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Use it also when the user points at something in the terminal without quoting it, such as "fix this" or "what does this error mean" after selecting text there. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
 ---
 
 # Dartel
@@ -28,6 +28,7 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 "$DARTEL_BIN" read ID [--output | --command N | --json | --visible] [--socket PATH]
 "$DARTEL_BIN" read [ID] --selection [--socket PATH]
 "$DARTEL_BIN" history ID [--socket PATH]
+"$DARTEL_BIN" screenshot ID FILE [--socket PATH]
 "$DARTEL_BIN" send ID [--keys | --paste] [--enter] [--socket PATH] TEXT...
 "$DARTEL_BIN" open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
 "$DARTEL_BIN" run ID [--timeout SECONDS] [--socket PATH] COMMAND...
@@ -43,7 +44,7 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 The user chooses in `control.scope`, Socket access in the settings window, what these commands can do:
 
 - `"all"`, the default, allows every command on every tab.
-- `"read"` allows `list`, `read`, `history`, and `wait` on every tab. `send`, `open`, `run`, `connect`, `focus`, `close`, and `title` fail with `the setting control.scope is "read", which refuses commands that open or change a tab`.
+- `"read"` allows `list`, `read`, `history`, `screenshot`, and `wait` on every tab. `send`, `open`, `run`, `connect`, `focus`, `close`, and `title` fail with `the setting control.scope is "read", which refuses commands that open or change a tab`.
 - `"opened"` allows every command, but only on the tabs that `open` and `connect` opened. `list` prints only those tabs, and `read --selection` without an id finds text selected in those tabs alone. For another tab, a command fails with `the setting control.scope is "opened", and tab 3 was not opened through the control socket`. Open a tab with `open --background` and work in that one.
 
 The setting is the limit that the user has set for you. When it refuses a command, do the work within it or tell the user what you need, and never change it with `config set`, `config load`, or an edit of the settings file unless the user asks for that change.
@@ -78,6 +79,8 @@ The setting is the limit that the user has set for you. When it refuses a comman
 - `cursor` has `line`, `column`, and `visible`, which is `false` while the program hides the cursor.
 - `rows` lists the rows that hold text, each with `line`, `text`, and `runs`.
 - `runs` lists the parts of the row that have a color or an attribute, each with the `column` where it starts and its `text`. `foreground` and `background` are there when they are not the default color, as the number of a palette color from 0 to 255 or as a string such as `"#ff8700"`. `bold`, `dim`, `italic`, `underline`, `blink`, `reverse`, `hidden`, and `strikethrough` are `true` when they are on and left out otherwise.
+
+`screenshot ID FILE` saves the tab to `FILE` as a PNG image, drawn as its window draws it, and prints nothing. Use it to look at what no text shows, such as the colors as they appear, the gaps between box drawing characters, the width of a glyph, or an image that a program drew, and use `read` for the words, which costs far less than looking at an image. A file that exists is replaced. The image holds the text area with the padding around it, at the place that the tab is scrolled to, with the selection and the cursor, which is an outline unless the tab is the active one of the window with the focus. The tab bar, a prompt, menus, and the magenta line of `send` are left out. It works for a tab that is not the active one and changes nothing in the window. A program that redraws its screen with synchronized updates is caught between two of them.
 
 `send ID TEXT...` types the words, joined by single spaces, into the tab byte for byte, as if typed on the keyboard. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are. It fails for a tab whose shell has exited. From the first `send` or `run` on, and after `open` with a `COMMAND`, a magenta line along the top of the tab shows the user that the tab was typed into through the socket.
 
@@ -293,6 +296,12 @@ Find the selected item of a menu that marks it with reverse video. When nothing 
 
 ```sh
 "$DARTEL_BIN" read 3 --json | jq -r '.rows[].runs[] | select(.reverse).text'
+```
+
+Look at the colors and the borders of a full-screen program that you work on. Read the file as an image afterwards:
+
+```sh
+"$DARTEL_BIN" screenshot 3 "${TMPDIR:-/tmp}/tab.png"
 ```
 
 Answer a question of the program in a tab, and wait until its command ends:

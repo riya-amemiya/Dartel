@@ -15,6 +15,7 @@ dartel-icat.workspace = true
 dartel-keys.workspace = true
 dartel-mux.workspace = true
 dartel-palette.workspace = true
+dartel-png.workspace = true
 dartel-pty.workspace = true
 dartel-record.workspace = true
 dartel-remote.workspace = true

@@ -4,9 +4,12 @@ use std::error::Error;
 use std::ops::Range;
 use std::pin::pin;
 use std::rc::Rc;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Waker};
+use std::time::{Duration, Instant};
 
+use dartel_image::Image;
 use dartel_term::Picture;
 use winit::window::Window;
 
@@ -22,6 +25,11 @@ const ATLAS_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::TEXTURE_BINDING
     .union(wgpu::TextureUsages::COPY_SRC);
 const PICTURE_USAGE: wgpu::TextureUsages =
     wgpu::TextureUsages::TEXTURE_BINDING.union(wgpu::TextureUsages::COPY_DST);
+const SHOT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+const SHOT_USAGE: wgpu::TextureUsages =
+    wgpu::TextureUsages::RENDER_ATTACHMENT.union(wgpu::TextureUsages::COPY_SRC);
+const SHOT_TIMEOUT: Duration = Duration::from_secs(5);
+const SHOT_PAUSE: Duration = Duration::from_millis(1);
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -117,6 +125,14 @@ pub struct Gpu {
     blank: bool,
     pictures: HashMap<usize, Canvas>,
     frame: u64,
+}
+
+pub struct Shot {
+    device: wgpu::Device,
+    buffer: wgpu::Buffer,
+    stride: u32,
+    width: u32,
+    height: u32,
 }
 
 fn block_on<F: Future>(future: F) -> F::Output {
@@ -555,7 +571,7 @@ impl Gpu {
             pictures: HashMap::new(),
             frame: 0,
         };
-        gpu.write_globals();
+        gpu.write_globals(gpu.extent());
         Ok(gpu)
     }
 
@@ -564,10 +580,14 @@ impl Gpu {
         &self.shared
     }
 
-    fn write_globals(&self) {
+    fn extent(&self) -> [u32; 2] {
+        [self.config.width, self.config.height]
+    }
+
+    fn write_globals(&self, [width, height]: [u32; 2]) {
         let mut data = [0; 16];
-        data[..4].copy_from_slice(&(self.config.width as f32).to_ne_bytes());
-        data[4..8].copy_from_slice(&(self.config.height as f32).to_ne_bytes());
+        data[..4].copy_from_slice(&(width as f32).to_ne_bytes());
+        data[4..8].copy_from_slice(&(height as f32).to_ne_bytes());
         self.shared.queue.write_buffer(&self.globals, 0, &data);
     }
 
@@ -575,7 +595,7 @@ impl Gpu {
         self.config.width = width.max(1);
         self.config.height = height.max(1);
         self.surface.configure(&self.shared.device, &self.config);
-        self.write_globals();
+        self.write_globals(self.extent());
     }
 
     pub(crate) fn reserve(&self, heights: [u32; 2], colored: bool, cleared: bool) {
@@ -698,13 +718,7 @@ impl Gpu {
         }
     }
 
-    pub fn draw(
-        &mut self,
-        bytes: &[u8],
-        writes: &[Range<usize>],
-        layers: &[Layer],
-        clear: [f64; 3],
-    ) -> bool {
+    fn fill(&mut self, bytes: &[u8], writes: &[Range<usize>]) {
         let count = (bytes.len() / QUAD_SIZE) as u64;
         if count > self.capacity {
             self.capacity = count.next_power_of_two();
@@ -722,19 +736,16 @@ impl Gpu {
                 );
             }
         }
-        let frame = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(frame)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface.configure(&self.shared.device, &self.config);
-                return false;
-            }
-            wgpu::CurrentSurfaceTexture::Timeout
-            | wgpu::CurrentSurfaceTexture::Occluded
-            | wgpu::CurrentSurfaceTexture::Validation => return true,
-        };
-        self.rebind();
-        self.prepare_pictures(layers);
+    }
+
+    fn paint(
+        &self,
+        target: &wgpu::Texture,
+        pipeline: &wgpu::RenderPipeline,
+        length: usize,
+        layers: &[Layer],
+        clear: [f64; 3],
+    ) -> wgpu::CommandEncoder {
         let mut encoder = self
             .shared
             .device
@@ -742,9 +753,7 @@ impl Gpu {
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &frame
-                        .texture
-                        .create_view(&wgpu::TextureViewDescriptor::default()),
+                    view: &target.create_view(&wgpu::TextureViewDescriptor::default()),
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -759,9 +768,9 @@ impl Gpu {
                 })],
                 ..Default::default()
             });
-            if count > 0 {
-                pass.set_pipeline(&self.pipeline);
-                pass.set_vertex_buffer(0, self.instances.slice(..bytes.len() as u64));
+            if length > 0 {
+                pass.set_pipeline(pipeline);
+                pass.set_vertex_buffer(0, self.instances.slice(..length as u64));
                 for layer in layers {
                     let bindings = match &layer.picture {
                         Some(picture) => self
@@ -777,9 +786,125 @@ impl Gpu {
                 }
             }
         }
+        encoder
+    }
+
+    pub fn draw(
+        &mut self,
+        bytes: &[u8],
+        writes: &[Range<usize>],
+        layers: &[Layer],
+        clear: [f64; 3],
+    ) -> bool {
+        self.fill(bytes, writes);
+        let frame = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                self.surface.configure(&self.shared.device, &self.config);
+                return false;
+            }
+            wgpu::CurrentSurfaceTexture::Timeout
+            | wgpu::CurrentSurfaceTexture::Occluded
+            | wgpu::CurrentSurfaceTexture::Validation => return true,
+        };
+        self.rebind();
+        self.prepare_pictures(layers);
+        let encoder = self.paint(&frame.texture, &self.pipeline, bytes.len(), layers, clear);
         self.shared.queue.submit([encoder.finish()]);
         self.shared.queue.present(frame);
         true
+    }
+
+    pub fn shoot(
+        &mut self,
+        bytes: &[u8],
+        layers: &[Layer],
+        clear: [f64; 3],
+        [width, height]: [u32; 2],
+    ) -> Option<Shot> {
+        let limits = self.shared.device.limits();
+        let stride = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let length = u64::from(stride) * u64::from(height);
+        if width.max(height) > limits.max_texture_dimension_2d || length > limits.max_buffer_size {
+            return None;
+        }
+        self.blank = true;
+        self.fill(bytes, &[]);
+        self.blank = true;
+        self.write_globals([width, height]);
+        self.rebind();
+        self.prepare_pictures(layers);
+        let target = texture(&self.shared.device, width, height, SHOT_FORMAT, SHOT_USAGE);
+        let mut encoder = self.paint(
+            &target,
+            &self.shared.pipeline(SHOT_FORMAT),
+            bytes.len(),
+            layers,
+            clear,
+        );
+        let buffer = self.shared.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: length,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(stride),
+                    rows_per_image: None,
+                },
+            },
+            target.size(),
+        );
+        self.shared.queue.submit([encoder.finish()]);
+        self.write_globals(self.extent());
+        Some(Shot {
+            device: self.shared.device.clone(),
+            buffer,
+            stride,
+            width,
+            height,
+        })
+    }
+}
+
+impl Shot {
+    #[must_use]
+    pub fn read(&self) -> Option<Image> {
+        let (sender, mapped) = mpsc::channel();
+        self.buffer
+            .map_async(wgpu::MapMode::Read, .., move |result| {
+                let _ = sender.send(result.is_ok());
+            });
+        let start = Instant::now();
+        while start.elapsed() < SHOT_TIMEOUT {
+            self.device.poll(wgpu::PollType::Poll).ok()?;
+            match mapped.recv_timeout(SHOT_PAUSE) {
+                Ok(true) => return self.image(),
+                Err(RecvTimeoutError::Timeout) => {}
+                Ok(false) | Err(RecvTimeoutError::Disconnected) => return None,
+            }
+        }
+        None
+    }
+
+    fn image(&self) -> Option<Image> {
+        let view = self.buffer.get_mapped_range(..).ok()?;
+        let used = self.width as usize * 4;
+        let mut pixels = Vec::with_capacity(used * self.height as usize);
+        for row in view.chunks_exact(self.stride as usize) {
+            pixels.extend_from_slice(&row[..used]);
+        }
+        Some(Image {
+            width: self.width,
+            height: self.height,
+            pixels,
+        })
     }
 }
 

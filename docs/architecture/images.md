@@ -33,7 +33,11 @@ flowchart TD
   every chunk and reads every color type and bit depth, the five filters, and
   Adam7 interlacing, and it keeps the high byte of 16-bit samples. It turns
   the rows of an 8-bit palette image into colors through a table of the
-  palette and its transparency. `sixel` paints
+  palette and its transparency. `dartel_png::encode` writes an `Image` as RGB,
+  or as RGBA when a pixel is not opaque, and compresses the rows with
+  `inflate::zlib_deflate` of `hc-internal`. Every row has filter 0, because
+  the other filters took longer and made most pictures of a terminal larger.
+  `sixel` paints
   into rows that grow as the data moves right and down. `gif` expands LZW
   codes through a table that keeps the first eight bytes, the link to the
   prefix, and the length of every string, so a short string is one write of

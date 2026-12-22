@@ -91,9 +91,11 @@ flowchart TD
     dartel --> keys
     dartel --> vt
     dartel --> remote
+    dartel --> png
     render --> term
     render --> font
     render --> width
+    render --> image
     font --> width
     font --> png
     config --> color
@@ -139,7 +141,7 @@ flowchart TD
 | `dartel-image` | `lib`, `scale` | RGBA pixels of an image, the frames of an animation, and scaling into premultiplied pixels or pixels with straight alpha |
 | `dartel-gif` | `lib`, `draw`, `lzw`, `reader` | GIF decoding into RGBA pixels, and the frames of an animated GIF |
 | `dartel-jpeg` | `lib`, `coefficients`, `decoder`, `frame`, `huffman`, `idct`, `orient`, `output`, `reader`, `tables`, `upsample` | JPEG decoding into RGBA pixels |
-| `dartel-png` | `lib` | PNG decoding into RGBA pixels |
+| `dartel-png` | `lib` | PNG decoding into RGBA pixels, and PNG encoding of RGBA pixels |
 | `dartel-sixel` | `lib` | Sixel decoding into RGBA pixels |
 | `dartel-webp` | `lib`, `alpha`, `filter`, `lossless`, `lossy`, `predict`, `tables`, `yuv` | WebP decoding into RGBA pixels, and the frames of an animated WebP |
 | `dartel-icat` | `lib` | The kitty graphics commands that show an image file, the width of the terminal window in columns and pixels, and the shrinking of an image the terminal would refuse |
@@ -156,11 +158,11 @@ flowchart TD
 | `dartel-pty` | `lib` | PTY allocation, login shell or program spawn in a start directory with the Dartel environment variables, the command that reports a program that cannot start, the shell named by `SHELL`, the window size of a terminal, resize, hangup, the check of the foreground job on the PTY and on a copy of its master, the check for a program that reads the PTY without `ICANON`, and the host name |
 | `dartel-config` | `lib`, `edit`, `features`, `files`, `from_toml`, `keys`, `state`, `to_toml`, `warnings` | Settings, the language, the one-key edits that check a shortcut, every error of a file with suggestions, the warnings about alpha, contrast, fonts, and font features, the saved state, and the file locations |
 | `dartel-toml` | `lib`, `parser` | TOML parser |
-| `dartel-control` | `lib`, `wire`, `remote` | Requests and replies of the control socket, their wire format, and the `list`, `read`, `history`, `send`, `open`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands with their argument parsing, the host and port of `connect`, and socket discovery |
+| `dartel-control` | `lib`, `wire`, `remote` | Requests and replies of the control socket, their wire format, and the `list`, `read`, `history`, `screenshot`, `send`, `open`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands with their argument parsing, the host and port of `connect`, and socket discovery |
 | `dartel-palette` | `lib` | The record of use of the command palette, the filtering and ranking of its actions, and the filter of output lines |
 | `dartel-remote` | `lib`, `autostart`, `client`, `frame`, `identity`, `keys`, `serve`, `server`, `transport` | The frames of the remote mode with their wire format and limit, the public and secret keys with their base64 text, the identity, authorized-keys, and known-hosts files in the directory of the state file with their atomic writes, the generation of an identity, the Noise XX handshake with its deadline and verdict and the encrypted channel that splits into a reader and a writer, the Alive period and the silence timeout that both sides use, the guest steps that connect, check the key of the host, list and choose a session, read its output with Alive skipped, write Alive, and notice a silent host, the `key` subcommand that prints the public key of the identity and creates the identity on first use, the server of the host with its connection threads, handshake limit, Alive frames and silence timeout, session table, PTY reader and writer threads, attach with a snapshot, and stop, and the `serve` subcommand with its control socket `serve.sock`, the foreground host, the start in the background, stop, allow, and the LaunchAgent and systemd user unit of `serve install` |
 | `dartel-font` | `lib`, `database`, `sfnt`, `fontconfig`, `xml`, `coverage`, `fallback`, `families`, `features`, `be`, `face`, `fixed`, `outline`, `glyf`, `cff`, `mask`, `color`, `bitmap`, `raster`, `cluster`, `glyphs`, `gsub`, `morx`, `shape`, `typeset` | The scan of the system fonts with the fontconfig files of Linux, the tables of font files that give the names, weight, width, style, and pitch, the choice of a face, font discovery and fallback, the table of the faces that hold each character, the character map, metrics, and advances, the outlines of `glyf`, `CFF`, and `CFF2` glyphs, the coverage masks of outlines, the layers of `COLR` glyphs, the color bitmaps of `sbix` and `CBDT` and their scaling, ligature shaping with its character clusters, `GSUB` lookups, and `morx` subtables, the OpenType features of a family and the ones that the settings choose, joined emoji sequences, rasterization, and the font list and fonts of the settings window |
-| `dartel-render` | `scene`, `gpu`, `atlas`, `form` | Conversion of terminal rows into quads, the tab bar, the context menu of Linux, the glyph cache, ligatures, emoji sequences, the wgpu surface, the picture textures, the draw calls, and the painter of the settings window |
+| `dartel-render` | `scene`, `gpu`, `atlas`, `form` | Conversion of terminal rows into quads, the tab bar, the context menu of Linux, the glyph cache, ligatures, emoji sequences, the wgpu surface, the picture textures, the draw calls, the drawing of one tab into a texture that is read back, and the painter of the settings window |
 | `dartel` | `main`, `app`, `session`, `control`, `reload`, `input`, `clipboard`, `opener`, `crash`, `menu`, `settings`, `words` | The `config`, `shell`, `icat`, `show-key`, `record`, `replay`, `clipboard`, `grep`, `mux`, `find`, `key`, and `serve` subcommands, the embedded shell integration scripts, winit event handling, windows, tabs, selection, prompts, the command palette, the context menu, the settings window, the English and Japanese words, shortcuts, the threads around each PTY and each remote session, the control socket with its listener and request threads, the reload socket with its listener thread and the connections after a load or a settings change, key events, dropped files, the clipboard, the primary selection of Linux, the launch of links, the crash log, and the macOS menu bar |
 
 ## Topics

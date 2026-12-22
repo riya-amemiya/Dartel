@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 dartel-font.workspace = true
+dartel-image.workspace = true
 dartel-term.workspace = true
 dartel-width.workspace = true
 hc-internal.workspace = true

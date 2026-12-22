@@ -18,6 +18,7 @@ use std::time::Instant;
 
 use dartel_config::Scope;
 use dartel_control::{Connecting, Opening, Reply, Request};
+use dartel_render::Shot;
 use dartel_term::Selection;
 use winit::event_loop::EventLoopProxy;
 use winit::window::WindowId;
@@ -44,8 +45,15 @@ pub struct Entry {
     pub handle: Handle,
 }
 
+pub enum Snapshot {
+    Drawn(Shot),
+    Updating,
+    TooLarge,
+}
+
 pub enum Call {
     Tabs(Sender<Tabs>),
+    Screenshot(u64, bool, Sender<Result<Snapshot, u64>>),
     Open(Opening, Sender<Result<u64, String>>),
     Focus(u64, Sender<Result<(), u64>>),
     Close(u64, Sender<Result<(), u64>>),

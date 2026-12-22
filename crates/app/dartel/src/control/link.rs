@@ -5,7 +5,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dartel_config::{Named, Shortcut};
 use dartel_control::wire::field;
@@ -13,7 +13,8 @@ use dartel_term::{Modes, Point, Span, Term};
 
 use super::gate::Admitted;
 use super::history::entry;
-use super::{Call, Entry, Link, Picked, Reply, Request};
+use super::{Call, Entry, Link, Picked, Reply, Request, Snapshot};
+use crate::app::SYNC_TIMEOUT;
 use crate::input;
 use crate::session::{Ending, Handle, Signal};
 
@@ -21,6 +22,7 @@ const REQUEST_LIMIT: u64 = 1 << 24;
 const STREAM_TIMEOUT: Duration = Duration::from_secs(10);
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
 const RETRY: Duration = Duration::from_millis(100);
+const UPDATE_POLL: Duration = Duration::from_millis(5);
 
 struct Record<'a> {
     id: u64,
@@ -219,6 +221,32 @@ impl Link {
         Ok(Reply::Success(Vec::new()))
     }
 
+    fn screenshot(&self, id: u64) -> Result<Reply, String> {
+        let start = Instant::now();
+        loop {
+            let late = start.elapsed() >= SYNC_TIMEOUT;
+            match self
+                .ask(|reply| Call::Screenshot(id, late, reply))?
+                .map_err(|next| absent(id, next))?
+            {
+                Snapshot::Drawn(shot) => {
+                    return shot
+                        .read()
+                        .map(|image| Reply::Success(dartel_png::encode(&image)))
+                        .ok_or_else(|| {
+                            format!("the picture of tab {id} could not be read from the GPU")
+                        });
+                }
+                Snapshot::Updating => thread::sleep(UPDATE_POLL),
+                Snapshot::TooLarge => {
+                    return Err(format!(
+                        "the picture of tab {id} is larger than the GPU can draw"
+                    ));
+                }
+            }
+        }
+    }
+
     fn list(&self) -> Result<Reply, String> {
         let listing: String = self
             .gate
@@ -311,6 +339,7 @@ impl Link {
                 Ok(Reply::Success(lined(&text)))
             }
             Request::Selection { id } => self.selection(id),
+            Request::Screenshot { id } => self.screenshot(id),
             Request::Send { id, text } => self.deliver(&self.tab(id)?, text),
             Request::Keys { id, keys } => {
                 let handle = self.tab(id)?;

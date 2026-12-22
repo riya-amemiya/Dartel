@@ -66,6 +66,7 @@ impl Request {
                 vec![b"since".to_vec(), digits(Some(id)), digits(Some(position))]
             }
             Request::History { id } => vec![b"history".to_vec(), digits(Some(id))],
+            Request::Screenshot { id } => vec![b"screenshot".to_vec(), digits(Some(id))],
             Request::Send { id, text } => vec![b"send".to_vec(), digits(Some(id)), text.clone()],
             Request::Keys { id, keys } => [b"keys".to_vec(), digits(Some(id))]
                 .into_iter()
@@ -155,6 +156,7 @@ impl Request {
                 position: number(position)?,
             },
             [b"history", id] => Request::History { id: number(id)? },
+            [b"screenshot", id] => Request::Screenshot { id: number(id)? },
             [b"send", id, text] => Request::Send {
                 id: number(id)?,
                 text: text.to_vec(),

@@ -1,4 +1,5 @@
-use dartel_png::{decode, decode_within, size};
+use dartel_image::Image;
+use dartel_png::{decode, decode_within, encode, size};
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 const GRID: &[u8] = &[
@@ -177,6 +178,14 @@ fn gray(values: &[u8]) -> Vec<u8> {
         .iter()
         .flat_map(|&value| [value, value, value, 255])
         .collect()
+}
+
+fn image(width: u32, height: u32, pixels: Vec<u8>) -> Image {
+    Image {
+        width,
+        height,
+        pixels,
+    }
 }
 
 fn grid() -> Vec<u8> {
@@ -587,4 +596,43 @@ fn image_wider_than_the_given_limit_is_rejected() {
 fn image_taller_than_the_given_limit_is_rejected() {
     let bytes = picture(&header(1, 3, 8, 0, [0; 3]), &[0; 6]);
     assert_eq!(decode_within(&bytes, 2), None);
+}
+
+#[test]
+fn encoded_opaque_image_has_an_rgb_header() {
+    let bytes = encode(&image(5, 5, grid()));
+    assert_eq!(bytes[..33], GRID[..33]);
+}
+
+#[test]
+fn encoded_opaque_image_decodes_to_itself() {
+    let image = image(5, 5, grid());
+    assert_eq!(decode(&encode(&image)), Some(image));
+}
+
+#[test]
+fn encoded_image_with_a_transparent_pixel_has_an_rgba_header() {
+    let bytes = encode(&image(2, 1, vec![1, 2, 3, 255, 4, 5, 6, 254]));
+    assert_eq!(
+        bytes[..33],
+        file(&[(b"IHDR", &header(2, 1, 8, 6, [0; 3]))])[..]
+    );
+}
+
+#[test]
+fn encoded_image_with_a_transparent_pixel_keeps_its_alpha() {
+    let image = image(2, 2, (0..16).collect());
+    assert_eq!(decode(&encode(&image)), Some(image));
+}
+
+#[test]
+fn encoded_image_ends_with_an_empty_end_chunk() {
+    let bytes = encode(&image(1, 1, vec![9, 8, 7, 255]));
+    assert!(bytes.ends_with(&file(&[(b"IEND", &[])])[SIGNATURE.len()..]));
+}
+
+#[test]
+fn encoded_image_past_the_default_limit_decodes_within_its_size() {
+    let image = image(5000, 1, gray(&[7; 5000]));
+    assert_eq!(decode_within(&encode(&image), 5000), Some(image));
 }

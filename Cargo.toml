@@ -67,7 +67,7 @@ dartel-tty = { path = "crates/tools/tty", version = "=1.1.0" }
 dartel-vt = { path = "crates/terminal/vt", version = "=1.1.0" }
 dartel-webp = { path = "crates/image/codec/webp", version = "=1.1.0" }
 dartel-width = { path = "crates/terminal/width", version = "=1.1.0" }
-hc-internal = "=2.1.0"
+hc-internal = "=2.2.0"
 memmap2 = "=0.9.12"
 muda = { version = "=0.22.2", default-features = false }
 rustix = { version = "=1.1.6", features = ["process", "pty", "stdio", "system", "termios"] }
