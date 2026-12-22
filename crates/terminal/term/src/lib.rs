@@ -18,7 +18,7 @@ mod style;
 
 pub use cell::Cell;
 pub use dartel_color::{Color, Palette, Rgb, SELECTION};
-pub use find::{Finder, Point, PromptClick, Selection, Span, Target, path_candidate};
+pub use find::{Finder, Fresh, Point, PromptClick, Selection, Span, Target, path_candidate};
 pub use graphics::{Decode, Decoded, Picture, Tile};
 pub use grid::{Grid, Scrolled, Stamp};
 pub use modes::Modes;

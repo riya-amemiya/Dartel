@@ -1,5 +1,5 @@
 use super::cell::Cell;
-use super::row::{Logical, PROMPT, Row};
+use super::row::{Logical, PROMPT, Row, WRAPPED};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stamp {
@@ -30,6 +30,12 @@ pub struct Grid {
     cols: usize,
     history_limit: usize,
     passed: usize,
+    epoch: u32,
+    lost: u32,
+}
+
+fn latest(rows: &[Row]) -> u32 {
+    rows.iter().map(Row::epoch).max().unwrap_or(0)
 }
 
 impl Grid {
@@ -43,6 +49,8 @@ impl Grid {
             cols,
             history_limit,
             passed: 0,
+            epoch: 1,
+            lost: 0,
         }
     }
 
@@ -99,6 +107,33 @@ impl Grid {
         self.passed = scrolled;
     }
 
+    pub(super) fn epoch(&self) -> u32 {
+        self.epoch
+    }
+
+    pub(super) fn set_epoch(&mut self, epoch: u32) {
+        self.epoch = epoch;
+    }
+
+    pub(super) fn lost_since(&self, epoch: u32) -> bool {
+        self.lost > epoch
+    }
+
+    pub(super) fn last_text(&self) -> Option<usize> {
+        (0..self.total())
+            .rev()
+            .find(|&index| self.absolute(index).occupied() > 0)
+    }
+
+    pub(super) fn first_since(&self, epoch: u32) -> Option<usize> {
+        let changed = self.rows().position(|row| row.epoch() > epoch)?;
+        (0..changed)
+            .rev()
+            .take_while(|&index| self.absolute(index).is_wrapped())
+            .last()
+            .or(Some(changed))
+    }
+
     #[inline]
     #[must_use]
     pub fn total(&self) -> usize {
@@ -135,7 +170,9 @@ impl Grid {
     #[inline]
     pub(super) fn row_mut(&mut self, line: usize) -> &mut Row {
         let slot = self.slot(self.history() + line);
-        &mut self.rows[slot]
+        let row = &mut self.rows[slot];
+        row.set_epoch(self.epoch);
+        row
     }
 
     pub(super) fn rows_mut(&mut self) -> impl Iterator<Item = &mut Row> {
@@ -160,6 +197,7 @@ impl Grid {
         if let Ok([row, spare]) = self.rows.get_disjoint_mut([top, self.head]) {
             row.stow(spare);
         }
+        self.lost = self.lost.max(self.rows[self.head].epoch());
         self.rows[self.head].reset(self.cols, blank);
         self.head = if self.head + 1 == self.rows.len() {
             self.passed += self.rows.len();
@@ -245,8 +283,12 @@ impl Grid {
             return count;
         }
         if top == 0 && bottom + 1 == self.lines && self.history() == 0 {
+            let lost = self.lost;
             for _ in 0..count {
                 self.recycle(blank);
+            }
+            if !keep {
+                self.lost = lost;
             }
             return 0;
         }
@@ -260,6 +302,7 @@ impl Grid {
     fn wipe(&mut self, line: usize, blank: Cell) {
         let slot = self.slot(self.history() + line);
         self.rows[slot].reset(self.cols, blank);
+        self.rows[slot].set_epoch(0);
     }
 
     pub(super) fn scroll_down(&mut self, top: usize, bottom: usize, count: usize, blank: Cell) {
@@ -323,8 +366,9 @@ impl Grid {
         };
         self.lines = lines;
         self.cols = cols;
-        self.rows
-            .drain(..self.history().saturating_sub(self.history_limit));
+        let dropped = self.history().saturating_sub(self.history_limit);
+        self.lost = self.lost.max(latest(&self.rows[..dropped]));
+        self.rows.drain(..dropped);
         let base = self.history();
         for row in &mut self.rows[base..] {
             row.resize(cols, blank);
@@ -365,6 +409,7 @@ impl Grid {
         }
         rows.extend((rows.len()..self.lines).map(|_| Row::new(cols, blank)));
         let dropped = (rows.len() - self.lines).saturating_sub(self.history_limit);
+        self.lost = self.lost.max(latest(&rows[..dropped]));
         rows.drain(..dropped);
         self.rows = rows;
         self.cols = cols;
@@ -391,6 +436,7 @@ fn split(
         marks,
         tiles,
         tags,
+        epoch,
         command,
     } = logical;
     let mut start = 0;
@@ -416,8 +462,8 @@ fn split(
                     .collect(),
                 cols,
                 blank,
-                end < cells.len(),
-                if start == 0 { *tags } else { 0 },
+                *epoch,
+                if start == 0 { *tags } else { 0 } | if end < cells.len() { WRAPPED } else { 0 },
             )
             .with_command(command.take()),
         );

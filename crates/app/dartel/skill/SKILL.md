@@ -23,7 +23,9 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 
 ```sh
 "$DARTEL_BIN" list [--socket PATH]
-"$DARTEL_BIN" read ID [--lines N | --output | --json | --visible] [--socket PATH]
+"$DARTEL_BIN" read ID [--lines N] [--position] [--socket PATH]
+"$DARTEL_BIN" read ID --since POSITION [--socket PATH]
+"$DARTEL_BIN" read ID [--output | --json | --visible] [--socket PATH]
 "$DARTEL_BIN" read [ID] --selection [--socket PATH]
 "$DARTEL_BIN" send ID [--keys | --paste] [--enter] [--socket PATH] TEXT...
 "$DARTEL_BIN" open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
@@ -43,6 +45,14 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 `list` prints one line per tab of every window, with fields separated by tabs: the tab id, the window number counted from 1, the tab number in its window counted from 1, `1` for the active tab of its window or `0`, `1` while a command runs in the tab or `0`, the working directory the shell reported with OSC 7 or nothing, the title, `1` for every tab of the window that has the focus or had it last or `0`, the rows the tab shows as `FIRST-LAST/TOTAL` counted from 1 at the oldest row of the scrollback, and the whole seconds since the user selected text in the tab or nothing. The tab with `1` in both the fourth and the eighth field is the one the user looks at, and `LAST` is less than `TOTAL` while the user has scrolled back. A command runs while the foreground process group of the terminal is not the shell, so a program such as `vim` counts without shell integration, and with shell integration also from `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`. A tab whose shell has exited and that stays open shows `0` there.
 
 `read ID` prints the last lines of the tab, as many as the screen has, without blank lines at the bottom. `--lines N` prints the last `N` rows, reaching into the scrollback, and a wrapped line is printed without a break. `--output` prints the output of the last command instead and fails when the tab has none. It needs shell integration.
+
+`read ID --since POSITION` prints only what is new since an earlier read, so use it whenever you read the same tab again, such as a server, a log, or a long build. `read ID --position`, also with `--lines N`, prints the position of the tab, a number, on the first line and the text after it. `--since` with that number prints the next position on the first line, and then the text from the first line that was written or changed after the earlier read to the last line with text. Pass each new position to the next `--since`.
+
+- When nothing is new, the position is the only line.
+- A line that was not finished at the earlier read, such as a prompt or a progress bar, is printed again as a whole once it has changed.
+- `--since 0` prints everything the tab still holds.
+- When new lines left the scrollback before this read, `dartel: warning: lines written after that position left the scrollback before this read` appears on standard error, the lines that are left are printed, and the exit status is 0.
+- A position holds for its tab alone, and a number that the tab has not printed yet exits with status 1.
 
 `read ID --visible` prints the rows the tab shows at its scroll position, without blank rows at the bottom, so it prints what the user sees also while the user has scrolled back.
 
@@ -217,6 +227,14 @@ Read the tab the user looks at when no text is selected:
 
 ```sh
 "$DARTEL_BIN" read "$("$DARTEL_BIN" list | awk -F '\t' '$4 == 1 && $8 == 1 { print $1 }')" --visible
+```
+
+Watch a log and read only its new lines each time. The first line of each read, here `1`, is the position for the next one:
+
+```sh
+id=$("$DARTEL_BIN" open --background --cwd "$PWD" -- tail -f server.log)
+"$DARTEL_BIN" read "$id" --since 0
+"$DARTEL_BIN" read "$id" --since 1
 ```
 
 Find the selected item of a menu that marks it with reverse video. When nothing is printed, compare the `foreground` and `background` of the runs instead:
