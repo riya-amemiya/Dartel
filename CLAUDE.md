@@ -224,7 +224,9 @@ it, so open the one whose work matches the change.
   starts `dartel mux server` or calls `setsid`. It also checks the directory
   that `directory` resolves from a home directory and a state home, and the
   help that `alone` rewrites for the `dartel-mux` command. `screen_test.rs` feeds what
-  the painter writes into a `Term` and compares the cells.
+  the painter writes into a `Term` and compares the cells. `keys_test.rs`
+  gives `feed_at` the time of a key instead of waiting, and `server.rs`
+  unit-tests the arrow keys that the wheel sends to a program.
 - `find_test.rs` runs `dartel_find::run` against scratch directories under
   the temporary directory and checks the exit status alone, with `-q` or a
   pattern that matches nothing, because `hc-internal` writes the results to

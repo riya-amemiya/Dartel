@@ -14,11 +14,12 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryS
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use dartel_term::{Color, Style};
+use dartel_term::{Color, Modes, Style};
 
 use crate::VARIABLE;
 use crate::keys::{Command, Keys, Scroll};
-use crate::layout::{Layout, Limits, Rect, Side};
+use crate::layout::{Direction, Layout, Limits, Rect, Side};
+use crate::mouse::{Act, Mouse};
 use crate::pane::Pane;
 use crate::screen::{Cursor, Frame, Glyph, Outer, Painter};
 use crate::wire::{self, Ending, LIMIT, Message};
@@ -33,6 +34,7 @@ const TITLE: usize = 24;
 const VERTICAL: char = '\u{2502}';
 const HORIZONTAL: char = '\u{2500}';
 const BELL: u8 = 0x07;
+const FOCUS: [&[u8]; 2] = [b"\x1b[I", b"\x1b[O"];
 const LIMITS: Limits = Limits {
     border: 1,
     cols: 2,
@@ -76,6 +78,13 @@ struct Session {
     rows: u16,
     used: u64,
     notice: Option<String>,
+    moved: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Grip {
+    Border(usize),
+    Pane(u32),
 }
 
 struct Client {
@@ -84,6 +93,7 @@ struct Client {
     stream: UnixStream,
     painter: Painter,
     keys: Keys,
+    grip: Option<Grip>,
     dirty: bool,
     alerts: Vec<u8>,
 }
@@ -129,6 +139,22 @@ fn clipboard(text: &str) -> Vec<u8> {
     out.extend(hc_internal::base64::encode(text.as_bytes()));
     out.push(BELL);
     out
+}
+
+fn arrows(act: Act, modes: Modes) -> Option<Vec<u8>> {
+    let Act::Wheel(lines) = act else {
+        return None;
+    };
+    if modes.contains(Modes::ANY_MOUSE) || !modes.contains(Modes::ALTERNATE_SCROLL) {
+        return None;
+    }
+    let key: &[u8] = match (lines > 0, modes.contains(Modes::APP_CURSOR)) {
+        (true, true) => b"\x1bOA",
+        (true, false) => b"\x1b[A",
+        (false, true) => b"\x1bOB",
+        (false, false) => b"\x1b[B",
+    };
+    (lines != 0).then(|| key.repeat(lines.unsigned_abs()))
 }
 
 fn touches(active: Rect, side: Side, x: u16, y: u16) -> bool {
@@ -223,11 +249,13 @@ fn compose(session: &Session, panes: &HashMap<u32, Pane>, scrolling: bool) -> (F
         }
     }
     let term = panes.get(&window.active).map(Pane::term);
-    let right = match term {
-        Some(term) if scrolling => {
+    let scrolling = scrolling || term.is_some_and(|term| term.display_offset() > 0);
+    let right = match (&session.notice, term) {
+        (Some(notice), _) => notice.clone(),
+        (None, Some(term)) if scrolling => {
             format!("[{}/{}]", term.display_offset(), term.grid().history())
         }
-        _ => session.notice.clone().unwrap_or_default(),
+        _ => String::new(),
     };
     status(&mut frame, session, panes, &right);
     let Some(term) = term else {
@@ -242,7 +270,18 @@ fn compose(session: &Session, panes: &HashMap<u32, Pane>, scrolling: bool) -> (F
             blinking: cursor.blinking,
         });
     }
-    (frame, Outer::of(term))
+    let motion = arrangement
+        .panes
+        .iter()
+        .filter_map(|(id, _)| panes.get(id))
+        .any(|pane| pane.term().modes().contains(Modes::MOUSE_MOTION));
+    (
+        frame,
+        Outer {
+            motion,
+            ..Outer::of(term)
+        },
+    )
 }
 
 fn deliver(mut stream: &UnixStream, inbox: &Receiver<Vec<u8>>) {
@@ -518,7 +557,6 @@ impl State {
         let Some(client) = self.clients.get(&id) else {
             return;
         };
-        let scrolling = client.keys.scrolling();
         let Some(index) = self.index(&client.session) else {
             return;
         };
@@ -526,11 +564,14 @@ impl State {
         if session.client == Some(id) {
             session.client = None;
         }
-        if scrolling
-            && let Some(window) = session.windows.get(session.active)
-            && let Some(pane) = self.panes.get_mut(&window.active)
+        for pane in session
+            .windows
+            .iter()
+            .flat_map(|window| window.layout.panes())
         {
-            pane.term_mut().reset_display();
+            if let Some(pane) = self.panes.get_mut(&pane) {
+                pane.term_mut().reset_display();
+            }
         }
     }
 
@@ -574,6 +615,7 @@ impl State {
                             rows,
                             used,
                             notice: None,
+                            moved: false,
                         });
                         self.ever = true;
                         self.attach(id, stream, self.sessions.len() - 1, cols, rows);
@@ -701,6 +743,7 @@ impl State {
                 stream,
                 painter: Painter::default(),
                 keys: Keys::default(),
+                grip: None,
                 dirty: true,
                 alerts: Vec::new(),
             },
@@ -746,18 +789,128 @@ impl State {
         let Some(client) = self.clients.get_mut(&id) else {
             return;
         };
-        client.dirty = true;
         let commands = client.keys.feed(bytes);
+        let typed = commands.is_empty()
+            || commands
+                .iter()
+                .any(|command| !matches!(command, Command::Mouse(_)));
+        client.dirty |= typed;
         let name = client.session.clone();
         let Some(index) = self.index(&name) else {
             return;
         };
-        self.sessions[index].notice = None;
+        if typed {
+            self.sessions[index].notice = None;
+        }
         for command in commands {
-            if !self.clients.contains_key(&id) {
+            let Some(client) = self.clients.get_mut(&id) else {
                 return;
+            };
+            if !matches!(command, Command::Send(_) | Command::Mouse(_)) {
+                client.grip = None;
             }
             self.command(id, index, command);
+        }
+    }
+
+    fn mouse(&mut self, id: u64, index: usize, mouse: Mouse) {
+        let Some(client) = self.clients.get_mut(&id) else {
+            return;
+        };
+        let session = &mut self.sessions[index];
+        let area = area(session.cols, session.rows);
+        let Some(window) = session.windows.get_mut(session.active) else {
+            return;
+        };
+        let arrangement = window.layout.arrange(area, LIMITS);
+        let under = arrangement.pane_at(mouse.x, mouse.y);
+        let act = mouse.act();
+        if act == Act::Press {
+            client.grip = under.map(Grip::Pane).or_else(|| {
+                arrangement
+                    .border_at(mouse.x, mouse.y)
+                    .filter(|_| mouse.left())
+                    .map(Grip::Border)
+            });
+            if let Some(pane) = under.filter(|pane| *pane != window.active) {
+                if client.keys.scrolling()
+                    && let Some(left) = self.panes.get_mut(&window.active)
+                {
+                    left.term_mut().reset_display();
+                    client.keys.leave();
+                }
+                window.active = pane;
+                client.dirty = true;
+            }
+        }
+        let target = match (act, client.grip) {
+            (Act::Move | Act::Wheel(_), _) => under,
+            (_, Some(Grip::Pane(pane))) => Some(pane),
+            (Act::Drag, Some(Grip::Border(border))) => {
+                let to = match arrangement.borders.get(border) {
+                    Some((Side::Right, _)) => mouse.x,
+                    _ => mouse.y,
+                };
+                if window.layout.shift(border, to, area, LIMITS) {
+                    session.moved = true;
+                    client.dirty = true;
+                }
+                None
+            }
+            _ => None,
+        };
+        if act == Act::Release {
+            client.grip = None;
+        }
+        let Some(target) = target else {
+            return;
+        };
+        let (Some(rect), Some(pane)) = (arrangement.rect(target), self.panes.get_mut(&target))
+        else {
+            return;
+        };
+        let modes = pane.term().modes();
+        let reading = client.keys.scrolling() && target == window.active;
+        match act {
+            Act::Wheel(lines)
+                if reading || !modes.contains(Modes::ALTERNATE) && !mouse.wanted(modes) =>
+            {
+                pane.term_mut().scroll_display(lines);
+                client.dirty = true;
+            }
+            _ if reading => {}
+            _ => {
+                if let Some(bytes) = mouse.report(rect, modes).or_else(|| arrows(act, modes)) {
+                    pane.send(bytes);
+                }
+            }
+        }
+    }
+
+    fn nudge(&mut self, index: usize, direction: Direction, cells: u16) {
+        let session = &mut self.sessions[index];
+        let area = area(session.cols, session.rows);
+        let Some(window) = session.windows.get_mut(session.active) else {
+            return;
+        };
+        let arrangement = window.layout.arrange(area, LIMITS);
+        let side = match direction {
+            Direction::Left | Direction::Right => Side::Right,
+            Direction::Up | Direction::Down => Side::Below,
+        };
+        let Some(border) = arrangement.edge(window.active, side) else {
+            return;
+        };
+        let start = match side {
+            Side::Right => arrangement.borders[border].1.x,
+            Side::Below => arrangement.borders[border].1.y,
+        };
+        let to = match direction {
+            Direction::Left | Direction::Up => start.saturating_sub(cells),
+            Direction::Right | Direction::Down => start.saturating_add(cells),
+        };
+        if window.layout.shift(border, to, area, LIMITS) {
+            session.moved = true;
         }
     }
 
@@ -770,10 +923,15 @@ impl State {
         let active = window.active;
         match command {
             Command::Send(bytes) => {
-                if let Some(pane) = self.panes.get(&active) {
+                if let Some(pane) = self.panes.get_mut(&active) {
+                    if !FOCUS.contains(&bytes.as_slice()) {
+                        pane.term_mut().reset_display();
+                    }
                     pane.send(bytes);
                 }
             }
+            Command::Mouse(mouse) => self.mouse(id, index, mouse),
+            Command::Resize(direction, cells) => self.nudge(index, direction, cells),
             Command::Detach => {
                 let text = format!("detached from session {}", session.name);
                 self.end(id, Ending::Detached, text);
@@ -925,13 +1083,21 @@ impl State {
             }
             return;
         }
-        if current && let Some(client) = client.and_then(|client| self.clients.get_mut(&client)) {
-            client.keys.leave();
+        if let Some(client) = client.and_then(|client| self.clients.get_mut(&client)) {
+            client.grip = None;
+            if current {
+                client.keys.leave();
+            }
         }
         self.fit(index);
     }
 
     fn draw(&mut self) {
+        for index in 0..self.sessions.len() {
+            if mem::take(&mut self.sessions[index].moved) {
+                self.fit(index);
+            }
+        }
         for client in self.clients.values_mut() {
             if !client.dirty {
                 continue;
@@ -951,5 +1117,49 @@ impl State {
                 Err(TrySendError::Full(_)) => client.painter.invalidate(),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dartel_term::Term;
+    use dartel_vt::Parser;
+
+    use super::*;
+
+    fn modes(sequences: &[u8]) -> Modes {
+        let mut term = Term::new(2, 10, 0);
+        Parser::new().advance(&mut term, sequences);
+        term.modes()
+    }
+
+    #[test]
+    fn the_wheel_becomes_one_arrow_key_for_each_line() {
+        let modes = modes(b"");
+        assert_eq!(arrows(Act::Wheel(1), modes), Some(b"\x1b[A".to_vec()));
+        assert_eq!(
+            arrows(Act::Wheel(-2), modes),
+            Some(b"\x1b[B\x1b[B".to_vec())
+        );
+    }
+
+    #[test]
+    fn the_wheel_follows_application_cursor_keys() {
+        let modes = modes(b"\x1b[?1h");
+        assert_eq!(arrows(Act::Wheel(1), modes), Some(b"\x1bOA".to_vec()));
+        assert_eq!(arrows(Act::Wheel(-1), modes), Some(b"\x1bOB".to_vec()));
+    }
+
+    #[test]
+    fn a_sideways_wheel_and_other_acts_are_no_arrow_keys() {
+        let modes = modes(b"");
+        assert_eq!(arrows(Act::Wheel(0), modes), None);
+        assert_eq!(arrows(Act::Press, modes), None);
+    }
+
+    #[test]
+    fn a_program_that_reads_the_mouse_or_refuses_arrow_keys_gets_none() {
+        assert_eq!(arrows(Act::Wheel(1), modes(b"\x1b[?1000h")), None);
+        assert_eq!(arrows(Act::Wheel(1), modes(b"\x1b[?1007l")), None);
     }
 }
