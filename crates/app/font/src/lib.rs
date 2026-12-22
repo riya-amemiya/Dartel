@@ -3,6 +3,7 @@ mod bitmap;
 mod cff;
 mod cluster;
 mod color;
+mod coverage;
 mod database;
 mod face;
 mod fallback;
@@ -122,6 +123,10 @@ impl Library {
     #[must_use]
     pub fn load() -> Library {
         Library(Arc::new(Database::load()))
+    }
+
+    pub fn index(&self) {
+        self.0.index();
     }
 }
 
