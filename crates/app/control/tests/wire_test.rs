@@ -58,6 +58,15 @@ fn every_request_decodes_to_itself() {
             lines: Some(40),
         },
         Request::Output { id: 7 },
+        Request::Position { id: 3, lines: None },
+        Request::Position {
+            id: 3,
+            lines: Some(40),
+        },
+        Request::Since {
+            id: 3,
+            position: 12,
+        },
         Request::Screen { id: 5 },
         Request::Visible { id: 9 },
         Request::Selection { id: None },
@@ -172,6 +181,9 @@ fn request_with_a_wrong_field_count_is_malformed() {
         b"visible\x003\x00",
         b"selection",
         b"selection\x003\x00",
+        b"position\x003",
+        b"since\x003",
+        b"since\x003\x0012\x00",
         b"send\x001",
         b"open\x00\x00",
         b"open-background\x00\x00",
@@ -197,6 +209,10 @@ fn request_with_a_field_that_is_not_a_number_is_malformed() {
         b"output\x00",
         b"visible\x00",
         b"selection\x00x",
+        b"position\x003\x00x",
+        b"since\x003\x00",
+        b"since\x003\x00-1",
+        b"since\x003\x004294967296",
         b"send\x00\xFF\x00a",
         b"open\x00\x00one\x00",
         b"open-background\x00\x00one\x00",
@@ -322,6 +338,7 @@ fn every_reply_decodes_to_itself() {
     for reply in [
         Reply::Success(Vec::new()),
         Reply::Success(b"one\ntwo\n\x00three".to_vec()),
+        Reply::Lost(b"12\none\n".to_vec()),
         Reply::Timeout(Vec::new()),
         Reply::Failure("no tab has the id 9".to_owned()),
     ] {
@@ -332,6 +349,7 @@ fn every_reply_decodes_to_itself() {
 #[test]
 fn reply_starts_with_its_status_line() {
     assert_eq!(Reply::Success(b"3\n".to_vec()).encode(), b"ok\n3\n");
+    assert_eq!(Reply::Lost(b"3\n".to_vec()).encode(), b"lost\n3\n");
     assert_eq!(Reply::Timeout(Vec::new()).encode(), b"timeout\n");
     assert_eq!(
         Reply::Failure("tab 2 is closed".to_owned()).encode(),
