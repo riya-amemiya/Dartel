@@ -203,6 +203,9 @@ impl Term {
             }
             _ => {}
         }
+        if let Some(&mark) = kind.first() {
+            self.trace_mark(mark);
+        }
     }
 
     fn progress_command(&mut self, rest: &[&[u8]]) {

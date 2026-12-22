@@ -118,7 +118,7 @@ fn absent(id: u64, next: u64) -> String {
     }
 }
 
-fn refusal(id: u64, held: Option<Ending>) -> String {
+pub(super) fn refusal(id: u64, held: Option<Ending>) -> String {
     match held {
         Some(Ending::Exited(_)) => format!("the process in tab {id} has exited"),
         Some(Ending::Panicked) => format!("the thread that reads the output of tab {id} panicked"),
@@ -173,7 +173,7 @@ impl Link {
             .map_err(|next| absent(id, next))
     }
 
-    fn deliver(&self, handle: &Handle, bytes: Vec<u8>) -> Result<Reply, String> {
+    pub(super) fn deliver(&self, handle: &Handle, bytes: Vec<u8>) -> Result<Reply, String> {
         let marked = handle.typed();
         if handle.send(bytes) {
             if !marked {
@@ -185,7 +185,7 @@ impl Link {
         }
     }
 
-    fn tab(&self, id: u64) -> Result<Handle, String> {
+    pub(super) fn tab(&self, id: u64) -> Result<Handle, String> {
         self.entry(id).map(|entry| entry.handle)
     }
 
@@ -318,6 +318,7 @@ impl Link {
                 let id = self.ask(|reply| Call::Connect(connecting, reply))??;
                 Ok(Reply::Success(format!("{id}\n").into_bytes()))
             }
+            Request::Run(running) => self.run(&running),
             Request::Wait { id, timeout, until } => self.wait(&self.tab(id)?, timeout, &until),
             Request::Focus { id } => self.change(id, |reply| Call::Focus(id, reply)),
             Request::Close { id } => self.change(id, |reply| Call::Close(id, reply)),

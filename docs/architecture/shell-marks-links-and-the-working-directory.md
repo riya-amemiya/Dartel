@@ -34,6 +34,35 @@
   field is an `Option<i32>` because an `Option<i64>` took the first place in
   the layout of `Term`, ahead of the `StyleTable`, and `Term::intern` paid
   one more instruction per call to reach the table.
+- `Term::input_line` tells `dartel run` whether the shell in the tab takes a
+  command. It looks for the last input or output row at or above the cursor.
+  An output row, no such row, and the alternate screen give
+  `InputLine::Unmarked`, and an input row gives `InputLine::Empty` when the
+  cursor is at `Term::input` on a blank cell, and `InputLine::Typed`
+  otherwise. While `Term::running` is set or a trace runs, the answer is
+  `InputLine::Running`.
+- `Trace` in `trace.rs` captures the output of one command for `dartel run`.
+  `Term::trace` arms it at an empty input line, and `Term::shell_mark` passes
+  every later mark to `Term::trace_mark`, so a byte that is not part of a mark
+  costs nothing. The first `C` keeps the row of the cursor and the time, and
+  `D`, or an `A` without a `D`, copies the text from that row to the cursor
+  with the status and the duration into a `Captured`. The copy is made inside
+  the parser, because the reader thread can parse the end of the command, the
+  prompt, and the start of the next command in one read, before a request
+  thread gets the lock. bash prints a `C` before each line of a pasted command
+  and one `D` at the end, so a `C` before the next `B` goes back to the running
+  state with the first row, and only `B` settles the trace. An `A` on a lower
+  row before any `C` means that the shell refused the command, as after a
+  syntax error, while zsh prints an `A` on the same row when it draws its
+  prompt again.
+- The start row is kept as a line and a `Stamp`, and `Grid::scrolled_since`
+  tells how many rows left the scrollback since then. When the start row is
+  among them, the output starts at the oldest row and `Captured::cut` is set.
+  After a resize, which ends a stamp, the output starts at the last output
+  row, and after a program cleared the screen, at its top. zsh and fish end
+  output without a last newline with a mark of their own before `D`, an inverse
+  bold `%` or `#` or a U+23CE with blanks up to the end of the row, and the
+  copy leaves that mark out.
 - OSC 9 with a message and OSC 777 with `notify` set the same flag as the
   bell. OSC 9 with `4` as its first parameter reports progress instead:
   `Term::progress_command` sets `Term::progress` from the state and the
@@ -88,7 +117,10 @@
   bash, so the width of the prompt stays the same. The fish script prints
   `A;click_events=1` when `$version` is 4.1 or later, because fish moves its
   own cursor on such a click from that release on, and a plain `A`
-  otherwise.
+  otherwise. fish prints `B` itself from 4.3 on. For an older one, the script
+  copies `fish_prompt` to `__dartel_shown_prompt` at the first prompt, after
+  the startup files have defined it, and defines a `fish_prompt` that calls
+  the copy and prints `B`.
 - OSC 8 interns the URI in a table of `Term` and stores its id in the `Style`,
   so a link adds no bytes to a cell. The table, `Links`, holds 65535 URIs of
   at most 4096 bytes each, and `Scene` underlines the cells that carry a link

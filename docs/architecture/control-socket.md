@@ -4,8 +4,8 @@ While `Config::control` is set, `App` holds a `Control`, which owns the
 socket file `control-PID.sock` in the directory of the state file and a
 `dartel-control` thread that accepts connections on it. Each connection gets
 a short-lived `dartel-request` thread. The `list`, `read`, `send`, `open`,
-`wait`, `focus`, `close`, `title`, and `connect` subcommands of the same
-binary are the clients. `dartel-control`
+`run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of the
+same binary are the clients. `dartel-control`
 holds `Request`, `Reply`, their wire format in `wire`, and the clients in
 `remote`, and the `dartel` crate holds the socket and its threads. The reload
 socket `reload-PID.sock` in the same directory is open whatever
@@ -29,8 +29,8 @@ sequenceDiagram
     Request->>Term: lock, take the text, the title, the state, or the modes, unlock
     Request->>PTY: tcgetpgrp through Foreground for list and wait, while the Term is locked and Term::running is clear
     Request->>PTY: tcgetattr through Foreground for wait with --password, with the Term unlocked
-    Request->>Write: bytes of the text, the keys, or the paste through the Handle
-    Request-->>CLI: ok, lost, ended, timeout, or error line, then the payload until EOF
+    Request->>Write: bytes of the text, the keys, the paste, or the command through the Handle
+    Request-->>CLI: ok, lost, ended, timeout, report, or error line, then the payload until EOF
 ```
 
 - `Signal` stays `Copy`. A request that needs the windows sends a `Call` on
@@ -147,6 +147,29 @@ sequenceDiagram
   its text from the `Term`, so the UI thread copies no text for a request.
   Without an id, the request thread takes the entry with the least
   `Picked::age` among those of `Gate::entries`.
+- `run` arrives as `Request::Run` with the command and the timeout, and one
+  request thread does all of it, in `Link::run` of `control/run.rs`.
+  `Link::enter` locks the `Term` every 100 ms for up to 5 seconds until
+  `Term::input_line` is `InputLine::Empty`, and under the same lock takes the
+  bytes to type and calls `Term::trace`. It answers with an error at once
+  while a command runs, and after the 5 seconds with the reason that `unready`
+  names. A tab that got input whose command has
+  not ended, so `Handle::settled` is false, has to be ready in two looks in a
+  row, because the shell may not have read that input yet. `keystrokes` wraps
+  the command in the markers of a bracketed paste and adds a carriage return,
+  so the shell takes several lines as one command line and runs no completion
+  for a tab character. While the shell has bracketed paste off, a command with
+  a newline or a tab is not typed. `Link::follow` then reads `Term::stage`
+  after 5 ms and doubles the pause up to 100 ms, until the trace is settled,
+  the timeout passes, the shell exits, or the socket closes. A command that
+  has printed no `C` after 5 seconds, or whose shell shows a new prompt
+  without one, as for a syntax error, is an error. The output comes from the
+  trace, which
+  [Shell marks](shell-marks-links-and-the-working-directory.md) describes, and
+  not from `Term::last_output`, so a command that the user starts right after
+  it changes nothing. `Link::run` calls `Term::untrace` whichever way it ends.
+  A second `run` in the same tab finds a stage other than `Stage::Idle` and is
+  refused as for a running command.
 - `Link::wait` in `control/wait.rs` locks the `Term` every 100 ms to read the
   running state, `Term::last_status`, and `Term::finished`, the count of
   `OSC 133 ; D` marks, and stops when the command ends, a condition of its
@@ -209,22 +232,27 @@ sequenceDiagram
   `dartel_pty::program` for the program of `shell.program`, with the session
   id, which sets `DARTEL_SOCKET` and `DARTEL_SESSION`.
 - A request is read with a timeout of 10 seconds and a limit of 16 MiB. A
-  reply starts with `ok`, `lost`, `ended`, `timeout`, or `error` and a message
-  on one line, and the payload of `ok`, `lost`, `ended`, and `timeout` follows
-  until the end of the stream. `lost` answers only `Request::Since`, when lines
+  reply starts with `ok`, `lost`, `ended`, `timeout`, `report`, or `error` and a
+  message on one line, and the payload of every reply but `error` follows until
+  the end of the stream. `lost` answers only `Request::Since`, when lines
   written after its position left the scrollback before the read, and `ended`
   only a `Request::Wait` with a condition, when the command ended first.
+  `report` answers only `Request::Run`. Its line holds the exit status, nothing
+  without one, or `running` after the timeout, then the duration in
+  milliseconds, and `1` when the start of the output has left the scrollback or
+  `0` otherwise, and its payload is the output.
 
 ```mermaid
 flowchart TD
-    cli["dartel list, read, send, open, wait, focus, close, title, or connect"] --> parse["Parse the arguments into a Request"]
+    cli["dartel list, read, send, open, run, wait, focus, close, title, or connect"] --> parse["Parse the arguments into a Request"]
     parse --> find{"--socket, DARTEL_SOCKET, or one control-*.sock in the state directory"}
-    find -- none or several --> fail["One line on standard error, exit 1"]
+    find -- none or several --> fail["One line on standard error, exit 1, or 125 for run"]
     find -- found --> connect["Connect, write the Request, shut down the write side"]
     connect --> reply{"First line of the reply"}
     reply -- ok --> out["Payload to standard output, exit 0"]
     reply -- lost --> gone["Payload to standard output, a warning on standard error, exit 0"]
     reply -- timeout --> late["Payload to standard output, exit 2"]
     reply -- ended --> early["Payload to standard output, exit 3"]
+    reply -- report --> ran["Payload to standard output, the status and the duration on standard error, exit with the status, 124 while the command runs, or 125 without a status"]
     reply -- error --> fail
 ```

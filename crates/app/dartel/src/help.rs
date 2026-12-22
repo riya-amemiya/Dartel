@@ -26,7 +26,8 @@ Commands for a running Dartel, while its control socket is open:
   read       Print the text of a tab
   send       Type text into a tab
   open       Open a tab
-  wait       Wait for the end of a command, a text, a pause, or a password prompt
+  run        Run a command in a tab and print its output
+  wait      Wait for the end of a command, a text, a pause, or a password prompt
   focus      Bring a tab to the front
   close      Close a tab
   title      Set the title of a tab
@@ -88,7 +89,7 @@ const SHELL: &str = r#"Usage: dartel shell zsh | bash | fish
 Print the shell integration script for zsh, bash, or fish. The script makes
 the shell mark each prompt and command with OSC 133 and report its working
 directory with OSC 7, which the prompt shortcuts, Copy Output, Run Command
-Again, new tabs, and dartel wait rely on.
+Again, new tabs, dartel run, and dartel wait rely on.
 
 A shell that Dartel starts has DARTEL_BIN set, so this line in the startup file
 of the shell loads the script only inside Dartel:

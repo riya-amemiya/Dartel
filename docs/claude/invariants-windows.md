@@ -265,6 +265,11 @@
   thread. A command that prints nothing therefore shows its dot at the next
   frame or wake-up of its tab, and no timer wakes an idle process to find it
   sooner.
+- `dartel run` types only at an input line that `Term::input_line` calls
+  empty, and `Link::enter` arms the trace under the same lock as that check.
+  Keep the check before every byte that it types, because the user may be
+  typing in the tab. `Link::run` calls `Term::untrace` on every way out, since
+  a trace that stays would refuse every later `run` in that tab.
 - The reader thread alone decides whether a tab stays open after its shell
   exits. It fills `Shared::held` from `Leader::wait` and `Shared::hold`
   before it sets `ended`, and the UI thread and the request threads only read

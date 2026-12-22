@@ -47,7 +47,7 @@ Dartel/
 │   │   ├── control/              # dartel-control, the protocol and the clients of the control socket, depends on hc-internal, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Requests and replies
-│   │   │   │   ├── remote/       # list, read, send, open, wait, focus, close, title, and connect subcommands
+│   │   │   │   ├── remote/       # list, read, send, open, run, wait, focus, close, title, and connect subcommands
 │   │   │   │   │   ├── mod.rs    # Run of a subcommand and its output
 │   │   │   │   │   ├── connection.rs # Socket discovery and the exchange with the socket
 │   │   │   │   │   ├── help.rs   # Help of each subcommand
@@ -165,6 +165,7 @@ Dartel/
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   ├── gate.rs   # Check of every request against control.scope, the tabs that a scope shows
 │   │           │   ├── link.rs   # Listener and request threads, the lines of list, the visible rows, the selected text, the keys and the paste of send
+│   │           │   ├── run.rs    # Link::run, the check of the input line, the typed bytes, and the report of the command
 │   │           │   └── wait.rs   # Link::wait, the end of a command, a text, a pause of the output, a password prompt, and the timeout
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log, the path of that file
 │   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, mux, key, and serve
@@ -324,7 +325,8 @@ Dartel/
 │   │   │   │   │   └── write.rs  # Writing of ASCII runs and characters, wrap, repeat
 │   │   │   │   ├── sgr.rs        # SGR attributes and colors, the SGR code of each attribute
 │   │   │   │   ├── snapshot.rs   # Term::snapshot, the bytes that rebuild the state in a new Term
-│   │   │   │   └── style.rs      # Style interning
+│   │   │   │   ├── style.rs      # Style interning
+│   │   │   │   └── trace.rs      # Term::input_line and the trace that captures the output of one command for dartel run
 │   │   │   └── tests/
 │   │   │       ├── find_test.rs  # Term::search, Finder, words, link targets, prompt rows
 │   │   │       ├── fresh_test.rs # Term::position and Term::since
@@ -332,6 +334,7 @@ Dartel/
 │   │   │       ├── json_test.rs  # Term::screen_json, its cursor, rows, runs, and colors
 │   │   │       ├── snapshot_test.rs # Term::snapshot fed into a new Term
 │   │   │       ├── term_test.rs
+│   │   │       ├── trace_test.rs # Term::input_line and the trace, with the bytes that zsh, bash, and fish print
 │   │   │       └── watch_test.rs # Term::seen and Term::watch
 │   │   ├── color/                # dartel-color, the colors of the terminal and the settings, no dependency
 │   │   │   └── src/
