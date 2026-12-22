@@ -52,6 +52,15 @@
   `damage.full` while it is set, so measure throughput after changing it.
 - A `StyleId` is an index into `StyleTable`, and ids change when the table is
   compacted. Nothing outside `Term` keeps a `StyleId` between frames.
+- `Term::compact_styles` visits every cell of both grids, so it runs only
+  when `StyleTable::limit` is reached. `Reclaim::finish` sets the next limit
+  to at least twice the styles in use and at least one style for each 16
+  visited cells. A limit that is not above the styles in use makes every new
+  style visit all cells, which took about a second for a line of 200 cells
+  with 65,536 styles in use.
+- A new place that holds a `StyleId` in `Term` between two characters, as
+  `Pen::id` and `Pen::blank` do, passes it through `Reclaim::keep` in
+  `Term::compact_styles`.
 - `Term::intern` reaches `StyleTable` at offset 0 of `Term`. A new field of
   `Term` that rustc places first costs an instruction per call there, so
   compare the instruction counts of the parser benchmark in callgrind after
