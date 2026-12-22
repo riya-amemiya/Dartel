@@ -170,6 +170,11 @@ impl Term {
                             .map(|tile| tile.image),
                     )
             })
+            .chain(
+                self.relative_tiles()
+                    .into_iter()
+                    .map(|(_, tile)| tile.image),
+            )
             .collect();
         visible
             .into_iter()
@@ -225,6 +230,14 @@ impl Term {
             {
                 held.picture = Arc::clone(new);
                 self.damage.full = true;
+            }
+        }
+        for held in &mut self.graphics.relatives {
+            if let Some((_, new)) = swaps
+                .iter()
+                .find(|(old, _)| Arc::ptr_eq(old, &held.spot.picture))
+            {
+                held.spot.picture = Arc::clone(new);
             }
         }
         let top = self.grid.history() - self.display_offset;

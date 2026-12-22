@@ -99,9 +99,11 @@ impl View {
                 }
                 Some(Ask::Host { address, text }) => self.remember(address, &text),
                 Some(Ask::Window) => self.close_tabs(),
-                Some(Ask::Paste { id, text, .. }) => {
+                Some(Ask::Paste {
+                    id, text, after, ..
+                }) => {
                     if let Some(index) = self.position(id) {
-                        self.pour(index, &text);
+                        self.pour(index, &text, after);
                     }
                 }
                 #[cfg(target_os = "macos")]
@@ -235,7 +237,7 @@ impl View {
         .chain(
             warnings
                 .iter()
-                .chain(&config.warnings(&self.scene.names()))
+                .chain(&super::warnings(&config, &self.scene.library()))
                 .map(|warning| words.warning(warning)),
         )
         .collect();

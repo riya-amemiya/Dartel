@@ -153,7 +153,8 @@ it, so open the one whose work matches the change.
   the plus, `text.rs` the layout of the command palette and the lines that
   `wrap` breaks a notice into, `ligature.rs`
   the split of ligature runs and the swap of glyph quads, `emoji.rs` the
-  search for emoji sequences, `frame.rs` the scroll thumb, `slots.rs` the
+  search for emoji sequences, `frame.rs` the scroll thumb and the order in
+  which text and pictures are layered, `slots.rs` the
   joining of the byte ranges a frame writes and the rows that a selection
   covers, `popup.rs` the
   place of the context menu on each axis and its width in columns, and
@@ -166,7 +167,10 @@ it, so open the one whose work matches the change.
   picks the text form of a character, `database.rs` the choice
   of a face by width, style, and weight, `sfnt.rs` the families, weight,
   width, style, and pitch that it reads from font files that the tests
-  write under the temporary directory, `fontconfig.rs` the directories and
+  write under the temporary directory and the name of a feature, `gsub.rs`
+  the glyphs that chosen features give, the check for ligatures, and the
+  list of features, with small `GSUB` tables that the tests build,
+  `fontconfig.rs` the directories and
   the monospace family that it reads from fontconfig files that the tests
   write there, and `xml.rs` the tree that its reader builds and the
   documents that it refuses. In the `dartel` crate,
@@ -187,19 +191,27 @@ it, so open the one whose work matches the change.
   it is open, `app/context_menu.rs` the groups of the context menu with and
   without a link and the moves of its highlight past separators and around
   the ends, `app/keyboard.rs` the line count and the control characters that
-  make a paste ask first, `app/command_palette.rs` the tabs that offer Save
+  make a paste ask first, `app/search.rs` the place in the query of a paste
+  that arrives after more typing, `app/command_palette.rs` the tabs that
+  offer Save
   This Host… and the list that the save writes, `settings/sections.rs` the
-  split of the host rows into complete rows and rows that wait,
+  split of the host rows into complete rows and rows that wait, the text of
+  a chosen OpenType feature, and the features that the menu offers,
   `settings/text.rs` the moves of the caret of a text field over characters
   and words, the caret after a replacement, and the line breaks of a paste,
+  `settings/ui.rs` the events that one frame of the settings window takes
+  before and after a paste arrives,
   `reload.rs` the names of reload sockets and the connections of
   `notify` and `announce`, which skip the socket of their own process, remove
   a reload socket that refuses, and keep any other file, `words.rs` the text
   of each warning in both languages, whose English matches the line of
   `dartel config load`, `opener.rs` the local
   path that `local_file` takes from a `file://` URL, `clipboard.rs` the order
-  of its jobs, the reply to a query, and the job of the primary selection,
-  which writes nothing to the clipboard, and `session.rs` the
+  of its jobs, the reply to a query, the text that a paste gets, the jobs of
+  the primary selection, which leave the clipboard alone, and `take` and
+  `put` with `/bin/sh -c` scripts in place of the platform commands, one of
+  which never ends, and `session.rs` the keys that a paste on its way holds
+  back, the
   check of a running command that the blue dot, `dartel list`, and
   `dartel wait` share, with a shell in a pseudo terminal of `dartel-pty` and
   without a foreground for a remote session, the key of an input that

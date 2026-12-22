@@ -22,13 +22,14 @@ Dartel/
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Config and its defaults, the language, the Option keys that are Meta, the limits of the settings
 │   │   │   │   ├── edit.rs       # One-key edits, the list of settings for the settings window, the record of its changes and the keys a load drops
+│   │   │   │   ├── features.rs   # An OpenType feature with its value, its text in the settings file
 │   │   │   │   ├── files.rs      # File locations, save, read, load, the atomic write and start-up rewrite of the state file, and the error type
 │   │   │   │   ├── from_toml.rs  # Config from a TOML document, the checks of each entry, every error at once, suggestions of close names
 │   │   │   │   ├── hosts.rs      # Saved remote hosts, the host and port of connect, the TOML of the list
 │   │   │   │   ├── keys.rs       # Shortcuts, actions, their names and defaults, the rule for typing keys, the two bytes of a shortcut in the state file
 │   │   │   │   ├── state.rs      # State file records and their ids, the upgrade values, the layouts of released versions
 │   │   │   │   ├── to_toml.rs    # Config as a TOML document
-│   │   │   │   └── warnings.rs   # Warning, Issue and its English text, Parsed, contrast and installed font checks
+│   │   │   │   └── warnings.rs   # Warning, Issue and its English text, Parsed, contrast, installed font, and font feature checks
 │   │   │   └── tests/
 │   │   │       ├── config_test.rs
 │   │   │       └── state_test.rs
@@ -89,6 +90,7 @@ Dartel/
 │   │   │       ├── coverage.rs   # Table of the first text face and the first color face that hold each character
 │   │   │       ├── fallback.rs   # Face that holds a character, text faces and color faces
 │   │   │       ├── families.rs   # Font list, installed family names, and the fonts of the settings window
+│   │   │       ├── features.rs   # GSUB features of a family with the names that the font gives them
 │   │   │       ├── be.rs         # Big-endian reads of font tables
 │   │   │       ├── face.rs       # Table directory, character map, metrics, advances, and side bearings of a face
 │   │   │       ├── fixed.rs      # 16.16 fixed point arithmetic of the outline scalers
@@ -101,9 +103,9 @@ Dartel/
 │   │   │       ├── raster.rs     # Rasterization of a glyph
 │   │   │       ├── cluster.rs    # Character clusters of shaping, their normal forms, and their nominal glyphs
 │   │   │       ├── glyphs.rs     # Glyph buffer of shaping, its substitutions, ligatures, insertions, and clusters
-│   │   │       ├── gsub.rs       # Lookups of GSUB and the writing systems that ligate
+│   │   │       ├── gsub.rs       # Lookups of GSUB, the chosen features, the replacement of a single glyph, the list of features, and the writing systems that ligate
 │   │   │       ├── morx.rs       # Subtables of the AAT morx table and its ligature features
-│   │   │       ├── shape.rs      # Ligature shaping and joined emoji sequences
+│   │   │       ├── shape.rs      # Ligature shaping, the glyph of a character with the chosen features, and joined emoji sequences
 │   │   │       └── typeset.rs    # Faces, line height, advances, and glyphs of the two families of the settings window
 │   │   ├── render/               # dartel-render, the GPU renderer
 │   │   │   ├── benches/
@@ -143,22 +145,22 @@ Dartel/
 │   │           ├── app/          # winit handler, windows, and tabs
 │   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action
-│   │           │   ├── calls.rs  # Calls from the control socket and the outcome of the host thread
+│   │           │   ├── calls.rs  # Calls from the control socket, the outcome of the host thread, and the text of a paste from the clipboard thread
 │   │           │   ├── command_palette.rs # Command palette and the filter of output lines
 │   │           │   ├── context_menu.rs # Items of the context menu, its keys, clicks, and choices
 │   │           │   ├── copy_mode.rs # Copy mode, its caret, keys, and selection
 │   │           │   ├── draw.rs   # Redraw of a window and the time of its next frame
 │   │           │   ├── handler.rs # ApplicationHandler of winit
-│   │           │   ├── keyboard.rs # Key events, IME, paste of the clipboard and of the primary selection, the check that asks before an unsafe paste, dropped files
+│   │           │   ├── keyboard.rs # Key events, IME, the request for a paste of the clipboard or of the primary selection and its arrival, the check that asks before an unsafe paste, dropped files
 │   │           │   ├── mouse.rs  # Pointer, its shape, and hiding it while typing, link hover, mouse reports, wheel, clicks on the tab bar, long press on a tab, middle click paste
 │   │           │   ├── prompt.rs # Prompts that save and load the settings with a notice for each error or warning of a load, ask before a load drops changes of the settings window, rename a tab, ask before closing, and paste after the question
-│   │           │   ├── search.rs # Search prompt
+│   │           │   ├── search.rs # Search prompt and the place of a paste that is on its way
 │   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy, the primary selection on Linux
 │   │           │   ├── shortcuts.rs # Match of a key event with the shortcut of an action
 │   │           │   ├── tabs.rs   # Tabs of a window, their order, labels, and states
 │   │           │   ├── view.rs   # Creation of a window, resize, zoom, focus
 │   │           │   └── windows.rs # App, its windows, the menu bar, the context menu of macOS, the settings window
-│   │           ├── clipboard.rs  # Clipboard and the primary selection of Linux through the platform commands, the thread that runs OSC 52 writes and queries and primary selection writes in order
+│   │           ├── clipboard.rs  # Clipboard and the primary selection of Linux through the platform commands with their time limit, the thread that runs copies, pastes, and OSC 52 writes and queries in order
 │   │           ├── control/      # Control socket
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   └── link.rs   # Listener and request threads, the lines of list
@@ -294,6 +296,7 @@ Dartel/
 │   │   │   │   │   ├── frames.rs # Animation frames and their composition
 │   │   │   │   │   ├── inline.rs # iTerm2 inline images, their arguments and size, multipart files
 │   │   │   │   │   ├── place.rs  # Placements, virtual placements, Sixel placement, tiles on rows
+│   │   │   │   │   ├── relative.rs # Relative placements, their parents, and their tiles on the screen
 │   │   │   │   │   ├── store.rs  # Stored images, their ids, and the quota
 │   │   │   │   │   └── transmit.rs # Image data of a transmission
 │   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow, scrolled rows since a stamp

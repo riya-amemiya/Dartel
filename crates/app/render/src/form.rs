@@ -9,7 +9,7 @@ use dartel_term::Picture;
 use winit::window::Window;
 
 use crate::atlas::Atlas;
-use crate::gpu::{ATLAS_SIZE, Gpu, Graphics, Layer, Quad, append};
+use crate::gpu::{ATLAS_SIZE, Gpu, Graphics, Layer, Quad, append, stack};
 
 #[derive(Clone, Copy)]
 struct Glyph {
@@ -26,23 +26,13 @@ struct List {
     layers: Vec<Layer>,
 }
 
-fn same(layer: Option<&Arc<Picture>>, picture: Option<&Arc<Picture>>) -> bool {
-    match (layer, picture) {
-        (None, None) => true,
-        (Some(layer), Some(picture)) => Arc::ptr_eq(layer, picture),
-        _ => false,
-    }
-}
-
 impl List {
     fn push(&mut self, quad: Quad, picture: Option<&Arc<Picture>>) {
-        match self.layers.last_mut() {
-            Some(layer) if same(layer.picture.as_ref(), picture) => layer.count += 1,
-            _ => self.layers.push(Layer {
-                picture: picture.cloned(),
-                count: 1,
-            }),
-        }
+        stack(
+            &mut self.layers,
+            picture,
+            self.quads.len()..self.quads.len() + 1,
+        );
         self.quads.push(quad);
     }
 
@@ -351,8 +341,15 @@ impl Form {
     pub fn present(&mut self, clear: [u8; 3]) -> bool {
         self.atlas.flush(&self.gpu);
         let [below, above] = &mut self.lists;
+        for layer in &above.layers {
+            stack(
+                &mut below.layers,
+                layer.picture.as_ref(),
+                below.quads.len() + layer.quads.start as usize
+                    ..below.quads.len() + layer.quads.end as usize,
+            );
+        }
         below.quads.append(&mut above.quads);
-        below.layers.append(&mut above.layers);
         self.bytes.clear();
         append(&below.quads, 0, &mut self.bytes);
         let drawn = self.gpu.draw(

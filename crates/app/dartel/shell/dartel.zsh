@@ -124,7 +124,10 @@ __dartel_complete() {
           _arguments -S $socket '--enter[Add a carriage return after the text]' \
             '1:tab:__dartel_tabs' '*:text: '
           ;;
-        open) _arguments -S $socket '--cwd[Start the tab in DIR]:directory:_directories' '*:::command:_normal' ;;
+        open)
+          _arguments -S $socket '--background[Keep the active tab]' \
+            '--cwd[Start the tab in DIR]:directory:_directories' '*:::command:_normal'
+          ;;
         wait) _arguments $socket '--timeout[Stop waiting after SECONDS]:seconds: ' '1:tab:__dartel_tabs' ;;
         focus|close) _arguments $socket '1:tab:__dartel_tabs' ;;
         title) _arguments -S $socket '1:tab:__dartel_tabs' '*:title: ' ;;

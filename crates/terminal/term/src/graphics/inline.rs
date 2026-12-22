@@ -238,6 +238,7 @@ impl Term {
                 image: 0,
                 placement: 0,
                 fragile: true,
+                depth: 0,
                 cell,
             },
             true,

@@ -1,16 +1,16 @@
 use std::ops::Range;
-use std::sync::Arc;
 
-use dartel_term::{CursorShape, Picture, Rgb, Selection, Span, Term};
+use dartel_term::{CursorShape, Rgb, Selection, Span, Term};
 
 use super::paint::{centering, look, solid, textured};
-use super::{Label, Overlay, Row, Scene};
-use crate::gpu::{Layer, QUAD_SIZE, Quad, append, encode};
+use super::{Label, Overlay, Row, Scene, Tiled};
+use crate::gpu::{Layer, QUAD_SIZE, Quad, append, encode, stack};
 
 const MATCH_ALPHA: u8 = 90;
 const LINK_ALPHA: u8 = 72;
 const CURRENT_ALPHA: u8 = 170;
 const SCROLL_ALPHA: u8 = 128;
+const UNDER_FILLS: i32 = i32::MIN / 2;
 
 fn thumb(track: i32, cell: i32, lines: usize, history: usize, first: usize) -> (i32, i32) {
     let length = ((i64::from(track) * lines as i64 / (history + lines) as i64) as i32)
@@ -48,31 +48,45 @@ pub(super) fn column_of(rect: [i16; 4], left: i32, width: i32) -> Option<usize> 
     usize::try_from((i32::from(rect[0]) + i32::from(rect[2]) / 2 - left).div_euclid(width)).ok()
 }
 
+fn arrange(
+    mut pictures: Vec<&Tiled>,
+    marks: usize,
+    tail: usize,
+    quads: &mut Vec<Quad>,
+    layers: &mut Vec<Layer>,
+) {
+    pictures.sort_by_key(|tiled| (tiled.depth, tiled.image, tiled.picture.serial));
+    let (fills, text) = (
+        pictures.partition_point(|tiled| tiled.depth < UNDER_FILLS),
+        pictures.partition_point(|tiled| tiled.depth < 0),
+    );
+    for (range, above) in [
+        (0..fills, 0..marks),
+        (fills..text, marks..tail),
+        (text..pictures.len(), 0..0),
+    ] {
+        for tiled in &pictures[range] {
+            let at = tail + quads.len();
+            stack(layers, Some(&tiled.picture), at..at + 1);
+            quads.push(tiled.quad);
+        }
+        stack(layers, None, above);
+    }
+}
+
 impl Scene {
     fn compose_pictures(&mut self) {
-        let mut pictures: Vec<&(Arc<Picture>, Quad)> =
-            self.rows.iter().flat_map(|row| &row.pictures).collect();
-        if pictures.is_empty() {
-            return;
-        }
-        pictures.sort_by_key(|(picture, _)| picture.serial);
-        self.layers.push(Layer {
-            picture: None,
-            count: (self.tail + self.quads.len()) as u32,
-        });
-        for (picture, quad) in pictures {
-            match self.layers.last_mut() {
-                Some(Layer {
-                    picture: Some(last),
-                    count,
-                }) if Arc::ptr_eq(last, picture) => *count += 1,
-                _ => self.layers.push(Layer {
-                    picture: Some(Arc::clone(picture)),
-                    count: 1,
-                }),
-            }
-            self.quads.push(*quad);
-        }
+        arrange(
+            self.rows
+                .iter()
+                .flat_map(|row| &row.pictures)
+                .chain(&self.relatives)
+                .collect(),
+            self.marks.start,
+            self.tail,
+            &mut self.quads,
+            &mut self.layers,
+        );
     }
 
     fn shift(&mut self, term: &Term) {
@@ -89,7 +103,7 @@ impl Scene {
                 .backgrounds
                 .iter_mut()
                 .chain(&mut row.glyphs)
-                .chain(row.pictures.iter_mut().map(|(_, quad)| quad))
+                .chain(row.pictures.iter_mut().map(|tiled| &mut tiled.quad))
             {
                 quad.rect[1] -= rise;
             }
@@ -120,6 +134,10 @@ impl Scene {
         if term.has_virtual_placements() {
             self.compose_placeholders(term);
         }
+        self.relatives.clear();
+        if term.has_relative_placements() {
+            self.compose_relatives(term);
+        }
         self.stale = false;
         self.quads.clear();
         self.layers.clear();
@@ -134,6 +152,7 @@ impl Scene {
         self.write_rows(term, overlay.selection);
         self.quads.clear();
         self.compose_pictures();
+        let overlays = self.tail + self.quads.len();
         let first = term.grid().history() - term.display_offset();
         for span in overlay.matches[overlay
             .matches
@@ -209,11 +228,11 @@ impl Scene {
         if let Some(popup) = &overlay.popup {
             self.compose_popup(term.palette(), popup, overlay.width);
         }
-        self.layers.push(Layer {
-            picture: None,
-            count: (self.tail + self.quads.len()) as u32
-                - self.layers.iter().map(|layer| layer.count).sum::<u32>(),
-        });
+        stack(
+            &mut self.layers,
+            None,
+            overlays..self.tail + self.quads.len(),
+        );
         let start = self.tail * QUAD_SIZE;
         let end = start + self.quads.len() * QUAD_SIZE;
         if self.bytes.len() == end {
@@ -357,7 +376,105 @@ impl Scene {
 
 #[cfg(test)]
 mod tests {
-    use super::{column_of, thumb};
+    use std::ops::Range;
+    use std::sync::Arc;
+
+    use dartel_term::Picture;
+
+    use super::{Tiled, UNDER_FILLS, arrange, column_of, thumb};
+    use crate::gpu::Quad;
+
+    fn tiled(serial: u64, depth: i32, image: u32) -> Tiled {
+        Tiled {
+            picture: Arc::new(Picture {
+                serial,
+                width: 1,
+                height: 1,
+                pixels: vec![0; 4],
+            }),
+            quad: Quad::default(),
+            depth,
+            image,
+        }
+    }
+
+    fn drawn(pictures: &[&Tiled]) -> Vec<(Option<u64>, Range<u32>)> {
+        let mut layers = Vec::new();
+        arrange(pictures.to_vec(), 10, 30, &mut Vec::new(), &mut layers);
+        layers
+            .into_iter()
+            .map(|layer| (layer.picture.map(|picture| picture.serial), layer.quads))
+            .collect()
+    }
+
+    #[test]
+    fn frame_without_pictures_is_one_layer() {
+        assert_eq!(drawn(&[]), [(None, 0..30)]);
+    }
+
+    #[test]
+    fn picture_with_a_negative_depth_lies_between_the_cell_colors_and_the_text() {
+        assert_eq!(
+            drawn(&[&tiled(1, -1, 0)]),
+            [(None, 0..10), (Some(1), 30..31), (None, 10..30)]
+        );
+    }
+
+    #[test]
+    fn picture_below_half_of_the_smallest_depth_lies_under_the_cell_colors() {
+        assert_eq!(
+            drawn(&[&tiled(1, UNDER_FILLS - 1, 0)]),
+            [(Some(1), 30..31), (None, 0..30)]
+        );
+    }
+
+    #[test]
+    fn picture_at_half_of_the_smallest_depth_lies_above_the_cell_colors() {
+        assert_eq!(
+            drawn(&[&tiled(1, UNDER_FILLS, 0)]),
+            [(None, 0..10), (Some(1), 30..31), (None, 10..30)]
+        );
+    }
+
+    #[test]
+    fn picture_at_depth_zero_lies_above_the_text() {
+        assert_eq!(
+            drawn(&[&tiled(1, 0, 0)]),
+            [(None, 0..30), (Some(1), 30..31)]
+        );
+    }
+
+    #[test]
+    fn pictures_are_ordered_by_depth_before_image_and_serial_number() {
+        assert_eq!(
+            drawn(&[
+                &tiled(1, 2, 1),
+                &tiled(2, 1, 9),
+                &tiled(3, 1, 5),
+                &tiled(4, 1, 5)
+            ]),
+            [
+                (None, 0..30),
+                (Some(3), 30..31),
+                (Some(4), 31..32),
+                (Some(2), 32..33),
+                (Some(1), 33..34)
+            ]
+        );
+    }
+
+    #[test]
+    fn tiles_of_one_picture_share_a_layer() {
+        let first = tiled(1, 0, 0);
+        let second = Tiled {
+            picture: Arc::clone(&first.picture),
+            ..tiled(1, 0, 0)
+        };
+        assert_eq!(
+            drawn(&[&first, &second]),
+            [(None, 0..30), (Some(1), 30..32)]
+        );
+    }
 
     #[test]
     fn glyph_belongs_to_the_column_of_its_center() {

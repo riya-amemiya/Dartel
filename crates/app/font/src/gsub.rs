@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 
-use super::be;
 use super::glyphs::Buffer;
+use super::{Chosen, be};
 
 const fn tag(name: [u8; 4]) -> u32 {
     u32::from_be_bytes(name)
@@ -35,6 +35,7 @@ const JOINING: [(u32, u8); 10] = [
     (tag(*b"vjmo"), 2),
     (tag(*b"tjmo"), 4),
 ];
+const STYLISTIC: [[u8; 2]; 2] = [*b"ss", *b"cv"];
 const MAX_FEATURES: usize = 256;
 const MAX_NESTED: usize = 4;
 const MAX_SEQUENCE: usize = 32;
@@ -301,6 +302,24 @@ impl Subtable {
     fn covers(&self, data: &[u8], glyph: u16) -> Option<u16> {
         covered(data, self.offset + self.coverage, glyph)
     }
+
+    fn replacement(&self, data: &[u8], index: usize, glyph: u16, value: u16) -> Option<u16> {
+        let base = self.offset;
+        match self.format {
+            Format::Single1 => {
+                Some((i32::from(glyph) + i32::from(be::i16(data, base + 4)?)) as u16)
+            }
+            Format::Single2 => be::u16(data, base + 6 + index * 2),
+            Format::Alternate1 => {
+                let offset = u16_at(data, base + 6 + index * 2)?;
+                if offset == 0 || be::u16(data, base + offset)? < value {
+                    return None;
+                }
+                be::u16(data, base + offset + usize::from(value) * 2)
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -324,6 +343,8 @@ struct Covering {
 struct Lookup {
     kind: Kind,
     feature: u16,
+    value: u16,
+    chosen: bool,
     skip: Skip,
     extension: bool,
     offset: usize,
@@ -372,6 +393,8 @@ impl Lookup {
         Some(Lookup {
             kind,
             feature: 0,
+            value: 1,
+            chosen: false,
             skip: Skip {
                 flags: (flag as u8 & 0b1110) | (1 << 5),
                 mask,
@@ -393,6 +416,10 @@ impl Lookup {
             return Some(offset + be::u32(data, offset + 4)? as usize);
         }
         Some(offset)
+    }
+
+    fn single(&self) -> bool {
+        matches!(self.kind, Kind::Single | Kind::Alternate)
     }
 }
 
@@ -507,8 +534,15 @@ fn language(data: &[u8], table: usize) -> Option<usize> {
     }
 }
 
+fn value(chosen: &[Chosen], name: u32) -> u16 {
+    chosen
+        .iter()
+        .find(|feature| tag(feature.0) == name)
+        .map_or(u16::from(BASIC.contains(&name)), |feature| feature.1)
+}
+
 impl Store {
-    pub(crate) fn build(data: &[u8], gdef: &Gdef, gsub: u32) -> Option<Store> {
+    pub(crate) fn build(data: &[u8], gdef: &Gdef, gsub: u32, chosen: &[Chosen]) -> Option<Store> {
         let gsub = gsub as usize;
         let language = language(data, gsub)?;
         let mut store = Store {
@@ -519,18 +553,45 @@ impl Store {
         };
         let mut features = Vec::new();
         store.collect(data, gdef, language, &mut features);
-        features.sort_unstable_by_key(|feature: &(u32, u16)| feature.0);
-        let mut mask = [0u64; 4];
-        for wanted in BASIC {
-            if let Ok(index) = features.binary_search_by(|feature| feature.0.cmp(&wanted)) {
-                let bit = features[index].1;
-                mask[usize::from(bit) / 64] |= 1 << (bit & 0x3f);
-            }
-        }
-        store.lookups.retain(|lookup| {
-            mask[usize::from(lookup.feature) / 64] & (1 << (lookup.feature & 0x3f)) != 0
+        store.lookups.retain_mut(|lookup| {
+            let name = features[usize::from(lookup.feature)];
+            lookup.value = value(chosen, name);
+            lookup.chosen = !BASIC.contains(&name);
+            lookup.value != 0
         });
+        if !chosen.is_empty() {
+            store.lookups.dedup_by(|again, first| {
+                let same = again.offset == first.offset;
+                if same {
+                    first.value = first.value.max(again.value);
+                    first.chosen |= again.chosen;
+                }
+                same
+            });
+        }
         Some(store)
+    }
+
+    pub(crate) fn joins(&self) -> bool {
+        self.lookups
+            .iter()
+            .any(|lookup| lookup.chosen && !lookup.single())
+    }
+
+    pub(crate) fn vary(&self, data: &[u8], glyph: u16) -> u16 {
+        self.lookups
+            .iter()
+            .filter(|lookup| lookup.chosen && lookup.single() && lookup.skip.mask == 0)
+            .fold(glyph, |glyph, lookup| {
+                let (start, end) = lookup.subtables;
+                self.subtables[start..end]
+                    .iter()
+                    .find_map(|subtable| {
+                        let index = subtable.covers(data, glyph)?;
+                        subtable.replacement(data, usize::from(index), glyph, lookup.value)
+                    })
+                    .unwrap_or(glyph)
+            })
     }
 
     fn collect(
@@ -538,7 +599,7 @@ impl Store {
         data: &[u8],
         gdef: &Gdef,
         language: usize,
-        features: &mut Vec<(u32, u16)>,
+        features: &mut Vec<u32>,
     ) -> Option<()> {
         let gdef = gdef.ok().then_some(gdef);
         let base = self.gsub;
@@ -553,7 +614,7 @@ impl Store {
                 .iter()
                 .find(|joining| joining.0 == name)
                 .map_or(0, |joining| joining.1);
-            features.push((name, bit));
+            features.push(name);
             let feature = records + u16_at(data, record + 4)?;
             for index in 0..u16_at(data, feature + 2)? {
                 indices.push((be::u16(data, feature + 4 + index * 2)?, bit, mask));
@@ -632,6 +693,7 @@ impl Store {
             store: self,
             end: buffer.glyphs.len(),
             buffer,
+            value: 1,
             skip: Skip::default(),
             state: State::default(),
             stack: [State::default(); MAX_NESTED],
@@ -717,6 +779,7 @@ struct Apply<'a, 'b> {
     store: &'a Store,
     buffer: &'b mut Buffer,
     end: usize,
+    value: u16,
     skip: Skip,
     state: State,
     stack: [State; MAX_NESTED],
@@ -930,6 +993,7 @@ impl Apply<'_, '_> {
     }
 
     fn lookup(&mut self, lookup: &Lookup) -> Option<()> {
+        self.value = lookup.value;
         self.state.skip = lookup.skip;
         self.state.cur = 0;
         self.state.end = self.end;
@@ -1030,15 +1094,8 @@ impl Apply<'_, '_> {
         let data = self.data;
         let base = subtable.offset;
         match subtable.format {
-            Format::Single1 => {
-                let delta = be::i16(data, base + 4)?;
-                self.buffer
-                    .substitute(cur, (i32::from(glyph) + i32::from(delta)) as u16);
-                self.update(cur);
-                Some(true)
-            }
-            Format::Single2 => {
-                let id = be::u16(data, base + 6 + index * 2)?;
+            Format::Single1 | Format::Single2 | Format::Alternate1 => {
+                let id = subtable.replacement(data, index, glyph, self.value)?;
                 self.buffer.substitute(cur, id);
                 self.update(cur);
                 Some(true)
@@ -1056,16 +1113,6 @@ impl Apply<'_, '_> {
                 self.buffer.replace(cur, &ids[..len]);
                 self.update_range(cur, cur + len);
                 self.extend(len.wrapping_sub(1));
-                Some(true)
-            }
-            Format::Alternate1 => {
-                let offset = u16_at(data, base + 6 + index * 2)?;
-                if offset == 0 || u16_at(data, base + offset)? == 0 {
-                    return Some(false);
-                }
-                let id = be::u16(data, base + offset + 2)?;
-                self.buffer.substitute(cur, id);
-                self.update(cur);
                 Some(true)
             }
             Format::Ligature1 => self.ligature(base, index, cur),
@@ -1395,12 +1442,18 @@ fn names(data: &[u8], table: usize, language: usize) -> impl Iterator<Item = u32
     })
 }
 
-fn languages(data: &[u8], gsub: usize, gpos: usize, scripts: (usize, usize)) -> bool {
+fn languages(
+    data: &[u8],
+    gsub: usize,
+    gpos: usize,
+    scripts: (usize, usize),
+    chosen: &[Chosen],
+) -> bool {
     let (sub, pos) = scripts;
     let ligating = |sub_language: usize, pos_language: usize| {
         names(data, gsub, sub_language)
             .chain(names(data, gpos, pos_language))
-            .any(|name| LIGATING.contains(&name))
+            .any(|name| LIGATING.contains(&name) && value(chosen, name) != 0)
     };
     for index in 0..language_count(data, sub) {
         let Some((name, offset)) = language_at(data, sub, index) else {
@@ -1426,7 +1479,7 @@ fn languages(data: &[u8], gsub: usize, gpos: usize, scripts: (usize, usize)) -> 
     false
 }
 
-pub(crate) fn ligates(data: &[u8], gsub: u32, gpos: u32) -> bool {
+pub(crate) fn ligates(data: &[u8], gsub: u32, gpos: u32, chosen: &[Chosen]) -> bool {
     let (gsub, gpos) = (gsub as usize, gpos as usize);
     let wanted = |name: u32| name == DFLT || name == LATN;
     for index in 0..script_count(data, gsub) {
@@ -1434,7 +1487,7 @@ pub(crate) fn ligates(data: &[u8], gsub: u32, gpos: u32) -> bool {
             continue;
         };
         let other = script(data, gpos, name).unwrap_or(0);
-        if wanted(name) && languages(data, gsub, gpos, (offset, other)) {
+        if wanted(name) && languages(data, gsub, gpos, (offset, other), chosen) {
             return true;
         }
     }
@@ -1444,10 +1497,293 @@ pub(crate) fn ligates(data: &[u8], gsub: u32, gpos: u32) -> bool {
         };
         if script(data, gsub, name).is_none()
             && wanted(name)
-            && languages(data, gsub, gpos, (0, offset))
+            && languages(data, gsub, gpos, (0, offset), chosen)
         {
             return true;
         }
     }
     false
+}
+
+pub(crate) struct Record {
+    pub(crate) tag: [u8; 4],
+    pub(crate) standard: bool,
+    pub(crate) label: Option<u16>,
+}
+
+pub(crate) fn records(data: &[u8], gsub: u32) -> Option<Vec<Record>> {
+    let gsub = gsub as usize;
+    let language = language(data, gsub)?;
+    let list = gsub + u16_at(data, gsub + 6)?;
+    let count = u16_at(data, language + 4)?.min(MAX_FEATURES);
+    let mut found: Vec<Record> = (0..count)
+        .filter_map(|at| {
+            let record = list + 2 + u16_at(data, language + 6 + at * 2)? * 6;
+            let name = be::u32(data, record)?;
+            if JOINING.iter().any(|joining| joining.0 == name) {
+                return None;
+            }
+            let tag @ [first, second, ..] = name.to_be_bytes();
+            let feature = list + u16_at(data, record + 4)?;
+            Some(Record {
+                tag,
+                standard: BASIC.contains(&name),
+                label: u16_at(data, feature)
+                    .filter(|&offset| offset != 0 && STYLISTIC.contains(&[first, second]))
+                    .and_then(|offset| be::u16(data, feature + offset + 2)),
+            })
+        })
+        .collect();
+    found.sort_by_key(|record| record.tag);
+    found.dedup_by_key(|record| record.tag);
+    Some(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Buffer, Chosen, Gdef, Record, Store, ligates, records};
+    use crate::glyphs::Glyph;
+
+    const START: u32 = 4;
+    const ZERO: u16 = 20;
+    const SLASHED: u16 = 40;
+    const A: u16 = 30;
+
+    struct Named {
+        tag: [u8; 4],
+        lookups: Vec<u16>,
+        label: Option<u16>,
+    }
+
+    struct Rules {
+        kind: u16,
+        subtable: Vec<u16>,
+    }
+
+    fn named(tag: [u8; 4], lookups: &[u16]) -> Named {
+        Named {
+            tag,
+            lookups: lookups.to_vec(),
+            label: None,
+        }
+    }
+
+    fn single(glyph: u16, other: u16) -> Rules {
+        Rules {
+            kind: 1,
+            subtable: vec![2, 8, 1, other, 1, 1, glyph],
+        }
+    }
+
+    fn alternate(glyph: u16, others: &[u16]) -> Rules {
+        let count = others.len() as u16;
+        let mut subtable = vec![1, 10 + count * 2, 1, 8, count];
+        subtable.extend(others);
+        subtable.extend([1, 1, glyph]);
+        Rules { kind: 3, subtable }
+    }
+
+    fn ligature(first: u16, second: u16, joined: u16) -> Rules {
+        Rules {
+            kind: 4,
+            subtable: vec![1, 18, 1, 8, 1, 4, joined, 2, second, 1, 1, first],
+        }
+    }
+
+    fn font(features: &[Named], lookups: &[Rules]) -> Vec<u8> {
+        let count = features.len() as u16;
+        let mut indices: Vec<u16> = vec![0, 0xFFFF, count];
+        indices.extend(0..count);
+        let list = 22 + indices.len() as u16 * 2;
+        let mut records = Vec::new();
+        let mut bodies: Vec<u16> = Vec::new();
+        for feature in features {
+            let at = 2 + count * 6 + bodies.len() as u16 * 2;
+            records.extend(feature.tag);
+            records.extend(at.to_be_bytes());
+            let size = 4 + feature.lookups.len() as u16 * 2;
+            bodies.push(if feature.label.is_some() { size } else { 0 });
+            bodies.push(feature.lookups.len() as u16);
+            bodies.extend(&feature.lookups);
+            if let Some(label) = feature.label {
+                bodies.extend([0, label]);
+            }
+        }
+        let rules = list + 2 + records.len() as u16 + bodies.len() as u16 * 2;
+        let mut offsets = Vec::new();
+        let mut tables: Vec<u16> = Vec::new();
+        for lookup in lookups {
+            offsets.push(2 + lookups.len() as u16 * 2 + tables.len() as u16 * 2);
+            tables.extend([lookup.kind, 0, 1, 8]);
+            tables.extend(&lookup.subtable);
+        }
+        let words = |values: &[u16]| -> Vec<u8> {
+            values
+                .iter()
+                .flat_map(|value| value.to_be_bytes())
+                .collect()
+        };
+        [
+            vec![0; START as usize],
+            words(&[1, 0, 10, list, rules, 1]),
+            b"DFLT".to_vec(),
+            words(&[8, 4, 0]),
+            words(&indices),
+            words(&[count]),
+            records,
+            words(&bodies),
+            words(&[lookups.len() as u16]),
+            words(&offsets),
+            words(&tables),
+        ]
+        .concat()
+    }
+
+    fn sample() -> Vec<u8> {
+        font(
+            &[
+                named(*b"calt", &[0]),
+                named(*b"cv01", &[2]),
+                Named {
+                    label: Some(256),
+                    ..named(*b"ss01", &[3])
+                },
+                named(*b"zero", &[1]),
+            ],
+            &[
+                ligature(A, A, 50),
+                single(ZERO, SLASHED),
+                alternate(A, &[31, 32]),
+                ligature(ZERO, ZERO, 51),
+            ],
+        )
+    }
+
+    fn store(data: &[u8], chosen: &[Chosen]) -> Store {
+        Store::build(data, &Gdef::read(data, 0), START, chosen).unwrap()
+    }
+
+    fn applied(data: &[u8], chosen: &[Chosen], glyphs: &[u16]) -> Vec<u16> {
+        let mut buffer = Buffer::default();
+        buffer.glyphs.extend(glyphs.iter().map(|&id| Glyph {
+            id,
+            ..Glyph::default()
+        }));
+        store(data, chosen).apply(data, &Gdef::read(data, 0), &mut buffer);
+        buffer.glyphs.iter().map(|glyph| glyph.id).collect()
+    }
+
+    #[test]
+    fn chosen_feature_replaces_a_single_glyph() {
+        let data = sample();
+        assert_eq!(store(&data, &[(*b"zero", 1)]).vary(&data, ZERO), SLASHED);
+    }
+
+    #[test]
+    fn feature_that_is_not_chosen_replaces_nothing() {
+        let data = sample();
+        let store = store(&data, &[(*b"zero", 1)]);
+        assert_eq!(store.vary(&data, A), A);
+    }
+
+    #[test]
+    fn value_of_a_feature_picks_the_alternate_of_that_number() {
+        let data = sample();
+        for (value, glyph) in [(1, 31), (2, 32)] {
+            assert_eq!(store(&data, &[(*b"cv01", value)]).vary(&data, A), glyph);
+        }
+    }
+
+    #[test]
+    fn value_past_the_last_alternate_replaces_nothing() {
+        let data = sample();
+        assert_eq!(store(&data, &[(*b"cv01", 3)]).vary(&data, A), A);
+    }
+
+    #[test]
+    fn chosen_features_apply_in_a_run() {
+        let data = sample();
+        assert_eq!(
+            applied(&data, &[(*b"cv01", 2), (*b"zero", 1)], &[A, ZERO]),
+            [32, SLASHED]
+        );
+    }
+
+    #[test]
+    fn run_without_chosen_features_keeps_its_glyphs() {
+        let data = sample();
+        assert_eq!(applied(&data, &[], &[A, ZERO]), [A, ZERO]);
+    }
+
+    #[test]
+    fn standard_feature_ligates_until_it_is_turned_off() {
+        let data = sample();
+        assert!(ligates(&data, START, 0, &[]));
+        assert!(!ligates(&data, START, 0, &[(*b"calt", 0)]));
+    }
+
+    #[test]
+    fn standard_feature_that_is_turned_off_leaves_no_lookup() {
+        let data = sample();
+        assert!(store(&data, &[(*b"calt", 0)]).lookups.is_empty());
+    }
+
+    #[test]
+    fn only_a_chosen_feature_that_looks_at_more_than_one_glyph_joins() {
+        let data = sample();
+        assert!(!store(&data, &[]).joins());
+        assert!(!store(&data, &[(*b"zero", 1), (*b"cv01", 1)]).joins());
+        assert!(store(&data, &[(*b"ss01", 1)]).joins());
+    }
+
+    #[test]
+    fn lookup_of_two_chosen_features_applies_once() {
+        let data = font(
+            &[named(*b"cv01", &[0]), named(*b"ss01", &[0])],
+            &[Rules {
+                kind: 1,
+                subtable: vec![2, 10, 2, SLASHED, ZERO, 1, 2, ZERO, SLASHED],
+            }],
+        );
+        let chosen = [(*b"cv01", 1), (*b"ss01", 1)];
+        assert_eq!(store(&data, &chosen).vary(&data, ZERO), SLASHED);
+    }
+
+    #[test]
+    fn records_list_the_features_with_their_kind_and_label() {
+        let found: Vec<_> = records(&sample(), START)
+            .unwrap()
+            .into_iter()
+            .map(
+                |Record {
+                     tag,
+                     standard,
+                     label,
+                 }| (tag, standard, label),
+            )
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (*b"calt", true, None),
+                (*b"cv01", false, None),
+                (*b"ss01", false, Some(256)),
+                (*b"zero", false, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn records_leave_out_the_features_of_joining_scripts() {
+        let data = font(
+            &[named(*b"init", &[0]), named(*b"zero", &[0])],
+            &[single(ZERO, SLASHED)],
+        );
+        let tags: Vec<_> = records(&data, START)
+            .unwrap()
+            .into_iter()
+            .map(|record| record.tag)
+            .collect();
+        assert_eq!(tags, [*b"zero"]);
+    }
 }

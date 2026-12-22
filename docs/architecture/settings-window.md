@@ -73,6 +73,16 @@
   by `CELL`, Ligatures is a checkbox that sets `Ligatures::On` or
   `Ligatures::Off` in the draft, and Wide ambiguous characters is a checkbox
   that sets `Ambiguous::Wide` or `Ambiguous::Narrow`.
+- The OpenType features under Font are a row for each entry of
+  `Config::font_features` in the draft, with a Remove button and the name
+  that the font gives the feature after its text, and a menu, Add a feature,
+  of the features in `Model::features` whose tag the draft does not hold. A
+  feature that Dartel applies without being asked is offered turned off, such
+  as `-calt`, and every other one turned on. The menu is disabled at 32
+  features and for a font without any. `Model::check` reads `Model::features`
+  from the `Library` for the font family of the applied `Config`, in
+  `Settings::new`, in `Settings::adopt`, and when `Settings::redraw` hands
+  the draft over.
 - The port under Remote is a number field bounded by `PORT`. The listen
   address is a text field held in `Model::bind` and checked on focus loss
   through `Config::with` like the program, and a refused text goes back to
@@ -105,10 +115,9 @@
   the error color of the theme, and under it the warnings of the last check
   in `Model::typed` and the warnings of the applied `Config` in
   `Model::warnings`, in the warning color. `Settings::new` takes the
-  installed family names from `Scene::names` of the window that asked, and
-  `Model::warnings` is computed from them again whenever the applied
-  `Config` changes, in `Settings::adopt` and when `Settings::redraw` hands
-  the draft over. Each frame draws the warnings through `Words::issue` in
+  `Library` of the window that asked and reads the installed family names
+  from it, and `Model::check` computes `Model::warnings` from them and from
+  `Model::features` whenever it reads the features. Each frame draws the warnings through `Words::issue` in
   the language of the applied `Config`, so they follow a change of the
   language at once, and the error message stays in English. `Form::wrap`
   breaks the lines of the bottom panel at the width of the window, after a
@@ -130,8 +139,19 @@
   deadline of the caret blink, which `App::about_to_wait` adds to the
   deadlines of the terminal windows. The colors follow the light or dark
   appearance that winit reports for the window.
-- The clipboard goes through `clipboard::read` and `clipboard::write`.
-  Command on macOS and Control on Linux with A, C, X, or V select all, copy,
+- The clipboard goes through the `dartel-clipboard` thread. A copy or a cut
+  calls `clipboard::write`. The paste shortcut returns `Request::Paste` from
+  `Settings::event`, and `App::paste_settings` asks for the text with
+  `Common::read` and puts the number of the paste as an `Event::Wait` at the
+  end of `Input::events`. `Input::batch` hands a frame the events before the
+  first `Event::Wait`, so the window keeps drawing and the keys typed after
+  the paste stay in the queue, until `Settings::fill` replaces the
+  `Event::Wait` with an `Event::Paste`, or removes it when there was no text.
+  A press of the mouse button drops a paste that has not arrived and the
+  keys after it, because the press moves the caret or the focus. `batch`
+  also ends after Enter, Escape, or Tab, so the events behind a key that
+  leaves a field reach the next field instead of being lost with the first.
+- Command on macOS and Control on Linux with A, C, X, or V select all, copy,
   cut, or paste in the focused field, and the key falls back to its physical
   key, so the shortcuts work with a keyboard layout that has no Latin
   letters.

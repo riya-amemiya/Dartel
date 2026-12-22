@@ -3,7 +3,7 @@ use std::io::Write;
 use hc_internal::base64;
 
 use super::decode::{Job, Payload};
-use super::{Anchor, Command, MAX_UPLOAD};
+use super::{Command, MAX_UPLOAD};
 use crate::Term;
 
 impl Command {
@@ -24,6 +24,7 @@ impl Command {
                 .and_then(|text| text.parse::<i64>().ok())
                 .unwrap_or(0);
             let count = number.clamp(0, i64::from(u32::MAX)) as u32;
+            let signed = number.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
             let letter = value.first().copied().unwrap_or(0);
             match key {
                 b'a' => command.action = letter,
@@ -46,12 +47,13 @@ impl Command {
                 b'c' => command.columns = count,
                 b'r' => command.rows = count,
                 b'C' => command.stay = count == 1,
-                b'U' if count != 0 && command.anchor == Anchor::Cursor => {
-                    command.anchor = Anchor::Placeholder;
-                }
-                b'P' if count != 0 => command.anchor = Anchor::Relative,
+                b'U' => command.unicode = count != 0,
+                b'P' => command.parent = count,
+                b'Q' => command.parent_placement = count,
+                b'H' => command.shift[0] = signed,
+                b'V' => command.shift[1] = signed,
                 b'd' => command.delete = letter,
-                b'z' => command.depth = number,
+                b'z' => command.depth = signed,
                 b'S' => command.size = count,
                 b'O' => command.start = count,
                 _ => {}

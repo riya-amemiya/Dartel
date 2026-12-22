@@ -61,7 +61,7 @@ fn fits(at: [u32; 2], size: [u32; 2], image: &Image) -> bool {
 }
 
 pub(super) fn gap(command: &Command) -> Option<i64> {
-    (command.depth != 0).then(|| command.depth.clamp(i32::MIN.into(), i32::MAX.into()))
+    (command.depth != 0).then(|| command.depth.into())
 }
 
 fn drawn_on(command: &Command) -> Option<usize> {

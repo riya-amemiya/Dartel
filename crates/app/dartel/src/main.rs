@@ -62,7 +62,7 @@ const USAGE: &str = "usage: dartel
        dartel list [--socket PATH]
        dartel read ID [--lines N | --output] [--socket PATH]
        dartel send ID [--enter] [--socket PATH] TEXT...
-       dartel open [--cwd DIR] [--socket PATH] [COMMAND...]
+       dartel open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
        dartel wait ID [--timeout SECONDS] [--socket PATH]
        dartel focus ID [--socket PATH]
        dartel close ID [--socket PATH]
@@ -96,6 +96,8 @@ fn run() -> Result<(), Box<dyn Error>> {
         hardware,
     );
     event_loop.run_app(&mut app)?;
+    drop(app);
+    clipboard::finish();
     Ok(())
 }
 
@@ -142,11 +144,10 @@ fn load(file: Option<&OsString>) -> Result<(), Box<dyn Error>> {
     if let Some(directory) = locations.state.parent() {
         reload::notify(directory);
     }
-    let installed = library
+    let library = library
         .join()
-        .map_err(|_| "the system fonts could not be read")?
-        .names();
-    for warning in warnings.iter().chain(&config.warnings(&installed)) {
+        .map_err(|_| "the system fonts could not be read")?;
+    for warning in warnings.iter().chain(&app::warnings(&config, &library)) {
         eprintln!("dartel: warning: {warning}");
     }
     for dropped in current.dropped(&config) {

@@ -110,13 +110,16 @@ Exit status:
 );
 
 const OPEN: &str = concat!(
-    r"Usage: dartel open [--cwd DIR] [--socket PATH] [COMMAND...]
+    r"Usage: dartel open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
 
 Open a tab and print its id. The tab opens in the window that holds the tab
 named by DARTEL_SESSION, and otherwise in the window that had the focus last.
+It takes the place right of the active tab and becomes the active tab.
 COMMAND is typed into the new tab with a carriage return as soon as it starts.
 
 Options:
+  --background   Open the tab after the last tab and keep the active tab, so
+                 the keys that the user types still go to that tab
   --cwd DIR      Start the tab in DIR, instead of where a new tab of that
                  window would start
   --socket PATH  Talk to the control socket at PATH

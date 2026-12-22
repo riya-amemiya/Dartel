@@ -111,7 +111,10 @@ impl Term {
                 }
                 self.grid.row_mut(line).erase(0..column + 1, blank);
             }
-            2 => self.grid.clear(blank),
+            2 => {
+                self.clear_relatives();
+                self.grid.clear(blank);
+            }
             3 => {
                 self.grid.clear_history();
                 self.display_offset = 0;

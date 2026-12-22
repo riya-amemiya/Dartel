@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
-    Action, Ambiguous, Change, Config, CursorShape, Dropped, Error, Hold, Host, Issue, Key, Keys,
-    Language, Ligatures, Locations, Meta, Modifiers, Mouse, Named, Parsed, Paste, Remote, Shortcut,
-    Warning, active, expand, keep, load, save, split_host, toml,
+    Action, Ambiguous, Change, Config, CursorShape, Dropped, Error, FontFeature, Hold, Host, Issue,
+    Key, Keys, Language, Ligatures, Locations, Meta, Modifiers, Mouse, Named, Parsed, Paste,
+    Remote, Shortcut, Warning, active, expand, keep, load, save, split_host, toml,
 };
 
 const MACOS_SHORTCUTS: [&str; 37] = [
@@ -113,6 +113,7 @@ size = 13.0
 cell-height = 0
 cell-width = 0
 ligatures = true
+features = []
 ambiguous-wide = false
 
 [window]
@@ -294,6 +295,20 @@ fn messages(warnings: &[Warning]) -> Vec<String> {
 
 fn installed(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+fn chosen(texts: &[&str]) -> Vec<FontFeature> {
+    texts
+        .iter()
+        .map(|text| FontFeature::parse(text).unwrap())
+        .collect()
+}
+
+fn featured(texts: &[&str]) -> Config {
+    Config {
+        font_features: chosen(texts),
+        ..sample()
+    }
 }
 
 fn colored(foreground: Rgb, background: Rgb, cursor: Rgb) -> Config {
@@ -2110,7 +2125,7 @@ fn to_toml_writes_the_cell_settings_after_the_font_size() {
         ..sample()
     };
     assert!(config.to_toml().contains(
-        "\nsize = 13.0\ncell-height = -2\ncell-width = 3\nligatures = false\nambiguous-wide = false\n\n[window]\n"
+        "\nsize = 13.0\ncell-height = -2\ncell-width = 3\nligatures = false\nfeatures = []\nambiguous-wide = false\n\n[window]\n"
     ));
 }
 
@@ -2178,6 +2193,150 @@ fn with_turns_off_ligatures() {
 }
 
 #[test]
+fn default_config_has_no_font_features() {
+    assert_eq!(Config::default().font_features, []);
+}
+
+#[test]
+fn font_features_are_read_in_their_order() {
+    assert_eq!(
+        parse("[font]\nfeatures = [\"zero\", \"-calt\", \"cv01=2\"]")
+            .unwrap()
+            .font_features,
+        [
+            FontFeature {
+                tag: *b"zero",
+                value: 1
+            },
+            FontFeature {
+                tag: *b"calt",
+                value: 0
+            },
+            FontFeature {
+                tag: *b"cv01",
+                value: 2
+            },
+        ]
+    );
+}
+
+#[test]
+fn font_feature_with_the_value_zero_is_turned_off() {
+    assert_eq!(
+        FontFeature::parse("calt=0"),
+        Some(FontFeature {
+            tag: *b"calt",
+            value: 0
+        })
+    );
+}
+
+#[test]
+fn font_feature_with_the_value_one_is_written_without_it() {
+    assert_eq!(FontFeature::parse("zero=1").unwrap().to_string(), "zero");
+}
+
+#[test]
+fn font_features_that_are_not_an_array_of_features_are_rejected() {
+    for value in [
+        "\"zero\"",
+        "[1]",
+        "[\"\"]",
+        "[\"-\"]",
+        "[\"zer\"]",
+        "[\"zeros\"]",
+        "[\"ze o\"]",
+        "[\"+zero\"]",
+        "[\"-zero=1\"]",
+        "[\"cv01=\"]",
+        "[\"cv01=x\"]",
+        "[\"cv01=-1\"]",
+        "[\"cv01=65536\"]",
+        "[\"\u{3042}a\"]",
+    ] {
+        assert_eq!(
+            rejected(&format!("[font]\nfeatures = {value}")),
+            refusal(
+                2,
+                "`font.features` must be an array of at most 32 OpenType features such as \"zero\", \"-calt\", or \"cv01=2\""
+            )
+        );
+    }
+}
+
+#[test]
+fn font_features_accept_thirty_two_features() {
+    let names: Vec<String> = (1..=32).map(|index| format!("\"cv{index:02}\"")).collect();
+    assert_eq!(
+        parse(&format!("font.features = [{}]", names.join(", ")))
+            .unwrap()
+            .font_features
+            .len(),
+        32
+    );
+}
+
+#[test]
+fn more_than_thirty_two_font_features_are_rejected() {
+    let names: Vec<String> = (1..=33).map(|index| format!("\"cv{index:02}\"")).collect();
+    assert_eq!(
+        rejected(&format!("font.features = [{}]", names.join(", "))),
+        refusal(
+            1,
+            "`font.features` must be an array of at most 32 OpenType features such as \"zero\", \"-calt\", or \"cv01=2\""
+        )
+    );
+}
+
+#[test]
+fn font_features_that_name_a_feature_twice_are_rejected() {
+    assert_eq!(
+        rejected("[font]\nfeatures = [\"cv01\", \"zero\", \"cv01=2\"]"),
+        refusal(
+            2,
+            "`font.features` must be an array that names each feature once, not \"cv01\" more than once"
+        )
+    );
+}
+
+#[test]
+fn to_toml_writes_the_font_features_after_the_ligatures() {
+    assert!(
+        featured(&["zero", "-calt", "cv01=2"])
+            .to_toml()
+            .contains("\nligatures = true\nfeatures = [\"zero\", \"-calt\", \"cv01=2\"]\n")
+    );
+}
+
+#[test]
+fn written_font_features_read_back_as_the_same_config() {
+    let config = featured(&["zero", "-calt", "cv01=2"]);
+    assert_eq!(parse(&config.to_toml()), Ok(config));
+}
+
+#[test]
+fn encoded_font_features_decode_to_the_same_config() {
+    let config = featured(&["zero", "-calt", "cv01=65535"]);
+    assert_eq!(Config::decode(&config.encode()), Some(config));
+}
+
+#[test]
+fn settings_show_the_font_features_joined_by_commas() {
+    assert_eq!(
+        value(&featured(&["zero", "-calt"]), "font.features"),
+        "zero, -calt"
+    );
+}
+
+#[test]
+fn with_reads_font_features_separated_by_commas() {
+    assert_eq!(
+        changed("font.features", "zero, cv01=2").font_features,
+        chosen(&["zero", "cv01=2"])
+    );
+}
+
+#[test]
 fn default_counts_ambiguous_characters_as_one_cell() {
     assert_eq!(Config::default().ambiguous, Ambiguous::Narrow);
 }
@@ -2205,7 +2364,7 @@ fn ambiguous_wide_that_is_not_a_boolean_is_rejected() {
 }
 
 #[test]
-fn to_toml_writes_the_ambiguous_width_after_the_ligatures() {
+fn to_toml_writes_the_ambiguous_width_after_the_font_features() {
     let config = Config {
         ambiguous: Ambiguous::Wide,
         ..sample()
@@ -2213,7 +2372,7 @@ fn to_toml_writes_the_ambiguous_width_after_the_ligatures() {
     assert!(
         config
             .to_toml()
-            .contains("\nligatures = true\nambiguous-wide = true\n\n[window]\n")
+            .contains("\nligatures = true\nfeatures = []\nambiguous-wide = true\n\n[window]\n")
     );
 }
 
@@ -2389,7 +2548,7 @@ fn foreground_below_four_and_a_half_to_one_warns() {
     let white = Rgb::new(0xFF, 0xFF, 0xFF);
     assert_eq!(
         colored(Rgb::new(0x77, 0x77, 0x77), white, Rgb::new(0, 0, 0))
-            .warnings(&installed(&["Test Mono"])),
+            .warnings(&installed(&["Test Mono"]), &[]),
         [Warning {
             line: None,
             issue: Issue::Contrast {
@@ -2406,7 +2565,7 @@ fn foreground_at_four_and_a_half_to_one_gives_no_warning() {
     let white = Rgb::new(0xFF, 0xFF, 0xFF);
     assert_eq!(
         colored(Rgb::new(0x76, 0x76, 0x76), white, Rgb::new(0, 0, 0))
-            .warnings(&installed(&["Test Mono"])),
+            .warnings(&installed(&["Test Mono"]), &[]),
         []
     );
 }
@@ -2416,7 +2575,7 @@ fn cursor_below_three_to_one_warns() {
     let white = Rgb::new(0xFF, 0xFF, 0xFF);
     assert_eq!(
         colored(Rgb::new(0, 0, 0), white, Rgb::new(0x99, 0x99, 0x99))
-            .warnings(&installed(&["Test Mono"])),
+            .warnings(&installed(&["Test Mono"]), &[]),
         [Warning {
             line: None,
             issue: Issue::Contrast {
@@ -2433,7 +2592,7 @@ fn cursor_at_three_to_one_gives_no_warning() {
     let white = Rgb::new(0xFF, 0xFF, 0xFF);
     assert_eq!(
         colored(Rgb::new(0, 0, 0), white, Rgb::new(0x94, 0x94, 0x94))
-            .warnings(&installed(&["Test Mono"])),
+            .warnings(&installed(&["Test Mono"]), &[]),
         []
     );
 }
@@ -2444,14 +2603,14 @@ fn ansi_colors_are_not_checked_for_contrast() {
         ansi: [sample().background; 16],
         ..sample()
     };
-    assert_eq!(config.warnings(&installed(&["Test Mono"])), []);
+    assert_eq!(config.warnings(&installed(&["Test Mono"]), &[]), []);
 }
 
 #[test]
 fn default_config_gives_no_warning_when_its_font_is_installed() {
     let config = Config::default();
     assert_eq!(
-        config.warnings(std::slice::from_ref(&config.font_family)),
+        config.warnings(std::slice::from_ref(&config.font_family), &[]),
         []
     );
 }
@@ -2463,11 +2622,10 @@ fn font_family_that_is_not_installed_warns_with_the_closest_installed_family() {
         ..sample()
     };
     assert_eq!(
-        config.warnings(&installed(&[
-            "DejaVu Sans",
-            "DejaVu Sans Mono",
-            "Noto Sans"
-        ])),
+        config.warnings(
+            &installed(&["DejaVu Sans", "DejaVu Sans Mono", "Noto Sans"]),
+            &[]
+        ),
         [Warning {
             line: None,
             issue: Issue::Missing {
@@ -2486,7 +2644,7 @@ fn font_family_in_another_case_warns_with_the_installed_spelling() {
         ..sample()
     };
     assert_eq!(
-        messages(&config.warnings(&installed(&["DejaVu Sans Mono"]))),
+        messages(&config.warnings(&installed(&["DejaVu Sans Mono"]), &[])),
         [
             "`font.family` \"dejavu sans mono\" is not installed, the closest installed family is \"DejaVu Sans Mono\""
         ]
@@ -2496,7 +2654,7 @@ fn font_family_in_another_case_warns_with_the_installed_spelling() {
 #[test]
 fn font_family_far_from_every_installed_family_warns_without_a_suggestion() {
     assert_eq!(
-        messages(&sample().warnings(&installed(&["Noto Sans CJK JP"]))),
+        messages(&sample().warnings(&installed(&["Noto Sans CJK JP"]), &[])),
         ["`font.family` \"Test Mono\" is not installed"]
     );
 }
@@ -2512,7 +2670,7 @@ fn each_fallback_font_that_is_not_installed_warns() {
         ..sample()
     };
     assert_eq!(
-        messages(&config.warnings(&installed(&["IPAGothic", "Test Mono", "Unifont"]))),
+        messages(&config.warnings(&installed(&["IPAGothic", "Test Mono", "Unifont"]), &[])),
         [
             "`font.fallback` \"Unifnot\" is not installed, the closest installed family is \"Unifont\"",
             "`font.fallback` \"Wingdings\" is not installed",
@@ -2526,7 +2684,32 @@ fn installed_fonts_give_no_warning() {
         font_fallback: vec!["IPAGothic".to_owned()],
         ..sample()
     };
-    assert_eq!(config.warnings(&installed(&["IPAGothic", "Test Mono"])), []);
+    assert_eq!(
+        config.warnings(&installed(&["IPAGothic", "Test Mono"]), &[]),
+        []
+    );
+}
+
+#[test]
+fn each_font_feature_that_the_font_lacks_warns() {
+    assert_eq!(
+        messages(
+            &featured(&["zero", "ss99", "-liga"])
+                .warnings(&installed(&["Test Mono"]), &[*b"calt", *b"zero"])
+        ),
+        [
+            "`font.features` \"ss99\" is not a feature of the font",
+            "`font.features` \"liga\" is not a feature of the font",
+        ]
+    );
+}
+
+#[test]
+fn font_features_of_the_font_give_no_warning() {
+    assert_eq!(
+        featured(&["zero", "-calt"]).warnings(&installed(&["Test Mono"]), &[*b"calt", *b"zero"]),
+        []
+    );
 }
 
 #[test]
@@ -2540,7 +2723,7 @@ fn warnings_list_contrast_before_fonts() {
         )
     };
     assert_eq!(
-        messages(&config.warnings(&[])),
+        messages(&config.warnings(&[], &[])),
         [
             "`colors.foreground` on `colors.background` has a contrast ratio of 1.00:1, below 4.5:1",
             "`colors.cursor` on `colors.background` has a contrast ratio of 1.00:1, below 3:1",
@@ -3685,6 +3868,7 @@ fn encoded_config_decodes_to_the_same_config() {
         cell_height: -8,
         cell_width: 32,
         ligatures: Ligatures::Off,
+        font_features: chosen(&["zero", "-calt", "cv01=2"]),
         ambiguous: Ambiguous::Wide,
         columns: 132,
         lines: 43,
@@ -4094,6 +4278,7 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
         "font.cell-height",
         "font.cell-width",
         "font.ligatures",
+        "font.features",
         "font.ambiguous-wide",
         "window.columns",
         "window.lines",

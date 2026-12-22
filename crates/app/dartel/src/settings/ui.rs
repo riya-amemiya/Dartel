@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::mem;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -132,10 +133,23 @@ pub(super) enum Event {
     },
     Text(String),
     Preedit(String),
+    Wait(u64),
     Paste(String),
     Copy,
     Cut,
     SelectAll,
+}
+
+impl Event {
+    fn leaves(&self) -> bool {
+        matches!(
+            self,
+            Event::Key {
+                key: Key::Enter | Key::Escape | Key::Tab,
+                ..
+            }
+        )
+    }
 }
 
 #[derive(Default)]
@@ -186,17 +200,53 @@ fn printable(c: char) -> bool {
 }
 
 impl Input {
-    pub(super) fn rest(&self) -> Input {
+    fn waiting(&self) -> Option<usize> {
+        self.events
+            .iter()
+            .position(|event| matches!(event, Event::Wait(_)))
+    }
+
+    pub(super) fn batch(&mut self) -> Input {
+        let end = self.waiting().unwrap_or(self.events.len());
+        let end = self.events[..end]
+            .iter()
+            .position(Event::leaves)
+            .map_or(end, |index| index + 1);
         Input {
             pointer: self.pointer,
+            press: self.press.take(),
+            release: mem::take(&mut self.release),
             held: self.held,
-            ..Input::default()
+            wheel: mem::take(&mut self.wheel),
+            events: self.events.drain(..end).collect(),
+        }
+    }
+
+    pub(super) fn ready(&self) -> bool {
+        !self.events.is_empty() && self.waiting() != Some(0)
+    }
+
+    pub(super) fn wait(&mut self, paste: u64) {
+        self.events.push(Event::Wait(paste));
+    }
+
+    pub(super) fn waits(&self, paste: u64) -> bool {
+        self.events.contains(&Event::Wait(paste))
+    }
+
+    pub(super) fn fill(&mut self, paste: u64, text: Option<String>) {
+        if let Some(index) = self
+            .events
+            .iter()
+            .position(|event| *event == Event::Wait(paste))
+        {
+            self.events.splice(index..=index, text.map(Event::Paste));
         }
     }
 
     #[cfg(target_os = "macos")]
-    pub(super) fn push(&mut self, event: Event) {
-        self.events.push(event);
+    pub(super) fn copy(&mut self) {
+        self.events.push(Event::Copy);
     }
 
     pub(super) fn point(&mut self, pointer: Option<[f32; 2]>) {
@@ -207,6 +257,8 @@ impl Input {
         if state.is_pressed() {
             self.press = self.pointer;
             self.held = true;
+            self.events
+                .truncate(self.waiting().unwrap_or(self.events.len()));
         } else {
             self.release = true;
             self.held = false;
@@ -220,9 +272,9 @@ impl Input {
         };
     }
 
-    pub(super) fn key(&mut self, event: &KeyEvent, modifiers: ModifiersState) {
+    pub(super) fn key(&mut self, event: &KeyEvent, modifiers: ModifiersState) -> bool {
         if !event.state.is_pressed() {
-            return;
+            return false;
         }
         let mac = cfg!(target_os = "macos");
         let command = if mac {
@@ -235,14 +287,10 @@ impl Input {
                 'a' => self.events.push(Event::SelectAll),
                 'c' => self.events.push(Event::Copy),
                 'x' => self.events.push(Event::Cut),
-                'v' => {
-                    if let Some(text) = clipboard::read() {
-                        self.events.push(Event::Paste(text));
-                    }
-                }
+                'v' => return true,
                 _ => {}
             }
-            return;
+            return false;
         }
         if let Some(key) = named(&event.logical_key) {
             self.events.push(Event::Key {
@@ -255,7 +303,7 @@ impl Input {
                 },
                 line: mac && modifiers.super_key(),
             });
-            return;
+            return false;
         }
         if !modifiers.control_key()
             && !modifiers.super_key()
@@ -268,6 +316,7 @@ impl Input {
         {
             self.events.push(Event::Text(text.to_string()));
         }
+        false
     }
 
     pub(super) fn ime(&mut self, ime: &Ime) {
@@ -378,7 +427,7 @@ impl Default for Board {
 
 impl Board {
     pub(super) fn unsettled(&mut self) -> bool {
-        std::mem::take(&mut self.unsettled)
+        mem::take(&mut self.unsettled)
     }
 
     pub(super) fn dragging(&self) -> bool {
@@ -598,7 +647,7 @@ pub(super) fn run(
     draw: impl FnOnce(&mut Ui),
 ) {
     board.claimed = false;
-    board.leaving = std::mem::take(&mut board.lost);
+    board.leaving = mem::take(&mut board.lost);
     board.arriving = board.next.take();
     board.count = 0;
     board.cursor = CursorIcon::Default;
@@ -639,7 +688,7 @@ pub(super) fn run(
         board.focus = None;
         board.preedit.clear();
     }
-    board.order = std::mem::take(&mut board.ordering);
+    board.order = mem::take(&mut board.ordering);
     board.unsettled |= !board.lost.is_empty() || board.next.is_some();
 }
 
@@ -1251,12 +1300,12 @@ impl Ui<'_> {
                     self.board.preedit.clone_from(preedit);
                 }
                 Event::Copy | Event::Cut if !caret.range().is_empty() => {
-                    clipboard::write(&text[caret.range()]);
+                    clipboard::write(text[caret.range()].to_owned());
                     if *event == Event::Cut {
                         caret.replace(text, "");
                     }
                 }
-                Event::Copy | Event::Cut => {}
+                Event::Wait(_) | Event::Copy | Event::Cut => {}
                 Event::SelectAll => caret = Caret::all(text),
                 Event::Key { .. } if composing => {}
                 Event::Key {
@@ -1694,5 +1743,108 @@ impl Ui<'_> {
         self.board.content = self.region.bottom + margin - (area[1] - self.board.offset);
         self.region = outer.0;
         self.set_clip(outer.1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use winit::event::ElementState;
+
+    use super::{Event, Input, Key};
+
+    fn text(text: &str) -> Event {
+        Event::Text(text.to_owned())
+    }
+
+    fn press(key: Key) -> Event {
+        Event::Key {
+            key,
+            shift: false,
+            word: false,
+            line: false,
+        }
+    }
+
+    fn input(events: Vec<Event>) -> Input {
+        Input {
+            events,
+            ..Input::default()
+        }
+    }
+
+    #[test]
+    fn batch_hands_out_every_event_while_no_paste_waits() {
+        let mut input = input(vec![text("a"), text("b")]);
+        assert_eq!(input.batch().events, [text("a"), text("b")]);
+        assert!(!input.ready());
+    }
+
+    #[test]
+    fn batch_stops_before_a_paste_that_waits() {
+        let mut input = input(vec![text("a"), Event::Wait(1), text("b")]);
+        assert!(input.ready());
+        assert_eq!(input.batch().events, [text("a")]);
+        assert!(!input.ready());
+        assert_eq!(input.batch().events, []);
+    }
+
+    #[test]
+    fn paste_comes_before_the_keys_typed_after_it() {
+        let mut input = input(vec![Event::Wait(1), text("b")]);
+        input.fill(1, Some("a".to_owned()));
+        assert!(input.ready());
+        assert_eq!(
+            input.batch().events,
+            [Event::Paste("a".to_owned()), text("b")]
+        );
+    }
+
+    #[test]
+    fn clipboard_without_text_releases_the_keys_typed_after_the_paste() {
+        let mut input = input(vec![Event::Wait(1), text("b")]);
+        input.fill(1, None);
+        assert_eq!(input.batch().events, [text("b")]);
+    }
+
+    #[test]
+    fn first_paste_leaves_the_second_waiting() {
+        let mut input = input(vec![Event::Wait(1), Event::Wait(2), text("b")]);
+        input.fill(1, Some("a".to_owned()));
+        assert_eq!(input.batch().events, [Event::Paste("a".to_owned())]);
+        assert!(input.waits(2));
+        assert!(!input.waits(1));
+    }
+
+    #[test]
+    fn batch_ends_with_the_key_that_leaves_a_field() {
+        for key in [Key::Enter, Key::Escape, Key::Tab] {
+            let mut input = input(vec![text("a"), press(key), text("b")]);
+            assert_eq!(input.batch().events, [text("a"), press(key)]);
+            assert!(input.ready());
+            assert_eq!(input.batch().events, [text("b")]);
+        }
+    }
+
+    #[test]
+    fn batch_hands_out_a_press_and_a_release_once() {
+        let mut input = Input::default();
+        input.point(Some([1.0, 2.0]));
+        input.button(ElementState::Pressed);
+        input.button(ElementState::Released);
+        let batch = input.batch();
+        assert_eq!(batch.press, Some([1.0, 2.0]));
+        assert!(batch.release);
+        let batch = input.batch();
+        assert_eq!(batch.press, None);
+        assert!(!batch.release);
+        assert_eq!(batch.pointer, Some([1.0, 2.0]));
+    }
+
+    #[test]
+    fn press_drops_a_paste_that_waits_and_the_keys_after_it() {
+        let mut input = input(vec![text("a"), Event::Wait(1), text("b")]);
+        input.button(ElementState::Pressed);
+        assert!(!input.waits(1));
+        assert_eq!(input.batch().events, [text("a")]);
     }
 }

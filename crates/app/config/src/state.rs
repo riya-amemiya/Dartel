@@ -5,8 +5,8 @@ use dartel_color::{Rgb, SELECTION};
 use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
     ACTIONS, ARGUMENTS, Ambiguous, CELL, COLUMNS, Change, Config, CursorShape, FALLBACK_NAMES,
-    FONT_SIZE, HOST_BYTES, HOSTS, Hold, Host, LINES, Language, Ligatures, Meta, Mouse, NAME_BYTES,
-    PADDING, PORT, Paste, SCROLLBACK, split_host,
+    FEATURES, FONT_SIZE, FontFeature, HOST_BYTES, HOSTS, Hold, Host, LINES, Language, Ligatures,
+    Meta, Mouse, NAME_BYTES, PADDING, PORT, Paste, SCROLLBACK, split_host,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -107,6 +107,7 @@ mod id {
     pub(super) const REMOTE_PORT: u16 = 31;
     pub(super) const REMOTE_BIND: u16 = 32;
     pub(super) const REMOTE_HOSTS: u16 = 33;
+    pub(super) const FONT_FEATURES: u16 = 34;
     pub(super) const CHANGE: u16 = 64;
 }
 
@@ -129,6 +130,26 @@ fn fallback(bytes: &[u8]) -> Option<(Vec<String>, &[u8])> {
         rest = tail;
     }
     Some((names, rest))
+}
+
+fn features(bytes: &[u8]) -> Option<Vec<FontFeature>> {
+    let (stored, []) = bytes.as_chunks::<6>() else {
+        return None;
+    };
+    if stored.len() > FEATURES {
+        return None;
+    }
+    let mut features: Vec<FontFeature> = Vec::with_capacity(stored.len());
+    for &[first, second, third, fourth, low, high] in stored {
+        let feature = FontFeature::new(
+            [first, second, third, fourth],
+            u16::from_le_bytes([low, high]),
+        )?;
+        if features.iter().all(|kept| kept.tag != feature.tag) {
+            features.push(feature);
+        }
+    }
+    Some(features)
 }
 
 fn arguments(bytes: &[u8]) -> Option<Vec<String>> {
@@ -431,6 +452,7 @@ fn records(mut bytes: &[u8]) -> Config {
             ),
             id::REMOTE_BIND => update(&mut config.remote.bind, address(value)),
             id::REMOTE_HOSTS => update(&mut config.remote.hosts, hosts(value)),
+            id::FONT_FEATURES => update(&mut config.font_features, features(value)),
             id::CHANGE => {
                 if let Some(change) = change(value)
                     && !config.changes.iter().any(|kept| kept.key == change.key)
@@ -502,6 +524,7 @@ fn released(bytes: &[u8]) -> Option<Config> {
         cell_height: base.cell_height,
         cell_width: base.cell_width,
         ligatures: base.ligatures,
+        font_features: base.font_features,
         ambiguous: base.ambiguous,
         hold: base.hold,
         foreground,
@@ -674,6 +697,12 @@ impl Config {
                     value.push(text.len() as u8);
                     value.extend_from_slice(text.as_bytes());
                 }
+            }
+        });
+        record(&mut bytes, id::FONT_FEATURES, |value| {
+            for feature in &self.font_features {
+                value.extend_from_slice(&feature.tag);
+                value.extend_from_slice(&feature.value.to_le_bytes());
             }
         });
         for change in &self.changes {

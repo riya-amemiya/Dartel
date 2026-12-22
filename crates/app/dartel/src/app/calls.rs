@@ -1,16 +1,41 @@
+use std::time::Instant;
+
 use dartel_control::wire::field;
 use dartel_control::{Connecting, Opening};
 use dartel_remote::client::Target;
-use winit::event_loop::ActiveEventLoop;
+use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 
-use super::App;
 use super::tabs::Place;
+use super::{App, Common};
+use crate::clipboard::{self, Done, Job};
 use crate::control::{Call, Control, Entry, Tabs};
 use crate::hosting;
+use crate::session::Signal;
 use crate::words::words;
 
 pub(super) fn named(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| field(text))
+}
+
+impl Common {
+    pub(super) fn read(
+        &self,
+        proxy: &EventLoopProxy<Signal>,
+        job: fn(Instant, Done) -> Job,
+    ) -> Option<u64> {
+        let paste = self.pastes.get();
+        self.pastes.set(paste + 1);
+        let caller = self.caller.clone();
+        let proxy = proxy.clone();
+        clipboard::submit(job(
+            Instant::now() + clipboard::LIMIT,
+            Box::new(move |text| {
+                let _ = caller.send(Call::Pasted(paste, text));
+                let _ = proxy.send_event(Signal::Control);
+            }),
+        ))
+        .then_some(paste)
+    }
 }
 
 impl App {
@@ -24,7 +49,7 @@ impl App {
                 .and_then(|locations| locations.state.parent())
                 .ok_or("the control socket could not be opened: the home directory is unknown")?;
             self.control = Some(
-                Control::start(directory, self.caller.clone(), self.proxy.clone())
+                Control::start(directory, self.common.caller.clone(), self.proxy.clone())
                     .map_err(|error| format!("the control socket could not be opened: {error}"))?,
             );
         }
@@ -79,7 +104,22 @@ impl App {
                         view.notify(hosting::text(&outcome, words(view.config.language)));
                     }
                 }
+                Call::Pasted(paste, text) => self.deliver(paste, text),
             }
+        }
+    }
+
+    fn deliver(&mut self, paste: u64, text: Option<String>) {
+        if let Some(settings) = &mut self.settings
+            && settings.waits(paste)
+        {
+            settings.fill(paste, text);
+        } else if let Some((view, index)) = self
+            .views
+            .iter_mut()
+            .find_map(|view| view.waiting(paste).map(|index| (view, index)))
+        {
+            view.pasted(index, paste, text);
         }
     }
 
@@ -137,8 +177,8 @@ impl App {
             .near(connecting.near)
             .map(|index| &mut self.views[index])?;
         view.connect(target)
-            .map_err(|error| format!("a tab could not be opened: {error}"))?;
-        Ok(view.session().id())
+            .map(|index| view.tabs[index].session.id())
+            .map_err(|error| format!("a tab could not be opened: {error}"))
     }
 
     fn open_tab(&mut self, opening: Opening) -> Result<u64, String> {
@@ -146,9 +186,15 @@ impl App {
             .near(opening.near)
             .map(|index| &mut self.views[index])?;
         let directory = opening.directory.or_else(|| view.directory());
-        view.open(directory, Place::Beside)
+        let place = if opening.background {
+            Place::Background
+        } else {
+            Place::Beside
+        };
+        let index = view
+            .open(directory, place)
             .map_err(|error| format!("a tab could not be opened: {error}"))?;
-        let session = view.session();
+        let session = &view.tabs[index].session;
         if !opening.input.is_empty() {
             session.handle().send(opening.input);
         }

@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use dartel_font::{Fonts, Library, Ligature, Metrics, Typeface};
+use dartel_font::{Fonts, Library, Ligature, Metrics, Setup, Typeface};
 use dartel_term::{Attrs, Picture, Progress, Rgb, SELECTION, Selection, Span};
 use hc_internal::walker::glob::FnvMap;
 
@@ -43,11 +43,19 @@ enum Pattern {
     Dashed,
 }
 
+#[derive(Debug)]
+struct Tiled {
+    picture: Arc<Picture>,
+    quad: Quad,
+    depth: i32,
+    image: u32,
+}
+
 #[derive(Debug, Default)]
 struct Row {
     backgrounds: Vec<Quad>,
     glyphs: Vec<Quad>,
-    pictures: Vec<(Arc<Picture>, Quad)>,
+    pictures: Vec<Tiled>,
     dirty: bool,
 }
 
@@ -158,6 +166,7 @@ pub struct Scene {
     atlas: Atlas,
     generation: u64,
     rows: Vec<Row>,
+    relatives: Vec<Tiled>,
     slots: Vec<Slot>,
     marks: Range<usize>,
     tail: usize,
@@ -191,22 +200,13 @@ impl Scene {
     #[must_use]
     pub fn new(
         library: Library,
-        font_family: &str,
-        font_fallback: &[String],
+        setup: Setup,
         font_size: f32,
         padding: i32,
         cell: [i32; 2],
-        ligatures: bool,
     ) -> Option<Scene> {
         Some(Scene {
-            fonts: Fonts::new(
-                library,
-                font_family,
-                font_fallback,
-                font_size,
-                cell,
-                ligatures,
-            )?,
+            fonts: Fonts::new(library, setup, font_size, cell)?,
             ascii: [[None; 128]; 4],
             glyphs: HashMap::default(),
             shaped: HashMap::new(),
@@ -221,6 +221,7 @@ impl Scene {
             atlas: Atlas::default(),
             generation: 0,
             rows: Vec::new(),
+            relatives: Vec::new(),
             slots: Vec::new(),
             marks: 0..0,
             tail: 0,
@@ -286,11 +287,6 @@ impl Scene {
     #[must_use]
     pub fn families(&self) -> Vec<(String, bool)> {
         self.fonts.families()
-    }
-
-    #[must_use]
-    pub fn names(&self) -> Vec<String> {
-        self.fonts.names()
     }
 
     #[must_use]

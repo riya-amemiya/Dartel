@@ -21,7 +21,7 @@ While the socket is open, any program that runs as your user can read every tab 
 dartel list
 dartel read ID [--lines N | --output]
 dartel send ID [--enter] TEXT...
-dartel open [--cwd DIR] [COMMAND...]
+dartel open [--background] [--cwd DIR] [COMMAND...]
 dartel wait ID [--timeout SECONDS]
 dartel focus ID
 dartel close ID
@@ -68,11 +68,13 @@ ok 41 tests
 dartel send 3 --enter 'git status --short'
 ```
 
-`dartel open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last, right of the active tab of that window, as a new tab of the shortcut does. It starts in `DIR` with `--cwd DIR`, and otherwise where a new tab of that window would start. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
+`dartel open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last, right of the active tab of that window, and becomes the active tab, as a new tab of the shortcut does. With `--background`, the tab opens after the last tab of that window instead, and the active tab stays active, so the keys that you type still go to it, and its selection and search stay as they were. When the window had one tab, the tab bar appears and takes a line from the text, which clears the selection and moves an open search to its last match, as a resize of the window does. The tab starts in `DIR` with `--cwd DIR`, and otherwise where a new tab of that window would start. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
 
 ```console
 $ dartel open --cwd ~/src/app -- npm run dev
 7
+$ dartel open --background -- cargo test
+8
 ```
 
 `dartel wait ID` waits until no command runs in the tab, looking every 100 ms, and prints the exit code that the shell reported for the last command, or nothing when it reported none. It exits with status 0 when the command ended and with 2 when `--timeout SECONDS` passed first. A command runs by the same rule as the running field of `dartel list`, so without shell integration `wait` waits for a program such as `vim` to exit and prints nothing, because only shell integration reports exit codes. A program that keeps the terminal, such as a shell started inside the tab or `ssh`, holds such a `wait` until it exits. A `wait` that starts after a `send` or an `open` with a command, before a command ended after that input, waits instead for a command to end after that input, as shell integration reports it with `OSC 133 ; D`, and then until `OSC 133` shows no command running. So it does not return before the shell has started the command, and it returns when that command ends, even inside a shell started in the tab. Without shell integration, or after input that ends no command, such as an empty line or text without `--enter`, such a `wait` waits until its timeout. For a tab whose shell has exited and that stays open, `wait` returns at once with status 0 and prints the exit status of the shell, or 128 plus the number of the signal that ended it, as `dartel record` does. It prints 1 for a tab whose output is no longer read after a [panic](crash-log.md).

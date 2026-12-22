@@ -30,8 +30,9 @@ flowchart TD
 - Each placement of a kitty image with an id records a `Showing`, which holds
   a weak reference to its `Picture` and the source rectangle and sizes that
   scaled it. Showing another frame builds a new `Picture` from that frame with
-  the same serial number and size, swaps it into the tiles that held the old
-  one, and marks the visible rows that changed through `Damage`. The scaling
+  the same serial number and size, swaps it into the tiles and the relative
+  placements that held the old one, and marks the visible rows that changed
+  through `Damage`. The scaling
   runs under the lock of the `Term`, once per placement and frame change.
 - `Term::animate` returns at once when no image has animation state. Otherwise
   it looks only at the images with a tile on a visible row. A stopped
