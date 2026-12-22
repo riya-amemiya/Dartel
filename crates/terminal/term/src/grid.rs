@@ -1,3 +1,6 @@
+use std::mem;
+use std::ops::Range;
+
 use super::cell::Cell;
 use super::row::{Logical, PROMPT, Row, WRAPPED};
 
@@ -8,6 +11,7 @@ pub struct Stamp {
     lines: usize,
     cols: usize,
     limit: usize,
+    stale: bool,
 }
 
 impl Stamp {
@@ -32,6 +36,7 @@ pub struct Grid {
     passed: usize,
     epoch: u32,
     lost: u32,
+    stale: Option<Box<(Stamp, usize)>>,
 }
 
 fn latest(rows: &[Row]) -> u32 {
@@ -51,6 +56,7 @@ impl Grid {
             passed: 0,
             epoch: 1,
             lost: 0,
+            stale: None,
         }
     }
 
@@ -80,12 +86,14 @@ impl Grid {
             lines: self.lines,
             cols: self.cols,
             limit: self.history_limit,
+            stale: self.stale.is_some(),
         }
     }
 
     #[must_use]
     pub fn scrolled_since(&self, stamp: Stamp) -> Option<Scrolled> {
         if (stamp.lines, stamp.cols, stamp.limit) != (self.lines, self.cols, self.history_limit)
+            || stamp.stale != self.stale.is_some()
             || self.history() < stamp.history
             || self.scrolled() < stamp.scrolled
         {
@@ -344,10 +352,12 @@ impl Grid {
         reflow: bool,
     ) -> (usize, usize) {
         self.settle();
-        let (line, column) = if reflow && cols != self.cols {
-            self.reflow(cols, cursor, blank)
+        let stale = self.take_stale();
+        let needed = lines.max(self.lines);
+        let (stale, (line, column)) = if reflow && cols != self.cols {
+            self.reflow(needed, cols, cursor, blank)
         } else {
-            cursor
+            (self.refresh(stale, needed), cursor)
         };
         let line = if lines < self.lines {
             let trimmed = (self.lines - lines).min(self.lines - 1 - line);
@@ -366,9 +376,7 @@ impl Grid {
         };
         self.lines = lines;
         self.cols = cols;
-        let dropped = self.history().saturating_sub(self.history_limit);
-        self.lost = self.lost.max(latest(&self.rows[..dropped]));
-        self.rows.drain(..dropped);
+        self.leave_stale(stale);
         let base = self.history();
         for row in &mut self.rows[base..] {
             row.resize(cols, blank);
@@ -376,8 +384,15 @@ impl Grid {
         (line, column.min(cols - 1))
     }
 
-    fn reflow(&mut self, cols: usize, cursor: (usize, usize), blank: Cell) -> (usize, usize) {
-        let target = self.history() + cursor.0;
+    fn reflow(
+        &mut self,
+        needed: usize,
+        cols: usize,
+        cursor: (usize, usize),
+        blank: Cell,
+    ) -> (usize, (usize, usize)) {
+        let top = self.history();
+        let target = top + cursor.0;
         while self.rows.len() > target + 1
             && self.rows.last().is_some_and(|row| {
                 row.occupied() == 0 && !row.is_wrapped() && row.tiles().is_empty()
@@ -385,43 +400,173 @@ impl Grid {
         {
             self.rows.pop();
         }
-        let mut rows = Vec::with_capacity(self.rows.len());
-        let mut logical = Logical::default();
-        let mut offset = None;
-        let mut placed = (0, 0);
-        for (index, row) in std::mem::take(&mut self.rows).into_iter().enumerate() {
-            let wrapped = row.is_wrapped();
-            let keep = if index == target {
-                offset = Some(logical.cells.len() + cursor.1);
-                row.occupied().max(cursor.1)
-            } else {
-                row.occupied()
-            };
-            row.unload(keep, &mut logical);
-            if !wrapped {
-                placed =
-                    split(&mut rows, &mut logical, cols, blank, offset.take()).unwrap_or(placed);
-                logical.clear();
-            }
-        }
-        if !logical.cells.is_empty() || !logical.tiles.is_empty() || offset.is_some() {
-            placed = split(&mut rows, &mut logical, cols, blank, offset).unwrap_or(placed);
-        }
-        rows.extend((rows.len()..self.lines).map(|_| Row::new(cols, blank)));
-        let dropped = (rows.len() - self.lines).saturating_sub(self.history_limit);
-        self.lost = self.lost.max(latest(&rows[..dropped]));
-        rows.drain(..dropped);
-        self.rows = rows;
+        let start = (0..top)
+            .rev()
+            .take_while(|&index| self.rows[index].is_wrapped())
+            .last()
+            .unwrap_or(top);
+        let (rows, placed) = rewrap(
+            self.rows.drain(start..),
+            cols,
+            blank,
+            Some((target - start, cursor.1)),
+        );
+        let below = rows.len() - placed.0;
+        self.rows.extend(rows);
         self.cols = cols;
-        (
-            placed
-                .0
-                .saturating_sub(dropped)
-                .saturating_sub(self.history())
-                .min(self.lines - 1),
-            placed.1,
-        )
+        let stale = self.refresh(start, needed);
+        let line = self.rows.len() - below;
+        self.rows
+            .extend((self.rows.len()..self.lines).map(|_| Row::new(cols, blank)));
+        (stale, (line.saturating_sub(self.history()), placed.1))
     }
+
+    fn take_stale(&mut self) -> usize {
+        self.stale
+            .take()
+            .and_then(|left| {
+                let (stamp, rows) = *left;
+                self.scrolled_since(stamp)
+                    .map(|scrolled| rows.saturating_sub(scrolled.dropped))
+            })
+            .unwrap_or(0)
+    }
+
+    fn leave_stale(&mut self, rows: usize) {
+        if rows > 0 {
+            self.stale = Some(Box::new((self.stamp(), rows)));
+        } else {
+            let dropped = self.history().saturating_sub(self.history_limit);
+            self.lost = self.lost.max(latest(&self.rows[..dropped]));
+            self.rows.drain(..dropped);
+        }
+    }
+
+    fn line_end(&self, start: usize, limit: usize, needed: usize) -> usize {
+        let mut end = start;
+        let mut found = 0;
+        while end < limit && found < needed {
+            let mut cells = 0;
+            loop {
+                cells += self.rows[end].occupied();
+                end += 1;
+                if end == limit || !self.rows[end - 1].is_wrapped() {
+                    break;
+                }
+            }
+            found += cells.div_ceil(self.cols).max(1);
+        }
+        end
+    }
+
+    fn line_start(&self, end: usize, needed: usize) -> usize {
+        let mut start = end;
+        let mut found = 0;
+        while start > 0 && found < needed {
+            let mut cells = 0;
+            loop {
+                start -= 1;
+                cells += self.rows[start].occupied();
+                if start == 0 || !self.rows[start - 1].is_wrapped() {
+                    break;
+                }
+            }
+            found += cells.div_ceil(self.cols).max(1);
+        }
+        start
+    }
+
+    fn renew(&mut self, range: Range<usize>) -> usize {
+        let (rows, _) = rewrap(
+            self.rows[range.clone()]
+                .iter_mut()
+                .map(|row| mem::replace(row, Row::new(0, Cell::default()))),
+            self.cols,
+            Cell::default(),
+            None,
+        );
+        let count = rows.len();
+        self.rows.splice(range, rows);
+        count
+    }
+
+    fn refresh(&mut self, stale: usize, needed: usize) -> usize {
+        let start = self.line_start(stale, needed.saturating_sub(self.rows.len() - stale));
+        self.renew(start..stale);
+        start
+    }
+
+    pub(super) fn refresh_view(&mut self, last: usize, offset: usize) -> usize {
+        let stale = self.take_stale();
+        if offset == 0 || last >= stale {
+            let stale = self.refresh(stale, self.lines + offset);
+            self.leave_stale(stale);
+            return offset;
+        }
+        let end = self.line_end(last, stale, 1);
+        let below = end - 1 - last;
+        let start = self.line_start(end, self.lines + below);
+        let bottom = start + self.renew(start..end);
+        let stale = stale - end + bottom;
+        let end = self.line_end(bottom, stale, self.lines.saturating_sub(bottom));
+        let filled = bottom + self.renew(bottom..end);
+        self.leave_stale(stale - end + filled);
+        self.rows.len() - 1 - bottom.saturating_sub(below + 1)
+    }
+
+    pub(super) fn refresh_all(&mut self, offset: usize) -> usize {
+        let stale = self.take_stale();
+        self.settle();
+        let last = self.rows.len() - 1 - offset;
+        if last >= stale {
+            self.renew(0..stale);
+            self.leave_stale(0);
+            return offset;
+        }
+        let end = self.line_end(last, stale, 1);
+        let below = end - 1 - last;
+        self.renew(end..stale);
+        let count = self.renew(0..end);
+        let offset = self.rows.len() - 1 - count.saturating_sub(below + 1);
+        self.leave_stale(0);
+        offset
+    }
+
+    pub(super) fn is_stale(&self) -> bool {
+        self.stale.is_some()
+    }
+}
+
+fn rewrap(
+    rows: impl Iterator<Item = Row>,
+    cols: usize,
+    blank: Cell,
+    cursor: Option<(usize, usize)>,
+) -> (Vec<Row>, (usize, usize)) {
+    let mut rewrapped = Vec::with_capacity(rows.size_hint().0);
+    let mut logical = Logical::default();
+    let mut offset = None;
+    let mut placed = (0, 0);
+    for (index, row) in rows.enumerate() {
+        let wrapped = row.is_wrapped();
+        let keep = match cursor {
+            Some((line, column)) if line == index => {
+                offset = Some(logical.cells.len() + column);
+                row.occupied().max(column)
+            }
+            _ => row.occupied(),
+        };
+        row.unload(keep, &mut logical);
+        if !wrapped {
+            placed =
+                split(&mut rewrapped, &mut logical, cols, blank, offset.take()).unwrap_or(placed);
+            logical.clear();
+        }
+    }
+    if !logical.cells.is_empty() || !logical.tiles.is_empty() || offset.is_some() {
+        placed = split(&mut rewrapped, &mut logical, cols, blank, offset).unwrap_or(placed);
+    }
+    (rewrapped, placed)
 }
 
 fn split(

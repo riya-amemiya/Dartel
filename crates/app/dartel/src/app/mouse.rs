@@ -178,7 +178,7 @@ impl View {
     }
 
     pub(super) fn reporting(&self) -> Option<Modes> {
-        Some(self.session().term().modes()).filter(|&modes| self.reports(modes))
+        Some(self.session().modes()).filter(|&modes| self.reports(modes))
     }
 
     fn report(&self, modes: Modes, button: u8, released: bool) {

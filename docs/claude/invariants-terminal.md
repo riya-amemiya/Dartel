@@ -42,6 +42,14 @@
   `Grid::count_from`, so a `Stamp` taken before the reset counts the old rows
   as dropped. `Finder` keeps the text of scrollback rows between frames, so a
   row of the scrollback never changes its text.
+- After `Term::resize_view` the first rows of the scrollback, which
+  `Grid::stale` counts, keep the line breaks of an earlier width and can be
+  wider than the grid until `Term::rewrap` runs. Code that reads or numbers
+  rows above the view calls `Term::rewrap` first. `Grid::take_stale` takes the
+  count before a change to the rows, and `Grid::leave_stale` stores it with a
+  new `Stamp` after it, or cuts the scrollback to the history limit when it is
+  0. The rows that are counted end with the last row of a logical line, so a
+  logical line is never rewrapped in part.
 - A row of the scrollback whose cells up to the last one that differs from
   the default cell fill at most half of its width stores only those cells,
   so `Row::cells` of a scrollback row can be shorter than the grid. Read a
@@ -97,7 +105,9 @@
   before the parser reads the next byte, so a command that follows in the same
   read never replaces the output. Do not move the copy to the request thread,
   and do not check the trace in the write path. `Term::reset` carries the
-  `Outbox` over, so `reset` in a traced tab still ends the trace.
+  `Outbox` over, so `reset` in a traced tab still ends the trace. A trace that
+  starts, moves on, or is taken calls `Term::rewrap` first, because it compares
+  a `Stamp` and reads rows above the view.
 - `Term::intern` reaches `StyleTable` at offset 0 of `Term`. A new field of
   `Term` that rustc places first costs an instruction per call there, so
   compare the instruction counts of the parser benchmark in callgrind after
@@ -131,7 +141,7 @@
   `Term::cluster` names the cell that `write_one` wrote last, and a character
   with a width joins only that cell. `execute`, `esc_dispatch`,
   `csi_dispatch`, `osc_dispatch`, `hook`, and `apc_dispatch` of `Perform`
-  clear it, and so do `Term::resize` and the part of
+  clear it, and so do `Term::resize_view` and the part of
   `Term::write_ascii` that wraps, so a cell that another write or a scroll put
   before the cursor never takes a joined character. The single-line path of
   `Term::write_ascii` leaves it as it is, because the cursor stays after the

@@ -21,8 +21,7 @@ fn unsafe_lines(text: &str) -> Option<usize> {
 }
 
 fn typed(session: &Session, text: &str) -> Vec<u8> {
-    let modes = session.term().modes();
-    input::pasted(text, modes)
+    input::pasted(text, session.modes())
 }
 
 impl View {
@@ -143,7 +142,7 @@ impl View {
             return;
         }
         if self.tabs[self.active].exit.is_some() {
-            let modes = self.session().term().modes();
+            let modes = self.session().modes();
             if pressed
                 && input::encode(event, self.modifiers, self.config.option_as_meta, modes, 0)
                     .is_some()

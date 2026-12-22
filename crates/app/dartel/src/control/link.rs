@@ -253,7 +253,8 @@ impl Link {
             .entries(self.ask(Call::Tabs)?)
             .iter()
             .map(|entry| {
-                let term = entry.handle.term();
+                let mut term = entry.handle.term();
+                term.rewrap();
                 Record {
                     id: entry.handle.id(),
                     window: entry.window,
@@ -278,13 +279,18 @@ impl Link {
             Request::List => self.list(),
             Request::Read { id, lines } => {
                 let handle = self.tab(id)?;
-                let text = tail(&handle.term(), lines);
+                let text = {
+                    let mut term = handle.term();
+                    term.rewrap();
+                    tail(&term, lines)
+                };
                 Ok(Reply::Success(lined(&text)))
             }
             Request::Position { id, lines } => {
                 let handle = self.tab(id)?;
                 let (text, position) = {
                     let mut term = handle.term();
+                    term.rewrap();
                     (tail(&term, lines), term.position())
                 };
                 Ok(Reply::Success(placed(position, &text)))
@@ -293,6 +299,7 @@ impl Link {
                 let handle = self.tab(id)?;
                 let (fresh, next) = {
                     let mut term = handle.term();
+                    term.rewrap();
                     (term.since(position), term.position())
                 };
                 let fresh =
@@ -307,7 +314,8 @@ impl Link {
             Request::Output { id } => {
                 let handle = self.tab(id)?;
                 let text = {
-                    let term = handle.term();
+                    let mut term = handle.term();
+                    term.rewrap();
                     term.last_output().map(|span| term.text(span))
                 };
                 text.map(|text| Reply::Success(lined(text.trim_end())))
@@ -315,7 +323,8 @@ impl Link {
             }
             Request::Command { id, number } => {
                 let handle = self.tab(id)?;
-                let term = handle.term();
+                let mut term = handle.term();
+                term.rewrap();
                 term.command_output(number)
                     .map(|text| Reply::Success(lined(text.trim_end())))
                     .ok_or_else(|| {

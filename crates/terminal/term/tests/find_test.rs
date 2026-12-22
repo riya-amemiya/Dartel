@@ -277,6 +277,22 @@ fn finder_reads_the_reflowed_rows_after_a_resize() {
 }
 
 #[test]
+fn finder_reads_the_older_rows_again_after_a_rewrap() {
+    let mut term = fed(2, 10, "foo bar\r\nx\r\ny");
+    term.resize_view(2, 5);
+    let mut finder = finder(&term, "bar");
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 4), (0, 6))]
+    );
+    term.rewrap();
+    assert_eq!(
+        found(&term, &mut finder, usize::MAX),
+        [span((0, 4), (1, 1))]
+    );
+}
+
+#[test]
 fn finder_maps_only_the_matches_of_the_asked_lines() {
     let term = fed(3, 10, "foo\r\nbar\r\nfoo");
     let mut finder = finder(&term, "foo");

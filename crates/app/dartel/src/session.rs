@@ -20,7 +20,7 @@ use dartel_pty::{Exit, Foreground, Leader, Pty, Size, failure, login_shell, prog
 use dartel_remote::client::{self, Choice, Event, Target};
 use dartel_remote::frame::{self, Entry, Frame};
 use dartel_remote::transport::{ALIVE, Reader, Writer};
-use dartel_term::{Seen, Term};
+use dartel_term::{Modes, Seen, Term};
 use dartel_vt::Parser;
 use winit::event_loop::EventLoopProxy;
 
@@ -701,11 +701,25 @@ impl Session {
         }
     }
 
-    pub fn term(&self) -> MutexGuard<'_, Term> {
+    fn waited(&self) -> MutexGuard<'_, Term> {
         self.shared.frame_waiting.store(true, Ordering::Release);
         let term = lock(&self.shared.term);
         self.shared.frame_waiting.store(false, Ordering::Release);
         term
+    }
+
+    pub fn term(&self) -> MutexGuard<'_, Term> {
+        let mut term = self.waited();
+        term.rewrap();
+        term
+    }
+
+    pub fn rewrap(&self) {
+        self.waited().rewrap();
+    }
+
+    pub fn modes(&self) -> Modes {
+        self.waited().modes()
     }
 
     pub fn fed(&self) -> u64 {
@@ -714,15 +728,16 @@ impl Session {
 
     pub fn frame(&self) -> MutexGuard<'_, Term> {
         self.shared.wake_pending.store(false, Ordering::Release);
-        self.term()
+        self.waited()
     }
 
-    pub fn resize(&self, size: Size, cell: [u16; 2]) {
-        {
-            let mut term = self.term();
+    pub fn resize(&self, size: Size, cell: [u16; 2]) -> bool {
+        let stale = {
+            let mut term = self.waited();
             term.set_cell_size(cell[0], cell[1]);
-            term.resize(usize::from(size.lines), usize::from(size.cols));
-        }
+            term.resize_view(usize::from(size.lines), usize::from(size.cols));
+            term.is_stale()
+        };
         match &self.link {
             Link::Local(pty) => {
                 let _ = pty.resize(size);
@@ -731,6 +746,7 @@ impl Session {
                 let _ = out.send(Out::Resize([size.cols, size.lines]));
             }
         }
+        stale
     }
 
     pub fn running(&self, term: &Term) -> bool {
@@ -773,7 +789,8 @@ impl Handle {
             return false;
         }
         {
-            let term = self.term();
+            let mut term = self.term();
+            term.rewrap();
             self.shared
                 .baseline
                 .store(u64::from(term.finished()), Ordering::Release);
