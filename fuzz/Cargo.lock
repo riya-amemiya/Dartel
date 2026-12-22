@@ -34,7 +34,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "dartel-color"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "dartel-fuzz"
@@ -54,25 +54,25 @@ dependencies = [
 
 [[package]]
 name = "dartel-gif"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "dartel-image",
 ]
 
 [[package]]
 name = "dartel-image"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "dartel-jpeg"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "dartel-image",
 ]
 
 [[package]]
 name = "dartel-png"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "dartel-image",
  "hc-internal",
@@ -80,14 +80,14 @@ dependencies = [
 
 [[package]]
 name = "dartel-pty"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "rustix",
 ]
 
 [[package]]
 name = "dartel-remote"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "dartel-pty",
  "dartel-term",
@@ -98,21 +98,21 @@ dependencies = [
 
 [[package]]
 name = "dartel-search"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "hc-internal",
 ]
 
 [[package]]
 name = "dartel-sixel"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "dartel-image",
 ]
 
 [[package]]
 name = "dartel-term"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "dartel-color",
  "dartel-gif",
@@ -129,21 +129,21 @@ dependencies = [
 
 [[package]]
 name = "dartel-vt"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "hc-internal",
 ]
 
 [[package]]
 name = "dartel-webp"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "dartel-image",
 ]
 
 [[package]]
 name = "dartel-width"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "errno"
