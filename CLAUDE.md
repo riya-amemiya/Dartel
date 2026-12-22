@@ -175,7 +175,8 @@ it, so open the one whose work matches the change.
   the monospace family that it reads from fontconfig files that the tests
   write there, and `xml.rs` the tree that its reader builds and the
   documents that it refuses. In the `dartel` crate,
-  `control/link.rs` unit-tests the lines
+  `control/gate.rs` unit-tests what each value of `control.scope` admits, the
+  tabs it shows, and the text of a refusal, `control/link.rs` the lines
   of `list`, the rows that a tab shows and their text, the text of a marked
   and of a kept selection, the lines that `read` prints without a count, the
   line of the position before the text of `read`, the message for an id that
@@ -226,7 +227,8 @@ it, so open the one whose work matches the change.
   `dartel wait --text` finds after a `send`, after an earlier look, and after a
   resize, the hidden input of a password prompt, the key of an input that
   chooses a remote session, the `Alive` that `wait` writes when it is due
-  into a `Vec<u8>` or a writer that fails, the line that `report`
+  into a `Vec<u8>` or a writer that fails, the marks that a `Handle` sets for
+  input and for a tab that the control socket opened, the line that `report`
   starts, the reset of `recover` after a write that panics, and the end of a
   session whose reader panics. `hosting.rs` unit-tests the outcome that the start and the stop
   of the remote host read from a line, a starter, or `serve.sock` in a

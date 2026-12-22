@@ -54,8 +54,16 @@ flowchart TD
 - A wake-up from a background tab draws no terminal content. The UI thread
   takes the title change, the bell, and the progress change from that `Term`
   and the running state from `Session::running`, and redraws only when the tab
-  label, the tab state, or the progress changed. An OSC 52 write of that tab
+  label, the tab state, the progress, or the mark of input through the control
+  socket changed. An OSC 52 write of that tab
   reaches the clipboard through the reader thread, not through this wake-up.
+- `View::typed` holds `Session::typed` of each tab for the `Overlay`, which
+  is true once the control socket typed into the session. `redraw` reads the
+  active tab and `wake` a background tab. `Scene::compose_tabs` draws the mark
+  as a solid quad along the top edge of the tab, two strokes high, in palette
+  color 5, away from the progress line at the bottom edge. Without a tab bar,
+  `Scene::compose_lone_tab` draws it along the top of the window and moves the
+  progress line down by its height.
 - `Tab::title` holds the title of the shell, and `Tab::named` the title that
   `dartel title` set. `Tab::heading` returns `Tab::named` while it is set and
   `Tab::title` otherwise, and the labels and the window title are built from
@@ -125,7 +133,8 @@ flowchart TD
   they put the tab right of the tab that was active. `Place::End` is the
   length of the list, and `Part::New` uses it, so the new tab button puts the
   tab after the last tab. `View::arrange` then rebuilds `View::labels`,
-  `View::states`, and `View::progress` through `View::enumerate`, because
+  `View::states`, `View::progress`, and `View::typed` through
+  `View::enumerate`, because
   every tab right of a new tab moved one place and a label starts with the
   number of its place. `View::adopt` returns the place of the new tab, and
   `Call::Open` and `Call::Connect` reply with the id of the tab there.
@@ -166,8 +175,8 @@ flowchart TD
   neither the selection nor the mouse reports. `View::shift` takes the place
   of the `Part::Tab` or `Part::Close` under the pointer from
   `Scene::part_at`, or the last place over `Part::New` and past the right
-  edge of the window, rotates `View::tabs`, `View::states`, and `View::progress` over
-  the places in between with `carry`, rebuilds the labels of those places,
+  edge of the window, rotates `View::tabs`, `View::states`, `View::progress`,
+  and `View::typed` over the places in between with `carry`, rebuilds the labels of those places,
   because a label starts with the number of its place, and moves the active
   index with the tab. The session of the active tab stays the same, so the
   `Scene` keeps its cached rows. The release of the left button and the loss

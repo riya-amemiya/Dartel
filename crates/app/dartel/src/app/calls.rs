@@ -42,15 +42,22 @@ impl App {
     pub(super) fn steer(&mut self) -> Result<(), String> {
         if !self.config.control {
             self.control = None;
-        } else if self.control.is_none() {
+        } else if let Some(control) = &self.control {
+            control.limit(self.config.control_scope);
+        } else {
             let directory = self
                 .locations
                 .as_ref()
                 .and_then(|locations| locations.state.parent())
                 .ok_or("the control socket could not be opened: the home directory is unknown")?;
             self.control = Some(
-                Control::start(directory, self.common.caller.clone(), self.proxy.clone())
-                    .map_err(|error| format!("the control socket could not be opened: {error}"))?,
+                Control::start(
+                    directory,
+                    self.config.control_scope,
+                    self.common.caller.clone(),
+                    self.proxy.clone(),
+                )
+                .map_err(|error| format!("the control socket could not be opened: {error}"))?,
             );
         }
         *self.common.socket.borrow_mut() = self
@@ -141,10 +148,7 @@ impl App {
                 });
             }
         }
-        Tabs {
-            entries,
-            next: self.common.spawned.get(),
-        }
+        Tabs::new(entries, self.common.spawned.get())
     }
 
     fn find(&self, id: u64) -> Result<(usize, usize), u64> {
@@ -180,9 +184,12 @@ impl App {
         let view = self
             .near(connecting.near)
             .map(|index| &mut self.views[index])?;
-        view.connect(target)
-            .map(|index| view.tabs[index].session.id())
-            .map_err(|error| format!("a tab could not be opened: {error}"))
+        let index = view
+            .connect(target)
+            .map_err(|error| format!("a tab could not be opened: {error}"))?;
+        let handle = view.tabs[index].session.handle();
+        handle.claim();
+        Ok(handle.id())
     }
 
     fn open_tab(&mut self, opening: Opening) -> Result<u64, String> {
@@ -198,11 +205,13 @@ impl App {
         let index = view
             .open(directory, place)
             .map_err(|error| format!("a tab could not be opened: {error}"))?;
-        let session = &view.tabs[index].session;
+        let handle = view.tabs[index].session.handle();
+        handle.claim();
         if !opening.input.is_empty() {
-            session.handle().send(opening.input);
+            handle.send(opening.input);
+            view.wake(index);
         }
-        Ok(session.id())
+        Ok(handle.id())
     }
 }
 

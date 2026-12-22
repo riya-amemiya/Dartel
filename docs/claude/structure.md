@@ -126,7 +126,7 @@ Dartel/
 │   │   │       │   ├── popup.rs  # Context menu of Linux, its place in the window, the box and the row under a pixel
 │   │   │       │   ├── rows.rs   # Scene::compose_rows and Scene::compose_row
 │   │   │       │   ├── slots.rs  # Copy of the instance buffer, slots of the rows, the ranges a frame writes, selection ink
-│   │   │       │   ├── tabs.rs   # Tab bar, its close and new tab buttons, the part under a pixel, progress lines
+│   │   │       │   ├── tabs.rs   # Tab bar, its close and new tab buttons, the part under a pixel, progress lines, the mark of input through the control socket
 │   │   │       │   └── text.rs   # Labels, banner and the wrapping of a notice, sticky line, command palette
 │   │   │       └── shader.wgsl   # Vertex and fragment shader
 │   │   └── dartel/               # dartel, the binary crate
@@ -163,6 +163,7 @@ Dartel/
 │   │           ├── clipboard.rs  # Clipboard and the primary selection of Linux through the platform commands with their time limit, the thread that runs copies, pastes, and OSC 52 writes and queries in order
 │   │           ├── control/      # Control socket
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
+│   │           │   ├── gate.rs   # Check of every request against control.scope, the tabs that a scope shows
 │   │           │   ├── link.rs   # Listener and request threads, the lines of list, the visible rows, the selected text, the keys and the paste of send
 │   │           │   └── wait.rs   # Link::wait, the end of a command, a text, a pause of the output, a password prompt, and the timeout
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log, the path of that file
@@ -177,7 +178,7 @@ Dartel/
 │   │           ├── opener.rs     # Links and paths through the platform opener, local paths of file URLs
 │   │           ├── reload.rs     # Reload socket and its listener thread, the connections after a load or a settings change
 │   │           ├── secure.rs     # Secure Input of macOS through Carbon, held while Dartel is active, macOS only
-│   │           ├── session.rs    # Reader and writer threads around the PTY or the connection of a remote session, the choice of a remote session, the Alive of a remote session, handles for the control socket, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read, the end of a session whose reader thread panics
+│   │           ├── session.rs    # Reader and writer threads around the PTY or the connection of a remote session, the choice of a remote session, the Alive of a remote session, handles for the control socket, the marks of a session that the socket opened or typed into, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read, the end of a session whose reader thread panics
 │   │           ├── settings/     # Settings window
 │   │           │   ├── mod.rs    # Window, events, redraw
 │   │           │   ├── sections.rs # Controls of each section, the error and warnings at the bottom

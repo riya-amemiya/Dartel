@@ -5,7 +5,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use dartel_control::{Connecting, Opening, Reply, Request, Until};
+use dartel_control::{Connecting, Opening, Reach, Reply, Request, Until};
 
 fn opening(directory: Option<&str>, near: Option<u64>, input: &[u8]) -> Request {
     Request::Open(Opening {
@@ -135,6 +135,64 @@ fn every_request_decodes_to_itself() {
         connecting("::1", Some(7422), Some(3)),
     ] {
         assert_eq!(Request::decode(&request.encode()), Some(request));
+    }
+}
+
+#[test]
+fn request_without_a_tab_that_reads_reaches_the_list_of_tabs() {
+    for request in [Request::List, Request::Selection { id: None }] {
+        assert_eq!(request.reach(), Reach::Tabs);
+    }
+}
+
+#[test]
+fn request_that_returns_text_or_waits_reads_its_tab() {
+    for request in [
+        Request::Read { id: 5, lines: None },
+        Request::Output { id: 5 },
+        Request::Screen { id: 5 },
+        Request::Visible { id: 5 },
+        Request::Selection { id: Some(5) },
+        Request::Position { id: 5, lines: None },
+        Request::Since { id: 5, position: 0 },
+        Request::Wait {
+            id: 5,
+            timeout: None,
+            until: Until::default(),
+        },
+    ] {
+        assert_eq!(request.reach(), Reach::Read(5));
+    }
+}
+
+#[test]
+fn request_that_types_or_acts_on_a_tab_changes_it() {
+    for request in [
+        Request::Send {
+            id: 5,
+            text: b"ls\r".to_vec(),
+        },
+        keys(&["ctrl+c"]),
+        paste("ls", true),
+        Request::Focus { id: 5 },
+        Request::Close { id: 5 },
+        Request::Title {
+            id: 5,
+            text: String::new(),
+        },
+    ] {
+        assert_eq!(request.reach(), Reach::Change(5));
+    }
+}
+
+#[test]
+fn open_and_connect_reach_a_new_tab() {
+    for request in [
+        opening(None, Some(5), b"ls\r"),
+        background(None, Some(5), b""),
+        connecting("box", None, Some(5)),
+    ] {
+        assert_eq!(request.reach(), Reach::Open);
     }
 }
 

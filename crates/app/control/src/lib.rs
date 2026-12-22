@@ -89,6 +89,38 @@ pub enum Request {
     Connect(Connecting),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    Tabs,
+    Read(u64),
+    Change(u64),
+    Open,
+}
+
+impl Request {
+    #[must_use]
+    pub fn reach(&self) -> Reach {
+        match *self {
+            Request::List | Request::Selection { id: None } => Reach::Tabs,
+            Request::Read { id, .. }
+            | Request::Output { id }
+            | Request::Screen { id }
+            | Request::Visible { id }
+            | Request::Selection { id: Some(id) }
+            | Request::Position { id, .. }
+            | Request::Since { id, .. }
+            | Request::Wait { id, .. } => Reach::Read(id),
+            Request::Send { id, .. }
+            | Request::Keys { id, .. }
+            | Request::Paste { id, .. }
+            | Request::Focus { id }
+            | Request::Close { id }
+            | Request::Title { id, .. } => Reach::Change(id),
+            Request::Open(_) | Request::Connect(_) => Reach::Open,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
     Success(Vec<u8>),
