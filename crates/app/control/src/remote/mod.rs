@@ -28,6 +28,7 @@ struct Command {
 struct Options<'a> {
     socket: Option<&'a OsStr>,
     lines: Option<&'a OsStr>,
+    since: Option<&'a OsStr>,
     cwd: Option<&'a OsStr>,
     timeout: Option<&'a OsStr>,
     flags: Vec<&'a str>,
@@ -66,6 +67,12 @@ pub fn run(arguments: &[OsString]) -> ExitCode {
     });
     match reply {
         Ok(Reply::Success(payload)) => print(&payload, ExitCode::SUCCESS),
+        Ok(Reply::Lost(payload)) => {
+            eprintln!(
+                "dartel: warning: lines written after that position left the scrollback before this read"
+            );
+            print(&payload, ExitCode::SUCCESS)
+        }
         Ok(Reply::Timeout(payload)) => print(&payload, ExitCode::from(2)),
         Ok(Reply::Failure(message)) | Err(message) => {
             eprintln!("dartel: {message}");
