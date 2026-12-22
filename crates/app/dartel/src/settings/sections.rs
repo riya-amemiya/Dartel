@@ -4,7 +4,7 @@ use dartel_config::toml::Error;
 use dartel_config::{
     ARGUMENTS, Action, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FEATURES,
     FONT_SIZE, FontFeature, HOSTS, Hold, Host, LINES, Language, Ligatures, PADDING, PORT, Parsed,
-    SCROLLBACK, SHADES, Warning,
+    SCROLLBACK, SHADES, Scope, Warning,
 };
 use dartel_render::Feature;
 use dartel_term::Rgb;
@@ -166,6 +166,14 @@ impl Model {
             });
             ui.row(words.control, |ui| {
                 ui.checkbox(&mut self.draft.control, words.enabled)
+            });
+            ui.row(words.control_scope, |ui| {
+                choose(
+                    ui,
+                    &mut self.draft.control_scope,
+                    &Scope::ALL,
+                    &words.control_scopes,
+                );
             });
             ui.row("", |ui| ui.note(words.control_note));
             ui.row(words.clipboard_read, |ui| {
