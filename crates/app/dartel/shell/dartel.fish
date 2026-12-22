@@ -31,6 +31,11 @@ function __dartel_count
     test (count $words) -eq $argv[1]
 end
 
+function __dartel_mux
+    set -l words (commandline -opc)
+    set -q words[3]; and test "$words[2]" = mux; and contains -- $words[3] $argv
+end
+
 function __dartel_needs_id
     set -l words (commandline -opc)
     set -q words[2]; and contains -- $words[2] read send wait focus close title; or return 1
@@ -93,6 +98,17 @@ complete -c dartel -n '__dartel_command mux; and __dartel_count 2' -a new -d 'St
 complete -c dartel -n '__dartel_command mux; and __dartel_count 2' -a attach -d 'Show a running session'
 complete -c dartel -n '__dartel_command mux; and __dartel_count 2' -a list -d 'Print every session'
 complete -c dartel -n '__dartel_command mux; and __dartel_count 2' -a kill -d 'End a session'
+complete -c dartel -n '__dartel_command mux; and __dartel_count 2' -a open -d 'Start a session that no terminal shows'
+complete -c dartel -n '__dartel_command mux; and __dartel_count 2' -a read -d 'Print the text of a session'
+complete -c dartel -n '__dartel_command mux; and __dartel_count 2' -a send -d 'Type text into a session'
+complete -c dartel -n '__dartel_command mux; and __dartel_count 2' -a wait -d 'Wait until the command in a session ends'
+complete -c dartel -n '__dartel_mux open' -l name -x -d 'Name the session NAME'
+complete -c dartel -n '__dartel_mux open' -l cwd -x -a '(__fish_complete_directories)' -d 'Start the shell in DIR'
+complete -c dartel -n '__dartel_mux open' -xa '(__fish_complete_subcommand --fcs-skip=3 -- --name --cwd)'
+complete -c dartel -n '__dartel_mux read' -l lines -x -d 'Print the last N rows'
+complete -c dartel -n '__dartel_mux read' -l output -d 'Print the output of the last command'
+complete -c dartel -n '__dartel_mux send' -l enter -d 'Add a carriage return after the text'
+complete -c dartel -n '__dartel_mux wait' -l timeout -x -d 'Stop waiting after SECONDS'
 complete -c dartel -n '__dartel_command serve; and __dartel_count 2' -a stop -d 'Stop the running host'
 complete -c dartel -n '__dartel_command serve; and __dartel_count 2' -a allow -d 'Let in the public key of a guest'
 complete -c dartel -n '__dartel_command serve; and __dartel_count 2' -a install -d 'Start the host at every login'

@@ -14,6 +14,11 @@ const INPUT: u8 = 5;
 const RESIZE: u8 = 6;
 const OUTPUT: u8 = 7;
 const END: u8 = 8;
+const OPEN: u8 = 9;
+const READ: u8 = 10;
+const SEND: u8 = 11;
+const WAIT: u8 = 12;
+const EXPIRED: u8 = 13;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ending {
@@ -29,6 +34,13 @@ const ENDINGS: [Ending; 4] = [
     Ending::Refused,
     Ending::Answered,
 ];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Take {
+    Screen,
+    Lines(u32),
+    Output,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Message {
@@ -57,6 +69,26 @@ pub enum Message {
         ending: Ending,
         text: String,
     },
+    Open {
+        cols: u16,
+        rows: u16,
+        name: String,
+        directory: PathBuf,
+        input: Vec<u8>,
+    },
+    Read {
+        name: String,
+        take: Take,
+    },
+    Send {
+        name: String,
+        bytes: Vec<u8>,
+    },
+    Wait {
+        name: String,
+        timeout: Option<u64>,
+    },
+    Expired,
 }
 
 impl Ending {
@@ -77,6 +109,11 @@ fn invalid(reason: &str) -> io::Error {
 fn size(out: &mut Vec<u8>, cols: u16, rows: u16) {
     out.extend_from_slice(&cols.to_be_bytes());
     out.extend_from_slice(&rows.to_be_bytes());
+}
+
+fn part(out: &mut Vec<u8>, bytes: &[u8]) {
+    out.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
+    out.extend_from_slice(bytes);
 }
 
 #[must_use]
@@ -123,6 +160,42 @@ pub fn encode(message: &Message) -> Vec<u8> {
             out.extend_from_slice(text.as_bytes());
             END
         }
+        Message::Open {
+            cols,
+            rows,
+            name,
+            directory,
+            input,
+        } => {
+            size(&mut out, *cols, *rows);
+            part(&mut out, name.as_bytes());
+            part(&mut out, directory.as_os_str().as_bytes());
+            out.extend_from_slice(input);
+            OPEN
+        }
+        Message::Read { name, take } => {
+            let (code, lines) = match take {
+                Take::Screen => (0, 0),
+                Take::Lines(lines) => (1, *lines),
+                Take::Output => (2, 0),
+            };
+            out.push(code);
+            out.extend_from_slice(&lines.to_be_bytes());
+            out.extend_from_slice(name.as_bytes());
+            READ
+        }
+        Message::Send { name, bytes } => {
+            part(&mut out, name.as_bytes());
+            out.extend_from_slice(bytes);
+            SEND
+        }
+        Message::Wait { name, timeout } => {
+            out.push(u8::from(timeout.is_some()));
+            out.extend_from_slice(&timeout.unwrap_or_default().to_be_bytes());
+            out.extend_from_slice(name.as_bytes());
+            WAIT
+        }
+        Message::Expired => EXPIRED,
     };
     let length = (out.len() - HEADER) as u32;
     out[0] = kind;
@@ -157,6 +230,14 @@ fn sized(payload: &[u8]) -> io::Result<(u16, u16, &[u8])> {
         )),
         _ => Err(invalid("a message is shorter than its size")),
     }
+}
+
+fn parted(payload: &[u8]) -> io::Result<(&[u8], &[u8])> {
+    let (length, rest) = payload
+        .split_first_chunk::<4>()
+        .ok_or_else(|| invalid("a message is shorter than the length of its part"))?;
+    rest.split_at_checked(u32::from_be_bytes(*length) as usize)
+        .ok_or_else(|| invalid("a part is longer than its message"))
 }
 
 fn text(bytes: Vec<u8>) -> io::Result<String> {
@@ -210,6 +291,49 @@ fn decode(kind: u8, payload: Vec<u8>) -> io::Result<Message> {
                 text: text(rest.to_vec())?,
             }
         }
+        OPEN => {
+            let (cols, rows, rest) = sized(&payload)?;
+            let (name, rest) = parted(rest)?;
+            let (directory, input) = parted(rest)?;
+            Message::Open {
+                cols,
+                rows,
+                name: text(name.to_vec())?,
+                directory: PathBuf::from(OsString::from_vec(directory.to_vec())),
+                input: input.to_vec(),
+            }
+        }
+        READ => {
+            let (&[code, ref lines @ ..], name) = payload
+                .split_first_chunk::<5>()
+                .ok_or_else(|| invalid("a read names no text"))?;
+            Message::Read {
+                name: text(name.to_vec())?,
+                take: match code {
+                    0 => Take::Screen,
+                    1 => Take::Lines(u32::from_be_bytes(*lines)),
+                    2 => Take::Output,
+                    _ => return Err(invalid("a read asks for an unknown text")),
+                },
+            }
+        }
+        SEND => {
+            let (name, bytes) = parted(&payload)?;
+            Message::Send {
+                name: text(name.to_vec())?,
+                bytes: bytes.to_vec(),
+            }
+        }
+        WAIT => {
+            let (&[limited, ref timeout @ ..], name) = payload
+                .split_first_chunk::<9>()
+                .ok_or_else(|| invalid("a wait has no timeout"))?;
+            Message::Wait {
+                name: text(name.to_vec())?,
+                timeout: (limited != 0).then_some(u64::from_be_bytes(*timeout)),
+            }
+        }
+        EXPIRED => Message::Expired,
         _ => return Err(invalid("a message is of no known kind")),
     })
 }

@@ -54,13 +54,22 @@ __dartel_needs_id() {
 __dartel_complete() {
   local current=${COMP_WORDS[COMP_CWORD]} words=
   case ${COMP_WORDS[COMP_CWORD-1]} in
-    --socket|--cwd|--lines|--timeout|--speed|--idle) return ;;
+    --socket|--cwd|--lines|--timeout|--speed|--idle|--name) return ;;
   esac
   if (( COMP_CWORD == 1 )); then
     words='config shell icat show-key record replay clipboard grep mux find key serve list read send open wait focus close title connect --help --version'
   elif [[ $current == -* ]]; then
     case ${COMP_WORDS[1]} in
-      config|shell|icat|clipboard|mux|key|find) words='--help' ;;
+      config|shell|icat|clipboard|key|find) words='--help' ;;
+      mux)
+        case ${COMP_WORDS[2]} in
+          open) words='--name --cwd --help' ;;
+          read) words='--lines --output --help' ;;
+          send) words='--enter --help' ;;
+          wait) words='--timeout --help' ;;
+          *) words='--help' ;;
+        esac
+        ;;
       serve) (( COMP_CWORD == 2 )) && words='--foreground --help' || words='--help' ;;
       show-key) words='--kitty --help' ;;
       record) (( COMP_CWORD == 2 )) && words='--help' ;;
@@ -77,7 +86,7 @@ __dartel_complete() {
       config) (( COMP_CWORD == 2 )) && words='save load' ;;
       shell) (( COMP_CWORD == 2 )) && words='zsh bash fish' ;;
       clipboard) (( COMP_CWORD == 2 )) && words='copy paste' ;;
-      mux) (( COMP_CWORD == 2 )) && words='new attach list kill' ;;
+      mux) (( COMP_CWORD == 2 )) && words='new attach list kill open read send wait' ;;
       serve) (( COMP_CWORD == 2 )) && words='stop allow install' ;;
       record)
         if (( COMP_CWORD == 3 )); then

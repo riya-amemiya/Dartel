@@ -1,12 +1,13 @@
 use std::env;
 use std::error::Error;
+use std::ffi::OsString;
 use std::io;
 use std::process::{Command, ExitCode};
 
-use dartel_mux::{HELP, Place, SCROLLBACK, VARIABLE, alone, directory, parse, run};
+use dartel_mux::{HELP, Outcome, Place, SCROLLBACK, VARIABLE, alone, directory, help, parse, run};
 use dartel_tty::Tty;
 
-fn multiplex(words: &[&str]) -> Result<(), Box<dyn Error>> {
+fn multiplex(words: &[OsString]) -> Result<Outcome, Box<dyn Error>> {
     let executable = env::current_exe()?;
     let place = Place {
         directory: directory(env::var_os("HOME"), env::var_os("XDG_STATE_HOME"))
@@ -25,13 +26,9 @@ fn multiplex(words: &[&str]) -> Result<(), Box<dyn Error>> {
 }
 
 fn main() -> ExitCode {
-    let arguments: Vec<String> = env::args_os()
-        .skip(1)
-        .map(|argument| argument.to_string_lossy().into_owned())
-        .collect();
-    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    if words.contains(&"--help") {
-        print!("{}", alone(HELP));
+    let words: Vec<OsString> = env::args_os().skip(1).collect();
+    if let Some(text) = help(&words) {
+        print!("{}", alone(text));
         return ExitCode::SUCCESS;
     }
     if let Err(dartel_mux::Error::Usage) = parse(&words) {
@@ -39,7 +36,8 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     match multiplex(&words) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(Outcome::Done) => ExitCode::SUCCESS,
+        Ok(Outcome::Expired) => ExitCode::from(2),
         Err(error) => {
             eprintln!("dartel-mux: {}", alone(&error.to_string()));
             ExitCode::FAILURE

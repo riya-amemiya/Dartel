@@ -45,7 +45,7 @@ __dartel_tabs() {
 __dartel_complete() {
   local curcontext=$curcontext state state_descr line
   local -A opt_args
-  local -a commands help socket
+  local -a commands help socket mux
   commands=(
     'config:Save the settings to a TOML file, or load one'
     'shell:Print the shell integration script'
@@ -71,6 +71,7 @@ __dartel_complete() {
   )
   help=('--help[Print the help]')
   socket=($help '--socket[Talk to the control socket at PATH]:socket:_files')
+  mux=($help '1:action:(new attach list kill open read send wait)')
   _arguments -C $help '--version[Print the version]' '1: :->command' '*:: :->argument' && return
   case $state in
     command) _describe -t commands 'dartel command' commands ;;
@@ -86,7 +87,24 @@ __dartel_complete() {
             '--idle[Cut every pause to at most SECONDS]:seconds: ' '1:recording:_files'
           ;;
         clipboard) _arguments $help '1:action:(copy paste)' ;;
-        mux) _arguments $help '1:action:(new attach list kill)' '2:session: ' ;;
+        mux)
+          case $words[2] in
+            open)
+              _arguments -S $mux '--name[Name the session NAME]:name: ' \
+                '--cwd[Start the shell in DIR]:directory:_directories' '*:::command:_normal'
+              ;;
+            read)
+              _arguments $mux '(--output)--lines[Print the last N rows]:N: ' \
+                '(--lines)--output[Print the output of the last command]' '2:session: '
+              ;;
+            send)
+              _arguments -S $mux '--enter[Add a carriage return after the text]' \
+                '2:session: ' '*:text: '
+              ;;
+            wait) _arguments $mux '--timeout[Stop waiting after SECONDS]:seconds: ' '2:session: ' ;;
+            *) _arguments $mux '2:session: ' ;;
+          esac
+          ;;
         key) _arguments $help ;;
         serve)
           _arguments $help '(1)--foreground[Run the host in this process]' \

@@ -132,7 +132,8 @@ it, so open the one whose work matches the change.
   `/bin/sh` in a pseudo terminal of `dartel-pty` and drives `relay` with it,
   and `record_test.rs` drives `dartel_record::record` from the master side of
   a pseudo terminal that it opens with `rustix`. `pty_test.rs` reads the
-  window size of such a pseudo terminal through `Size::of`.
+  window size of such a pseudo terminal through `Size::of`, and drives
+  `Pty::noncanonical` with `stty` in `/bin/sh`.
 - `lib.rs` of `dartel-clipboard` unit-tests `Scan`, the private scanner of
   the OSC 52 answer, on what it keeps of bytes that start no answer.
   `clipboard_test.rs` feeds answers to `receive` through a reader, and opens
@@ -221,11 +222,13 @@ it, so open the one whose work matches the change.
 - `server_test.rs` of `dartel-mux` runs `Server::run` on a thread with a
   socket in a scratch directory under the temporary directory and `/bin/sh`
   as the shell, connects to it as a terminal would, and reads the `Output`
-  messages into a `Term` to check the screen. `mux_test.rs` drives
+  messages into a `Term` to check the screen, or sends `Open`, `Read`,
+  `Send`, and `Wait` as the commands without a terminal do. `mux_test.rs` drives
   `dartel_mux::run` with a `Tty` on the slave side of a pseudo terminal that
   it opens with `rustix`, types from the master side, and passes a start
   command and an opener of the terminal that the test chooses, so no test
-  starts `dartel mux server` or calls `setsid`. It also checks the directory
+  starts `dartel mux server` or calls `setsid`. It gives `open`, `read`,
+  `send`, and `wait` an opener that fails, and also checks the directory
   that `directory` resolves from a home directory and a state home, and the
   help that `alone` rewrites for the `dartel-mux` command. `screen_test.rs` feeds what
   the painter writes into a `Term` and compares the cells. `keys_test.rs`

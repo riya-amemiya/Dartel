@@ -14,15 +14,16 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryS
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use dartel_pty::Exit;
 use dartel_term::{Color, Modes, Style};
 
 use crate::VARIABLE;
 use crate::keys::{Command, Keys, Scroll};
 use crate::layout::{Direction, Layout, Limits, Rect, Side};
 use crate::mouse::{Act, Mouse};
-use crate::pane::Pane;
+use crate::pane::{Pane, Watch};
 use crate::screen::{Cursor, Frame, Glyph, Outer, Painter};
-use crate::wire::{self, Ending, LIMIT, Message};
+use crate::wire::{self, Ending, LIMIT, Message, Take};
 
 pub const HELLO: Duration = Duration::from_secs(10);
 
@@ -30,6 +31,7 @@ const FRAME: Duration = Duration::from_millis(8);
 const BATCH: usize = 256;
 const SENDS: usize = 16;
 const RETRY: Duration = Duration::from_millis(100);
+const POLL: Duration = Duration::from_millis(100);
 const TITLE: usize = 24;
 const VERTICAL: char = '\u{2502}';
 const HORIZONTAL: char = '\u{2500}';
@@ -47,7 +49,7 @@ pub(crate) enum Event {
     Resize(u64, u16, u16),
     Gone(u64),
     Output(u32, Vec<u8>),
-    Exited(u32),
+    Exited(u32, Option<Exit>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -98,6 +100,14 @@ struct Client {
     alerts: Vec<u8>,
 }
 
+struct Waiter {
+    client: u64,
+    stream: UnixStream,
+    pane: u32,
+    watch: Watch,
+    deadline: Option<Instant>,
+}
+
 struct State {
     settings: Settings,
     socket: PathBuf,
@@ -106,6 +116,7 @@ struct State {
     sessions: Vec<Session>,
     panes: HashMap<u32, Pane>,
     clients: HashMap<u64, Client>,
+    waiters: Vec<Waiter>,
     next: u32,
     clock: u64,
     writers: Vec<JoinHandle<()>>,
@@ -132,6 +143,25 @@ fn encode(bytes: &[u8]) -> Vec<u8> {
         .chunks(LIMIT as usize)
         .flat_map(|chunk| wire::encode(&Message::Output(chunk.to_vec())))
         .collect()
+}
+
+fn missing(name: &str) -> String {
+    format!("no session is named {name}")
+}
+
+fn lined(text: String) -> String {
+    if text.is_empty() { text } else { text + "\n" }
+}
+
+fn code_line(code: Option<i32>) -> String {
+    lined(code.map_or_default(|code| code.to_string()))
+}
+
+fn exit_code(exit: Exit) -> i32 {
+    match exit {
+        Exit::Code(code) => code,
+        Exit::Signal(signal) => 128 + signal,
+    }
 }
 
 fn clipboard(text: &str) -> Vec<u8> {
@@ -382,6 +412,7 @@ impl Server {
             sessions: Vec::new(),
             panes: HashMap::new(),
             clients: HashMap::new(),
+            waiters: Vec::new(),
             next: 0,
             clock: 0,
             writers: Vec::new(),
@@ -400,14 +431,21 @@ impl State {
     fn serve(&mut self, inbox: &Receiver<Event>) {
         let started = Instant::now();
         let mut drawn = Instant::now();
+        let mut checked = Instant::now();
         loop {
-            let wait = if self.clients.values().any(|client| client.dirty) {
-                Some(FRAME.saturating_sub(drawn.elapsed()))
-            } else if self.sessions.is_empty() {
-                Some(HELLO.saturating_sub(started.elapsed()))
-            } else {
-                None
-            };
+            let wait = [
+                self.clients
+                    .values()
+                    .any(|client| client.dirty)
+                    .then(|| FRAME.saturating_sub(drawn.elapsed())),
+                self.sessions
+                    .is_empty()
+                    .then(|| HELLO.saturating_sub(started.elapsed())),
+                (!self.waiters.is_empty()).then(|| POLL.saturating_sub(checked.elapsed())),
+            ]
+            .into_iter()
+            .flatten()
+            .min();
             let first = match wait.map_or_else(
                 || inbox.recv().map_err(|_| RecvTimeoutError::Disconnected),
                 |wait| inbox.recv_timeout(wait),
@@ -421,6 +459,10 @@ impl State {
             }
             if self.sessions.is_empty() && (self.ever || started.elapsed() >= HELLO) {
                 return;
+            }
+            if !self.waiters.is_empty() && checked.elapsed() >= POLL {
+                self.check();
+                checked = Instant::now();
             }
             if drawn.elapsed() >= FRAME && self.clients.values().any(|client| client.dirty) {
                 self.draw();
@@ -446,7 +488,7 @@ impl State {
             Event::Resize(client, cols, rows) => self.resize(client, cols, rows),
             Event::Gone(client) => self.gone(client),
             Event::Output(pane, bytes) => self.output(pane, &bytes),
-            Event::Exited(pane) => self.exited(pane),
+            Event::Exited(pane, exit) => self.exited(pane, exit),
         }
     }
 
@@ -532,15 +574,19 @@ impl State {
         }
     }
 
-    fn reply(&mut self, stream: UnixStream, ending: Ending, text: String) {
+    fn respond(&mut self, mut stream: UnixStream, bytes: Vec<u8>) {
         let writer = thread::Builder::new()
             .name("dartel-mux-reply".into())
             .spawn(move || {
                 let _ = stream.set_write_timeout(Some(HELLO));
-                let _ = wire::write(&stream, &Message::End { ending, text });
+                let _ = stream.write_all(&bytes);
                 let _ = stream.shutdown(Shutdown::Both);
             });
         self.keep(writer);
+    }
+
+    fn reply(&mut self, stream: UnixStream, ending: Ending, text: String) {
+        self.respond(stream, wire::encode(&Message::End { ending, text }));
     }
 
     fn end(&mut self, id: u64, ending: Ending, text: String) {
@@ -578,6 +624,89 @@ impl State {
     fn gone(&mut self, id: u64) {
         self.release(id);
         self.clients.remove(&id);
+        self.waiters.retain(|waiter| waiter.client != id);
+    }
+
+    fn begin(
+        &mut self,
+        name: String,
+        directory: PathBuf,
+        cols: u16,
+        rows: u16,
+    ) -> Result<usize, String> {
+        let name = if name.is_empty() {
+            self.free_name()
+        } else {
+            name
+        };
+        if self.index(&name).is_some() {
+            return Err(format!("a session is already named {name}"));
+        }
+        let pane = self
+            .spawn(Some(directory), cols, rows.saturating_sub(1))
+            .map_err(|error| format!("the shell cannot start: {error}"))?;
+        let used = self.tick();
+        self.sessions.push(Session {
+            name,
+            windows: vec![Window {
+                layout: Layout::Pane(pane),
+                active: pane,
+            }],
+            active: 0,
+            client: None,
+            cols,
+            rows,
+            used,
+            notice: None,
+            moved: false,
+        });
+        self.ever = true;
+        Ok(self.sessions.len() - 1)
+    }
+
+    fn reach(&mut self, name: &str) -> Result<(u32, &mut Pane), String> {
+        self.index(name)
+            .map(|index| &self.sessions[index])
+            .and_then(|session| session.windows.get(session.active))
+            .map(|window| window.active)
+            .and_then(|id| Some((id, self.panes.get_mut(&id)?)))
+            .ok_or_else(|| missing(name))
+    }
+
+    fn text(&mut self, name: &str, take: Take) -> Result<String, String> {
+        self.reach(name)?
+            .1
+            .text(take)
+            .map(lined)
+            .ok_or_else(|| format!("session {name} has no command output"))
+    }
+
+    fn check(&mut self) {
+        let now = Instant::now();
+        for mut waiter in mem::take(&mut self.waiters) {
+            let Some(pane) = self.panes.get_mut(&waiter.pane) else {
+                self.reply(waiter.stream, Ending::Answered, String::new());
+                continue;
+            };
+            if pane.rests(&mut waiter.watch, now) {
+                let text = code_line(pane.term().last_status());
+                self.reply(waiter.stream, Ending::Answered, text);
+            } else if waiter.deadline.is_some_and(|deadline| deadline <= now) {
+                self.respond(waiter.stream, wire::encode(&Message::Expired));
+            } else {
+                self.waiters.push(waiter);
+            }
+        }
+    }
+
+    fn dismiss(&mut self, panes: &[u32], ending: Ending, text: &str) {
+        let dismissed: Vec<Waiter> = self
+            .waiters
+            .extract_if(.., |waiter| panes.contains(&waiter.pane))
+            .collect();
+        for waiter in dismissed {
+            self.reply(waiter.stream, ending, text.to_owned());
+        }
     }
 
     fn hello(&mut self, id: u64, stream: UnixStream, message: Message) {
@@ -587,46 +716,10 @@ impl State {
                 rows,
                 name,
                 directory,
-            } => {
-                let name = if name.is_empty() {
-                    self.free_name()
-                } else {
-                    name
-                };
-                if self.index(&name).is_some() {
-                    return self.reply(
-                        stream,
-                        Ending::Refused,
-                        format!("a session is already named {name}"),
-                    );
-                }
-                match self.spawn(Some(directory), cols, rows.saturating_sub(1)) {
-                    Ok(pane) => {
-                        let used = self.tick();
-                        self.sessions.push(Session {
-                            name,
-                            windows: vec![Window {
-                                layout: Layout::Pane(pane),
-                                active: pane,
-                            }],
-                            active: 0,
-                            client: None,
-                            cols,
-                            rows,
-                            used,
-                            notice: None,
-                            moved: false,
-                        });
-                        self.ever = true;
-                        self.attach(id, stream, self.sessions.len() - 1, cols, rows);
-                    }
-                    Err(error) => self.reply(
-                        stream,
-                        Ending::Refused,
-                        format!("the shell cannot start: {error}"),
-                    ),
-                }
-            }
+            } => match self.begin(name, directory, cols, rows) {
+                Ok(index) => self.attach(id, stream, index, cols, rows),
+                Err(reason) => self.reply(stream, Ending::Refused, reason),
+            },
             Message::Attach { cols, rows, name } => {
                 let index = if name.is_empty() {
                     self.sessions
@@ -642,11 +735,7 @@ impl State {
                     None if name.is_empty() => {
                         self.reply(stream, Ending::Refused, "no session runs".to_owned());
                     }
-                    None => self.reply(
-                        stream,
-                        Ending::Refused,
-                        format!("no session is named {name}"),
-                    ),
+                    None => self.reply(stream, Ending::Refused, missing(&name)),
                 }
             }
             Message::List => {
@@ -676,12 +765,62 @@ impl State {
                     self.kill(index);
                     self.reply(stream, Ending::Answered, String::new());
                 }
-                None => self.reply(
-                    stream,
-                    Ending::Refused,
-                    format!("no session is named {name}"),
-                ),
+                None => self.reply(stream, Ending::Refused, missing(&name)),
             },
+            Message::Open {
+                cols,
+                rows,
+                name,
+                directory,
+                input,
+            } => match self.begin(name, directory, cols, rows) {
+                Ok(index) => {
+                    let name = self.sessions[index].name.clone();
+                    if let Ok((_, pane)) = self.reach(&name)
+                        && !input.is_empty()
+                    {
+                        pane.enter(input);
+                    }
+                    self.reply(stream, Ending::Answered, name);
+                }
+                Err(reason) => self.reply(stream, Ending::Refused, reason),
+            },
+            Message::Read { name, take } => match self.text(&name, take) {
+                Ok(text) => {
+                    let mut bytes = encode(text.as_bytes());
+                    bytes.extend(wire::encode(&Message::End {
+                        ending: Ending::Answered,
+                        text: String::new(),
+                    }));
+                    self.respond(stream, bytes);
+                }
+                Err(reason) => self.reply(stream, Ending::Refused, reason),
+            },
+            Message::Send { name, bytes } => {
+                let sent = self.reach(&name).map(|(_, pane)| pane.enter(bytes));
+                match sent {
+                    Ok(()) => self.reply(stream, Ending::Answered, String::new()),
+                    Err(reason) => self.reply(stream, Ending::Refused, reason),
+                }
+            }
+            Message::Wait { name, timeout } => {
+                let found = self.reach(&name).map(|(id, pane)| (id, pane.watch()));
+                match found {
+                    Ok((pane, watch)) => {
+                        self.waiters.push(Waiter {
+                            client: id,
+                            stream,
+                            pane,
+                            watch,
+                            deadline: timeout.and_then(|timeout| {
+                                Instant::now().checked_add(Duration::from_millis(timeout))
+                            }),
+                        });
+                        self.check();
+                    }
+                    Err(reason) => self.reply(stream, Ending::Refused, reason),
+                }
+            }
             _ => {
                 let _ = stream.shutdown(Shutdown::Both);
             }
@@ -690,21 +829,18 @@ impl State {
 
     fn kill(&mut self, index: usize) {
         let session = self.sessions.remove(index);
-        for pane in session
+        let text = format!("session {} was killed", session.name);
+        let panes: Vec<u32> = session
             .windows
             .iter()
             .flat_map(|window| window.layout.panes())
-        {
-            if let Some(pane) = self.panes.get(&pane) {
-                pane.hangup();
-            }
+            .collect();
+        for pane in panes.iter().filter_map(|pane| self.panes.get(pane)) {
+            pane.hangup();
         }
+        self.dismiss(&panes, Ending::Refused, &text);
         if let Some(client) = session.client {
-            self.end(
-                client,
-                Ending::Exited,
-                format!("session {} was killed", session.name),
-            );
+            self.end(client, Ending::Exited, text);
         }
     }
 
@@ -1051,7 +1187,8 @@ impl State {
         }
     }
 
-    fn exited(&mut self, id: u32) {
+    fn exited(&mut self, id: u32, exit: Option<Exit>) {
+        self.dismiss(&[id], Ending::Answered, &code_line(exit.map(exit_code)));
         if let Some(pane) = self.panes.remove(&id) {
             pane.reap();
         }

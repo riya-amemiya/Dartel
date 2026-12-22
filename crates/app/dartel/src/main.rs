@@ -29,6 +29,7 @@ use std::process::{Command, ExitCode};
 use dartel_config::{Config, Locations, Parsed};
 use dartel_control::remote;
 use dartel_icat::Window;
+use dartel_mux::Outcome;
 use dartel_remote::autostart;
 use dartel_remote::serve::{self, Action, Refusal};
 use winit::event_loop::EventLoop;
@@ -49,6 +50,10 @@ const USAGE: &str = "usage: dartel
        dartel mux [new [NAME]]
        dartel mux attach [NAME]
        dartel mux list | kill NAME
+       dartel mux open [--name NAME] [--cwd DIR] [COMMAND...]
+       dartel mux read NAME [--lines N | --output]
+       dartel mux send NAME [--enter] TEXT...
+       dartel mux wait NAME [--timeout SECONDS]
        dartel find [OPTIONS] [PATTERN] [PATH...]
        dartel key
        dartel serve [--foreground]
@@ -215,7 +220,7 @@ fn grep(arguments: &[OsString]) -> ExitCode {
     ExitCode::from(status)
 }
 
-fn multiplex(words: &[&str]) -> Result<(), Box<dyn Error>> {
+fn multiplex(words: &[OsString]) -> Result<Outcome, Box<dyn Error>> {
     let locations = locations()?;
     let executable = env::current_exe()?;
     let place = dartel_mux::Place {
@@ -239,13 +244,14 @@ fn multiplex(words: &[&str]) -> Result<(), Box<dyn Error>> {
     )?)
 }
 
-fn mux(words: &[&str]) -> ExitCode {
+fn mux(words: &[OsString]) -> ExitCode {
     if let Err(dartel_mux::Error::Usage) = dartel_mux::parse(words) {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     }
     match multiplex(words) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(Outcome::Done) => ExitCode::SUCCESS,
+        Ok(Outcome::Expired) => ExitCode::from(2),
         Err(error) => {
             eprintln!("dartel: {error}");
             ExitCode::FAILURE
@@ -349,7 +355,7 @@ fn main() -> ExitCode {
         ["clipboard", "copy"] => clipboard(true),
         ["clipboard", "paste"] => clipboard(false),
         ["grep", ..] => return grep(&arguments[1..]),
-        ["mux", rest @ ..] => return mux(rest),
+        ["mux", ..] => return mux(&arguments[1..]),
         ["find", ..] => return dartel_find::run(&arguments[1..]),
         ["key"] => key(),
         ["serve", rest @ ..] => return hosting(rest),

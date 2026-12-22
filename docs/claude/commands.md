@@ -147,6 +147,16 @@ cargo run -p dartel -- mux list
 cargo run -p dartel -- mux kill NAME
 ```
 
+Start a session, read it, type into it, and wait for its command without a
+terminal:
+
+```sh
+cargo run -p dartel -- mux open [--name NAME] [--cwd DIR] [COMMAND...]
+cargo run -p dartel -- mux read NAME [--lines N | --output]
+cargo run -p dartel -- mux send NAME [--enter] TEXT...
+cargo run -p dartel -- mux wait NAME [--timeout SECONDS]
+```
+
 Run the `dartel-mux` command that `cargo install dartel-mux` installs, which
 takes the same arguments without the word `mux`:
 
