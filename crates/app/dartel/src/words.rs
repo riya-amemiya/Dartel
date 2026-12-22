@@ -29,6 +29,8 @@ pub struct Words {
     pub host_saved: [&'static str; 2],
     pub exit_code: [&'static str; 2],
     pub exit_signal: [&'static str; 2],
+    pub panicked: &'static str,
+    pub panicked_log: [&'static str; 2],
     pub exited_tab: &'static str,
     pub saved: [&'static str; 2],
     pub loaded: [&'static str; 2],
@@ -194,6 +196,11 @@ const ENGLISH: Words = Words {
     ],
     exit_signal: [
         "the process was ended by signal ",
+        ", press a key to close the tab",
+    ],
+    panicked: "the thread that reads the output panicked, press a key to close the tab",
+    panicked_log: [
+        "the thread that reads the output panicked, the report is in ",
         ", press a key to close the tab",
     ],
     exited_tab: "[exited] ",
@@ -391,6 +398,11 @@ const JAPANESE: Words = Words {
     exit_signal: [
         "\u{30d7}\u{30ed}\u{30bb}\u{30b9}\u{306f}\u{30b7}\u{30b0}\u{30ca}\u{30eb} ",
         " \u{3067}\u{7d42}\u{4e86}\u{3057}\u{307e}\u{3057}\u{305f}\u{3002}\u{30ad}\u{30fc}\u{3092}\u{62bc}\u{3059}\u{3068}\u{30bf}\u{30d6}\u{3092}\u{9589}\u{3058}\u{307e}\u{3059}",
+    ],
+    panicked: "\u{51fa}\u{529b}\u{3092}\u{8aad}\u{3080}\u{30b9}\u{30ec}\u{30c3}\u{30c9}\u{304c} panic \u{3057}\u{307e}\u{3057}\u{305f}\u{3002}\u{30ad}\u{30fc}\u{3092}\u{62bc}\u{3059}\u{3068}\u{30bf}\u{30d6}\u{3092}\u{9589}\u{3058}\u{307e}\u{3059}",
+    panicked_log: [
+        "\u{51fa}\u{529b}\u{3092}\u{8aad}\u{3080}\u{30b9}\u{30ec}\u{30c3}\u{30c9}\u{304c} panic \u{3057}\u{307e}\u{3057}\u{305f}\u{3002}\u{30ec}\u{30dd}\u{30fc}\u{30c8}\u{306f} ",
+        " \u{306b}\u{3042}\u{308a}\u{307e}\u{3059}\u{3002}\u{30ad}\u{30fc}\u{3092}\u{62bc}\u{3059}\u{3068}\u{30bf}\u{30d6}\u{3092}\u{9589}\u{3058}\u{307e}\u{3059}",
     ],
     exited_tab: "[\u{7d42}\u{4e86}] ",
     saved: [

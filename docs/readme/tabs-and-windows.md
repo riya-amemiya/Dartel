@@ -10,6 +10,8 @@ A dot at the right end of a tab shows its state, in a color of the palette. A do
 
 A tab whose shell has exited and that stays open keeps its text and adds a line in reverse video at the bottom, such as `the process exited with status 3, press a key to close the tab`, or the number of the signal that ended the shell. The cursor is hidden, the tab title starts with `[exited]`, and its dot is in `colors.normal.red` when the shell failed and in a gray between the foreground and the tab bar when it exited with status 0. Nothing runs there any more, so the tab, its window, and Quit Dartel close without the question above. A key that would send input to the shell, such as a letter, Enter, Escape, or an arrow key, closes the tab, and so does text from an input method, while a modifier key alone and a shortcut do not, and the close shortcut, its close button, Close Tab, and `dartel close` close it as any other tab. Selection, search, copy mode, and scrolling still work on its text.
 
+A tab also ends this way when the thread that reads its output panics, whatever `shell.hold` says. Its line is `the thread that reads the output panicked, the report is in PATH, press a key to close the tab`, where `PATH` is the [crash log](crash-log.md), and its dot is in `colors.normal.red`. The shell of such a tab is still there without a way to show its output, and closing the tab ends it.
+
 A program reports its progress with `OSC 9 ; 4 ; state ; value`, where the value is a percentage from 0 to 100. Dartel draws it as a thin line along the bottom of the tab in the tab bar, or along the top of the window while the window has one tab, over a faint track of the full width.
 
 | State | Meaning | Line |

@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use dartel_config::Locations;
+
 fn report(info: &PanicHookInfo<'_>) -> String {
     format!(
         "dartel {} on {} {}, unix time {}\nthread '{}' {info}\nstack backtrace:\n{}\n",
@@ -31,6 +33,10 @@ fn append(path: &Path, text: &str) -> io::Result<()> {
         .append(true)
         .open(path)?
         .write_all(text.as_bytes())
+}
+
+pub fn log(locations: &Locations) -> PathBuf {
+    locations.state.with_file_name("crash.log")
 }
 
 pub fn install(path: PathBuf) {

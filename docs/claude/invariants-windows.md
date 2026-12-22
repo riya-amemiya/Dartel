@@ -197,7 +197,14 @@
   `wait` answers a held tab with its exit code before it reads the `Term`.
   A remote session fills `held` through `Shared::finish` in the same order,
   from the `Exit` of the host on its reader thread, or with `Exit::Code(1)`
-  through `Shared::fail` on the thread that met a failure.
+  through `Shared::fail` on the thread that met a failure. Every
+  `dartel-read` thread runs its loop inside `Shared::panicked`, which fills
+  `held` with `Ending::Panicked` in the same order whatever `Shared::hold`
+  says, because a tab that closed would never show where the report is.
+- After a panic of the reader thread the `Term` may break the invariants its
+  methods rely on, so `Session::report` writes to it through `recover`,
+  which resets it and writes again when the first write panics. A panic there
+  would end every window, because `View::end` runs on the UI thread.
 - A remote session connects on its `dartel-remote` thread, never on the UI
   thread, and `Session::connect` returns before the first byte is sent. The
   key of the host is checked against `known-hosts.txt` before any frame is
@@ -247,4 +254,5 @@
   thread of the window appends its message, location, thread name, and
   backtrace to `crash.log` next to the state file, and then the previous hook
   prints the message. The hook works only while a thread panics, so it costs
-  nothing on the hot paths.
+  nothing on the hot paths. `crash::log` is the one place that names the file,
+  for the hook and for the line that `View::end` writes.

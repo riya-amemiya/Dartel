@@ -2,6 +2,7 @@ use std::env;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
@@ -43,6 +44,21 @@ pub enum Signal {
     Context(usize),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    Exited(Exit),
+    Panicked,
+}
+
+impl Ending {
+    pub fn exit(self) -> Exit {
+        match self {
+            Ending::Exited(exit) => exit,
+            Ending::Panicked => FAILURE,
+        }
+    }
+}
+
 struct Shared {
     term: Mutex<Term>,
     foreground: Option<Foreground>,
@@ -51,7 +67,7 @@ struct Shared {
     fed: AtomicU64,
     ended: AtomicBool,
     hold: AtomicU8,
-    held: OnceLock<Exit>,
+    held: OnceLock<Ending>,
     baseline: AtomicU64,
 }
 
@@ -106,8 +122,15 @@ fn report(term: &mut Term, text: &str) {
     let start = if term.cursor().column > 0 { "\r\n" } else { "" };
     Parser::new().advance(
         term,
-        format!("\x1b(B\x0f\x1b[0m{start}\x1b[7m {text} \x1b[0m\x1b[?25l").as_bytes(),
+        format!("\x1b(B\x0f\x1b[0m\x1b[?7h{start}\x1b[7m {text} \x1b[0m\x1b[?25l").as_bytes(),
     );
+}
+
+fn recover(term: &mut Term, write: impl Fn(&mut Term)) {
+    if panic::catch_unwind(AssertUnwindSafe(|| write(term))).is_err() {
+        Parser::new().advance(term, b"\x1bc");
+        write(term);
+    }
 }
 
 fn terminal(size: Size, cell: [u16; 2], config: &Config) -> Term {
@@ -195,10 +218,19 @@ impl Shared {
         if let Some(exit) = exit
             && Hold::ALL[usize::from(self.hold.load(Ordering::Acquire))].keeps(exit.success())
         {
-            let _ = self.held.set(exit);
+            let _ = self.held.set(Ending::Exited(exit));
         }
         self.ended.store(true, Ordering::Release);
         let _ = proxy.send_event(Signal::Exit(id));
+    }
+
+    fn panicked(&self, read: impl FnOnce()) -> bool {
+        let panicked = panic::catch_unwind(AssertUnwindSafe(read)).is_err();
+        if panicked {
+            let _ = self.held.set(Ending::Panicked);
+            self.ended.store(true, Ordering::Release);
+        }
+        panicked
     }
 
     fn fail(&self, id: u64, text: &str, proxy: &EventLoopProxy<Signal>) {
@@ -361,7 +393,11 @@ impl Remote {
                         self.input.clone(),
                         self.proxy.clone(),
                     );
-                    move || receive(id, reader, &shared, &input, &proxy)
+                    move || {
+                        if shared.panicked(|| receive(id, reader, &shared, &input, &proxy)) {
+                            let _ = proxy.send_event(Signal::Exit(id));
+                        }
+                    }
                 });
                 match spawned {
                     Ok(_) => self.send(writer),
@@ -455,7 +491,11 @@ impl Session {
         thread::Builder::new().name("dartel-read".into()).spawn({
             let shared = Arc::clone(&shared);
             let input = input.clone();
-            move || pump(id, reader, leader, &shared, &input, &proxy)
+            move || {
+                if shared.panicked(|| pump(id, reader, leader, &shared, &input, &proxy)) {
+                    let _ = proxy.send_event(Signal::Exit(id));
+                }
+            }
         })?;
         Ok((
             Session {
@@ -530,7 +570,7 @@ impl Session {
         self.ended() && self.held().is_none()
     }
 
-    pub fn held(&self) -> Option<Exit> {
+    pub fn held(&self) -> Option<Ending> {
         self.shared.held.get().copied()
     }
 
@@ -539,7 +579,7 @@ impl Session {
     }
 
     pub fn report(&self, text: &str) {
-        report(&mut self.term(), text);
+        recover(&mut self.term(), |term| report(term, text));
     }
 
     pub fn handle(&self) -> Handle {
@@ -641,7 +681,7 @@ impl Handle {
         self.ended() && self.held().is_none()
     }
 
-    pub fn held(&self) -> Option<Exit> {
+    pub fn held(&self) -> Option<Ending> {
         self.shared.held.get().copied()
     }
 }
@@ -662,7 +702,7 @@ mod tests {
     use dartel_term::Term;
     use dartel_vt::Parser;
 
-    use super::{Out, Shared, lock, pressed, report, wait};
+    use super::{Ending, Out, Shared, lock, pressed, recover, report, wait};
 
     const SIZE: Size = Size {
         lines: 24,
@@ -821,6 +861,61 @@ mod tests {
         Parser::new().advance(&mut term, b"$ ");
         report(&mut term, "gone");
         assert_eq!(term.cursor().line, 1);
+    }
+
+    #[test]
+    fn report_wraps_a_long_text_after_a_program_turned_wrapping_off() {
+        let mut term = Term::new(24, 10, 0);
+        Parser::new().advance(&mut term, b"\x1b[?7l");
+        report(&mut term, "gone and lost");
+        assert_eq!(term.cursor().line, 1);
+    }
+
+    #[test]
+    fn text_that_the_terminal_takes_keeps_the_screen() {
+        let mut term = Term::new(24, 80, 0);
+        Parser::new().advance(&mut term, b"$ ");
+        recover(&mut term, |term| report(term, "gone"));
+        assert_eq!(term.cursor().line, 1);
+    }
+
+    #[test]
+    fn text_that_panics_the_terminal_is_written_again_after_a_reset() {
+        let mut term = Term::new(24, 80, 0);
+        Parser::new().advance(&mut term, b"$ ");
+        recover(&mut term, |term| {
+            assert_eq!(term.cursor().column, 0);
+            report(term, "gone");
+        });
+        assert_eq!(term.cursor().line, 0);
+        assert_eq!(term.cursor().column, 6);
+    }
+
+    #[test]
+    fn panic_of_the_reader_keeps_the_tab_open_whatever_the_hold_setting_is() {
+        let shared = remote();
+        assert!(shared.panicked(|| panic!("the reader broke")));
+        assert_eq!(shared.held.get(), Some(&Ending::Panicked));
+        assert!(shared.ended.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn panic_under_the_lock_of_the_terminal_leaves_it_usable() {
+        let shared = remote();
+        shared.panicked(|| {
+            let _term = lock(&shared.term);
+            panic!("the reader broke");
+        });
+        report(&mut lock(&shared.term), "gone");
+        assert_eq!(lock(&shared.term).cursor().column, 6);
+    }
+
+    #[test]
+    fn reader_that_returns_ends_nothing_by_itself() {
+        let shared = remote();
+        assert!(!shared.panicked(|| ()));
+        assert_eq!(shared.held.get(), None);
+        assert!(!shared.ended.load(Ordering::Acquire));
     }
 
     fn running(shared: &Shared) -> bool {

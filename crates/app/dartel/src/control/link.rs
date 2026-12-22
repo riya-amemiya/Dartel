@@ -10,7 +10,7 @@ use dartel_control::wire::field;
 use dartel_pty::Exit;
 
 use super::{Call, Link, Reply, Request};
-use crate::session::{Handle, Signal};
+use crate::session::{Ending, Handle, Signal};
 
 const REQUEST_LIMIT: u64 = 1 << 24;
 const STREAM_TIMEOUT: Duration = Duration::from_secs(10);
@@ -49,6 +49,14 @@ fn absent(id: u64, next: u64) -> String {
         format!("tab {id} is closed")
     } else {
         format!("no tab has the id {id}")
+    }
+}
+
+fn refusal(id: u64, held: Option<Ending>) -> String {
+    match held {
+        Some(Ending::Exited(_)) => format!("the process in tab {id} has exited"),
+        Some(Ending::Panicked) => format!("the thread that reads the output of tab {id} panicked"),
+        None => format!("tab {id} is closed"),
     }
 }
 
@@ -118,8 +126,8 @@ impl Link {
         let deadline = timeout.and_then(|timeout| Instant::now().checked_add(timeout));
         let sent = !handle.settled(handle.term().finished());
         loop {
-            if let Some(exit) = handle.held() {
-                return Ok(Reply::Success(lined(&exit_code(exit).to_string())));
+            if let Some(ending) = handle.held() {
+                return Ok(Reply::Success(lined(&exit_code(ending.exit()).to_string())));
             }
             let (running, status, finished) = {
                 let term = handle.term();
@@ -140,7 +148,9 @@ impl Link {
             }
             if handle.ended() {
                 return match handle.held() {
-                    Some(exit) => Ok(Reply::Success(lined(&exit_code(exit).to_string()))),
+                    Some(ending) => {
+                        Ok(Reply::Success(lined(&exit_code(ending.exit()).to_string())))
+                    }
                     None => Err(format!("tab {} is closed", handle.id())),
                 };
             }
@@ -180,10 +190,8 @@ impl Link {
                 let handle = self.tab(id)?;
                 if handle.send(text) {
                     Ok(Reply::Success(Vec::new()))
-                } else if handle.held().is_some() {
-                    Err(format!("the process in tab {id} has exited"))
                 } else {
-                    Err(format!("tab {id} is closed"))
+                    Err(refusal(id, handle.held()))
                 }
             }
             Request::Open(opening) => {
@@ -271,6 +279,27 @@ mod tests {
     #[test]
     fn absent_id_from_the_next_id_on_names_no_tab() {
         assert_eq!(absent(5, 5), "no tab has the id 5");
+    }
+
+    #[test]
+    fn refusal_for_a_held_tab_says_that_its_process_exited() {
+        assert_eq!(
+            refusal(3, Some(Ending::Exited(Exit::Code(0)))),
+            "the process in tab 3 has exited"
+        );
+    }
+
+    #[test]
+    fn refusal_for_a_tab_with_a_panicked_reader_names_the_panic() {
+        assert_eq!(
+            refusal(3, Some(Ending::Panicked)),
+            "the thread that reads the output of tab 3 panicked"
+        );
+    }
+
+    #[test]
+    fn refusal_for_a_tab_that_nothing_holds_says_that_it_is_closed() {
+        assert_eq!(refusal(3, None), "tab 3 is closed");
     }
 
     #[test]
