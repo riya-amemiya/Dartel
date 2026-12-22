@@ -8,7 +8,7 @@ use dartel_config::{Named, Shortcut, split_host};
 use hc_internal::args::{Reader, Token};
 
 use super::{Command, Options};
-use crate::{Connecting, Opening, Request, Until};
+use crate::{Connecting, Opening, Request, Running, Until};
 
 const FLAGS: [&str; 11] = [
     "enter",
@@ -214,6 +214,7 @@ fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
         )),
         "send" => Ok((&["socket", "enter", "keys", "paste"], 1)),
         "open" => Ok((&["socket", "cwd", "background"], 0)),
+        "run" => Ok((&["socket", "timeout"], 1)),
         "wait" => Ok((
             &["socket", "timeout", "text", "idle", "password"],
             usize::MAX,
@@ -261,6 +262,13 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
             background: options.has("background"),
             input: typed(command, !command.is_empty()),
         }),
+        ("run", [id, command @ ..]) if !typed(command, false).trim_ascii().is_empty() => {
+            Request::Run(Running {
+                id: identifier(id)?,
+                command: typed(command, false),
+                timeout: options.timeout.map(seconds).transpose()?,
+            })
+        }
         ("wait", [id]) => Request::Wait {
             id: identifier(id)?,
             timeout: options.timeout.map(seconds).transpose()?,
@@ -290,6 +298,7 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
         }
         ("connect", _) => return Err("connect takes one host".to_owned()),
         ("list", _) => return Err("list takes no arguments".to_owned()),
+        ("run", _) => return Err("run takes a tab id and the command to run".to_owned()),
         ("title", _) => return Err("title takes a tab id and the words of the title".to_owned()),
         _ => return Err(format!("{name} takes one tab id")),
     };
@@ -782,6 +791,65 @@ mod tests {
         }
     }
 
+    fn running(id: u64, command: &[u8], timeout: Option<Duration>) -> Request {
+        Request::Run(Running {
+            id,
+            command: command.to_vec(),
+            timeout,
+        })
+    }
+
+    #[test]
+    fn run_joins_the_words_of_the_command_with_single_spaces() {
+        assert_eq!(
+            request(&["run", "2", "echo", "a  b", "c"]),
+            running(2, b"echo a  b c", None)
+        );
+    }
+
+    #[test]
+    fn run_takes_a_timeout_before_the_command() {
+        assert_eq!(
+            request(&["run", "2", "--timeout", "1.5", "make"]),
+            running(2, b"make", Some(Duration::from_millis(1500)))
+        );
+    }
+
+    #[test]
+    fn run_keeps_option_words_after_the_command_starts() {
+        assert_eq!(
+            request(&["run", "2", "wait", "--timeout", "3"]),
+            running(2, b"wait --timeout 3", None)
+        );
+    }
+
+    #[test]
+    fn run_reads_words_after_a_double_dash_as_the_command() {
+        assert_eq!(
+            request(&["run", "2", "--", "--version"]),
+            running(2, b"--version", None)
+        );
+    }
+
+    #[test]
+    fn run_needs_a_tab_id_and_a_command_that_is_not_blank() {
+        for arguments in [["run"].as_slice(), &["run", "2"], &["run", "2", " ", "\n"]] {
+            assert_eq!(
+                refusal(arguments),
+                "run takes a tab id and the command to run"
+            );
+        }
+        assert_eq!(refusal(&["run", "x", "ls"]), "`x` is not a tab id");
+    }
+
+    #[test]
+    fn run_refuses_a_timeout_that_is_not_a_number() {
+        assert_eq!(
+            refusal(&["run", "2", "--timeout", "soon", "ls"]),
+            "`soon` is not a number of seconds"
+        );
+    }
+
     #[test]
     fn wait_takes_a_timeout_in_seconds() {
         assert_eq!(
@@ -1107,6 +1175,7 @@ mod tests {
             &["read", "1", "--socket", "/tmp/s.sock"],
             &["send", "1", "--socket", "/tmp/s.sock", "x"],
             &["open", "--socket", "/tmp/s.sock"],
+            &["run", "1", "--socket", "/tmp/s.sock", "x"],
             &["wait", "--socket", "/tmp/s.sock", "1"],
             &["focus", "1", "--socket", "/tmp/s.sock"],
             &["close", "--socket", "/tmp/s.sock", "1"],
@@ -1204,6 +1273,7 @@ mod tests {
             ["read", "3", "--help"].as_slice(),
             &["read", "--lines", "4", "--help"],
             &["send", "2", "--help"],
+            &["run", "2", "--timeout", "4", "--help"],
             &["title", "2", "--help"],
             &["open", "--cwd", "/", "--help"],
         ] {
@@ -1215,6 +1285,7 @@ mod tests {
     fn help_inside_the_typed_text_is_text() {
         assert_eq!(helped(&["send", "2", "ls", "--help"]), None);
         assert_eq!(helped(&["open", "man", "--help"]), None);
+        assert_eq!(helped(&["run", "2", "man", "--help"]), None);
         assert_eq!(helped(&["title", "2", "logs", "--help"]), None);
         assert_eq!(
             request(&["send", "2", "ls", "--help"]),

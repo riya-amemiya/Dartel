@@ -1,6 +1,6 @@
 # Control socket
 
-Programs such as coding agents can list the tabs, read their text, type into them, open new ones, wait for their commands, bring them to the front, close them, and name them, from a shell inside Dartel or from anywhere else on the machine. The `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
+Programs such as coding agents can list the tabs, read their text, type into them, open new ones, run a command in them and get its output, wait for their commands, bring them to the front, close them, and name them, from a shell inside Dartel or from anywhere else on the machine. The `list`, `read`, `send`, `open`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
 
 ```toml
 [control]
@@ -12,7 +12,7 @@ A change in the settings window or a load opens or closes the socket in the runn
 
 While the socket is open, any program that runs as your user can use it. `scope`, Socket access under General in the settings window, says what the socket allows:
 
-| `control.scope` | `list`, `read`, `wait` | `send`, `focus`, `close`, `title` | `open`, `connect` |
+| `control.scope` | `list`, `read`, `wait` | `send`, `run`, `focus`, `close`, `title` | `open`, `connect` |
 | --- | --- | --- | --- |
 | `"read"` | Every tab | Refused | Refused |
 | `"opened"` | The tabs opened through the socket | The tabs opened through the socket | Allowed |
@@ -27,13 +27,13 @@ dartel: the setting control.scope is "opened", and tab 3 was not opened through 
 
 The setting keeps an agent to the tabs that you gave it, also when text that it reads tells it to type somewhere else. It is no wall against a program that runs as your user and means harm, because such a program can change the settings of Dartel.
 
-A tab that got text or keys through the socket, by `dartel send` or by `dartel open` with a command, has a line in `colors.normal.magenta` along its top edge in the tab bar, or along the top of the window while the window has one tab. The line stays until the tab closes.
+A tab that got text or keys through the socket, by `dartel send`, by `dartel run`, or by `dartel open` with a command, has a line in `colors.normal.magenta` along its top edge in the tab bar, or along the top of the window while the window has one tab. The line stays until the tab closes.
 
 - Dartel listens on `control-PID.sock` in the directory of the kept settings, `$XDG_STATE_HOME/dartel` or `~/.local/state/dartel`, where `PID` is the process id of Dartel. The socket file has mode 0600, and the directory is created with mode 0700 when it is missing. A file left at the same path is replaced, and the file is removed when the socket closes and when Dartel exits.
 - macOS allows 104 bytes in the path of a socket and Linux 108, so a long `XDG_STATE_HOME` keeps the socket from opening, and the error names the path.
 - A shell that Dartel starts has `DARTEL_SESSION` set to the id of its tab. While the socket is open, it also has `DARTEL_SOCKET` set to the path of the socket. A shell that started before the socket opened has no `DARTEL_SOCKET`.
 - The subcommands find the socket through `--socket PATH`, then `DARTEL_SOCKET`, and otherwise take the only `control-*.sock` in the directory above. With none or several there, they stop and ask for `DARTEL_SOCKET`.
-- An unknown id, a closed tab, a command that `control.scope` refuses, a closed socket, and a malformed request print one line on standard error and exit with status 1.
+- An unknown id, a closed tab, a command that `control.scope` refuses, a closed socket, and a malformed request print one line on standard error and exit with status 1, or 125 for `run`.
 
 ```sh
 dartel list
@@ -43,6 +43,7 @@ dartel read ID [--output | --json | --visible]
 dartel read [ID] --selection
 dartel send ID [--keys | --paste] [--enter] TEXT...
 dartel open [--background] [--cwd DIR] [COMMAND...]
+dartel run ID [--timeout SECONDS] COMMAND...
 dartel wait ID [--text TEXT] [--idle SECONDS] [--password] [--timeout SECONDS]
 dartel focus ID
 dartel close ID
@@ -50,7 +51,7 @@ dartel title ID [TEXT...]
 dartel connect HOST[:PORT]
 ```
 
-Each of them also takes `--socket PATH`. Options of `send`, `open`, and `title` come before the text and the command, and `--` ends the options.
+Each of them also takes `--socket PATH`. Options of `send`, `open`, `run`, and `title` come before the text and the command, and `--` ends the options.
 
 For Claude Code, the Export button of Claude Code skill under General in the settings window writes a skill that describes these subcommands and the others of `dartel`. See [Settings](settings.md).
 
@@ -168,6 +169,20 @@ $ dartel open --background -- cargo test
 8
 ```
 
+`dartel run ID COMMAND...` runs a command in a tab, waits until it ends, and prints its output. The words are joined by single spaces and typed at the prompt of the shell in the tab, so an alias, a `cd`, or a variable works as it does when you type it, and what that shell has to expand needs quotes. `run` exits with the exit status of the command, and one line on standard error gives the status and the duration. It needs [shell integration](shell-integration.md) in the tab.
+
+```console
+$ dartel run 3 'cd ~/src/app && ls *.rs | wc -l'
+12
+dartel: exit status 0 after 0.018 s
+```
+
+- `run` types nothing and fails while a command runs in the tab, while the input line holds text, and in a tab that shows no prompt with shell integration. So it never adds to a line that you are typing. A shell that is still starting gets 5 seconds to show its prompt, so a `run` can follow a `dartel open` at once.
+- The output is only that of the command, also when you run another command right after it. What a full-screen program such as `vim` draws is not part of it. When the start of the output has left the scrollback, `run` prints the rest, and the line on standard error says so.
+- `--timeout SECONDS` stops waiting, prints the output so far, and exits with status 124. The command keeps running in the tab.
+- A command can have several lines, and the shell gets them as one paste. A control character other than a tab and a newline is refused.
+- Status 125 means that the command was not typed or did not start, that the shell reported no exit status, or that the socket did not answer. A command can also exit with 124 or 125 itself, and the line on standard error tells them apart.
+
 `dartel wait ID` waits until no command runs in the tab, looking every 100 ms, and prints the exit code that the shell reported for the last command, or nothing when it reported none. It exits with status 0 when the command ended and with 2 when `--timeout SECONDS` passed first. A command runs by the same rule as the running field of `dartel list`, so without shell integration `wait` waits for a program such as `vim` to exit and prints nothing, because only shell integration reports exit codes. A program that keeps the terminal, such as a shell started inside the tab or `ssh`, holds such a `wait` until it exits. A `wait` that starts after a `send` or an `open` with a command, before a command ended after that input, waits instead for a command to end after that input, as shell integration reports it with `OSC 133 ; D`, and then until `OSC 133` shows no command running. So it does not return before the shell has started the command, and it returns when that command ends, even inside a shell started in the tab. Without shell integration, or after input that ends no command, such as an empty line or text without `--enter`, such a `wait` waits until its timeout. For a tab whose shell has exited and that stays open, `wait` returns at once with status 0 and prints the exit status of the shell, or 128 plus the number of the signal that ended it, as `dartel record` does. It prints 1 for a tab whose output is no longer read after a [panic](crash-log.md).
 
 ```console
@@ -190,7 +205,7 @@ $ dartel wait 9 --text 'Local:' --timeout 60
 text
 ```
 
-- `--text` looks for `TEXT` as it is, in the same case and within one line, which can wrap at the right edge. It counts what was printed after the last `send` or `open` with a command, also before `wait` started, so a server that is ready before `wait` runs is not missed. Text that an earlier `wait --text` found does not count again, so several waits can follow the steps of one command. When nothing was sent to the tab, the text has to come after the start of the first such `wait`.
+- `--text` looks for `TEXT` as it is, in the same case and within one line, which can wrap at the right edge. It counts what was printed after the last `send`, `run`, or `open` with a command, also before `wait` started, so a server that is ready before `wait` runs is not missed. Text that an earlier `wait --text` found does not count again, so several waits can follow the steps of one command. When nothing was sent to the tab, the text has to come after the start of the first such `wait`.
 - With [shell integration](shell-integration.md), the command line itself does not count for `--text`. Without it, the echo of the command counts too, so choose a text that the command line does not hold.
 - `--text` looks at the screen and the scrollback every 100 ms. Text that is erased, or that leaves the scrollback, between two looks is missed. Text that a program draws again at another place counts again.
 - `--idle` counts from the start of the wait, or from the last output when some came after it. A program that draws a clock or a spinner is never idle.
@@ -219,7 +234,7 @@ dartel title 3
 
 The connection and its handshake get 10 seconds. The first connection makes the key pair of this machine in `identity.key`, next to the state file, and remembers the key of the host in `known-hosts.txt` there, under the host and the port as they were typed, so `box` and `box:7422` are two entries. A later connection to a host whose key differs from the remembered one is refused before anything is sent, and the tab names both keys. Remove the line of the host from `known-hosts.txt` when it really has a new key.
 
-When the host keeps sessions that no guest is attached to, the tab lists the first nine of them with their titles, numbered from 1, and a last line, 0, for a new shell. A number key chooses, and other keys are ignored. Without such sessions, the tab opens a new shell at once. The size of the window of the guest sets the size of the terminal on the host, and a resize of the window resizes it. Closing the tab detaches the session, and its shell keeps running on the host for the next `dartel connect`. A session has no foreground process on this machine, so the blue dot of the tab, the running field of `dartel list`, and `dartel wait` follow only the `OSC 133` marks of [shell integration](shell-integration.md) on the host.
+When the host keeps sessions that no guest is attached to, the tab lists the first nine of them with their titles, numbered from 1, and a last line, 0, for a new shell. A number key chooses, and other keys are ignored. Without such sessions, the tab opens a new shell at once. The size of the window of the guest sets the size of the terminal on the host, and a resize of the window resizes it. Closing the tab detaches the session, and its shell keeps running on the host for the next `dartel connect`. A session has no foreground process on this machine, so the blue dot of the tab, the running field of `dartel list`, `dartel run`, and `dartel wait` follow only the `OSC 133` marks of [shell integration](shell-integration.md) on the host.
 
 A failure, such as a host that cannot be reached, a key that the host does not authorize, a host key that changed, a timeout, or an error that the host sends, is shown inside the tab, and the tab then ends as a tab whose shell exited with status 1, so `shell.hold` decides whether it stays open. When the shell on the host exits, the tab ends with its exit status in the same way.
 

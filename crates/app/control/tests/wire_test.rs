@@ -5,7 +5,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use dartel_control::{Connecting, Opening, Reach, Reply, Request, Until};
+use dartel_control::{Connecting, Opening, Outcome, Reach, Reply, Report, Request, Running, Until};
 
 fn opening(directory: Option<&str>, near: Option<u64>, input: &[u8]) -> Request {
     Request::Open(Opening {
@@ -54,6 +54,23 @@ fn waiting(timeout: Option<Duration>, until: Until) -> Request {
         timeout,
         until,
     }
+}
+
+fn running(command: &[u8], timeout: Option<Duration>) -> Request {
+    Request::Run(Running {
+        id: 5,
+        command: command.to_vec(),
+        timeout,
+    })
+}
+
+fn report(outcome: Outcome, cut: bool, output: &[u8]) -> Reply {
+    Reply::Report(Report {
+        outcome,
+        elapsed: Duration::from_millis(1234),
+        cut,
+        output: output.to_vec(),
+    })
 }
 
 #[test]
@@ -121,6 +138,11 @@ fn every_request_decodes_to_itself() {
                 password: true,
             },
         ),
+        running(b"make test", None),
+        running(
+            "echo a\necho \u{3042}".as_bytes(),
+            Some(Duration::from_secs(9)),
+        ),
         Request::Focus { id: 6 },
         Request::Close { id: 8 },
         Request::Title {
@@ -174,6 +196,7 @@ fn request_that_types_or_acts_on_a_tab_changes_it() {
         },
         keys(&["ctrl+c"]),
         paste("ls", true),
+        running(b"ls", None),
         Request::Focus { id: 5 },
         Request::Close { id: 5 },
         Request::Title {
@@ -307,6 +330,8 @@ fn request_with_a_wrong_field_count_is_malformed() {
         b"wait\x001\x00\x00",
         b"wait\x001\x00\x00ready\x00",
         b"wait\x001\x00\x00ready\x00\x00\x00",
+        b"run\x001\x00",
+        b"run\x001\x00\x00a\x00b",
         b"focus",
         b"focus\x001\x00",
         b"close",
@@ -335,6 +360,8 @@ fn request_with_a_field_that_is_not_a_number_is_malformed() {
         b"send\x00\xFF\x00a",
         b"open\x00\x00one\x00",
         b"open-background\x00\x00one\x00",
+        b"run\x00x\x00\x00ls",
+        b"run\x001\x001.5\x00ls",
         b"wait\x001\x001.5",
         b"wait\x001\x00\x00\x001.5\x00",
         b"focus\x00x",
@@ -362,6 +389,14 @@ fn open_and_open_in_the_background_differ_only_in_the_first_field() {
     assert_eq!(
         background(Some("/tmp"), Some(4), b"ls\r").encode(),
         b"open-background\x00/tmp\x004\x00ls\r"
+    );
+}
+
+#[test]
+fn run_carries_the_timeout_in_milliseconds_before_the_command() {
+    assert_eq!(
+        running(b"ls -l", Some(Duration::from_secs(2))).encode(),
+        b"run\x005\x002000\x00ls -l"
     );
 }
 
@@ -462,6 +497,10 @@ fn every_reply_decodes_to_itself() {
         Reply::Timeout(Vec::new()),
         Reply::Ended(b"1\n".to_vec()),
         Reply::Failure("no tab has the id 9".to_owned()),
+        report(Outcome::Ended(Some(0)), false, b"one\ntwo\n"),
+        report(Outcome::Ended(Some(-1)), true, b""),
+        report(Outcome::Ended(None), false, b"\n"),
+        report(Outcome::Running, true, b"partial"),
     ] {
         assert_eq!(Reply::decode(&reply.encode()), Some(reply));
     }
@@ -477,6 +516,36 @@ fn reply_starts_with_its_status_line() {
         Reply::Failure("tab 2 is closed".to_owned()).encode(),
         b"error tab 2 is closed\n"
     );
+}
+
+#[test]
+fn report_line_holds_the_outcome_the_milliseconds_and_the_cut() {
+    assert_eq!(
+        report(Outcome::Ended(Some(3)), false, b"out\n").encode(),
+        b"report 3 1234 0\nout\n"
+    );
+    assert_eq!(
+        report(Outcome::Ended(None), true, b"").encode(),
+        b"report  1234 1\n"
+    );
+    assert_eq!(
+        report(Outcome::Running, false, b"").encode(),
+        b"report running 1234 0\n"
+    );
+}
+
+#[test]
+fn report_with_a_wrong_field_is_malformed() {
+    for bytes in [
+        b"report\n".as_slice(),
+        b"report 0 12\n",
+        b"report 0 12 0 0\n",
+        b"report x 12 0\n",
+        b"report 0 x 0\n",
+        b"report 0 12 2\n",
+    ] {
+        assert_eq!(Reply::decode(bytes), None);
+    }
 }
 
 #[test]

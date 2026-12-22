@@ -10,12 +10,15 @@ use std::process::ExitCode;
 
 use dartel_config::Locations;
 
-use crate::{Reply, Request};
+use crate::{Outcome, Reply, Report, Request};
 use connection::{exchange, socket};
 use parse::parse;
 
-pub const COMMANDS: [&str; 9] = [
-    "list", "read", "send", "open", "wait", "focus", "close", "title", "connect",
+const FAILED: u8 = 125;
+const UNFINISHED: u8 = 124;
+
+pub const COMMANDS: [&str; 10] = [
+    "list", "read", "send", "open", "run", "wait", "focus", "close", "title", "connect",
 ];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -43,20 +46,49 @@ impl Options<'_> {
     }
 }
 
-fn print(payload: &[u8], code: ExitCode) -> ExitCode {
+fn print(payload: &[u8], code: ExitCode, failure: ExitCode) -> ExitCode {
     match io::stdout().write_all(payload) {
         Ok(()) => code,
         Err(error) => {
             eprintln!("dartel: {error}");
-            ExitCode::FAILURE
+            failure
         }
+    }
+}
+
+fn summary(report: &Report) -> (String, u8) {
+    let seconds = format!("{:.3} s", report.elapsed.as_secs_f64());
+    let (line, code) = match report.outcome {
+        Outcome::Ended(Some(status)) => (
+            format!("exit status {status} after {seconds}"),
+            u8::try_from(status).unwrap_or(u8::MAX),
+        ),
+        Outcome::Ended(None) => (format!("no exit status after {seconds}"), FAILED),
+        Outcome::Running => (format!("still running after {seconds}"), UNFINISHED),
+    };
+    if report.cut {
+        (
+            format!("{line}, and the start of the output has left the scrollback"),
+            code,
+        )
+    } else {
+        (line, code)
+    }
+}
+
+fn failure(arguments: &[OsString]) -> ExitCode {
+    if arguments.first().is_some_and(|name| name == "run") {
+        ExitCode::from(FAILED)
+    } else {
+        ExitCode::FAILURE
     }
 }
 
 pub fn run(arguments: &[OsString]) -> ExitCode {
     if let Some(text) = parse::help(arguments) {
-        return print(text.as_bytes(), ExitCode::SUCCESS);
+        return print(text.as_bytes(), ExitCode::SUCCESS, ExitCode::FAILURE);
     }
+    let failure = failure(arguments);
     let reply = parse(arguments, env::var_os("DARTEL_SESSION").as_deref()).and_then(|command| {
         exchange(
             &socket(
@@ -68,18 +100,89 @@ pub fn run(arguments: &[OsString]) -> ExitCode {
         )
     });
     match reply {
-        Ok(Reply::Success(payload)) => print(&payload, ExitCode::SUCCESS),
+        Ok(Reply::Success(payload)) => print(&payload, ExitCode::SUCCESS, failure),
         Ok(Reply::Lost(payload)) => {
             eprintln!(
                 "dartel: warning: lines written after that position left the scrollback before this read"
             );
-            print(&payload, ExitCode::SUCCESS)
+            print(&payload, ExitCode::SUCCESS, failure)
         }
-        Ok(Reply::Timeout(payload)) => print(&payload, ExitCode::from(2)),
-        Ok(Reply::Ended(payload)) => print(&payload, ExitCode::from(3)),
+        Ok(Reply::Timeout(payload)) => print(&payload, ExitCode::from(2), failure),
+        Ok(Reply::Ended(payload)) => print(&payload, ExitCode::from(3), failure),
+        Ok(Reply::Report(report)) => {
+            let (line, code) = summary(&report);
+            let code = print(&report.output, ExitCode::from(code), failure);
+            eprintln!("dartel: {line}");
+            code
+        }
         Ok(Reply::Failure(message)) | Err(message) => {
             eprintln!("dartel: {message}");
-            ExitCode::FAILURE
+            failure
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    fn summed(outcome: Outcome, cut: bool) -> (String, u8) {
+        summary(&Report {
+            outcome,
+            elapsed: Duration::from_millis(1234),
+            cut,
+            output: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn summary_of_an_ended_command_gives_its_status_and_duration() {
+        assert_eq!(
+            summed(Outcome::Ended(Some(3)), false),
+            ("exit status 3 after 1.234 s".to_owned(), 3)
+        );
+    }
+
+    #[test]
+    fn status_that_fits_no_exit_status_becomes_255() {
+        assert_eq!(summed(Outcome::Ended(Some(-1)), false).1, 255);
+        assert_eq!(summed(Outcome::Ended(Some(256)), false).1, 255);
+    }
+
+    #[test]
+    fn summary_without_a_status_exits_with_125() {
+        assert_eq!(
+            summed(Outcome::Ended(None), false),
+            ("no exit status after 1.234 s".to_owned(), 125)
+        );
+    }
+
+    #[test]
+    fn summary_of_a_running_command_exits_with_124() {
+        assert_eq!(
+            summed(Outcome::Running, false),
+            ("still running after 1.234 s".to_owned(), 124)
+        );
+    }
+
+    #[test]
+    fn summary_of_cut_output_says_that_its_start_is_gone() {
+        assert_eq!(
+            summed(Outcome::Ended(Some(0)), true).0,
+            "exit status 0 after 1.234 s, and the start of the output has left the scrollback"
+        );
+    }
+
+    #[test]
+    fn failed_run_exits_with_125() {
+        assert_eq!(failure(&[OsString::from("run")]), ExitCode::from(125));
+    }
+
+    #[test]
+    fn other_failed_commands_exit_with_1() {
+        assert_eq!(failure(&[OsString::from("read")]), ExitCode::FAILURE);
+        assert_eq!(failure(&[]), ExitCode::FAILURE);
     }
 }
