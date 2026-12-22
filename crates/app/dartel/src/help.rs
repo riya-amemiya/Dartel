@@ -26,7 +26,7 @@ Commands for a running Dartel, while its control socket is open:
   read       Print the text of a tab
   send       Type text into a tab
   open       Open a tab
-  wait       Wait until the command in a tab ends
+  wait       Wait for the end of a command, a text, a pause, or a password prompt
   focus      Bring a tab to the front
   close      Close a tab
   title      Set the title of a tab

@@ -8,9 +8,9 @@ use dartel_config::{Named, Shortcut, split_host};
 use hc_internal::args::{Reader, Token};
 
 use super::{Command, Options};
-use crate::{Connecting, Opening, Request};
+use crate::{Connecting, Opening, Request, Until};
 
-const FLAGS: [&str; 10] = [
+const FLAGS: [&str; 11] = [
     "enter",
     "keys",
     "paste",
@@ -20,6 +20,7 @@ const FLAGS: [&str; 10] = [
     "selection",
     "position",
     "background",
+    "password",
     "help",
 ];
 const PARTS: [&str; 4] = ["output", "json", "visible", "selection"];
@@ -53,6 +54,8 @@ fn options<'a>(
                     "lines" => options.lines = Some(value),
                     "since" => options.since = Some(value),
                     "cwd" => options.cwd = Some(value),
+                    "text" => options.text = Some(value),
+                    "idle" => options.idle = Some(value),
                     _ => options.timeout = Some(value),
                 }
             }
@@ -94,6 +97,13 @@ fn seconds(word: &OsStr) -> Result<Duration, String> {
         .and_then(|text| text.parse().ok())
         .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
         .ok_or_else(|| format!("`{}` is not a number of seconds", word.to_string_lossy()))
+}
+
+fn line(word: &OsStr) -> Result<String, String> {
+    word.to_str()
+        .filter(|text| !text.is_empty() && !text.contains(char::is_control))
+        .map(str::to_owned)
+        .ok_or_else(|| format!("`{}` is not one line of text", word.to_string_lossy()))
 }
 
 fn directory(word: &OsStr) -> Result<PathBuf, String> {
@@ -204,7 +214,10 @@ fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
         )),
         "send" => Ok((&["socket", "enter", "keys", "paste"], 1)),
         "open" => Ok((&["socket", "cwd", "background"], 0)),
-        "wait" => Ok((&["socket", "timeout"], usize::MAX)),
+        "wait" => Ok((
+            &["socket", "timeout", "text", "idle", "password"],
+            usize::MAX,
+        )),
         "title" => Ok((&["socket"], 1)),
         _ => Err(format!("`{name}` is not a command")),
     }
@@ -251,6 +264,11 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
         ("wait", [id]) => Request::Wait {
             id: identifier(id)?,
             timeout: options.timeout.map(seconds).transpose()?,
+            until: Until {
+                text: options.text.map(line).transpose()?,
+                idle: options.idle.map(seconds).transpose()?,
+                password: options.has("password"),
+            },
         },
         ("focus", [id]) => Request::Focus {
             id: identifier(id)?,
@@ -756,20 +774,125 @@ mod tests {
         );
     }
 
+    fn waiting(until: Until) -> Request {
+        Request::Wait {
+            id: 4,
+            timeout: None,
+            until,
+        }
+    }
+
     #[test]
     fn wait_takes_a_timeout_in_seconds() {
         assert_eq!(
             request(&["wait", "4", "--timeout", "1.5"]),
             Request::Wait {
                 id: 4,
-                timeout: Some(Duration::from_millis(1500))
+                timeout: Some(Duration::from_millis(1500)),
+                until: Until::default()
             }
         );
+        assert_eq!(request(&["wait", "4"]), waiting(Until::default()));
+    }
+
+    #[test]
+    fn wait_takes_a_text_with_its_spaces() {
         assert_eq!(
-            request(&["wait", "4"]),
+            request(&["wait", "4", "--text", " ready in "]),
+            waiting(Until {
+                text: Some(" ready in ".to_owned()),
+                ..Until::default()
+            })
+        );
+    }
+
+    #[test]
+    fn wait_takes_a_text_that_starts_with_dashes() {
+        assert_eq!(
+            request(&["wait", "4", "--text", "--More--"]),
+            waiting(Until {
+                text: Some("--More--".to_owned()),
+                ..Until::default()
+            })
+        );
+    }
+
+    #[test]
+    fn wait_refuses_an_empty_text() {
+        assert_eq!(
+            refusal(&["wait", "4", "--text", ""]),
+            "`` is not one line of text"
+        );
+    }
+
+    #[test]
+    fn wait_refuses_a_text_with_a_control_character() {
+        for text in ["a\nb", "a\tb", "\x1b[1m"] {
+            assert_eq!(
+                refusal(&["wait", "4", "--text", text]),
+                format!("`{text}` is not one line of text")
+            );
+        }
+    }
+
+    #[test]
+    fn wait_refuses_a_text_that_is_not_utf8() {
+        assert_eq!(
+            parse(
+                &[
+                    OsString::from("wait"),
+                    OsString::from("4"),
+                    OsString::from("--text"),
+                    OsString::from(OsStr::from_bytes(b"a\xFFb")),
+                ],
+                None
+            )
+            .unwrap_err(),
+            "`a\u{fffd}b` is not one line of text"
+        );
+    }
+
+    #[test]
+    fn wait_takes_an_idle_time_in_seconds() {
+        assert_eq!(
+            request(&["wait", "4", "--idle", "0.5"]),
+            waiting(Until {
+                idle: Some(Duration::from_millis(500)),
+                ..Until::default()
+            })
+        );
+    }
+
+    #[test]
+    fn wait_refuses_an_idle_time_that_is_not_a_number() {
+        assert_eq!(
+            refusal(&["wait", "4", "--idle", "soon"]),
+            "`soon` is not a number of seconds"
+        );
+    }
+
+    #[test]
+    fn wait_takes_every_condition_together() {
+        assert_eq!(
+            request(&[
+                "wait",
+                "--password",
+                "4",
+                "--idle",
+                "2",
+                "--text",
+                "ready",
+                "--timeout",
+                "60"
+            ]),
             Request::Wait {
                 id: 4,
-                timeout: None
+                timeout: Some(Duration::from_secs(60)),
+                until: Until {
+                    text: Some("ready".to_owned()),
+                    idle: Some(Duration::from_secs(2)),
+                    password: true
+                }
             }
         );
     }

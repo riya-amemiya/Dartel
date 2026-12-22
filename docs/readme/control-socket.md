@@ -25,7 +25,7 @@ dartel read ID [--output | --json | --visible]
 dartel read [ID] --selection
 dartel send ID [--keys | --paste] [--enter] TEXT...
 dartel open [--background] [--cwd DIR] [COMMAND...]
-dartel wait ID [--timeout SECONDS]
+dartel wait ID [--text TEXT] [--idle SECONDS] [--password] [--timeout SECONDS]
 dartel focus ID
 dartel close ID
 dartel title ID [TEXT...]
@@ -156,6 +156,27 @@ $ dartel open --background -- cargo test
 $ dartel wait 3 --timeout 600
 0
 ```
+
+Three options end the wait before the command does, for a command that keeps running, such as a server, or that stops to ask something. They can be given together, and the first one that is met ends the wait. `wait` then prints its name and exits with status 0. When the command ends before any of them is met, `wait` prints the exit code and exits with status 3.
+
+| Option | The wait ends when | It prints |
+| --- | --- | --- |
+| `--text TEXT` | `TEXT` is printed | `text` |
+| `--idle SECONDS` | no output has come for `SECONDS`, which can have a fraction | `idle` |
+| `--password` | a program reads a password | `password` |
+
+```console
+$ dartel open --background -- npm run dev
+9
+$ dartel wait 9 --text 'Local:' --timeout 60
+text
+```
+
+- `--text` looks for `TEXT` as it is, in the same case and within one line, which can wrap at the right edge. It counts what was printed after the last `send` or `open` with a command, also before `wait` started, so a server that is ready before `wait` runs is not missed. Text that an earlier `wait --text` found does not count again, so several waits can follow the steps of one command. When nothing was sent to the tab, the text has to come after the start of the first such `wait`.
+- With [shell integration](shell-integration.md), the command line itself does not count for `--text`. Without it, the echo of the command counts too, so choose a text that the command line does not hold.
+- `--text` looks at the screen and the scrollback every 100 ms. Text that is erased, or that leaves the scrollback, between two looks is missed. Text that a program draws again at another place counts again.
+- `--idle` counts from the start of the wait, or from the last output when some came after it. A program that draws a clock or a spinner is never idle.
+- `--password` sees a program that has turned off the echo of the terminal while it reads a line, as `sudo` and `ssh` do for a password, and the `sudo` of sudo-rs, which shows an asterisk for each key. A program that reads key by key in another way, as `sudo` does with the option `pwfeedback`, looks like an editor, so wait for its prompt with `--text`. The same holds for a program on another machine, such as `sudo` inside `ssh`, which turns off the echo only there, and a tab of `dartel connect` refuses `--password` for that reason.
 
 `dartel focus ID` makes the tab the active tab of its window and asks the system to bring that window to the front. It prints nothing.
 

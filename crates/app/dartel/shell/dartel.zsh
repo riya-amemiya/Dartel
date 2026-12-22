@@ -62,7 +62,7 @@ __dartel_complete() {
     'read:Print the text of a tab'
     'send:Type text into a tab'
     'open:Open a tab'
-    'wait:Wait until the command in a tab ends'
+    'wait:Wait until the command in a tab ends or a condition holds'
     'focus:Bring a tab to the front'
     'close:Close a tab'
     'title:Set the title of a tab'
@@ -136,7 +136,13 @@ __dartel_complete() {
           _arguments -S $socket '--background[Keep the active tab]' \
             '--cwd[Start the tab in DIR]:directory:_directories' '*:::command:_normal'
           ;;
-        wait) _arguments $socket '--timeout[Stop waiting after SECONDS]:seconds: ' '1:tab:__dartel_tabs' ;;
+        wait)
+          _arguments $socket '--text[Wait until TEXT is printed]:text: ' \
+            '--idle[Wait until no output has come for SECONDS]:seconds: ' \
+            '--password[Wait until a program reads a password]' \
+            '--timeout[Stop waiting after SECONDS]:seconds: ' \
+            '1:tab:__dartel_tabs'
+          ;;
         focus|close) _arguments $socket '1:tab:__dartel_tabs' ;;
         title) _arguments -S $socket '1:tab:__dartel_tabs' '*:title: ' ;;
         connect) _arguments $socket '1:host:_hosts' ;;

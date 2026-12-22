@@ -66,7 +66,7 @@ const USAGE: &str = "usage: dartel
        dartel read [ID] --selection [--socket PATH]
        dartel send ID [--keys | --paste] [--enter] [--socket PATH] TEXT...
        dartel open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
-       dartel wait ID [--timeout SECONDS] [--socket PATH]
+       dartel wait ID [--text TEXT] [--idle SECONDS] [--password] [--timeout SECONDS] [--socket PATH]
        dartel focus ID [--socket PATH]
        dartel close ID [--socket PATH]
        dartel title ID [--socket PATH] [TEXT...]
