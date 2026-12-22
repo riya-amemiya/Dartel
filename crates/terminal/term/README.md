@@ -1,6 +1,6 @@
 # dartel-term
 
-The terminal state of Dartel: the screen, the scrollback, styles, modes, images with Unicode placeholders, the stack of kitty keyboard flags, the `Perform` implementation that `dartel-vt` drives, the screen as JSON, the text written after a position, the output of a watched command, and the snapshot that rebuilds the state in a new `Term`.
+The terminal state of Dartel: the screen, the scrollback, styles, modes, images with Unicode placeholders, the stack of kitty keyboard flags, the `Perform` implementation that `dartel-vt` drives, the screen as JSON, the text written after a position, the list of the commands that ran with their exit codes and durations, the output of a watched command, and the snapshot that rebuilds the state in a new `Term`.
 
 It is a crate of [Dartel](https://github.com/riya-amemiya/Dartel), a terminal emulator written in Rust, and is published to crates.io because [`dartel-mux`](https://crates.io/crates/dartel-mux) depends on it.
 

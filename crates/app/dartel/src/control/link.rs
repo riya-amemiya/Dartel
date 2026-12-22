@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use dartel_config::{Named, Shortcut};
 use dartel_control::wire::field;
-use dartel_pty::Exit;
 use dartel_term::{Modes, Point, Span, Term};
 
 use super::gate::Admitted;
+use super::history::entry;
 use super::{Call, Entry, Link, Picked, Reply, Request};
 use crate::input;
 use crate::session::{Ending, Handle, Signal};
@@ -130,10 +130,11 @@ fn closing() -> String {
     "dartel is closing".to_owned()
 }
 
-pub(super) fn exit_code(exit: Exit) -> i32 {
-    match exit {
-        Exit::Code(code) => code,
-        Exit::Signal(signal) => 128 + signal,
+fn missing(id: u64, number: u64, known: bool) -> String {
+    if known {
+        format!("the output of command {number} is no longer in tab {id}")
+    } else {
+        format!("tab {id} has no command {number}")
     }
 }
 
@@ -284,6 +285,21 @@ impl Link {
                 text.map(|text| Reply::Success(lined(text.trim_end())))
                     .ok_or_else(|| format!("tab {id} has no command output"))
             }
+            Request::Command { id, number } => {
+                let handle = self.tab(id)?;
+                let term = handle.term();
+                term.command_output(number)
+                    .map(|text| Reply::Success(lined(text.trim_end())))
+                    .ok_or_else(|| {
+                        let known = term.commands().any(|command| command.number() == number);
+                        missing(id, number, known)
+                    })
+            }
+            Request::History { id } => {
+                let handle = self.tab(id)?;
+                let listing: String = handle.term().commands().map(entry).collect();
+                Ok(Reply::Success(listing.into_bytes()))
+            }
             Request::Screen { id } => {
                 let handle = self.tab(id)?;
                 let screen = handle.term().screen_json();
@@ -372,6 +388,7 @@ impl Link {
 mod tests {
     use std::time::Instant;
 
+    use dartel_pty::Exit;
     use dartel_term::Selection;
     use dartel_vt::Parser;
 
@@ -537,13 +554,16 @@ mod tests {
     }
 
     #[test]
-    fn exit_code_of_a_process_that_exited_is_its_status() {
-        assert_eq!(exit_code(Exit::Code(3)), 3);
+    fn missing_output_of_a_listed_command_is_no_longer_in_the_tab() {
+        assert_eq!(
+            missing(3, 7, true),
+            "the output of command 7 is no longer in tab 3"
+        );
     }
 
     #[test]
-    fn exit_code_of_a_process_ended_by_a_signal_is_128_plus_the_signal() {
-        assert_eq!(exit_code(Exit::Signal(9)), 137);
+    fn missing_output_of_an_unlisted_number_names_no_command() {
+        assert_eq!(missing(3, 7, false), "tab 3 has no command 7");
     }
 
     #[test]

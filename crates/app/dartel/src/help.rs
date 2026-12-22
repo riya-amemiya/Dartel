@@ -24,6 +24,7 @@ Commands:
 Commands for a running Dartel, while its control socket is open:
   list       Print the tabs of every window
   read       Print the text of a tab
+  history    Print the commands that ran in a tab
   send       Type text into a tab
   open       Open a tab
   run        Run a command in a tab and print its output
@@ -89,7 +90,7 @@ const SHELL: &str = r#"Usage: dartel shell zsh | bash | fish
 Print the shell integration script for zsh, bash, or fish. The script makes
 the shell mark each prompt and command with OSC 133 and report its working
 directory with OSC 7, which the prompt shortcuts, Copy Output, Run Command
-Again, new tabs, dartel run, and dartel wait rely on.
+Again, new tabs, dartel run, dartel wait, and dartel history rely on.
 
 A shell that Dartel starts has DARTEL_BIN set, so this line in the startup file
 of the shell loads the script only inside Dartel:
@@ -106,7 +107,8 @@ ids of the open tabs, for a command named dartel and for "$DARTEL_BIN". In
 zsh, the line has to come after compinit.
 
 The bash script needs bash 4.4 or later to mark commands, and it leaves out the
-command line, so Run Command Again does nothing in bash.
+command line, so Run Command Again does nothing in bash, and dartel history
+shows the text that the screen has after the prompt.
 
 Options:
   --help  Print this help

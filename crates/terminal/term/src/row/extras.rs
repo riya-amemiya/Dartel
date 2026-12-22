@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use super::Row;
+use super::{Row, Started};
 use crate::graphics::Tile;
 
 impl Row {
@@ -37,11 +37,11 @@ impl Row {
         }
     }
 
-    pub(crate) fn set_command(&mut self, command: Box<str>) {
+    pub(crate) fn set_command(&mut self, command: Started) {
         self.extras.get_or_insert_default().command = Some(command);
     }
 
-    pub(crate) fn with_command(mut self, command: Option<Box<str>>) -> Row {
+    pub(crate) fn with_command(mut self, command: Option<Started>) -> Row {
         if let Some(command) = command {
             self.set_command(command);
         }
@@ -50,9 +50,17 @@ impl Row {
 
     #[must_use]
     pub fn command(&self) -> Option<&str> {
+        self.started().and_then(|command| command.line.as_deref())
+    }
+
+    pub(crate) fn command_number(&self) -> Option<u64> {
+        self.started().map(|command| command.number)
+    }
+
+    fn started(&self) -> Option<&Started> {
         self.extras
             .as_deref()
-            .and_then(|extras| extras.command.as_deref())
+            .and_then(|extras| extras.command.as_ref())
     }
 
     pub(crate) fn uncover(&mut self, range: Range<usize>) {

@@ -1,6 +1,8 @@
 mod edit;
 mod extras;
 
+use std::sync::Arc;
+
 use super::cell::Cell;
 use super::graphics::Tile;
 
@@ -12,11 +14,17 @@ pub(super) const FAILED: u8 = 1 << 2;
 pub(super) const INPUT: u8 = 1 << 3;
 pub(super) const WRAPPED: u8 = 1 << 4;
 
+#[derive(Clone, Debug)]
+pub(super) struct Started {
+    pub(super) number: u64,
+    pub(super) line: Option<Arc<str>>,
+}
+
 #[derive(Clone, Debug, Default)]
 struct Extras {
     marks: Vec<(u16, char)>,
     tiles: Vec<Tile>,
-    command: Option<Box<str>>,
+    command: Option<Started>,
 }
 
 #[derive(Clone, Debug)]
@@ -36,7 +44,7 @@ pub(super) struct Logical {
     pub(super) tiles: Vec<(usize, Tile)>,
     pub(super) tags: u8,
     pub(super) epoch: u32,
-    pub(super) command: Option<Box<str>>,
+    pub(super) command: Option<Started>,
 }
 
 impl Logical {
