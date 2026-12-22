@@ -2,6 +2,21 @@ use dartel_vt::{Params, ParamsIter};
 
 use super::{Attrs, Color, Rgb, Style, Term};
 
+pub(super) const ATTRS: [(Attrs, &str); 12] = [
+    (Attrs::BOLD, "1"),
+    (Attrs::DIM, "2"),
+    (Attrs::ITALIC, "3"),
+    (Attrs::UNDERLINE, "4"),
+    (Attrs::DOUBLE_UNDERLINE, "4:2"),
+    (Attrs::CURLY_UNDERLINE, "4:3"),
+    (Attrs::DOTTED_UNDERLINE, "4:4"),
+    (Attrs::DASHED_UNDERLINE, "4:5"),
+    (Attrs::BLINK, "5"),
+    (Attrs::INVERSE, "7"),
+    (Attrs::HIDDEN, "8"),
+    (Attrs::STRIKETHROUGH, "9"),
+];
+
 fn channel(value: u16) -> u8 {
     u8::try_from(value).unwrap_or(u8::MAX)
 }

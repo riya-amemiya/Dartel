@@ -8,6 +8,7 @@ mod modes;
 mod osc;
 mod perform;
 mod placeholder;
+mod request;
 mod row;
 mod screen;
 mod sgr;
@@ -29,6 +30,7 @@ use std::sync::Arc;
 
 use charset::Charset;
 use graphics::Graphics;
+use request::Request;
 use style::StyleTable;
 
 const MAX_SIZE: usize = (u16::MAX / 2) as usize;
@@ -179,6 +181,7 @@ struct Outbox {
     progress_changed: bool,
     clipboard_query: Option<ClipboardQuery>,
     clipboard_reads: ClipboardReads,
+    request: Option<Request>,
 }
 
 #[derive(Clone, Debug)]
