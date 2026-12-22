@@ -301,20 +301,20 @@ impl CopyMode {
 
 impl View {
     pub(super) fn settle(&mut self) {
-        self.settle_tab(self.active);
+        self.settle_pane(self.here());
     }
 
-    pub(super) fn settle_tab(&mut self, index: usize) {
-        let tab = &mut self.tabs[index];
-        if let Some(Mode::Copy(copy)) = &mut tab.mode {
-            copy.hold(&mut tab.selection, &mut tab.session.term());
+    pub(super) fn settle_pane(&mut self, (index, pane): (usize, usize)) {
+        let pane = &mut self.tabs[index].panes[pane];
+        if let Some(Mode::Copy(copy)) = &mut pane.mode {
+            copy.hold(&mut pane.selection, &mut pane.session.term());
         }
     }
 
     pub(super) fn enter_copy_mode(&mut self) {
-        let tab = &mut self.tabs[self.active];
+        let pane = self.pane_mut();
         let copy = {
-            let term = tab.session.term();
+            let term = pane.session.term();
             let cursor = term.cursor();
             CopyMode {
                 caret: start(
@@ -326,16 +326,16 @@ impl View {
                 stamp: term.grid().stamp(),
             }
         };
-        tab.mode = Some(Mode::Copy(copy));
+        pane.mode = Some(Mode::Copy(copy));
         self.ask = None;
         self.window.request_redraw();
     }
 
     pub(super) fn leave_copy_mode(&mut self) {
-        let tab = &mut self.tabs[self.active];
-        tab.mode = None;
-        tab.selection = None;
-        tab.session.term().reset_display();
+        let pane = self.pane_mut();
+        pane.mode = None;
+        pane.selection = None;
+        pane.session.term().reset_display();
         self.window.request_redraw();
     }
 
@@ -357,16 +357,16 @@ impl View {
     }
 
     fn drive(&mut self, step: impl FnOnce(&mut CopyMode, &Term)) {
-        let tab = &mut self.tabs[self.active];
-        let Some(Mode::Copy(copy)) = &mut tab.mode else {
+        let pane = self.pane_mut();
+        let Some(Mode::Copy(copy)) = &mut pane.mode else {
             return;
         };
-        let mut term = tab.session.term();
-        copy.hold(&mut tab.selection, &mut term);
+        let mut term = pane.session.term();
+        copy.hold(&mut pane.selection, &mut term);
         let anchored = copy.mark.is_some();
         step(copy, &term);
         if anchored || copy.mark.is_some() {
-            tab.selection = copy.select(&term);
+            pane.selection = copy.select(&term);
         }
         let delta = revealed(copy.caret.line, term.display_offset(), Bounds::of(&term)) as isize
             - term.display_offset() as isize;

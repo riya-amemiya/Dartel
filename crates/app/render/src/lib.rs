@@ -8,5 +8,5 @@ pub use dartel_font::{
     Chosen, Feature, Library, Line, MONOSPACE, Metrics, PROPORTIONAL, Setup, Typeface,
 };
 pub use form::Form;
-pub use gpu::{Gpu, Graphics, Hardware, Layer, Quad, Shot};
-pub use scene::{Banner, Choice, Overlay, Part, Picker, Popup, Scene, TabState, picker_caret};
+pub use gpu::{Batch, Gpu, Graphics, Hardware, Layer, Portrait, Quad, Shot};
+pub use scene::{Banner, Choice, Chrome, Overlay, Part, Picker, Popup, Scene, TabState};

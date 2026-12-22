@@ -15,7 +15,7 @@ impl Scene {
             quad: pictured(
                 tile,
                 [
-                    self.padding + i32::from(tile.column) * width,
+                    self.left() + i32::from(tile.column) * width,
                     self.top() + line as i32 * height,
                 ],
                 [width, height],
@@ -28,22 +28,22 @@ impl Scene {
     #[cold]
     pub(super) fn compose_placeholders(&mut self, term: &Term) {
         for line in 0..term.lines() {
-            if !(self.stale || term.damage().line(line)) {
+            if !(self.sheet.stale || term.damage().line(line)) {
                 continue;
             }
-            let mut pictures = std::mem::take(&mut self.rows[line].pictures);
+            let mut pictures = std::mem::take(&mut self.sheet.rows[line].pictures);
             pictures.extend(
                 term.placeholder_tiles(line)
                     .iter()
                     .map(|tile| self.tiled(tile, line)),
             );
-            self.rows[line].pictures = pictures;
+            self.sheet.rows[line].pictures = pictures;
         }
     }
 
     #[cold]
     pub(super) fn compose_relatives(&mut self, term: &Term) {
-        self.relatives = term
+        self.sheet.relatives = term
             .relative_tiles()
             .iter()
             .map(|(line, tile)| self.tiled(tile, *line))
@@ -51,8 +51,9 @@ impl Scene {
     }
 
     pub(super) fn compose_rows(&mut self, term: &Term) -> bool {
-        (0..term.lines())
-            .all(|line| !(self.stale || term.damage().line(line)) || self.compose_row(term, line))
+        (0..term.lines()).all(|line| {
+            !(self.sheet.stale || term.damage().line(line)) || self.compose_row(term, line)
+        })
     }
 
     fn compose_row(&mut self, term: &Term, line: usize) -> bool {
@@ -61,13 +62,13 @@ impl Scene {
         let top = self.top() + line as i32 * height;
         let reverse = term.modes().contains(Modes::REVERSE_VIDEO);
         let source = term.visible_row(line);
-        let mut row = std::mem::take(&mut self.rows[line]);
+        let mut row = std::mem::take(&mut self.sheet.rows[line]);
+        let padding = self.left();
         row.backgrounds.clear();
         row.glyphs.clear();
         row.pictures.clear();
         row.pictures
             .extend(source.tiles().iter().map(|tile| self.tiled(tile, line)));
-        let padding = self.padding;
         let strip = |start: usize, end: usize, color: Rgb| {
             solid(
                 padding + start as i32 * width,
@@ -195,7 +196,7 @@ impl Scene {
         }
         if source.is_failed() {
             row.backgrounds.push(solid(
-                (self.padding - 2 * metrics.stroke as i32).max(0),
+                (padding - 2 * metrics.stroke as i32).max(padding - self.padding),
                 top,
                 2 * metrics.stroke as i32,
                 height,
@@ -204,7 +205,7 @@ impl Scene {
             ));
         }
         row.dirty = true;
-        self.rows[line] = row;
+        self.sheet.rows[line] = row;
         complete
     }
 }

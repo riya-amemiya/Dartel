@@ -1,10 +1,10 @@
 use std::ops::Range;
 
-use dartel_term::{CursorShape, Rgb, Selection, Span, Term};
+use dartel_term::{CursorShape, Palette, Rgb, Selection, Span, Term};
 
-use super::paint::{centering, look, solid, textured};
-use super::{Label, Overlay, Row, Scene, Tiled};
-use crate::gpu::{Layer, QUAD_SIZE, Quad, append, encode, stack};
+use super::paint::{centering, look, solid, textured, tint};
+use super::{Chrome, Label, Overlay, Row, Scene, Sheet, Tiled};
+use crate::gpu::{Layer, Portrait, QUAD_SIZE, Quad, append, encode, stack};
 
 const MATCH_ALPHA: u8 = 90;
 const LINK_ALPHA: u8 = 72;
@@ -50,8 +50,7 @@ pub(super) fn column_of(rect: [i16; 4], left: i32, width: i32) -> Option<usize> 
 
 fn arrange(
     mut pictures: Vec<&Tiled>,
-    marks: usize,
-    tail: usize,
+    [ground, marks, tail]: [usize; 3],
     quads: &mut Vec<Quad>,
     layers: &mut Vec<Layer>,
 ) {
@@ -60,8 +59,9 @@ fn arrange(
         pictures.partition_point(|tiled| tiled.depth < UNDER_FILLS),
         pictures.partition_point(|tiled| tiled.depth < 0),
     );
+    stack(layers, None, 0..ground);
     for (range, above) in [
-        (0..fills, 0..marks),
+        (0..fills, ground..marks),
         (fills..text, marks..tail),
         (text..pictures.len(), 0..0),
     ] {
@@ -74,31 +74,59 @@ fn arrange(
     }
 }
 
+fn shared(one: [i32; 4], other: [i32; 4]) -> Option<[i32; 4]> {
+    let (left, top) = (one[0].max(other[0]), one[1].max(other[1]));
+    let width = (one[0] + one[2]).min(other[0] + other[2]) - left;
+    let height = (one[1] + one[3]).min(other[1] + other[3]) - top;
+    (width > 0 && height > 0).then_some([left, top, width, height])
+}
+
+impl Sheet {
+    fn finish(&mut self, quads: &[Quad], overlays: usize) {
+        stack(&mut self.layers, None, overlays..self.tail + quads.len());
+        let start = self.tail * QUAD_SIZE;
+        let end = start + quads.len() * QUAD_SIZE;
+        if self.bytes.len() == end {
+            if encode(quads, &mut self.bytes[start..]) {
+                self.mark(start..end);
+            }
+        } else {
+            self.bytes.truncate(start);
+            append(quads, 0, &mut self.bytes);
+            self.mark(start..end);
+        }
+    }
+}
+
 impl Scene {
     fn compose_pictures(&mut self) {
         arrange(
-            self.rows
+            self.sheet
+                .rows
                 .iter()
                 .flat_map(|row| &row.pictures)
-                .chain(&self.relatives)
+                .chain(&self.sheet.relatives)
                 .collect(),
-            self.marks.start,
-            self.tail,
+            [
+                usize::from(self.sheet.area.is_some()),
+                self.sheet.marks.start,
+                self.sheet.tail,
+            ],
             &mut self.quads,
-            &mut self.layers,
+            &mut self.sheet.layers,
         );
     }
 
     fn shift(&mut self, term: &Term) {
         let shift = term.damage().shift();
-        if shift == 0 || self.stale || term.damage().is_full() {
+        if shift == 0 || self.sheet.stale || term.damage().is_full() {
             return;
         }
-        self.rows.rotate_left(shift);
-        self.slots.clear();
+        self.sheet.rows.rotate_left(shift);
+        self.sheet.slots.clear();
         let rise = (shift as u32 * self.fonts.metrics().height) as i16;
-        let kept = self.rows.len() - shift;
-        for row in &mut self.rows[..kept] {
+        let kept = self.sheet.rows.len() - shift;
+        for row in &mut self.sheet.rows[..kept] {
             for quad in row
                 .backgrounds
                 .iter_mut()
@@ -110,14 +138,15 @@ impl Scene {
         }
     }
 
-    pub fn compose(&mut self, term: &Term, overlay: &Overlay<'_>) {
+    pub fn compose(&mut self, index: usize, term: &Term, overlay: &Overlay<'_>) {
+        self.turn(index);
         if self.atlas.generation() != self.generation {
             self.forget_glyphs();
         }
-        if self.rows.len() != term.lines() {
-            self.rows.clear();
-            self.rows.resize_with(term.lines(), Row::default);
-            self.stale = true;
+        if self.sheet.rows.len() != term.lines() {
+            self.sheet.rows.clear();
+            self.sheet.rows.resize_with(term.lines(), Row::default);
+            self.sheet.stale = true;
         }
         self.shift(term);
         if !(self.compose_rows(term)
@@ -126,7 +155,7 @@ impl Scene {
         {
             self.atlas.clear();
             self.forget_glyphs();
-            self.rows.resize_with(term.lines(), Row::default);
+            self.sheet.rows.resize_with(term.lines(), Row::default);
             self.compose_rows(term);
             self.ligate_rows(term);
             self.unite_rows(term);
@@ -134,14 +163,14 @@ impl Scene {
         if term.has_virtual_placements() {
             self.compose_placeholders(term);
         }
-        self.relatives.clear();
+        self.sheet.relatives.clear();
         if term.has_relative_placements() {
             self.compose_relatives(term);
         }
-        self.stale = false;
+        self.sheet.stale = false;
         self.quads.clear();
-        self.layers.clear();
-        self.writes.clear();
+        self.sheet.layers.clear();
+        self.sheet.writes.clear();
         match overlay.selection {
             Some(Selection::Stream(span)) => self.highlight(term, span, self.selection, u8::MAX),
             Some(Selection::Block(span)) => {
@@ -152,7 +181,7 @@ impl Scene {
         self.write_rows(term, overlay.selection);
         self.quads.clear();
         self.compose_pictures();
-        let overlays = self.tail + self.quads.len();
+        let overlays = self.sheet.tail + self.quads.len();
         let first = term.grid().history() - term.display_offset();
         for span in overlay.matches[overlay
             .matches
@@ -171,8 +200,12 @@ impl Scene {
         if let Some(text) = overlay.sticky {
             self.compose_sticky(term, text);
         }
-        self.thumb = (term.display_offset() > 0).then(|| {
+        self.sheet.thumb = (term.display_offset() > 0).then(|| {
             let metrics = self.fonts.metrics();
+            let right = self
+                .sheet
+                .area
+                .map_or(self.size[0] as i32, |[left, _, width, _]| left + width);
             let (offset, length) = thumb(
                 (term.lines() as u32 * metrics.height) as i32,
                 metrics.height as i32,
@@ -181,13 +214,13 @@ impl Scene {
                 first,
             );
             [
-                overlay.width as i32 - 2 * metrics.stroke as i32,
+                right - 2 * metrics.stroke as i32,
                 self.top() + offset,
                 2 * metrics.stroke as i32,
                 length,
             ]
         });
-        if let Some([left, top, width, height]) = self.thumb {
+        if let Some([left, top, width, height]) = self.sheet.thumb {
             self.quads.push(solid(
                 left,
                 top,
@@ -200,12 +233,12 @@ impl Scene {
         if overlay.caret && overlay.preedit.is_empty() {
             self.compose_cursor(term, overlay.focused);
         }
-        self.banner = None;
+        self.sheet.banner = None;
         if let Some(banner) = &overlay.banner {
             self.compose_banner(term, banner);
         } else if !overlay.preedit.is_empty() {
             self.label(
-                term,
+                self.pane(term),
                 &Label {
                     line: term.cursor().line.min(term.lines() - 1),
                     column: term.cursor().column,
@@ -216,34 +249,51 @@ impl Scene {
                 },
             );
         }
-        if let Some(picker) = &overlay.picker {
-            self.compose_picker(term, picker);
+        if let Some(chrome) = &overlay.chrome {
+            self.compose_chrome(term.palette(), chrome);
         }
+        self.sheet.finish(&self.quads, overlays);
+    }
+
+    fn compose_chrome(&mut self, palette: &Palette, chrome: &Chrome<'_>) {
+        if let Some(picker) = &chrome.picker {
+            self.compose_picker(palette, picker);
+        }
+        let width = self.size[0];
         if self.bar {
-            self.compose_tabs(term.palette(), overlay);
+            self.compose_tabs(palette, chrome, width);
         } else {
-            self.compose_lone_tab(term.palette(), overlay);
+            self.compose_lone_tab(palette, chrome, width as i32);
         }
         self.popup = None;
-        if let Some(popup) = &overlay.popup {
-            self.compose_popup(term.palette(), popup, overlay.width);
+        if let Some(popup) = &chrome.popup {
+            self.compose_popup(palette, popup);
         }
-        stack(
-            &mut self.layers,
-            None,
-            overlays..self.tail + self.quads.len(),
+    }
+
+    pub fn compose_frame(&mut self, palette: &Palette, chrome: &Chrome<'_>, focus: usize) {
+        let half = self.fonts.metrics().stroke as i32;
+        let color = tint(palette.background, palette.foreground);
+        let near = self.sheet(focus).area.map(|[left, top, width, height]| {
+            [left - half, top - half, width + 2 * half, height + 2 * half]
+        });
+        self.quads.clear();
+        for [left, top, width, height] in &self.borders {
+            self.quads
+                .push(solid(*left, *top, *width, *height, color, u8::MAX));
+        }
+        self.quads.extend(
+            self.borders
+                .iter()
+                .filter_map(|border| shared(*border, near?))
+                .map(|[left, top, width, height]| {
+                    solid(left, top, width, height, palette.cursor, u8::MAX)
+                }),
         );
-        let start = self.tail * QUAD_SIZE;
-        let end = start + self.quads.len() * QUAD_SIZE;
-        if self.bytes.len() == end {
-            if encode(&self.quads, &mut self.bytes[start..]) {
-                self.mark(start..end);
-            }
-        } else {
-            self.bytes.truncate(start);
-            append(&self.quads, 0, &mut self.bytes);
-            self.mark(start..end);
-        }
+        self.compose_chrome(palette, chrome);
+        self.frame.layers.clear();
+        self.frame.writes.clear();
+        self.frame.finish(&self.quads, 0);
     }
 
     #[cold]
@@ -252,15 +302,16 @@ impl Scene {
         term: &Term,
         focused: bool,
         selection: Option<Selection>,
-    ) -> [u32; 2] {
-        let (bar, lift) = (
-            std::mem::take(&mut self.bar),
-            std::mem::take(&mut self.lift),
-        );
-        let (thumb, banner, popup) = (self.thumb, self.banner, self.popup);
+    ) -> Portrait {
+        let bar = std::mem::take(&mut self.bar);
         let size = self.window_size(term.cols(), term.lines());
-        self.stale = true;
+        let kept = (
+            std::mem::take(&mut self.sheet),
+            std::mem::replace(&mut self.size, size),
+        );
+        let generation = self.generation;
         self.compose(
+            self.at,
             term,
             &Overlay {
                 focused,
@@ -271,22 +322,20 @@ impl Scene {
                 current: None,
                 link: None,
                 banner: None,
-                tabs: &[],
-                states: &[],
-                progress: &[],
-                typed: &[],
-                active: 0,
-                hover: None,
-                width: size[0],
-                picker: None,
                 sticky: None,
-                popup: None,
+                chrome: None,
             },
         );
-        (self.bar, self.lift) = (bar, lift);
-        (self.thumb, self.banner, self.popup) = (thumb, banner, popup);
-        self.stale = true;
-        size
+        let drawn = std::mem::replace(&mut self.sheet, kept.0);
+        (self.bar, self.size) = (bar, kept.1);
+        if self.generation != generation {
+            self.sheet.forget();
+        }
+        Portrait {
+            bytes: drawn.bytes,
+            layers: drawn.layers,
+            size,
+        }
     }
 
     fn highlight(&mut self, term: &Term, span: Span, color: Rgb, alpha: u8) {
@@ -302,7 +351,7 @@ impl Scene {
             let columns = stream(term, span, line);
             if !columns.is_empty() {
                 self.quads.push(solid(
-                    self.padding + columns.start as i32 * width,
+                    self.left() + columns.start as i32 * width,
                     self.top() + (line - first) as i32 * height + band[0],
                     columns.len() as i32 * width,
                     band[1],
@@ -334,7 +383,7 @@ impl Scene {
             let columns = term.block_columns(line, span);
             if columns.start < columns.end {
                 self.quads.push(solid(
-                    self.padding + columns.start as i32 * width,
+                    self.left() + columns.start as i32 * width,
                     self.top() + (line - first) as i32 * height,
                     columns.len() as i32 * width,
                     height,
@@ -368,7 +417,7 @@ impl Scene {
         };
         let span = if cell.is_wide() { 2 * width } else { width };
         let (x, y) = (
-            self.padding + column as i32 * width,
+            self.left() + column as i32 * width,
             self.top() + cursor.line as i32 * height,
         );
         let color = term.palette().cursor;
@@ -424,7 +473,7 @@ mod tests {
 
     use dartel_term::Picture;
 
-    use super::{Tiled, UNDER_FILLS, arrange, column_of, thumb};
+    use super::{Tiled, UNDER_FILLS, arrange, column_of, shared, thumb};
     use crate::gpu::Quad;
 
     fn tiled(serial: u64, depth: i32, image: u32) -> Tiled {
@@ -441,13 +490,35 @@ mod tests {
         }
     }
 
-    fn drawn(pictures: &[&Tiled]) -> Vec<(Option<u64>, Range<u32>)> {
+    fn layered(ground: usize, pictures: &[&Tiled]) -> Vec<(Option<u64>, Range<u32>)> {
         let mut layers = Vec::new();
-        arrange(pictures.to_vec(), 10, 30, &mut Vec::new(), &mut layers);
+        arrange(
+            pictures.to_vec(),
+            [ground, 10, 30],
+            &mut Vec::new(),
+            &mut layers,
+        );
         layers
             .into_iter()
             .map(|layer| (layer.picture.map(|picture| picture.serial), layer.quads))
             .collect()
+    }
+
+    fn drawn(pictures: &[&Tiled]) -> Vec<(Option<u64>, Range<u32>)> {
+        layered(0, pictures)
+    }
+
+    #[test]
+    fn picture_under_the_cell_colors_lies_above_the_ground_of_its_pane() {
+        assert_eq!(
+            layered(1, &[&tiled(1, UNDER_FILLS - 1, 0)]),
+            [(None, 0..1), (Some(1), 30..31), (None, 1..30)]
+        );
+    }
+
+    #[test]
+    fn pane_without_pictures_is_one_layer() {
+        assert_eq!(layered(1, &[]), [(None, 0..30)]);
     }
 
     #[test]
@@ -517,6 +588,19 @@ mod tests {
             drawn(&[&first, &second]),
             [(None, 0..30), (Some(1), 30..32)]
         );
+    }
+
+    #[test]
+    fn border_beside_the_focused_pane_shares_the_half_next_to_it() {
+        assert_eq!(
+            shared([100, 0, 4, 60], [-2, -2, 104, 64]),
+            Some([100, 0, 2, 60])
+        );
+    }
+
+    #[test]
+    fn border_away_from_the_focused_pane_shares_nothing() {
+        assert_eq!(shared([200, 0, 4, 60], [-2, -2, 104, 64]), None);
     }
 
     #[test]

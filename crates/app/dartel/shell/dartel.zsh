@@ -64,6 +64,7 @@ __dartel_complete() {
     'screenshot:Save a tab to a PNG file'
     'send:Type text into a tab'
     'open:Open a tab'
+    'split:Split a tab into panes'
     'run:Run a command in a tab and print its output'
     'wait:Wait until the command in a tab ends or a condition holds'
     'focus:Bring a tab to the front'
@@ -140,6 +141,11 @@ __dartel_complete() {
         open)
           _arguments -S $socket '--background[Keep the active tab]' \
             '--cwd[Start the tab in DIR]:directory:_directories' '*:::command:_normal'
+          ;;
+        split)
+          _arguments -S $socket '--below[Open the pane below]' \
+            '--background[Keep the focus on its pane]' \
+            '--cwd[Start the pane in DIR]:directory:_directories' '1:tab:__dartel_tabs' '*:::command:_normal'
           ;;
         run)
           _arguments -S $socket '--timeout[Stop waiting after SECONDS]:seconds: ' \

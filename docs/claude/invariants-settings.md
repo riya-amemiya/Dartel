@@ -166,8 +166,9 @@
   is the one item without an action. Its id is `quit`, it sends
   `Signal::Quit`, and its Command+Q stays outside `Config::keys`. A key that
   matches a menu item never reaches `View::key`. `App::about_to_wait` sets the
-  check mark of Allow Mouse Reporting from the active tab of the focused
-  window, and `Bar::check` touches the menu only when the mark changes.
+  check mark of Allow Mouse Reporting from the pane with the focus in the
+  active tab of the focused window, and `Bar::check` touches the menu only
+  when the mark changes.
 - On macOS, `App::secure` is the one owner of Secure Input. `Secure::wanted`
   is the choice of `Action::SecureInput`, and `Secure::follow` calls
   `EnableSecureEventInput` or `DisableSecureEventInput` only when the held

@@ -3,7 +3,7 @@ use dartel_term::{Palette, Progress, ProgressState, Rgb};
 
 use super::glyphs::{matched, weight};
 use super::paint::{blend, centering, solid, textured, tint};
-use super::{Glyph, Overlay, Part, Scene, TabState};
+use super::{Chrome, Glyph, Part, Scene, TabState};
 
 const TRACK_ALPHA: u8 = 48;
 const INDETERMINATE_ALPHA: u8 = 128;
@@ -49,8 +49,10 @@ fn plus(center: [i32; 2], length: i32, stroke: i32) -> [[i32; 4]; 2] {
 
 impl Scene {
     pub fn show_tabs(&mut self, visible: bool) {
-        self.stale |= self.bar != visible;
-        self.bar = visible;
+        if self.bar != visible {
+            self.bar = visible;
+            self.invalidate();
+        }
     }
 
     #[must_use]
@@ -79,11 +81,11 @@ impl Scene {
         }
     }
 
-    fn compose_new(&mut self, palette: &Palette, overlay: &Overlay<'_>, button: u32) {
+    fn compose_new(&mut self, palette: &Palette, hover: Option<Part>, width: u32, button: u32) {
         let metrics = self.fonts.metrics();
-        let center = [(overlay.width - button / 2) as i32, self.header() / 2];
+        let center = [(width - button / 2) as i32, self.header() / 2];
         let strip = tint(palette.background, palette.foreground);
-        let ink = if overlay.hover == Some(Part::New) {
+        let ink = if hover == Some(Part::New) {
             let pad = self.pad();
             self.compose_sign(pad, center, tint(strip, palette.foreground));
             palette.foreground
@@ -98,20 +100,20 @@ impl Scene {
         }
     }
 
-    pub(super) fn compose_tabs(&mut self, palette: &Palette, overlay: &Overlay<'_>) {
+    pub(super) fn compose_tabs(&mut self, palette: &Palette, chrome: &Chrome<'_>, whole: u32) {
         let metrics = self.fonts.metrics();
         let (width, stroke) = (metrics.width as i32, metrics.stroke as i32);
         let header = self.header();
-        let count = overlay.tabs.len();
-        let [button, close] = self.controls(overlay.width);
-        let room = overlay.width - button;
+        let count = chrome.tabs.len();
+        let [button, close] = self.controls(whole);
+        let room = whole - button;
         let strip = tint(palette.background, palette.foreground);
         self.quads
-            .push(solid(0, 0, overlay.width as i32, header, strip, u8::MAX));
-        for (index, title) in overlay.tabs.iter().enumerate() {
+            .push(solid(0, 0, whole as i32, header, strip, u8::MAX));
+        for (index, title) in chrome.tabs.iter().enumerate() {
             let left = edge(index, count, room);
             let span = edge(index + 1, count, room) - left;
-            let (ink, paper) = if index == overlay.active {
+            let (ink, paper) = if index == chrome.active {
                 self.quads
                     .push(solid(left, 0, span, header, palette.background, u8::MAX));
                 (palette.foreground, palette.background)
@@ -126,15 +128,15 @@ impl Scene {
                 palette.background,
                 u8::MAX,
             ));
-            if let Some(Some(progress)) = overlay.progress.get(index) {
+            if let Some(Some(progress)) = chrome.progress.get(index) {
                 self.compose_progress(palette, *progress, left, header - 2 * stroke, span - stroke);
             }
-            if overlay.typed.get(index) == Some(&true) {
+            if chrome.typed.get(index) == Some(&true) {
                 self.compose_typed(palette, left, span - stroke);
             }
             let reach = reach(close, span);
             let center = [left + span - reach / 2, header / 2];
-            match overlay.hover {
+            match chrome.hover {
                 Some(Part::Close(hovered)) if hovered == index => {
                     let pad = self.pad();
                     self.compose_sign(pad, center, tint(paper, palette.foreground));
@@ -146,7 +148,7 @@ impl Scene {
                     self.compose_sign(cross, center, ink);
                 }
                 _ => {
-                    let mark = match overlay.states.get(index) {
+                    let mark = match chrome.states.get(index) {
                         Some(TabState::Running) => Some(palette.indexed(4)),
                         Some(TabState::Attention) => Some(palette.indexed(3)),
                         Some(TabState::Exited) => Some(blend(palette.foreground, strip)),
@@ -180,16 +182,15 @@ impl Scene {
                 pen += advance;
             }
         }
-        self.compose_new(palette, overlay, button);
+        self.compose_new(palette, chrome.hover, whole, button);
     }
 
-    pub(super) fn compose_lone_tab(&mut self, palette: &Palette, overlay: &Overlay<'_>) {
-        let width = overlay.width as i32;
-        let typed = overlay.typed.get(overlay.active) == Some(&true);
+    pub(super) fn compose_lone_tab(&mut self, palette: &Palette, chrome: &Chrome<'_>, width: i32) {
+        let typed = chrome.typed.get(chrome.active) == Some(&true);
         if typed {
             self.compose_typed(palette, 0, width);
         }
-        if let Some(Some(progress)) = overlay.progress.get(overlay.active) {
+        if let Some(Some(progress)) = chrome.progress.get(chrome.active) {
             let top = i32::from(typed) * 2 * self.fonts.metrics().stroke as i32;
             self.compose_progress(palette, *progress, 0, top, width);
         }

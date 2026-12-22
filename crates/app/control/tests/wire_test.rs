@@ -5,7 +5,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use dartel_control::{Connecting, Opening, Outcome, Reach, Reply, Report, Request, Running, Until};
+use dartel_control::{
+    Connecting, Opening, Outcome, Reach, Reply, Report, Request, Running, Splitting, Until,
+};
 
 fn opening(directory: Option<&str>, near: Option<u64>, input: &[u8]) -> Request {
     Request::Open(Opening {
@@ -21,6 +23,16 @@ fn background(directory: Option<&str>, near: Option<u64>, input: &[u8]) -> Reque
         directory: directory.map(PathBuf::from),
         near,
         background: true,
+        input: input.to_vec(),
+    })
+}
+
+fn splitting(below: bool, background: bool, directory: Option<&str>, input: &[u8]) -> Request {
+    Request::Split(Splitting {
+        id: 7,
+        below,
+        background,
+        directory: directory.map(PathBuf::from),
         input: input.to_vec(),
     })
 }
@@ -110,6 +122,9 @@ fn every_request_decodes_to_itself() {
         opening(Some("/tmp/a b"), Some(2), b"echo hello\r"),
         background(None, None, b""),
         background(Some("/tmp/a b"), Some(2), b"echo hello\r"),
+        splitting(false, false, None, b""),
+        splitting(true, false, Some("/tmp/a b"), b"echo hello\r"),
+        splitting(false, true, None, b"ls\r"),
         waiting(None, Until::default()),
         waiting(Some(Duration::from_millis(1500)), Until::default()),
         waiting(
@@ -202,6 +217,13 @@ fn request_that_types_or_acts_on_a_tab_changes_it() {
         },
         keys(&["ctrl+c"]),
         paste("ls", true),
+        Request::Split(Splitting {
+            id: 5,
+            below: false,
+            background: false,
+            directory: None,
+            input: Vec::new(),
+        }),
         running(b"ls", None),
         Request::Focus { id: 5 },
         Request::Close { id: 5 },
@@ -337,6 +359,8 @@ fn request_with_a_wrong_field_count_is_malformed() {
         b"send\x001",
         b"open\x00\x00",
         b"open-background\x00\x00",
+        b"split\x001\x000\x000\x00",
+        b"split\x001\x000\x000\x00\x00\x00",
         b"wait\x001\x00\x00",
         b"wait\x001\x00\x00ready\x00",
         b"wait\x001\x00\x00ready\x00\x00\x00",
@@ -374,6 +398,9 @@ fn request_with_a_field_that_is_not_a_number_is_malformed() {
         b"send\x00\xFF\x00a",
         b"open\x00\x00one\x00",
         b"open-background\x00\x00one\x00",
+        b"split\x00\x000\x000\x00\x00",
+        b"split\x001\x002\x000\x00\x00",
+        b"split\x001\x000\x00\x00\x00",
         b"run\x00x\x00\x00ls",
         b"run\x001\x001.5\x00ls",
         b"wait\x001\x001.5",
@@ -429,6 +456,14 @@ fn run_carries_the_timeout_in_milliseconds_before_the_command() {
     assert_eq!(
         running(b"ls -l", Some(Duration::from_secs(2))).encode(),
         b"run\x005\x002000\x00ls -l"
+    );
+}
+
+#[test]
+fn split_carries_the_tab_the_side_the_focus_the_directory_and_the_command() {
+    assert_eq!(
+        splitting(true, false, Some("/tmp"), b"ls\r").encode(),
+        b"split\x007\x001\x000\x00/tmp\x00ls\r"
     );
 }
 

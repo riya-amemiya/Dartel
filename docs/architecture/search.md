@@ -42,7 +42,7 @@ flowchart TB
 exact number of rows even when more rows than the grid holds go by between
 two frames. `Term::reset` carries the count over to the new grid.
 
-The search prompt of a tab keeps its `Finder` while it is open, and an empty
+The search prompt of a pane keeps its `Finder` while it is open, and an empty
 prompt sets no query, so nothing is scanned. A key runs
 `Term::follow`, which reads only the changed rows after the first key, then
 scans the whole buffer outside the lock. Each frame runs `Term::follow` and

@@ -42,33 +42,37 @@ impl View {
             return;
         };
         let tab = &mut self.tabs[self.active];
-        match &mut tab.mode {
+        let pane = &mut tab.panes[tab.focus];
+        match &mut pane.mode {
             Some(Mode::Search(search)) if self.palette.is_none() && self.ask.is_none() => {
                 search.wait(paste);
             }
-            _ => tab.session.wait(paste),
+            _ => pane.session.wait(paste),
         }
     }
 
-    pub(super) fn waiting(&self, paste: u64) -> Option<usize> {
-        self.tabs.iter().position(|tab| {
-            tab.session.waits(paste)
-                || matches!(&tab.mode, Some(Mode::Search(search)) if search.waits(paste))
+    pub(super) fn waiting(&self, paste: u64) -> Option<(usize, usize)> {
+        self.seek(|pane| {
+            pane.session.waits(paste)
+                || matches!(&pane.mode, Some(Mode::Search(search)) if search.waits(paste))
         })
     }
 
-    pub(super) fn pasted(&mut self, index: usize, paste: u64, text: Option<String>) {
-        let tab = &mut self.tabs[index];
-        let Some(held) = tab.session.arrive(paste) else {
-            if let Some(Mode::Search(search)) = &mut tab.mode {
+    pub(super) fn pasted(
+        &mut self,
+        (index, pane): (usize, usize),
+        paste: u64,
+        text: Option<String>,
+    ) {
+        let target = &mut self.tabs[index].panes[pane];
+        let Some(held) = target.session.arrive(paste) else {
+            if let Some(Mode::Search(search)) = &mut target.mode {
                 search.fill(paste, &text.unwrap_or_default());
-                if index == self.active {
-                    self.find();
-                }
+                self.find_in((index, pane));
             }
             return;
         };
-        let session = &tab.session;
+        let session = &target.session;
         let asked = match &mut self.ask {
             Some(Ask::Paste { id, after, .. }) if *id == session.id() => {
                 after.extend(held);
@@ -83,14 +87,11 @@ impl View {
             self.config.paste.confirm && !session.term().modes().contains(Modes::BRACKETED_PASTE)
         });
         match lines {
-            None => self.pour(index, &text, held),
+            None => self.pour((index, pane), &text, held),
             Some(_) if asked => session.pass(held),
             Some(lines) => {
                 let id = session.id();
-                if index != self.active {
-                    self.leave();
-                    self.select(index);
-                }
+                self.visit((index, pane));
                 self.confirm(Ask::Paste {
                     id,
                     text,
@@ -101,9 +102,9 @@ impl View {
         }
     }
 
-    pub(super) fn pour(&mut self, index: usize, text: &str, after: Vec<Vec<u8>>) {
-        self.settle_tab(index);
-        let session = &self.tabs[index].session;
+    pub(super) fn pour(&mut self, (index, pane): (usize, usize), text: &str, after: Vec<Vec<u8>>) {
+        self.settle_pane((index, pane));
+        let session = &self.tabs[index].panes[pane].session;
         self.echo = Some(session.id());
         session.term().reset_display();
         session.pass(iter::once(typed(session, text)).chain(after));
@@ -133,7 +134,7 @@ impl View {
             self.ask_key(event);
             return;
         }
-        if pressed && let Some(mode) = &self.tabs[self.active].mode {
+        if pressed && let Some(mode) = &self.pane().mode {
             if matches!(mode, Mode::Copy(_)) {
                 self.copy_key(event);
             } else {
@@ -141,13 +142,13 @@ impl View {
             }
             return;
         }
-        if self.tabs[self.active].exit.is_some() {
+        if self.pane().exit.is_some() {
             let modes = self.session().modes();
             if pressed
                 && input::encode(event, self.modifiers, self.config.option_as_meta, modes, 0)
                     .is_some()
             {
-                self.close(self.active);
+                self.close(self.here());
             }
             return;
         }
@@ -157,7 +158,7 @@ impl View {
                 || self.modifiers.state().super_key()
                 || self.palette.is_some()
                 || self.ask.is_some()
-                || self.tabs[self.active].mode.is_some()
+                || self.pane().mode.is_some()
                 || !self.preedit.is_empty())
         {
             return;
@@ -182,7 +183,7 @@ impl View {
                     self.session().term().reset_display();
                 }
                 self.echo = Some(self.session().id());
-                if self.tabs[self.active].selection.take().is_some() || scrolled || hidden {
+                if self.pane_mut().selection.take().is_some() || scrolled || hidden {
                     self.window.request_redraw();
                 }
             }
@@ -199,7 +200,8 @@ impl View {
             self.refilter();
             return true;
         }
-        match (&mut self.ask, &mut self.tabs[self.active].mode) {
+        let tab = &mut self.tabs[self.active];
+        match (&mut self.ask, &mut tab.panes[tab.focus].mode) {
             (
                 Some(
                     Ask::Path { path: line, .. }
@@ -214,7 +216,16 @@ impl View {
                 search.query.push_str(text);
                 self.find();
             }
-            (Some(Ask::Close(_) | Ask::Load { .. } | Ask::Window | Ask::Paste { .. }), _)
+            (
+                Some(
+                    Ask::Close(_)
+                    | Ask::Tab(_)
+                    | Ask::Load { .. }
+                    | Ask::Window
+                    | Ask::Paste { .. },
+                ),
+                _,
+            )
             | (None, Some(Mode::Copy(_))) => {}
             #[cfg(target_os = "macos")]
             (Some(Ask::Quit), _) => {}
@@ -229,8 +240,8 @@ impl View {
             Ime::Commit(text) => {
                 self.preedit.clear();
                 if !self.enter(&text) {
-                    if self.tabs[self.active].exit.is_some() {
-                        self.close(self.active);
+                    if self.pane().exit.is_some() {
+                        self.close(self.here());
                     } else {
                         self.conceal();
                         self.echo = Some(self.session().id());

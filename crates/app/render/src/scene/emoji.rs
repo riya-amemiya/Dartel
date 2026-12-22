@@ -81,7 +81,7 @@ impl Scene {
             return true;
         }
         let Some(held) = (0..term.lines()).try_fold(false, |held, line| {
-            if self.stale || term.damage().line(line) {
+            if self.sheet.stale || term.damage().line(line) {
                 self.unite(term, line).map(|found| held | found)
             } else {
                 Some(held)
@@ -89,7 +89,7 @@ impl Scene {
         }) else {
             return false;
         };
-        if !held && (self.stale || term.damage().is_full()) {
+        if !held && (self.sheet.stale || term.damage().is_full()) {
             self.seen = Seen::default();
             self.glyphs
                 .retain(|&(c, _), _| !(c == JOINER || c == SELECTOR || linking(c)));
@@ -114,9 +114,9 @@ impl Scene {
             return Some(true);
         }
         let chains = std::mem::take(&mut self.chains);
-        let mut row = std::mem::take(&mut self.rows[line]);
+        let mut row = std::mem::take(&mut self.sheet.rows[line]);
         let complete = self.unite_glyphs(term, line, cells, &chains, &mut row);
-        self.rows[line] = row;
+        self.sheet.rows[line] = row;
         self.chains = chains;
         complete.map(|()| true)
     }
@@ -154,7 +154,7 @@ impl Scene {
                 continue;
             }
             let mut joined = Some(textured(
-                self.padding
+                self.left()
                     + chain.start as i32 * width
                     + centering(fit.max(1) * width, glyph)
                     + i32::from(glyph.left),
@@ -166,7 +166,7 @@ impl Scene {
                 let cell = cells[column];
                 let look = look(term.style(cell.style()), term.palette(), reverse);
                 let span = if cell.is_wide() { 2 * width } else { width };
-                let left = self.padding + column as i32 * width;
+                let left = self.left() + column as i32 * width;
                 let mut shift = None;
                 for c in characters(marks, column, cell) {
                     let nominal = self.cached(c, look.face)?;

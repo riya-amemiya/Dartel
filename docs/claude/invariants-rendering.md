@@ -1,6 +1,6 @@
 # Invariants of Rendering and Fonts
 
-- The ranges in `Scene::layers` cover each quad in `Scene::bytes` exactly
+- The ranges in `Sheet::layers` cover each quad in `Sheet::bytes` exactly
   once, in the order in which the frame draws them, which is not the order of
   the buffer when a picture has a negative depth. `stack` in `gpu.rs` adds
   every range. The texture rectangle of a `Quad` has a size, and a size of
@@ -8,30 +8,48 @@
   slot and draws no pixel. A frame can have no quad, such as a scene without
   lines, and `Gpu::draw` then only clears the surface, because wgpu panics
   when `set_vertex_buffer` gets an empty slice.
-- `Scene::bytes` is a copy of the instance buffer, and `Scene::writes` lists
+- `Sheet::bytes` is a copy of the instance buffer, and `Sheet::writes` lists
   the byte ranges that the last `Scene::compose` changed. `Gpu::draw` writes
   only those ranges, unless its buffer is new, so every change to the quads
   of a row sets `Row::dirty`, and every change that moves rows, such as
-  `Scene::shift` and `Scene::forget_glyphs`, clears `Scene::slots` so that
+  `Scene::shift` and `Scene::forget_glyphs`, clears `Sheet::slots` so that
   the next frame packs the buffer again. `Gpu::draw` writes before it
   acquires the surface, because a write waits for the next submit and a
   frame that gets no surface would otherwise lose it. Every frame of
   `Scene::compose` must reach `Gpu::draw`, because the next frame clears
-  `Scene::writes`.
-- `Scene::portray` and `Gpu::shoot` draw a tab for `dartel screenshot` with the
-  `Scene` and the `Gpu` of its window, and the next frame of that window looks
-  as if they never ran. `Scene::portray` composes without the tab bar, the
-  overlays, and the prompts, puts back the fields that `Scene::compose` sets for
-  the hit tests, and sets `Scene::stale` before and after, so no cached row of
-  one tab shows in the other. `Gpu::shoot` sets `Gpu::blank`, so the next
-  `Gpu::draw` writes the whole buffer, and writes the size of the surface back
-  to the globals. A field that `Scene::compose` starts to set, or a uniform
-  that depends on the surface, is put back there too. `Gpu::shoot` draws into
-  a texture that is `Rgba8Unorm` on every platform, so the picture needs no
-  swap of its channels.
+  `Sheet::writes`.
+- `Scene::portray` and `Gpu::shoot` draw a pane for `dartel screenshot` with
+  the `Scene` and the `Gpu` of its window, and the next frame of that window
+  looks as if they never ran. `Scene::portray` composes into a `Sheet` of its
+  own, without the tab bar, the overlays, and the prompts, and then puts back
+  the `Sheet` of the window, `Scene::bar`, and `Scene::size`. When it filled
+  an atlas, `Scene::forget_glyphs` emptied the caches of every parked
+  `Sheet`, so it empties the one that it puts back too. `Gpu::shoot` writes
+  the quads to an `Instances` of its own and writes the size of the surface
+  back to the globals. A field of `Scene` outside `Sheet` that
+  `Scene::compose` starts to set, or a uniform that depends on the surface, is
+  put back there too. `Gpu::shoot` draws into a texture that is `Rgba8Unorm`
+  on every platform, so the picture needs no swap of its channels.
 - `Shot::read` polls the device every millisecond instead of waiting in
   `PollType::Wait`, because that wait holds the lock of wgpu that every window
   needs to present a frame.
+- A tab without a split draws through one `Sheet` whose `Sheet::area` is
+  `None`, as one `Batch` without a scissor rectangle and without the quad
+  that fills a pane, so it writes the bytes and makes the draw calls that it
+  made before a tab could be split. Keep work for panes behind a check of
+  `Sheet::area` or `Scene::parked`, and compare
+  `cargo bench -p dartel-render --bench compose` before and after a change
+  there.
+- The `Batch` at one place of `Scene::batches` always goes to the instance
+  buffer at the same place in `Gpu`. A layout that gives a place to another
+  pane makes that `Sheet` stale and clears `Scene::frame`, so the next frame
+  writes the whole buffer. A frame composes or holds every pane that shows,
+  because `Sheet::writes` of a pane that did neither would write the ranges
+  of an earlier frame again.
+- Every pane of a window reads the same glyph caches. A pane that fills an
+  atlas empties the `Sheet` of every pane, so `View::redraw` checks
+  `Scene::stale` for every pane after the last one was composed, before
+  `Scene::flush` and `Gpu::draw`.
 - `Scene::compose` takes no `Gpu`. The pixels of a new glyph wait in the
   `Atlas` that all windows share, and `Scene::flush` uploads them to the
   atlas. The window calls it after `Scene::compose` and before `Gpu::draw`,
@@ -47,7 +65,7 @@
   uploads.
 - The color of selected text is applied by `Scene::ink_row` to a copy of the
   glyph quads of a selected row in `Scene::spare`, while the row is written
-  to `Scene::bytes`, so the cached quads of the rows and `Scene::compose_row`
+  to `Sheet::bytes`, so the cached quads of the rows and `Scene::compose_row`
   carry no selection code. It runs only while `Scene::ink` holds a color and
   a selection exists, so the default pays one check per frame. The rows of
   the selection on the last frame and on this frame are marked dirty, so a
@@ -92,7 +110,7 @@
 - `Scene::compose_popup` draws the context menu of Linux after every other
   overlay, so the menu covers the tab bar and the palette. It is `#[cold]`,
   so it stays out of `Scene::compose`, and a frame without a menu pays one
-  store to `Scene::popup` and one check of `Overlay::popup`. It reads glyphs
+  store to `Scene::popup` and one check of `Chrome::popup`. It reads glyphs
   through `Scene::glyph`, and callgrind showed the same instruction count of
   `Scene::compose_rows` before and after it, so compare that count again
   after a change to how it draws text. `Scene::popup` and

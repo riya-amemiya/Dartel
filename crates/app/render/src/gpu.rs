@@ -75,6 +75,27 @@ pub(crate) fn stack(layers: &mut Vec<Layer>, picture: Option<&Arc<Picture>>, qua
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Batch<'a> {
+    pub bytes: &'a [u8],
+    pub writes: &'a [Range<usize>],
+    pub layers: &'a [Layer],
+    pub clip: Option<[i32; 4]>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Portrait {
+    pub bytes: Vec<u8>,
+    pub layers: Vec<Layer>,
+    pub size: [u32; 2],
+}
+
+struct Instances {
+    buffer: wgpu::Buffer,
+    capacity: u64,
+    blank: bool,
+}
+
 struct Canvas {
     texture: wgpu::Texture,
     bindings: wgpu::BindGroup,
@@ -120,9 +141,7 @@ pub struct Gpu {
     bindings: wgpu::BindGroup,
     version: u64,
     globals: wgpu::Buffer,
-    instances: wgpu::Buffer,
-    capacity: u64,
-    blank: bool,
+    instances: Vec<Instances>,
     pictures: HashMap<usize, Canvas>,
     frame: u64,
 }
@@ -146,13 +165,51 @@ fn block_on<F: Future>(future: F) -> F::Output {
     }
 }
 
-fn instance_buffer(device: &wgpu::Device, capacity: u64) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: capacity * size_of::<Quad>() as u64,
-        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
+fn clipped(clip: Option<[i32; 4]>, [width, height]: [u32; 2]) -> [u32; 4] {
+    let Some([left, top, wide, tall]) = clip else {
+        return [0, 0, width, height];
+    };
+    let within = |at: i32, room: u32| at.clamp(0, room as i32) as u32;
+    let (x, y) = (within(left, width), within(top, height));
+    [
+        x,
+        y,
+        within(left + wide, width) - x,
+        within(top + tall, height) - y,
+    ]
+}
+
+impl Instances {
+    fn new(device: &wgpu::Device, capacity: u64) -> Instances {
+        Instances {
+            buffer: device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: capacity * size_of::<Quad>() as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            capacity,
+            blank: true,
+        }
+    }
+
+    fn write(&mut self, shared: &Graphics, batch: &Batch<'_>) {
+        let count = (batch.bytes.len() / QUAD_SIZE) as u64;
+        if count > self.capacity {
+            *self = Instances::new(&shared.device, count.next_power_of_two());
+        }
+        if std::mem::take(&mut self.blank) {
+            shared.queue.write_buffer(&self.buffer, 0, batch.bytes);
+        } else {
+            for range in batch.writes {
+                shared.queue.write_buffer(
+                    &self.buffer,
+                    range.start as u64,
+                    &batch.bytes[range.clone()],
+                );
+            }
+        }
+    }
 }
 
 fn put(quad: &Quad, chunk: &mut [u8; QUAD_SIZE]) {
@@ -558,9 +615,7 @@ impl Gpu {
         };
         shared.count(shared.windows.get() + 1);
         let gpu = Gpu {
-            instances: instance_buffer(&shared.device, INITIAL_CAPACITY),
-            capacity: INITIAL_CAPACITY,
-            blank: true,
+            instances: vec![Instances::new(&shared.device, INITIAL_CAPACITY)],
             pipeline: shared.pipeline(config.format),
             bindings,
             version,
@@ -681,14 +736,18 @@ impl Gpu {
         );
     }
 
-    fn prepare_pictures(&mut self, layers: &[Layer]) {
+    fn prepare_pictures(&mut self, batches: &[Batch<'_>]) {
         self.frame += 1;
         let mut spare: Vec<Canvas> = self
             .pictures
             .extract_if(|_, canvas| canvas.picture.strong_count() == 0)
             .map(|(_, canvas)| canvas)
             .collect();
-        for picture in layers.iter().filter_map(|layer| layer.picture.as_ref()) {
+        for picture in batches
+            .iter()
+            .flat_map(|batch| batch.layers)
+            .filter_map(|layer| layer.picture.as_ref())
+        {
             self.prepare(picture, &mut spare);
         }
         if self
@@ -718,32 +777,12 @@ impl Gpu {
         }
     }
 
-    fn fill(&mut self, bytes: &[u8], writes: &[Range<usize>]) {
-        let count = (bytes.len() / QUAD_SIZE) as u64;
-        if count > self.capacity {
-            self.capacity = count.next_power_of_two();
-            self.instances = instance_buffer(&self.shared.device, self.capacity);
-            self.blank = true;
-        }
-        if std::mem::take(&mut self.blank) {
-            self.shared.queue.write_buffer(&self.instances, 0, bytes);
-        } else {
-            for range in writes {
-                self.shared.queue.write_buffer(
-                    &self.instances,
-                    range.start as u64,
-                    &bytes[range.clone()],
-                );
-            }
-        }
-    }
-
     fn paint(
         &self,
         target: &wgpu::Texture,
         pipeline: &wgpu::RenderPipeline,
-        length: usize,
-        layers: &[Layer],
+        instances: &[Instances],
+        batches: &[Batch<'_>],
         clear: [f64; 3],
     ) -> wgpu::CommandEncoder {
         let mut encoder = self
@@ -768,10 +807,17 @@ impl Gpu {
                 })],
                 ..Default::default()
             });
-            if length > 0 {
-                pass.set_pipeline(pipeline);
-                pass.set_vertex_buffer(0, self.instances.slice(..length as u64));
-                for layer in layers {
+            pass.set_pipeline(pipeline);
+            for (instances, batch) in instances.iter().zip(batches) {
+                let [x, y, width, height] = clipped(batch.clip, [target.width(), target.height()]);
+                if batch.bytes.is_empty() || width == 0 || height == 0 {
+                    continue;
+                }
+                if batches.len() > 1 {
+                    pass.set_scissor_rect(x, y, width, height);
+                }
+                pass.set_vertex_buffer(0, instances.buffer.slice(..batch.bytes.len() as u64));
+                for layer in batch.layers {
                     let bindings = match &layer.picture {
                         Some(picture) => self
                             .pictures
@@ -789,14 +835,14 @@ impl Gpu {
         encoder
     }
 
-    pub fn draw(
-        &mut self,
-        bytes: &[u8],
-        writes: &[Range<usize>],
-        layers: &[Layer],
-        clear: [f64; 3],
-    ) -> bool {
-        self.fill(bytes, writes);
+    pub fn draw(&mut self, batches: &[Batch<'_>], clear: [f64; 3]) -> bool {
+        while self.instances.len() < batches.len() {
+            self.instances
+                .push(Instances::new(&self.shared.device, INITIAL_CAPACITY));
+        }
+        for (instances, batch) in self.instances.iter_mut().zip(batches) {
+            instances.write(&self.shared, batch);
+        }
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
@@ -809,38 +855,44 @@ impl Gpu {
             | wgpu::CurrentSurfaceTexture::Validation => return true,
         };
         self.rebind();
-        self.prepare_pictures(layers);
-        let encoder = self.paint(&frame.texture, &self.pipeline, bytes.len(), layers, clear);
+        self.prepare_pictures(batches);
+        let encoder = self.paint(
+            &frame.texture,
+            &self.pipeline,
+            &self.instances,
+            batches,
+            clear,
+        );
         self.shared.queue.submit([encoder.finish()]);
         self.shared.queue.present(frame);
         true
     }
 
-    pub fn shoot(
-        &mut self,
-        bytes: &[u8],
-        layers: &[Layer],
-        clear: [f64; 3],
-        [width, height]: [u32; 2],
-    ) -> Option<Shot> {
+    pub fn shoot(&mut self, portrait: &Portrait, clear: [f64; 3]) -> Option<Shot> {
+        let [width, height] = portrait.size;
         let limits = self.shared.device.limits();
         let stride = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let length = u64::from(stride) * u64::from(height);
         if width.max(height) > limits.max_texture_dimension_2d || length > limits.max_buffer_size {
             return None;
         }
-        self.blank = true;
-        self.fill(bytes, &[]);
-        self.blank = true;
+        let batch = Batch {
+            bytes: &portrait.bytes,
+            writes: &[],
+            layers: &portrait.layers,
+            clip: None,
+        };
+        let mut instances = Instances::new(&self.shared.device, INITIAL_CAPACITY);
+        instances.write(&self.shared, &batch);
         self.write_globals([width, height]);
         self.rebind();
-        self.prepare_pictures(layers);
+        self.prepare_pictures(&[batch]);
         let target = texture(&self.shared.device, width, height, SHOT_FORMAT, SHOT_USAGE);
         let mut encoder = self.paint(
             &target,
             &self.shared.pipeline(SHOT_FORMAT),
-            bytes.len(),
-            layers,
+            &[instances],
+            &[batch],
             clear,
         );
         let buffer = self.shared.device.create_buffer(&wgpu::BufferDescriptor {
@@ -911,5 +963,31 @@ impl Shot {
 impl Drop for Gpu {
     fn drop(&mut self) {
         self.shared.count(self.shared.windows.get() - 1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clipped;
+
+    #[test]
+    fn batch_without_a_clip_covers_the_window() {
+        assert_eq!(clipped(None, [800, 600]), [0, 0, 800, 600]);
+    }
+
+    #[test]
+    fn clip_past_the_window_stops_at_its_edges() {
+        assert_eq!(
+            clipped(Some([700, 20, 200, 600]), [800, 600]),
+            [700, 20, 100, 580]
+        );
+    }
+
+    #[test]
+    fn clip_outside_the_window_is_empty() {
+        assert_eq!(
+            clipped(Some([900, 0, 50, 600]), [800, 600]),
+            [800, 0, 0, 600]
+        );
     }
 }

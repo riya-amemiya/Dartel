@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use dartel_config::{Config, Ligatures, Locations, Meta};
+use dartel_mux::layout::Arrangement;
 use dartel_render::{Atlas, Chosen, Gpu, Graphics, Library, Scene, Setup};
 use dartel_term::Modes;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -15,7 +16,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::{CursorIcon, UserAttentionType, Window, WindowAttributes};
 
 use super::tabs::Place;
-use super::{Common, Fonts, Hiding, View};
+use super::{Common, Fonts, Hiding, Pane, View};
 use crate::session::{Session, Signal, ambiguous, style_cursor};
 
 #[cfg(target_os = "macos")]
@@ -123,6 +124,7 @@ impl View {
             progress: Vec::new(),
             typed: Vec::new(),
             active: 0,
+            arrangement: Arrangement::default(),
             common,
             request: None,
             ask: None,
@@ -165,16 +167,20 @@ impl View {
     }
 
     pub(super) fn session(&self) -> &Session {
-        &self.tabs[self.active].session
+        &self.pane().session
     }
 
-    pub(super) fn directory(&self) -> Option<PathBuf> {
-        let term = self.tabs.get(self.active)?.session.term();
+    pub(super) fn located(&self, pane: &Pane) -> Option<PathBuf> {
+        let term = pane.session.term();
         term.directory()
             .filter(|(host, _)| {
                 host.is_empty() || *host == "localhost" || host.eq_ignore_ascii_case(&self.host)
             })
             .map(|(_, path)| PathBuf::from(path))
+    }
+
+    pub(super) fn directory(&self) -> Option<PathBuf> {
+        self.located(self.tabs.get(self.active)?.pane())
     }
 
     pub(super) fn zoom(&mut self) {
@@ -237,9 +243,7 @@ impl View {
         if focused {
             self.seen = self.blink;
         }
-        let tab = &mut self.tabs[self.active];
-        tab.attention &= !focused;
-        self.states[self.active] = tab.state();
+        self.heed();
         if self.session().modes().contains(Modes::FOCUS) {
             self.session()
                 .send(if focused { b"\x1b[I" } else { b"\x1b[O" }.to_vec());
@@ -250,10 +254,7 @@ impl View {
     pub(super) fn apply(&mut self, config: Config) {
         let size = self.common.font_size.get();
         let scale = self.window.scale_factor();
-        let grid = {
-            let term = self.session().term();
-            (term.cols(), term.lines())
-        };
+        let (lines, cols) = self.scene.grid_size(self.size.width, self.size.height);
         let refit = cell(&config, scale) != cell(&self.config, scale);
         if config.font_family != self.config.font_family
             || config.font_fallback != self.config.font_fallback
@@ -281,9 +282,9 @@ impl View {
         }
         self.scene
             .set_selection(config.selection_background, config.selection_foreground);
-        for tab in &self.tabs {
-            tab.session.set_hold(config.hold);
-            let mut term = tab.session.term();
+        for pane in self.tabs.iter().flat_map(|tab| &tab.panes) {
+            pane.session.set_hold(config.hold);
+            let mut term = pane.session.term();
             term.set_palette(config.palette());
             term.set_clipboard_read(config.clipboard_read);
             term.set_ambiguous(ambiguous(&config));
@@ -300,7 +301,7 @@ impl View {
         self.caret = None;
         self.arrange();
         if refit && self.window.fullscreen().is_none() && !self.window.is_maximized() {
-            let [width, height] = self.scene.window_size(grid.0, grid.1);
+            let [width, height] = self.scene.window_size(cols, lines);
             if let Some(size) = self
                 .window
                 .request_inner_size(PhysicalSize::new(width, height))

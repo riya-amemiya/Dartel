@@ -44,7 +44,7 @@ impl Scene {
     }
 
     #[cold]
-    pub(super) fn compose_popup(&mut self, palette: &Palette, popup: &Popup<'_>, width: u32) {
+    pub(super) fn compose_popup(&mut self, palette: &Palette, popup: &Popup<'_>) {
         let metrics = self.fonts.metrics();
         let (cell, line, stroke) = (
             metrics.width as i32,
@@ -64,8 +64,8 @@ impl Scene {
                     .map(|choice| if choice.is_some() { item } else { rule })
                     .sum::<i32>(),
         ];
-        let left = place(popup.at[0], size[0], width as i32);
-        let top = place(popup.at[1], size[1], popup.height as i32);
+        let left = place(popup.at[0], size[0], self.size[0] as i32);
+        let top = place(popup.at[1], size[1], self.size[1] as i32);
         let paper = tint(palette.background, palette.foreground);
         self.quads.push(solid(
             left - stroke,

@@ -17,6 +17,15 @@ pub struct Opening {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Splitting {
+    pub id: u64,
+    pub below: bool,
+    pub background: bool,
+    pub directory: Option<PathBuf>,
+    pub input: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Connecting {
     pub host: String,
     pub port: Option<u16>,
@@ -102,6 +111,7 @@ pub enum Request {
         enter: bool,
     },
     Open(Opening),
+    Split(Splitting),
     Run(Running),
     Wait {
         id: u64,
@@ -148,6 +158,7 @@ impl Request {
             Request::Send { id, .. }
             | Request::Keys { id, .. }
             | Request::Paste { id, .. }
+            | Request::Split(Splitting { id, .. })
             | Request::Run(Running { id, .. })
             | Request::Focus { id }
             | Request::Close { id }

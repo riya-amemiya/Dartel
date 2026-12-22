@@ -17,6 +17,13 @@ const FULLSCREEN: Shortcut = Shortcut {
 #[cfg(not(target_os = "macos"))]
 const FULLSCREEN: Shortcut = primary(Key::Named(Named::F11));
 #[cfg(target_os = "macos")]
+const SPLIT_BELOW: Shortcut = Shortcut {
+    modifiers: Modifiers(Modifiers::CMD.0 | Modifiers::SHIFT.0),
+    key: Key::Character('d'),
+};
+#[cfg(not(target_os = "macos"))]
+const SPLIT_BELOW: Shortcut = primary(Key::Character('e'));
+#[cfg(target_os = "macos")]
 const UNSUPPORTED: [Action; 0] = [];
 #[cfg(not(target_os = "macos"))]
 const UNSUPPORTED: [Action; 1] = [Action::SecureInput];
@@ -59,6 +66,13 @@ const ACTION_NAMES: [&str; ACTIONS] = [
     "secure-input",
     "start-host",
     "stop-host",
+    "split-right",
+    "split-below",
+    "focus-left",
+    "focus-right",
+    "focus-up",
+    "focus-down",
+    "enlarge-pane",
 ];
 pub(crate) const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
     ("cmd", Modifiers::CMD),
@@ -155,6 +169,16 @@ const DEFAULT_KEYS: [Option<Shortcut>; ACTIONS] = [
     None,
     None,
     None,
+    Some(primary(Key::Character('d'))),
+    Some(SPLIT_BELOW),
+    Some(toward(Named::Left)),
+    Some(toward(Named::Right)),
+    Some(toward(Named::Up)),
+    Some(toward(Named::Down)),
+    Some(Shortcut {
+        modifiers: Modifiers(PRIMARY.0 | Modifiers::SHIFT.0),
+        key: Key::Named(Named::Enter),
+    }),
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -326,6 +350,13 @@ pub enum Action {
     SecureInput,
     StartHost,
     StopHost,
+    SplitRight,
+    SplitBelow,
+    FocusLeft,
+    FocusRight,
+    FocusUp,
+    FocusDown,
+    EnlargePane,
 }
 
 impl Action {
@@ -367,6 +398,13 @@ impl Action {
         Action::SecureInput,
         Action::StartHost,
         Action::StopHost,
+        Action::SplitRight,
+        Action::SplitBelow,
+        Action::FocusLeft,
+        Action::FocusRight,
+        Action::FocusUp,
+        Action::FocusDown,
+        Action::EnlargePane,
     ];
 
     #[must_use]
@@ -417,6 +455,13 @@ const fn primary(key: Key) -> Shortcut {
     Shortcut {
         modifiers: PRIMARY,
         key,
+    }
+}
+
+const fn toward(arrow: Named) -> Shortcut {
+    Shortcut {
+        modifiers: Modifiers(PRIMARY.0 | Modifiers::ALT.0),
+        key: Key::Named(arrow),
     }
 }
 

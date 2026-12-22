@@ -1,6 +1,7 @@
 # Threads and data flow
 
-Each tab owns one session, and the session of a local shell runs three
+Each tab owns one session, or one for each of its [panes](panes.md) once it is
+split, and the session of a local shell runs three
 threads. A session on a shell of another machine runs a `dartel-remote`
 thread in place of the PTY, which [Remote mode](remote.md) describes. The reader
 thread parses output straight into the shared `Term`, so no byte is copied into
@@ -55,11 +56,12 @@ sequenceDiagram
   reads it to see whether output arrived since it last looked.
 - `wake_pending` collapses wake-ups. The reader thread sends `Signal::Wake`
   only when the flag was clear, and the UI thread clears it when it starts a
-  frame. A wake-up of the active tab only starts the wait below and draws
+  frame. A wake-up of a pane on the screen only starts the wait below and draws
   nothing by itself, so when another
   tab becomes active before that frame, `View::select` reads the tab that
   left the way `View::wake` reads a background tab. Without that read the
-  flag would stay set and the tab would send no wake-up again.
+  flag would stay set and the tab would send no wake-up again. `View::enlarge`
+  reads the panes that it hides for the same reason.
 - `ended` is set by the reader thread when the PTY closes, or when a remote
   session gets `Exit` or fails, before it sends `Signal::Exit`, so the threads of the control socket can tell a tab whose
   shell is gone from a live one before the UI thread has removed it.
@@ -158,9 +160,10 @@ sequenceDiagram
 A program that redraws part of the screen without synchronized update mode,
 such as a progress bar that erases its lines and prints them again, often
 writes the erase and the new text with separate writes, and a frame drawn
-between two of them shows the erased lines. A wake-up of the active tab
+between two of them shows the erased lines. A wake-up of a pane on the screen
 therefore puts a `Settle` in `View::quiet` instead of asking for a frame.
-`Settle` keeps the time of that wake-up, the value of `fed`, and a deadline
+`Settle` keeps the time of that wake-up, the sum of `fed` over the panes on the
+screen, and a deadline
 1 ms later. At the deadline `View::rest` reads `fed` again: when it is
 unchanged, or 8 ms have passed since the wake-up, it clears `View::quiet`
 and asks for the frame, and otherwise it waits 1 ms more. Output that
@@ -174,11 +177,14 @@ The UI thread sleeps in `ControlFlow::Wait`. It switches to
 `ControlFlow::WaitUntil` only while the wait of a `Settle`, a cursor blink,
 a synchronized-update timeout, a notice, the next frame of a running animation on the screen, or the
 next scroll of a selecting drag past the text is pending. A frame is skipped
-while the application holds synchronized update mode, for at most 150 ms.
+while the application holds synchronized update mode, for at most 150 ms. In a
+split tab, only the pane of that application keeps its last picture, and the
+frame draws the others.
 
 The blink of the cursor is timed in `View`, because `Term` has no clock.
 Each frame sets `View::blinking` only while the window has the focus and the
-cursor of the active tab is visible and blinking, from `cursor.blink` or from
+cursor of the active tab, in a split tab that of the pane with the focus, is
+visible and blinking, from `cursor.blink` or from
 the program in the tab, and `View::deadline` asks for the next half period of
 500 ms only while it is set. A frame at that deadline rebuilds no line of the
 `Scene`, because the cursor is an overlay drawn over the cached lines, so it

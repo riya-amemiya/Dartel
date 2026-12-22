@@ -11,6 +11,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - GPU rendering with wgpu, one draw call for a frame of text
 - VT parser that scans runs of printable ASCII with NEON or SSE2
 - Several windows, each with its own tabs and a tab bar that Dartel draws, with a close button on each tab, a new tab button, and renaming by a double click
+- Tabs split into panes side by side and one above the other, each with its own shell, with borders to drag, shortcuts that move the focus, and one that enlarges a pane to the whole tab
 - Full screen without a border for the window in front, on the screen it is on
 - A tab whose shell fails stays open with the exit status, so an error that closed the shell can still be read
 - Settings in a settings window with font menus and color pickers, and in a TOML file that is loaded and saved on request, with a load or a change applied to every running Dartel at once
@@ -47,7 +48,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - The left, the right, both, or neither Option key as Meta on macOS
 - Secure Keyboard Entry on macOS, which keeps other programs from reading the keys typed into Dartel
 - Shell integration through OSC 133 and OSC 7, with a click on the command line that moves the cursor there, and completion of the `dartel` subcommands, their options, and the ids of the open tabs in zsh, bash, and fish
-- `dartel` subcommands that list, read, type into, open, run commands in, and wait on tabs, list the commands that ran in them, and save them as PNG images through a Unix socket, for agents and scripts, off by default
+- `dartel` subcommands that list, read, type into, open, split, run commands in, and wait on tabs, list the commands that ran in them, and save them as PNG images through a Unix socket, for agents and scripts, off by default
 - A button in the settings window that writes a Claude Code skill on the `dartel` subcommands to `~/.claude/skills/dartel/SKILL.md`
 - Links from OSC 8, and URLs and file paths that open with a click
 - Mouse reporting, bracketed paste, focus events, synchronized updates, and the alternate screen
@@ -74,11 +75,11 @@ On Linux, Dartel needs an x86-64-v3 CPU, one with AVX2, and a Vulkan or OpenGL E
 - [Shortcuts](docs/readme/shortcuts.md) lists the keyboard shortcuts and how the `[keys]` table changes them, and describes the command palette, the search prompt, the keys of copy mode, and the font size shortcuts.
 - [Menu bar](docs/readme/menu-bar.md) lists the menus and items on macOS.
 - [Context menu](docs/readme/context-menu.md) lists the items of the menu that a right click opens, and explains how Shift opens it while the application gets the mouse.
-- [Tabs and windows](docs/readme/tabs-and-windows.md) explains where new tabs and windows start, how a long press moves a tab, the state dots and the progress line of a tab, the line on a tab that a program typed into, and what each window keeps.
+- [Tabs and windows](docs/readme/tabs-and-windows.md) explains where new tabs and windows start, how a long press moves a tab, splitting a tab into panes, the state dots and the progress line of a tab, the line on a tab that a program typed into, and what each window keeps.
 - [Selection](docs/readme/selection.md) explains selecting text and rectangles with the mouse or in copy mode, and stopping mouse reporting for a tab.
 - [Shell integration](docs/readme/shell-integration.md) lists the OSC 133 and OSC 7 sequences and the startup lines for zsh, bash, and fish, and explains the completion of the `dartel` subcommands.
 - [Commands](docs/readme/commands.md) explains Copy Output, Filter Output, and Run Command Again.
-- [Control socket](docs/readme/control-socket.md) explains the `list`, `read`, `history`, `screenshot`, `send`, `open`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands and the socket they use, how `control.scope` limits it to reading or to the tabs opened through it, and how `connect` opens a tab on a shell of another machine.
+- [Control socket](docs/readme/control-socket.md) explains the `list`, `read`, `history`, `screenshot`, `send`, `open`, `split`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands and the socket they use, how `control.scope` limits it to reading or to the tabs opened through it, and how `connect` opens a tab on a shell of another machine.
 - [Links](docs/readme/links.md) explains what a click on a link, a URL, or a path opens, and `dartel grep` and `dartel find`, their options, output, and exit status.
 - [Keyboard](docs/readme/keyboard.md) covers the kitty keyboard protocol, the Option key, and Secure Keyboard Entry on macOS.
 - [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, the iTerm2 inline image protocol, and `dartel icat`.
