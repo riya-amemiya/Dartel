@@ -5,9 +5,9 @@ use std::time::{Duration, Instant};
 
 use dartel_control::Until;
 
-use super::link::{exit_code, lined};
+use super::link::lined;
 use super::{Link, Reply};
-use crate::session::{Ending, Handle};
+use crate::session::{Ending, Handle, exit_code};
 
 const POLL: Duration = Duration::from_millis(100);
 

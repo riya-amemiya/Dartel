@@ -53,6 +53,7 @@ fn options<'a>(
                     "socket" => options.socket = Some(value),
                     "lines" => options.lines = Some(value),
                     "since" => options.since = Some(value),
+                    "command" => options.command = Some(value),
                     "cwd" => options.cwd = Some(value),
                     "text" => options.text = Some(value),
                     "idle" => options.idle = Some(value),
@@ -90,6 +91,17 @@ fn position(word: &OsStr) -> Result<u32, String> {
     word.to_str()
         .and_then(|text| text.parse().ok())
         .ok_or_else(|| format!("`{}` is not a position", word.to_string_lossy()))
+}
+
+fn command(word: &OsStr) -> Result<u64, String> {
+    word.to_str()
+        .and_then(|text| text.parse().ok())
+        .ok_or_else(|| {
+            format!(
+                "`{}` is not the number of a command",
+                word.to_string_lossy()
+            )
+        })
 }
 
 fn seconds(word: &OsStr) -> Result<Duration, String> {
@@ -178,27 +190,32 @@ fn parts(options: &Options<'_>) -> usize {
     PARTS.iter().filter(|part| options.has(part)).count()
         + usize::from(options.lines.is_some())
         + usize::from(options.since.is_some())
+        + usize::from(options.command.is_some())
 }
 
 fn reading(id: u64, options: &Options<'_>) -> Result<Request, String> {
     let lines = options.lines.map(count).transpose()?;
-    Ok(match options.since {
-        Some(since) => Request::Since {
+    Ok(match (options.since, options.command) {
+        (Some(since), _) => Request::Since {
             id,
             position: position(since)?,
         },
-        None if options.has("output") => Request::Output { id },
-        None if options.has("json") => Request::Screen { id },
-        None if options.has("visible") => Request::Visible { id },
-        None if options.has("selection") => Request::Selection { id: Some(id) },
-        None if options.has("position") => Request::Position { id, lines },
-        None => Request::Read { id, lines },
+        (_, Some(number)) => Request::Command {
+            id,
+            number: command(number)?,
+        },
+        _ if options.has("output") => Request::Output { id },
+        _ if options.has("json") => Request::Screen { id },
+        _ if options.has("visible") => Request::Visible { id },
+        _ if options.has("selection") => Request::Selection { id: Some(id) },
+        _ if options.has("position") => Request::Position { id, lines },
+        _ => Request::Read { id, lines },
     })
 }
 
 fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
     match name {
-        "list" | "focus" | "close" | "connect" => Ok((&["socket"], usize::MAX)),
+        "list" | "history" | "focus" | "close" | "connect" => Ok((&["socket"], usize::MAX)),
         "read" => Ok((
             &[
                 "socket",
@@ -206,6 +223,7 @@ fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
                 "since",
                 "position",
                 "output",
+                "command",
                 "json",
                 "visible",
                 "selection",
@@ -243,7 +261,7 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
         ("list", []) => Request::List,
         ("read", _) if parts(&options) > 1 => {
             return Err(
-                "read takes only one of --lines, --since, --output, --json, --visible, and --selection"
+                "read takes only one of --lines, --since, --output, --command, --json, --visible, and --selection"
                     .to_owned(),
             );
         }
@@ -255,6 +273,9 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
         }
         ("read", []) if options.has("selection") => Request::Selection { id: None },
         ("read", [id]) => reading(identifier(id)?, &options)?,
+        ("history", [id]) => Request::History {
+            id: identifier(id)?,
+        },
         ("send", _) => sent(&options)?,
         ("open", command) => Request::Open(Opening {
             directory: options.cwd.map(directory).transpose()?,
@@ -380,6 +401,34 @@ mod tests {
     }
 
     #[test]
+    fn read_with_a_command_number_asks_for_the_output_of_that_command() {
+        assert_eq!(
+            request(&["read", "3", "--command", "12"]),
+            Request::Command { id: 3, number: 12 }
+        );
+    }
+
+    #[test]
+    fn read_refuses_a_command_that_is_not_a_number() {
+        assert_eq!(
+            refusal(&["read", "3", "--command", "ls"]),
+            "`ls` is not the number of a command"
+        );
+    }
+
+    #[test]
+    fn history_takes_one_tab_id() {
+        assert_eq!(request(&["history", "3"]), Request::History { id: 3 });
+    }
+
+    #[test]
+    fn history_needs_one_id() {
+        assert_eq!(refusal(&["history"]), "history takes one tab id");
+        assert_eq!(refusal(&["history", "1", "2"]), "history takes one tab id");
+        assert_eq!(refusal(&["history", "x"]), "`x` is not a tab id");
+    }
+
+    #[test]
     fn read_with_json_asks_for_the_screen() {
         assert_eq!(request(&["read", "3", "--json"]), Request::Screen { id: 3 });
     }
@@ -419,10 +468,13 @@ mod tests {
             &["read", "3", "--since", "12", "--lines", "2"],
             &["read", "3", "--since", "12", "--output"],
             &["read", "--selection", "--visible"],
+            &["read", "3", "--command", "1", "--lines", "2"],
+            &["read", "3", "--command", "1", "--output"],
+            &["read", "3", "--command", "1", "--json"],
         ] {
             assert_eq!(
                 refusal(arguments),
-                "read takes only one of --lines, --since, --output, --json, --visible, and --selection"
+                "read takes only one of --lines, --since, --output, --command, --json, --visible, and --selection"
             );
         }
     }
@@ -1173,6 +1225,7 @@ mod tests {
         for arguments in [
             ["list", "--socket", "/tmp/s.sock"].as_slice(),
             &["read", "1", "--socket", "/tmp/s.sock"],
+            &["history", "1", "--socket", "/tmp/s.sock"],
             &["send", "1", "--socket", "/tmp/s.sock", "x"],
             &["open", "--socket", "/tmp/s.sock"],
             &["run", "1", "--socket", "/tmp/s.sock", "x"],
@@ -1195,6 +1248,10 @@ mod tests {
             (
                 ["focus", "1", "--enter"],
                 "`--enter` is not an option of focus",
+            ),
+            (
+                ["history", "1", "--command"],
+                "`--command` is not an option of history",
             ),
             (
                 ["close", "1", "--output"],

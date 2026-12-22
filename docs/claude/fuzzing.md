@@ -40,13 +40,14 @@ cargo clippy --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings -W cli
 
   ```sh
   rustup toolchain install nightly-2025-09-05 --profile minimal
-  RUSTFLAGS="--cfg fuzzing -Zcrate-attr=feature(cold_path)" \
+  RUSTFLAGS="--cfg fuzzing -Zcrate-attr=feature(cold_path) -Zcrate-attr=feature(result_option_map_or_default)" \
     cargo +nightly-2025-09-05 check --manifest-path fuzz/Cargo.toml --bins --keep-going
   ```
 
   Enable the feature of each such API in `build.sh` with another
   `-Zcrate-attr=feature(<name>)` in `RUSTFLAGS`, as it does for
-  `cold_path`, and leave the crates under `crates/` unchanged.
+  `cold_path` and `result_option_map_or_default`, and leave the crates under
+  `crates/` unchanged.
 - When a dependency of a target changes in the root `Cargo.lock`, copy the
   root `Cargo.lock` to `fuzz/Cargo.lock` and run
   `cargo metadata --format-version 1 --manifest-path fuzz/Cargo.toml` so that

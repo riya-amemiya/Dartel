@@ -92,10 +92,12 @@ fn every_request_decodes_to_itself() {
             id: 3,
             position: 12,
         },
+        Request::Command { id: 7, number: 12 },
         Request::Screen { id: 5 },
         Request::Visible { id: 9 },
         Request::Selection { id: None },
         Request::Selection { id: Some(5) },
+        Request::History { id: 6 },
         Request::Send {
             id: 1,
             text: b"ls -l\r".to_vec(),
@@ -172,11 +174,13 @@ fn request_that_returns_text_or_waits_reads_its_tab() {
     for request in [
         Request::Read { id: 5, lines: None },
         Request::Output { id: 5 },
+        Request::Command { id: 5, number: 3 },
         Request::Screen { id: 5 },
         Request::Visible { id: 5 },
         Request::Selection { id: Some(5) },
         Request::Position { id: 5, lines: None },
         Request::Since { id: 5, position: 0 },
+        Request::History { id: 5 },
         Request::Wait {
             id: 5,
             timeout: None,
@@ -324,6 +328,8 @@ fn request_with_a_wrong_field_count_is_malformed() {
         b"position\x003",
         b"since\x003",
         b"since\x003\x0012\x00",
+        b"command\x003",
+        b"history\x003\x00",
         b"send\x001",
         b"open\x00\x00",
         b"open-background\x00\x00",
@@ -357,6 +363,9 @@ fn request_with_a_field_that_is_not_a_number_is_malformed() {
         b"since\x003\x00",
         b"since\x003\x00-1",
         b"since\x003\x004294967296",
+        b"command\x003\x00",
+        b"command\x003\x00-1",
+        b"history\x00x",
         b"send\x00\xFF\x00a",
         b"open\x00\x00one\x00",
         b"open-background\x00\x00one\x00",
@@ -378,6 +387,19 @@ fn request_with_a_field_that_is_not_a_number_is_malformed() {
 fn focus_and_close_carry_only_the_tab_id() {
     assert_eq!(Request::Focus { id: 12 }.encode(), b"focus\x0012");
     assert_eq!(Request::Close { id: 3 }.encode(), b"close\x003");
+}
+
+#[test]
+fn command_follows_the_tab_id_with_the_number_of_the_command() {
+    assert_eq!(
+        Request::Command { id: 3, number: 12 }.encode(),
+        b"command\x003\x0012"
+    );
+}
+
+#[test]
+fn history_carries_only_the_tab_id() {
+    assert_eq!(Request::History { id: 3 }.encode(), b"history\x003");
 }
 
 #[test]

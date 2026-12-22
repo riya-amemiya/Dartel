@@ -47,7 +47,7 @@ Dartel/
 │   │   ├── control/              # dartel-control, the protocol and the clients of the control socket, depends on hc-internal, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Requests and replies
-│   │   │   │   ├── remote/       # list, read, send, open, run, wait, focus, close, title, and connect subcommands
+│   │   │   │   ├── remote/       # list, read, history, send, open, run, wait, focus, close, title, and connect subcommands
 │   │   │   │   │   ├── mod.rs    # Run of a subcommand and its output
 │   │   │   │   │   ├── connection.rs # Socket discovery and the exchange with the socket
 │   │   │   │   │   ├── help.rs   # Help of each subcommand
@@ -164,7 +164,8 @@ Dartel/
 │   │           ├── control/      # Control socket
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   ├── gate.rs   # Check of every request against control.scope, the tabs that a scope shows
-│   │           │   ├── link.rs   # Listener and request threads, the lines of list, the visible rows, the selected text, the keys and the paste of send
+│   │           │   ├── history.rs # Lines of dartel history, the time of a command in UTC
+│   │           │   ├── link.rs   # Listener and request threads, the lines of list, the visible rows, the selected text, the output of a command, the keys and the paste of send
 │   │           │   ├── run.rs    # Link::run, the check of the input line, the typed bytes, and the report of the command
 │   │           │   └── wait.rs   # Link::wait, the end of a command, a text, a pause of the output, a password prompt, and the timeout
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log, the path of that file
@@ -179,7 +180,7 @@ Dartel/
 │   │           ├── opener.rs     # Links and paths through the platform opener, local paths of file URLs
 │   │           ├── reload.rs     # Reload socket and its listener thread, the connections after a load or a settings change
 │   │           ├── secure.rs     # Secure Input of macOS through Carbon, held while Dartel is active, macOS only
-│   │           ├── session.rs    # Reader and writer threads around the PTY or the connection of a remote session, the choice of a remote session, the Alive of a remote session, handles for the control socket, the marks of a session that the socket opened or typed into, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read, the end of a session whose reader thread panics
+│   │           ├── session.rs    # Reader and writer threads around the PTY or the connection of a remote session, the choice of a remote session, the Alive of a remote session, handles for the control socket, the marks of a session that the socket opened or typed into, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read, the end of a session whose reader thread panics, the end of the command that runs when a session ends
 │   │           ├── settings/     # Settings window
 │   │           │   ├── mod.rs    # Window, events, redraw
 │   │           │   ├── sections.rs # Controls of each section, the error and warnings at the bottom
@@ -285,13 +286,14 @@ Dartel/
 │   │   │   │   ├── lib.rs        # Term, cursor view, damage, public accessors
 │   │   │   │   ├── cell.rs       # 8-byte cell
 │   │   │   │   ├── charset.rs    # DEC special graphics
+│   │   │   │   ├── commands.rs   # Command and Term::commands, the list of the commands that ran, Term::end_command
 │   │   │   │   ├── find/         # Reading of the screen and the scrollback
 │   │   │   │   │   ├── mod.rs    # Point, Span, Fresh, Selection, Target
 │   │   │   │   │   ├── finder.rs # Finder, the kept text and matches of a search, Term::follow
 │   │   │   │   │   ├── fresh.rs  # Term::position and Term::since, the lines written after a position for dartel read --since
 │   │   │   │   │   ├── link.rs   # Words, lines, link targets, path candidates
 │   │   │   │   │   ├── prompt.rs # Prompt rows, command output, command lines
-│   │   │   │   │   ├── text.rs   # Term::search and text extraction
+│   │   │   │   │   ├── text.rs   # Term::search, text extraction, the output of a command by its number
 │   │   │   │   │   └── watch.rs  # Seen, Term::seen and Term::watch, the text that dartel wait --text looks for
 │   │   │   │   ├── graphics/     # Images
 │   │   │   │   │   ├── mod.rs    # Picture, Tile, Command, Animation, Graphics, and their limits
@@ -316,7 +318,7 @@ Dartel/
 │   │   │   │   ├── row/          # One row of cells
 │   │   │   │   │   ├── mod.rs    # Row, Extras, flags, cells, shell marks
 │   │   │   │   │   ├── edit.rs   # Row edits, wide characters, release of a range
-│   │   │   │   │   └── extras.rs # Combining marks, image tiles, the command line of an output row
+│   │   │   │   │   └── extras.rs # Combining marks, image tiles, the number and the command line of an output row
 │   │   │   │   ├── screen/       # Term methods that change the screen
 │   │   │   │   │   ├── mod.rs    # Pen style, style interning, damage of a line
 │   │   │   │   │   ├── cursor.rs # Linefeed, tabs, cursor movement, saved cursor
@@ -328,6 +330,7 @@ Dartel/
 │   │   │   │   ├── style.rs      # Style interning
 │   │   │   │   └── trace.rs      # Term::input_line and the trace that captures the output of one command for dartel run
 │   │   │   └── tests/
+│   │   │       ├── commands_test.rs # Term::commands, their command lines, durations, and output
 │   │   │       ├── find_test.rs  # Term::search, Finder, words, link targets, prompt rows
 │   │   │       ├── fresh_test.rs # Term::position and Term::since
 │   │   │       ├── graphics_test.rs

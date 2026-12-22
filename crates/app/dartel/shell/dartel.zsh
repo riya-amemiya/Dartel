@@ -60,6 +60,7 @@ __dartel_complete() {
     'serve:Host shells of this machine for the remote mode'
     'list:Print the tabs of every window'
     'read:Print the text of a tab'
+    'history:Print the commands that ran in a tab'
     'send:Type text into a tab'
     'open:Open a tab'
     'run:Run a command in a tab and print its output'
@@ -118,13 +119,14 @@ __dartel_complete() {
         list) _arguments $socket ;;
         read)
           _arguments $socket \
-            '(--since --output --json --visible --selection)--lines[Print the last N rows]:N: ' \
-            '(--since --output --json --visible --selection)--position[Print the position of the tab before the text]' \
-            '(--lines --position --output --json --visible --selection)--since[Print only the lines written after POSITION]:position: ' \
-            '(--lines --position --since --json --visible --selection)--output[Print the output of the last command]' \
-            '(--lines --position --since --output --visible --selection)--json[Print the screen as JSON]' \
-            '(--lines --position --since --output --json --selection)--visible[Print the rows that the tab shows]' \
-            '(--lines --position --since --output --json --visible)--selection[Print the selected text]' \
+            '(--since --output --command --json --visible --selection)--lines[Print the last N rows]:N: ' \
+            '(--since --output --command --json --visible --selection)--position[Print the position of the tab before the text]' \
+            '(--lines --position --output --command --json --visible --selection)--since[Print only the lines written after POSITION]:position: ' \
+            '(--lines --position --since --command --json --visible --selection)--output[Print the output of the last command]' \
+            '(--lines --position --since --output --command --visible --selection)--json[Print the screen as JSON]' \
+            '(--lines --position --since --output --command --json --selection)--visible[Print the rows that the tab shows]' \
+            '(--lines --position --since --output --command --json --visible)--selection[Print the selected text]' \
+            '(--lines --position --since --output --json --visible --selection)--command[Print the output of command N of history]:N: ' \
             '1:tab:__dartel_tabs'
           ;;
         send)
@@ -148,7 +150,7 @@ __dartel_complete() {
             '--timeout[Stop waiting after SECONDS]:seconds: ' \
             '1:tab:__dartel_tabs'
           ;;
-        focus|close) _arguments $socket '1:tab:__dartel_tabs' ;;
+        history|focus|close) _arguments $socket '1:tab:__dartel_tabs' ;;
         title) _arguments -S $socket '1:tab:__dartel_tabs' '*:title: ' ;;
         connect) _arguments $socket '1:host:_hosts' ;;
       esac

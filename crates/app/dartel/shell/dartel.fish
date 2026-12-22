@@ -49,11 +49,11 @@ end
 
 function __dartel_needs_id
     set -l words (commandline -opc)
-    set -q words[2]; and contains -- $words[2] read send run wait focus close title; or return 1
+    set -q words[2]; and contains -- $words[2] read history send run wait focus close title; or return 1
     set -e words[1..2]
     while set -q words[1]
         switch $words[1]
-            case --socket --lines --since --timeout --text --idle
+            case --socket --lines --since --command --timeout --text --idle
                 set -e words[1]
                 set -q words[1]; and set -e words[1]
             case '--*'
@@ -92,6 +92,7 @@ complete -c dartel -n '__dartel_count 1' -a key -d 'Print the public key of this
 complete -c dartel -n '__dartel_count 1' -a serve -d 'Host shells of this machine for the remote mode'
 complete -c dartel -n '__dartel_count 1' -a list -d 'Print the tabs of every window'
 complete -c dartel -n '__dartel_count 1' -a read -d 'Print the text of a tab'
+complete -c dartel -n '__dartel_count 1' -a history -d 'Print the commands that ran in a tab'
 complete -c dartel -n '__dartel_count 1' -a send -d 'Type text into a tab'
 complete -c dartel -n '__dartel_count 1' -a open -d 'Open a tab'
 complete -c dartel -n '__dartel_count 1' -a run -d 'Run a command in a tab and print its output'
@@ -100,7 +101,7 @@ complete -c dartel -n '__dartel_count 1' -a focus -d 'Bring a tab to the front'
 complete -c dartel -n '__dartel_count 1' -a close -d 'Close a tab'
 complete -c dartel -n '__dartel_count 1' -a title -d 'Set the title of a tab'
 complete -c dartel -n '__dartel_count 1' -a connect -d 'Open a tab on a shell of another machine'
-complete -c dartel -n '__dartel_command config shell icat show-key replay clipboard grep mux find key serve list read send open run wait focus close title connect' -l help -d 'Print the help'
+complete -c dartel -n '__dartel_command config shell icat show-key replay clipboard grep mux find key serve list read history send open run wait focus close title connect' -l help -d 'Print the help'
 complete -c dartel -n '__dartel_command record; and __dartel_count 2' -l help -d 'Print the help'
 complete -c dartel -n '__dartel_command config; and __dartel_count 2' -a 'save load'
 complete -c dartel -n '__dartel_command config; and __dartel_count 3' -F
@@ -136,13 +137,14 @@ complete -c dartel -n '__dartel_command grep' -F
 complete -c dartel -n '__dartel_command find' -F
 complete -c dartel -n '__dartel_command grep' -s i -d 'Ignore case'
 complete -c dartel -n '__dartel_command grep' -s F -d 'Take the pattern as a fixed string'
-complete -c dartel -n '__dartel_command list read send open run wait focus close title connect' -l socket -r -F -d 'Talk to the control socket at PATH'
+complete -c dartel -n '__dartel_command list read history send open run wait focus close title connect' -l socket -r -F -d 'Talk to the control socket at PATH'
 complete -c dartel -n '__dartel_command connect' -a '(__fish_print_hostnames)'
 complete -c dartel -n __dartel_needs_id -a '(__dartel_tabs)'
 complete -c dartel -n '__dartel_command read' -l lines -x -d 'Print the last N rows'
 complete -c dartel -n '__dartel_command read' -l position -d 'Print the position of the tab before the text'
 complete -c dartel -n '__dartel_command read' -l since -x -d 'Print only the lines written after POSITION'
 complete -c dartel -n '__dartel_command read' -l output -d 'Print the output of the last command'
+complete -c dartel -n '__dartel_command read' -l command -x -d 'Print the output of command N of history'
 complete -c dartel -n '__dartel_command read' -l json -d 'Print the screen as JSON'
 complete -c dartel -n '__dartel_command read' -l visible -d 'Print the rows that the tab shows'
 complete -c dartel -n '__dartel_command read' -l selection -d 'Print the selected text'
