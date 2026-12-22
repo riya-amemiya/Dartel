@@ -42,7 +42,7 @@ function __dartel_needs_id
     set -e words[1..2]
     while set -q words[1]
         switch $words[1]
-            case --socket --lines --since --timeout
+            case --socket --lines --since --timeout --text --idle
                 set -e words[1]
                 set -q words[1]; and set -e words[1]
             case '--*'
@@ -83,7 +83,7 @@ complete -c dartel -n '__dartel_count 1' -a list -d 'Print the tabs of every win
 complete -c dartel -n '__dartel_count 1' -a read -d 'Print the text of a tab'
 complete -c dartel -n '__dartel_count 1' -a send -d 'Type text into a tab'
 complete -c dartel -n '__dartel_count 1' -a open -d 'Open a tab'
-complete -c dartel -n '__dartel_count 1' -a wait -d 'Wait until the command in a tab ends'
+complete -c dartel -n '__dartel_count 1' -a wait -d 'Wait until the command in a tab ends or a condition holds'
 complete -c dartel -n '__dartel_count 1' -a focus -d 'Bring a tab to the front'
 complete -c dartel -n '__dartel_count 1' -a close -d 'Close a tab'
 complete -c dartel -n '__dartel_count 1' -a title -d 'Set the title of a tab'
@@ -140,4 +140,7 @@ complete -c dartel -n '__dartel_command send' -l enter -d 'Press Enter after the
 complete -c dartel -n '__dartel_command open' -l background -d 'Keep the active tab'
 complete -c dartel -n '__dartel_command open' -l cwd -x -a '(__fish_complete_directories)' -d 'Start the tab in DIR'
 complete -c dartel -n '__dartel_command open' -xa '(__fish_complete_subcommand --fcs-skip=2 -- --cwd --socket)'
+complete -c dartel -n '__dartel_command wait' -l text -x -d 'Wait until TEXT is printed'
+complete -c dartel -n '__dartel_command wait' -l idle -x -d 'Wait until no output has come for SECONDS'
+complete -c dartel -n '__dartel_command wait' -l password -d 'Wait until a program reads a password'
 complete -c dartel -n '__dartel_command wait' -l timeout -x -d 'Stop waiting after SECONDS'

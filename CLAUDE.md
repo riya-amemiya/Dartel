@@ -132,8 +132,9 @@ it, so open the one whose work matches the change.
   `/bin/sh` in a pseudo terminal of `dartel-pty` and drives `relay` with it,
   and `record_test.rs` drives `dartel_record::record` from the master side of
   a pseudo terminal that it opens with `rustix`. `pty_test.rs` reads the
-  window size of such a pseudo terminal through `Size::of`, and drives
-  `Pty::noncanonical` with `stty` in `/bin/sh`.
+  window size of such a pseudo terminal through `Size::of`, and sets the echo
+  and the canonical mode of the terminal with `stty` to check what
+  `Foreground::hides_input` and `Pty::noncanonical` tell.
 - `lib.rs` of `dartel-clipboard` unit-tests `Scan`, the private scanner of
   the OSC 52 answer, on what it keeps of bytes that start no answer.
   `clipboard_test.rs` feeds answers to `receive` through a reader, and opens
@@ -179,7 +180,9 @@ it, so open the one whose work matches the change.
   and of a kept selection, the lines that `read` prints without a count, the
   line of the position before the text of `read`, the message for an id that
   names no open tab, the reason that `send` to an ended tab fails with, and the
-  joined bytes of the keys of `send`, `app/calls.rs`
+  joined bytes of the keys of `send`, `control/wait.rs` the time that `--idle`
+  has left and the reply to the end of a command with and without a condition,
+  `app/calls.rs`
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
   paths, the bytes of a paste, and the arrow keys that a click on a prompt
   sends, `input/press.rs` the bytes of a named key with and without the kitty
@@ -219,7 +222,9 @@ it, so open the one whose work matches the change.
   back, the
   check of a running command that the blue dot, `dartel list`, and
   `dartel wait` share, with a shell in a pseudo terminal of `dartel-pty` and
-  without a foreground for a remote session, the key of an input that
+  without a foreground for a remote session, the text that a look of
+  `dartel wait --text` finds after a `send`, after an earlier look, and after a
+  resize, the hidden input of a password prompt, the key of an input that
   chooses a remote session, the `Alive` that `wait` writes when it is due
   into a `Vec<u8>` or a writer that fails, the line that `report`
   starts, the reset of `recover` after a write that panics, and the end of a

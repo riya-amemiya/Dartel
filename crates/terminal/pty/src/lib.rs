@@ -339,4 +339,13 @@ impl Foreground {
     pub fn busy(&self) -> bool {
         foreground_job(&self.master, self.shell).is_some()
     }
+
+    #[must_use]
+    pub fn hides_input(&self) -> bool {
+        tcgetattr(&self.master).is_ok_and(|attributes| {
+            let modes = attributes.local_modes;
+            !modes.contains(LocalModes::ECHO)
+                && modes.intersects(LocalModes::ICANON | LocalModes::ECHONL)
+        })
+    }
 }
