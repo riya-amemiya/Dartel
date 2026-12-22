@@ -220,6 +220,7 @@ cargo run -p dartel -- wait ID [--text TEXT] [--idle SECONDS] [--password] [--ti
 cargo run -p dartel -- focus ID
 cargo run -p dartel -- close ID
 cargo run -p dartel -- title ID [TEXT...]
+cargo run -p dartel -- connect HOST[:PORT]
 ```
 
 ## Toolchain

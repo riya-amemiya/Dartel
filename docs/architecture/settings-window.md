@@ -36,10 +36,13 @@
   popup, the drag, the scroll offset, and the label widths of each grid.
   A control is a call that draws it and answers whether it changed, so the
   layout of a frame is the order of the calls.
-- A frame runs `ui::run` a second time on `Input::rest`, which keeps only the
-  pointer and the held button, when the first pass leaves something that
-  only a later pass can draw: a grid whose widest label changed, a field
-  that lost the focus, or a field that Tab moves the focus to. The quads of
+- `Input::batch` hands a pass the pointer, the button, the wheel, and the
+  events up to a key that leaves a field or a paste whose text has not
+  arrived. A frame runs `ui::run` a second time on the next batch, which has
+  the pointer, the held button, and the events that the first batch left,
+  when the first pass leaves something that only a later pass can draw: a
+  grid whose widest label changed, a field that lost the focus, or a field
+  that Tab moves the focus to. The quads of
   the first pass are discarded with `Form::discard`, so the window never
   shows a frame with the old widths or the old focus.
 - A press on a control makes it the active control until the release, and

@@ -7,7 +7,7 @@ flowchart LR
     mac -- yes --> request["Request::Menu, App::pop_up, menu::pop_up"]
     request --> signal["Signal::Context through the proxy"]
     signal --> app["App::choose finds the View by WindowId"]
-    mac -- no --> popup["View::popup, Overlay::popup, Scene::compose_popup"]
+    mac -- no --> popup["View::popup, Chrome::popup, Scene::compose_popup"]
     popup --> pick["Click, or Enter on the highlighted row"]
     app --> choose["View::choose"]
     pick --> choose

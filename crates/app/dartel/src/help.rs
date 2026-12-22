@@ -53,11 +53,12 @@ start of Dartel uses the kept settings without reading FILE again.
 
 A file may leave out any key, and a missing key keeps its default. An unknown
 key, a wrong type, a value outside its range, an empty font family, a font
-named twice in font.fallback, a feature named twice in font.features, or a
-shortcut that would take a key from typing stops the load, and the kept
-settings stay as they were. Every such error of the file is printed with its
-line number, and a name close to a known one comes with the closest name. A
-TOML syntax error is printed alone.
+named twice in font.fallback, a feature named twice in font.features, a host
+name used twice or an address that dartel connect refuses in remote.hosts, two
+actions with the same shortcut, or a shortcut that would take a key from typing
+stops the load, and the kept settings stay as they were. Every such error of the
+file is printed with its line number, and a name close to a known one comes with
+the closest name. A TOML syntax error is printed alone.
 
 Warnings never stop the load. load prints one line after "warning:" for a
 color with an alpha channel other than FF, which is ignored, for
@@ -91,8 +92,9 @@ const SHELL: &str = r#"Usage: dartel shell zsh | bash | fish
 
 Print the shell integration script for zsh, bash, or fish. The script makes
 the shell mark each prompt and command with OSC 133 and report its working
-directory with OSC 7, which the prompt shortcuts, Copy Output, Run Command
-Again, new tabs, dartel run, dartel wait, and dartel history rely on.
+directory with OSC 7, which the prompt shortcuts, Copy Output, Filter Output,
+Run Command Again, new tabs and panes, dartel run, dartel wait, dartel history,
+and the output and command options of dartel read rely on.
 
 A shell that Dartel starts has DARTEL_BIN set, so this line in the startup file
 of the shell loads the script only inside Dartel:
@@ -129,8 +131,8 @@ terminal without the protocol shows nothing. No running Dartel is needed.
 An image starts in the first column, and one wider than the window is scaled
 to the width of the window. A PNG of at most 4096 pixels on each side is sent
 as it is, and every other image is decoded and sent as RGBA pixels. An image
-larger than 16384 pixels on a side is refused. A GIF with several frames plays
-as an animation.
+larger than 16384 pixels on a side is refused. A GIF or a WebP with several
+frames plays as an animation.
 
 Options:
   --help  Print this help

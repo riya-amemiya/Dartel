@@ -114,7 +114,7 @@ Dartel/
 │   │   │       ├── lib.rs        # Exports
 │   │   │       ├── atlas.rs      # Shelf packers of the mask atlas and the color atlas that all windows share, their growth, generation, and the pixels they keep until an upload
 │   │   │       ├── form.rs       # Painter of the settings window, its glyph cache, clipping, and line breaks
-│   │   │       ├── gpu.rs        # Hardware, the wgpu device opened before the first window, Graphics, the device, pipelines, and atlas textures that all windows share, Gpu, the surface, picture textures, and draw calls of one window, and Shot, a tab drawn into a texture and read back
+│   │   │       ├── gpu.rs        # Hardware, the wgpu device opened before the first window, Graphics, the device, pipelines, and atlas textures that all windows share, Gpu, the surface, picture textures, and draw calls of one window, and Shot, a pane drawn into a texture and read back
 │   │   │       ├── scene/        # Terminal state to quads
 │   │   │       │   ├── mod.rs    # Scene, its shared types, cell geometry
 │   │   │       │   ├── drawn.rs  # Masks of box drawing characters, block elements, and Powerline arrows
@@ -149,7 +149,7 @@ Dartel/
 │   │           │   ├── command_palette.rs # Command palette and the filter of output lines
 │   │           │   ├── context_menu.rs # Items of the context menu, its keys, clicks, and choices
 │   │           │   ├── copy_mode.rs # Copy mode, its caret, keys, and selection
-│   │           │   ├── draw.rs   # Redraw of a window, the picture of one of its tabs, and the time of its next frame
+│   │           │   ├── draw.rs   # Redraw of a window, the picture of one of its panes, and the time of its next frame
 │   │           │   ├── handler.rs # ApplicationHandler of winit
 │   │           │   ├── keyboard.rs # Key events, IME, the request for a paste of the clipboard or of the primary selection and its arrival, the check that asks before an unsafe paste, dropped files
 │   │           │   ├── mouse.rs  # Pointer, its shape, and hiding it while typing, link hover, mouse reports, wheel, clicks on the tab bar, long press on a tab, middle click paste
@@ -171,7 +171,7 @@ Dartel/
 │   │           │   └── wait.rs   # Link::wait, the end of a command, a text, a pause of the output, a password prompt, and the timeout
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log, the path of that file
 │   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, mux, key, and serve
-│           ├── hosting.rs    # Start and stop of the remote host from the window on the dartel-host thread, the outcome and its notice
+│   │           ├── hosting.rs    # Start and stop of the remote host from the window on the dartel-host thread, the outcome and its notice
 │   │           ├── input/        # Key event to byte sequence encoding
 │   │           │   ├── mod.rs    # Choice of the encoding, Meta of a key, bytes of a paste, escaped paths of dropped files
 │   │           │   ├── kitty.rs  # Stroke of the kitty keyboard protocol from a key event
@@ -458,7 +458,7 @@ Dartel/
         ├── cflite_pr.yml     # ClusterFuzzLite fuzzing of the code a pull request changes
         ├── codeql.yml        # CodeQL for Rust and workflow files
         ├── pr-body.yml       # Removes the attribution lines from the body of a pull request
-        ├── publish.yml       # Uploads dartel-mux and the 14 crates it depends on to crates.io on a version tag
+        ├── publish.yml       # Uploads dartel-mux and the 13 crates it depends on to crates.io on a version tag
         ├── release.yml       # Release notes and packaged builds on a version tag
         └── static-check.yml  # Build, test, format check, clippy
 ```

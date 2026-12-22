@@ -34,7 +34,7 @@ A load that would give a key on the record a value other than the one in use rep
 
 `interface.language` chooses English or Japanese for the menu bar, the settings window, the prompts, the notices, and the warnings that a window shows. Error messages and the output of `dartel config load` stay in English. With `"ja"`, every shell that Dartel starts afterwards gets `LANG=ja_JP.UTF-8`, so programs in it that choose their language from `LANG` show Japanese too.
 
-A file may leave out any key, and a missing key keeps its default. An unknown key, a wrong type, a value outside its range, an empty `font.family`, a font named twice in `font.fallback`, a feature named twice in `font.features`, and a shortcut that would take a key from typing stop the load, and the kept result stays as it was. The load reports every such error of the file at once, each with its line number, in the order of the lines. A TOML syntax error ends the reading at its line, so it is reported alone. An unknown key, action, shade, modifier, key name, or language code that is close to a known one comes with the closest name, such as ``line 2: unknown key `font.szie`, did you mean `font.size`?``.
+A file may leave out any key, and a missing key keeps its default. An unknown key, a wrong type, a value outside its range, an empty `font.family`, a font named twice in `font.fallback`, a feature named twice in `font.features`, a host name used twice or an address that `dartel connect` refuses in `remote.hosts`, two actions with the same shortcut, and a shortcut that would take a key from typing stop the load, and the kept result stays as it was. The load reports every such error of the file at once, each with its line number, in the order of the lines. A TOML syntax error ends the reading at its line, so it is reported alone. An unknown key, action, shade, modifier, key name, or language code that is close to a known one comes with the closest name, such as ``line 2: unknown key `font.szie`, did you mean `font.size`?``.
 
 A load also reports warnings, which never stop it:
 
@@ -178,7 +178,7 @@ enlarge-pane = "cmd+shift+enter"
 | --- | --- | --- |
 | `interface.language` | `"en"` for English or `"ja"` for Japanese | `"en"` |
 | `control.enabled` | `true` opens the [control socket](control-socket.md), `false` keeps it closed | `false` |
-| `control.scope` | What the control socket allows: `"read"` to list, read, save as an image, and wait for every tab and change none, `"opened"` to use only the tabs opened through the socket, `"all"` to use every tab | `"all"` |
+| `control.scope` | What the control socket allows: `"read"` to list every tab, read its text and its commands, save it as an image, and wait for it, and change none, `"opened"` to use only the tabs opened through the socket, `"all"` to use every tab | `"all"` |
 | `clipboard.read` | `true` answers an OSC 52 query with the clipboard, `false` ignores it | `false` |
 | `paste.confirm` | `true` asks before a paste of text with a newline or another control character other than the tab character into a tab without bracketed paste, `false` pastes it at once | `true`, and `false` for a result kept by an earlier version |
 | `font.family` | A font family name that is not empty | `Menlo` on macOS, `DejaVu Sans Mono` on Linux |

@@ -38,9 +38,9 @@ The bash script needs bash 4.4 or later for `OSC 133 ; C` and `OSC 133 ; D`, bec
 The scripts also make the shell complete the `dartel` subcommands, for a command named `dartel` and for `"$DARTEL_BIN"`. A command named `dartel` is the `dartel` function under [Control socket](control-socket.md) or a `dartel` executable on `PATH`.
 
 - The first word completes to the subcommands, `--help`, and `--version`, and zsh and fish show what each one does.
-- Each subcommand completes its options, and `config`, `shell`, and `clipboard` complete the words they take, such as `save` and `load`.
+- Each subcommand completes its options, and `config`, `shell`, `clipboard`, `mux`, and `serve` complete the words they take, such as `save` and `load`.
 - Where a subcommand takes a file or a directory, the shell completes its names, and the host of `connect` completes to the host names that the shell knows.
 - Where `read`, `history`, `send`, `split`, `run`, `wait`, `focus`, `close`, or `title` takes a tab id, the completion runs `"$DARTEL_BIN" list` and offers the ids of the open tabs and their panes, so it offers none while the control socket is closed. zsh and fish show the title of each tab, or its working directory when it has no title.
-- In zsh and fish, the words after the file of `record` and the commands of `open`, `split`, and `run` complete as that command does. bash completes the name of the command after the file of `record`.
+- In zsh and fish, the words after the file of `record` and the commands of `open`, `split`, `run`, and `mux open` complete as that command does. bash completes the name of the command after the file of `record`.
 
 In zsh, the script registers the completion with `compdef`, so the line in `~/.zshrc` has to come after `compinit`. In bash, a word that has no completion of its own completes to file names.

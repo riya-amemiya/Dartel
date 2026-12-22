@@ -145,7 +145,7 @@ flowchart TD
   mask atlas with a diameter of three eighths of the cell height, and
   `Scene::forget_glyphs` drops it with the glyphs. The title stops at the
   close area, so neither the dot nor the close button covers it.
-- `Overlay::hover` carries the part of the bar under the pointer. The tab
+- `Chrome::hover` carries the part of the bar under the pointer. The tab
   under it shows a cross at the center of its close area in place of the dot,
   and a pointer on the close area adds a rounded square behind the cross in
   `tint` of the color of the tab, one eighth of the way to the foreground,
@@ -287,7 +287,8 @@ flowchart TD
   quarters of full alpha. The Powerline arrows are a filled triangle and its
   outline one light stroke wide, mirrored for the left-pointing pair.
 - Glyphs for ASCII are cached in an array indexed by face and byte. Other
-  glyphs are cached in a `HashMap` keyed by character and face.
+  glyphs are cached in the `FnvMap` of `hc_internal::walker::glob`, keyed by
+  character and face.
 - `dartel_font::Library` is the list of the installed fonts, and
   `Library::load` builds it by scanning the system font directories.
   `Fonts::new` takes a `Library` and keeps it, so the caller chooses the
