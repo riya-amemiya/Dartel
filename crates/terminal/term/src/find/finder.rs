@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use dartel_search::{Query, find_from};
 
-use super::{Point, Span, push_cells, width_at};
+use super::{Point, Span, push_row, width_at};
 use crate::{Row, Stamp, Term};
 
 #[derive(Clone, Debug, Default)]
@@ -16,13 +16,6 @@ pub struct Finder {
     hits: VecDeque<Range<usize>>,
     scanned: usize,
     scratch: Vec<u8>,
-}
-
-fn push_row(bytes: &mut Vec<u8>, row: &Row) {
-    push_cells(bytes, row, 0..row.occupied());
-    if !row.is_wrapped() {
-        bytes.push(b'\n');
-    }
 }
 
 fn column_at(row: &Row, offset: usize) -> usize {

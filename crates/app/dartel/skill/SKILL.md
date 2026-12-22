@@ -1,6 +1,6 @@
 ---
 name: dartel
-description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, read the text the user selected or the rows the user is looking at, type into them, press keys in them, open new tabs, wait for their commands, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Use it also when the user points at something in the terminal without quoting it, such as "fix this" or "what does this error mean" after selecting text there. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
+description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, read the text the user selected or the rows the user is looking at, type into them, press keys in them, open new tabs, wait for their commands, for a text, or for a password prompt, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Use it also when the user points at something in the terminal without quoting it, such as "fix this" or "what does this error mean" after selecting text there. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
 ---
 
 # Dartel
@@ -29,7 +29,7 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 "$DARTEL_BIN" read [ID] --selection [--socket PATH]
 "$DARTEL_BIN" send ID [--keys | --paste] [--enter] [--socket PATH] TEXT...
 "$DARTEL_BIN" open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
-"$DARTEL_BIN" wait ID [--timeout SECONDS] [--socket PATH]
+"$DARTEL_BIN" wait ID [--text TEXT] [--idle SECONDS] [--password] [--timeout SECONDS] [--socket PATH]
 "$DARTEL_BIN" focus ID [--socket PATH]
 "$DARTEL_BIN" close ID [--socket PATH]
 "$DARTEL_BIN" title ID [--socket PATH] [TEXT...]
@@ -74,6 +74,12 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 `open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last. Without `--background`, the new tab becomes the active tab, and the keys that the user is typing go to it from then on. `--background` opens the tab after the last tab and keeps the active tab, so pass it unless the user asked to be taken to the new tab. `--cwd DIR` starts it in `DIR`. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
 
 `wait ID` waits until no command runs in the tab and prints the exit code the shell reported for the last command, or nothing when it reported none. It exits with status 0 when the command ended and with 2 when `--timeout SECONDS` passed first. A command runs by the same rule as in `list`, so without shell integration it waits for a program such as `vim` to exit and prints nothing. A program that keeps the terminal, such as a shell started inside the tab or `ssh`, holds such a `wait` until that program exits. A `wait` that starts after a `send` or an `open` with a command, before a command ended after that input, waits instead for a command to end after that input, which only shell integration reports, and returns when it ends, even inside a shell started in the tab. Without shell integration, or after input that ends no command, such as text without `--enter`, such a `wait` lasts until its timeout, so give it a `--timeout`. For a tab whose shell has exited and that stays open, it returns at once with the exit status of the shell, or 128 plus the signal that ended it.
+
+Three options end the wait before the command does. Use them for a command that keeps running, such as a server, or that can stop to ask something. They can be given together, and the first one that is met ends the wait, prints its name, `text`, `idle`, or `password`, and exits with status 0. When the command ends before any of them is met, `wait` prints the exit code and exits with status 3, so a server that failed to start does not hold the wait. Give a `--timeout` with them.
+
+- `--text TEXT` waits until `TEXT` is printed, as it is, in the same case and within one line. What was printed after the last `send` or `open` with a command counts, also before `wait` started. Text that an earlier `wait --text` found does not count again, so call `wait` once for each step of a command. Choose a text that the command line does not hold, because without shell integration the echo of the command counts too.
+- `--idle SECONDS` waits until no output has come for `SECONDS`. Use it when you do not know what the program prints, such as at the first screen of a full-screen program, and then read the tab. A program that draws a clock or a spinner is never idle.
+- `--password` waits until a program reads a password with the echo of the terminal turned off, as `sudo` and `ssh` do. It does not see `sudo` with `pwfeedback` or a program on another machine, such as `sudo` inside `ssh`, so wait for the text of those prompts, and a tab of `connect` refuses the option. Never ask the user for the password and never type one. Tell the user which tab waits for it and what for, bring that tab to the front with `focus` when the user agrees, and then `wait` without the option, because the prompt is still there.
 
 `focus ID` makes the tab the active tab of its window and brings the window to the front. `close ID` closes the tab, and the window closes with its last tab. `title ID TEXT...` sets the title that the tab bar shows for the tab, and `title ID` without text clears it. These three print nothing.
 
@@ -227,6 +233,22 @@ Read the tab the user looks at when no text is selected:
 
 ```sh
 "$DARTEL_BIN" read "$("$DARTEL_BIN" list | awk -F '\t' '$4 == 1 && $8 == 1 { print $1 }')" --visible
+```
+
+Start a server and go on once it is ready. An exit status of 3 means that it ended first, and 2 that the text did not come in time, so read the tab in both cases:
+
+```sh
+id=$("$DARTEL_BIN" open --background --cwd "$PWD" -- npm run dev)
+"$DARTEL_BIN" wait "$id" --text 'Local:' --timeout 60
+"$DARTEL_BIN" read "$id" --lines 50
+```
+
+Run a command that may ask for a password. When `wait` prints `password`, tell the user to type it in that tab, and run the second `wait` to get the exit code:
+
+```sh
+id=$("$DARTEL_BIN" open --background -- sudo make install)
+"$DARTEL_BIN" wait "$id" --password --timeout 600
+"$DARTEL_BIN" wait "$id" --timeout 600
 ```
 
 Watch a log and read only its new lines each time. The first line of each read, here `1`, is the position for the next one:
