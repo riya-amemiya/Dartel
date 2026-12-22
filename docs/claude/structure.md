@@ -26,7 +26,7 @@ Dartel/
 │   │   │   │   ├── files.rs      # File locations, save, read, load, the atomic write and start-up rewrite of the state file, and the error type
 │   │   │   │   ├── from_toml.rs  # Config from a TOML document, the checks of each entry, every error at once, suggestions of close names
 │   │   │   │   ├── hosts.rs      # Saved remote hosts, the host and port of connect, the TOML of the list
-│   │   │   │   ├── keys.rs       # Shortcuts, actions, their names and defaults, the rule for typing keys, the two bytes of a shortcut in the state file
+│   │   │   │   ├── keys.rs       # Shortcuts and their parsing, actions, their names and defaults, the rule for typing keys, the two bytes of a shortcut in the state file
 │   │   │   │   ├── state.rs      # State file records and their ids, the upgrade values, the layouts of released versions
 │   │   │   │   ├── to_toml.rs    # Config as a TOML document
 │   │   │   │   └── warnings.rs   # Warning, Issue and its English text, Parsed, contrast, installed font, and font feature checks
@@ -163,14 +163,15 @@ Dartel/
 │   │           ├── clipboard.rs  # Clipboard and the primary selection of Linux through the platform commands with their time limit, the thread that runs copies, pastes, and OSC 52 writes and queries in order
 │   │           ├── control/      # Control socket
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
-│   │           │   └── link.rs   # Listener and request threads, the lines of list
+│   │           │   └── link.rs   # Listener and request threads, the lines of list, the keys and the paste of send
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log, the path of that file
 │   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, mux, key, and serve
 │           ├── hosting.rs    # Start and stop of the remote host from the window on the dartel-host thread, the outcome and its notice
 │   │           ├── input/        # Key event to byte sequence encoding
-│   │           │   ├── mod.rs    # Choice of the encoding, Meta of a key, escaped paths of dropped files
+│   │           │   ├── mod.rs    # Choice of the encoding, Meta of a key, bytes of a paste, escaped paths of dropped files
 │   │           │   ├── kitty.rs  # Stroke of the kitty keyboard protocol from a key event
-│   │           │   └── legacy.rs # Encoding without the protocol
+│   │           │   ├── legacy.rs # Encoding without the protocol
+│   │           │   └── press.rs  # Bytes of a key named by a Shortcut, for dartel send --keys and the arrow keys of a click on a prompt, the symbols of a US keyboard
 │   │           ├── menu.rs       # macOS menu bar, one item per action, and the context menu at the pointer
 │   │           ├── opener.rs     # Links and paths through the platform opener, local paths of file URLs
 │   │           ├── reload.rs     # Reload socket and its listener thread, the connections after a load or a settings change

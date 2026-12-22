@@ -108,28 +108,53 @@ Exit status:
 );
 
 const SEND: &str = concat!(
-    r#"Usage: dartel send ID [--enter] [--socket PATH] TEXT...
+    r#"Usage: dartel send ID [--keys | --paste] [--enter] [--socket PATH] TEXT...
 
 Type TEXT into the tab ID as if it were typed on the keyboard, byte for byte,
-with the words joined by single spaces. Control characters go in as they are,
-so $'\x03' in zsh or bash sends Ctrl+C. A tab whose shell has exited takes no
-text, and send fails for it.
+with the words joined by single spaces. Control characters go in as they are.
+A tab whose shell has exited takes no text, and send fails for it.
+
+With --keys, every word of TEXT is the name of a key to press, and the tab gets
+the bytes that the keyboard sends for it in the mode that the program in the
+tab has turned on, such as application cursor keys or the kitty keyboard
+protocol. A name is one character of a US keyboard, or up, down, left, right,
+pageup, pagedown, home, end, enter, tab, escape, space, backspace, delete,
+insert, or f1 to f12, after any of cmd+, ctrl+, shift+, and alt+. Case makes no
+difference, except that a capital letter alone, such as G, is shift+g. The keys
+go to the program in the tab and never run a shortcut of Dartel. When a name is
+unknown, or a key such as cmd+k or ctrl+1 needs the kitty keyboard protocol and
+the program has not turned it on, send fails and presses no key at all. Many
+programs read an escape right before another key as that key with Alt, so press
+escape in a send of its own.
+
+With --paste, TEXT is pasted. A program that has turned on bracketed paste, as
+most shells do at their prompt, gets it as one paste, without the escapes in
+it, and a shell runs none of its lines. Any other program gets each line break
+as a carriage return, so sh runs every line that ends in one. send never shows
+the question that paste.confirm in the settings asks before such a paste.
 
 Options:
+  --keys         Press the keys that the words name
+  --paste        Paste the text instead of typing it
   --enter        Add a carriage return after the text, which runs the command
-                 line in a shell. With --enter, TEXT can be left out.
+                 line in a shell, or press Enter after the keys or the paste.
+                 With --enter, TEXT can be left out, except after --paste.
   --socket PATH  Talk to the control socket at PATH
   --help         Print this help
 
-The options come before TEXT, and -- ends them, so TEXT can start with --.
+--keys and --paste cannot be given together. The options come before TEXT, and
+-- ends them, so TEXT can start with --.
 
-Example:
+Examples:
   dartel send 3 --enter 'git status --short'
+  dartel send 3 --keys ctrl+c
+  dartel send 3 --keys down down enter
+  dartel send 3 --paste --enter "$(cat notes.txt)"
 "#,
     socket!(),
     r"
 Exit status:
-  0  The text was typed
+  0  The text or the keys were sent
 ",
     failure!()
 );

@@ -3408,6 +3408,48 @@ fn shortcut_display_writes_the_name_of_a_named_key() {
 }
 
 #[test]
+fn shortcut_is_parsed_from_what_its_display_writes() {
+    for text in ["cmd+ctrl+shift+alt+k", "ctrl++", "+", "a", "escape", "f12"] {
+        assert_eq!(text.parse::<Shortcut>().unwrap().to_string(), text);
+    }
+}
+
+#[test]
+fn parsed_shortcut_ignores_the_case_of_its_names() {
+    assert_eq!(
+        "Ctrl+C".parse(),
+        Ok(chord(Modifiers::CTRL, Key::Character('c')))
+    );
+    assert_eq!("PageUp".parse(), Ok(Shortcut::from(Named::PageUp)));
+}
+
+#[test]
+fn capital_letter_alone_is_parsed_as_the_letter_with_shift() {
+    assert_eq!(
+        "G".parse(),
+        Ok(chord(Modifiers::SHIFT, Key::Character('g')))
+    );
+}
+
+#[test]
+fn text_that_is_no_shortcut_is_refused_with_the_part_that_is_unknown() {
+    for (text, message) in [
+        ("ctrl+", "`ctrl+` is not a key such as ctrl+c"),
+        (
+            "crtl+c",
+            "`crtl` in `crtl+c` is not cmd, ctrl, shift, or alt, did you mean `ctrl`?",
+        ),
+        (
+            "ctrl+pgup",
+            "`pgup` is not the name of a key, did you mean `pageup`?",
+        ),
+        ("return", "`return` is not the name of a key"),
+    ] {
+        assert_eq!(text.parse::<Shortcut>(), Err(message.to_owned()));
+    }
+}
+
+#[test]
 fn keys_are_read() {
     assert_eq!(
         read("[keys]\ncopy = \"alt+c\"", Action::Copy),

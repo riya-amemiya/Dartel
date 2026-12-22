@@ -1,6 +1,6 @@
 ---
 name: dartel
-description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, type into them, open new tabs, wait for their commands, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
+description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, type into them, press keys in them, open new tabs, wait for their commands, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
 ---
 
 # Dartel
@@ -24,7 +24,7 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 ```sh
 "$DARTEL_BIN" list [--socket PATH]
 "$DARTEL_BIN" read ID [--lines N | --output | --json] [--socket PATH]
-"$DARTEL_BIN" send ID [--enter] [--socket PATH] TEXT...
+"$DARTEL_BIN" send ID [--keys | --paste] [--enter] [--socket PATH] TEXT...
 "$DARTEL_BIN" open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
 "$DARTEL_BIN" wait ID [--timeout SECONDS] [--socket PATH]
 "$DARTEL_BIN" focus ID [--socket PATH]
@@ -50,7 +50,11 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 - `rows` lists the rows that hold text, each with `line`, `text`, and `runs`.
 - `runs` lists the parts of the row that have a color or an attribute, each with the `column` where it starts and its `text`. `foreground` and `background` are there when they are not the default color, as the number of a palette color from 0 to 255 or as a string such as `"#ff8700"`. `bold`, `dim`, `italic`, `underline`, `blink`, `reverse`, `hidden`, and `strikethrough` are `true` when they are on and left out otherwise.
 
-`send ID TEXT...` types the words, joined by single spaces, into the tab byte for byte, as if typed on the keyboard. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are, so `"$DARTEL_BIN" send 3 $'\x03'` in zsh or bash sends Ctrl+C. It is not a paste, so the question that the setting `paste.confirm` asks before a paste never stops it. It fails for a tab whose shell has exited.
+`send ID TEXT...` types the words, joined by single spaces, into the tab byte for byte, as if typed on the keyboard. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are. It fails for a tab whose shell has exited.
+
+`send ID --keys KEY...` presses keys instead, one per word, such as `ctrl+c`, `up`, `shift+tab`, or `f5`. Use it for every key that is not text, because the bytes of a key depend on the mode of the program in the tab, and Dartel picks them for that mode. A name is one character of a US keyboard, or `up`, `down`, `left`, `right`, `pageup`, `pagedown`, `home`, `end`, `enter`, `tab`, `escape`, `space`, `backspace`, `delete`, `insert`, or `f1` to `f12`, after any of `cmd+`, `ctrl+`, `shift+`, and `alt+`. Case makes no difference, except that a capital letter alone, such as `G`, is `shift+g`. An unknown name fails, and so does a key such as `cmd+k` or `ctrl+1` while the program has not turned on the kitty keyboard protocol, and then no key is pressed at all. Send `escape` in a call of its own, because many programs read an escape right before another key as that key with Alt. `--enter` presses Enter after the keys.
+
+`send ID --paste TEXT...` pastes the text. Use it for text with more than one line. A program that has turned on bracketed paste, as zsh, bash, and fish do at their prompts and most programs with a text field do, gets it as one paste and runs none of its lines, and `--enter` presses Enter after it. Any other program, such as `sh`, gets each line break as a carriage return and runs every line. The question that the setting `paste.confirm` asks before a paste in the window never stops `send`.
 
 `open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last. Without `--background`, the new tab becomes the active tab, and the keys that the user is typing go to it from then on. `--background` opens the tab after the last tab and keeps the active tab, so pass it unless the user asked to be taken to the new tab. `--cwd DIR` starts it in `DIR`. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
 
@@ -207,6 +211,21 @@ Type into a tab and run the line:
 ```sh
 "$DARTEL_BIN" send 3 --enter 'git status --short'
 "$DARTEL_BIN" wait 3 --timeout 60
+```
+
+Stop a command, choose the third item of a menu, or leave `vim`:
+
+```sh
+"$DARTEL_BIN" send 3 --keys ctrl+c
+"$DARTEL_BIN" send 3 --keys down down enter
+"$DARTEL_BIN" send 3 --keys escape
+"$DARTEL_BIN" send 3 --enter ':q'
+```
+
+Give a program several lines at once:
+
+```sh
+"$DARTEL_BIN" send 3 --paste --enter "$(cat prompt.txt)"
 ```
 
 Run a command without a window or a terminal, such as over ssh or on a machine in the cloud:

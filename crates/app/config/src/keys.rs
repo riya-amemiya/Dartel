@@ -1,7 +1,9 @@
 use std::fmt;
 use std::ops::BitOr;
+use std::str::FromStr;
 
 use crate::ACTIONS;
+use crate::from_toml::{closest, hint};
 
 #[cfg(target_os = "macos")]
 const PRIMARY: Modifiers = Modifiers::CMD;
@@ -241,6 +243,50 @@ impl fmt::Display for Shortcut {
     }
 }
 
+impl From<Named> for Shortcut {
+    fn from(named: Named) -> Shortcut {
+        Shortcut {
+            modifiers: Modifiers::NONE,
+            key: Key::Named(named),
+        }
+    }
+}
+
+impl FromStr for Shortcut {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Shortcut, String> {
+        let shortcut = chord(text).map_err(|fault| match fault {
+            Fault::Shape => format!("`{text}` is not a key such as ctrl+c"),
+            Fault::Modifier(name) => format!(
+                "`{name}` in `{text}` is not cmd, ctrl, shift, or alt{}",
+                hint(closest(name, MODIFIER_NAMES.map(|(known, _)| known)))
+            ),
+            Fault::Key(name) => format!(
+                "`{name}` is not the name of a key{}",
+                hint(closest(name, KEY_NAMES.map(|(known, _)| known)))
+            ),
+        })?;
+        Ok(match text.as_bytes() {
+            [letter] if letter.is_ascii_uppercase() => Shortcut {
+                modifiers: Modifiers::SHIFT,
+                ..shortcut
+            },
+            _ => shortcut,
+        })
+    }
+}
+
+impl Shortcut {
+    pub(crate) fn typing(self) -> bool {
+        self.modifiers.0 & HELD.0 == 0
+            && match self.key {
+                Key::Character(_) => true,
+                Key::Named(named) => TYPING.contains(&named),
+            }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     Paste,
@@ -365,7 +411,6 @@ pub(crate) enum Fault<'t> {
     Shape,
     Modifier(&'t str),
     Key(&'t str),
-    Typing(Shortcut),
 }
 
 const fn primary(key: Key) -> Shortcut {
@@ -403,15 +448,7 @@ pub(crate) fn chord(text: &str) -> Result<Shortcut, Fault<'_>> {
             .map(|(_, named)| Key::Named(*named))
             .ok_or(Fault::Key(name))?,
     };
-    let shortcut = Shortcut { modifiers, key };
-    let typing = match key {
-        Key::Character(_) => true,
-        Key::Named(named) => TYPING.contains(&named),
-    };
-    if typing && modifiers.0 & HELD.0 == 0 {
-        return Err(Fault::Typing(shortcut));
-    }
-    Ok(shortcut)
+    Ok(Shortcut { modifiers, key })
 }
 
 pub(crate) fn code(shortcut: Option<Shortcut>) -> [u8; 2] {

@@ -4,13 +4,21 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use dartel_config::split_host;
+use dartel_config::{Named, Shortcut, split_host};
 use hc_internal::args::{Reader, Token};
 
 use super::{Command, Options};
 use crate::{Connecting, Opening, Request};
 
-const FLAGS: [&str; 5] = ["enter", "output", "json", "background", "help"];
+const FLAGS: [&str; 7] = [
+    "enter",
+    "keys",
+    "paste",
+    "output",
+    "json",
+    "background",
+    "help",
+];
 
 fn options<'a>(
     command: &str,
@@ -108,11 +116,48 @@ fn typed(words: &[&OsStr], enter: bool) -> Vec<u8> {
     bytes
 }
 
+fn key(word: &OsStr) -> Result<Shortcut, String> {
+    word.to_str()
+        .ok_or_else(|| format!("`{}` is not the name of a key", word.to_string_lossy()))
+        .and_then(str::parse)
+}
+
+fn sent(options: &Options<'_>) -> Result<Request, String> {
+    let (enter, keys, paste) = (
+        options.has("enter"),
+        options.has("keys"),
+        options.has("paste"),
+    );
+    match options.words.as_slice() {
+        _ if keys && paste => Err("send takes --keys or --paste, not both".to_owned()),
+        [id, names @ ..] if keys && (enter || !names.is_empty()) => Ok(Request::Keys {
+            id: identifier(id)?,
+            keys: names
+                .iter()
+                .map(|name| key(name))
+                .chain(enter.then(|| Ok(Named::Enter.into())))
+                .collect::<Result<_, _>>()?,
+        }),
+        _ if keys => Err("send --keys takes a tab id and the names of the keys".to_owned()),
+        [id, text @ ..] if paste && !text.is_empty() => Ok(Request::Paste {
+            id: identifier(id)?,
+            text: String::from_utf8_lossy(&typed(text, false)).into_owned(),
+            enter,
+        }),
+        _ if paste => Err("send --paste takes a tab id and the text to paste".to_owned()),
+        [id, text @ ..] if enter || !text.is_empty() => Ok(Request::Send {
+            id: identifier(id)?,
+            text: typed(text, enter),
+        }),
+        _ => Err("send takes a tab id and the text to type".to_owned()),
+    }
+}
+
 fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
     match name {
         "list" | "focus" | "close" | "connect" => Ok((&["socket"], usize::MAX)),
         "read" => Ok((&["socket", "lines", "output", "json"], usize::MAX)),
-        "send" => Ok((&["socket", "enter"], 1)),
+        "send" => Ok((&["socket", "enter", "keys", "paste"], 1)),
         "open" => Ok((&["socket", "cwd", "background"], 0)),
         "wait" => Ok((&["socket", "timeout"], usize::MAX)),
         "title" => Ok((&["socket"], 1)),
@@ -155,10 +200,7 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
                 lines: lines.map(count).transpose()?,
             },
         },
-        ("send", [id, text @ ..]) if !text.is_empty() || options.has("enter") => Request::Send {
-            id: identifier(id)?,
-            text: typed(text, options.has("enter")),
-        },
+        ("send", _) => sent(&options)?,
         ("open", command) => Request::Open(Opening {
             directory: options.cwd.map(directory).transpose()?,
             near: near(session),
@@ -189,7 +231,6 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
         }
         ("connect", _) => return Err("connect takes one host".to_owned()),
         ("list", _) => return Err("list takes no arguments".to_owned()),
-        ("send", _) => return Err("send takes a tab id and the text to type".to_owned()),
         ("title", _) => return Err("title takes a tab id and the words of the title".to_owned()),
         _ => return Err(format!("{name} takes one tab id")),
     };
@@ -378,6 +419,110 @@ mod tests {
         assert_eq!(
             refusal(&["send"]),
             "send takes a tab id and the text to type"
+        );
+    }
+
+    fn keys(names: &[&str]) -> Request {
+        Request::Keys {
+            id: 2,
+            keys: names.iter().map(|name| name.parse().unwrap()).collect(),
+        }
+    }
+
+    #[test]
+    fn send_with_keys_reads_the_words_as_key_names() {
+        assert_eq!(
+            request(&["send", "2", "--keys", "ctrl+c", "Up", "f5"]),
+            keys(&["ctrl+c", "up", "f5"])
+        );
+    }
+
+    #[test]
+    fn send_with_keys_and_enter_ends_with_the_enter_key() {
+        assert_eq!(
+            request(&["send", "2", "--keys", "--enter", "down"]),
+            keys(&["down", "enter"])
+        );
+        assert_eq!(
+            request(&["send", "2", "--keys", "--enter"]),
+            keys(&["enter"])
+        );
+    }
+
+    #[test]
+    fn send_with_keys_refuses_a_word_that_names_no_key() {
+        assert_eq!(
+            refusal(&["send", "2", "--keys", "up", "entr"]),
+            "`entr` is not the name of a key, did you mean `enter`?"
+        );
+        assert_eq!(
+            refusal(&["send", "2", "--keys", "up", "--enter"]),
+            "`--enter` is not the name of a key, did you mean `enter`?"
+        );
+    }
+
+    #[test]
+    fn send_with_keys_refuses_a_name_that_is_not_utf8() {
+        assert_eq!(
+            parse(
+                &[
+                    OsString::from("send"),
+                    OsString::from("2"),
+                    OsString::from("--keys"),
+                    OsString::from(OsStr::from_bytes(b"a\xFFb")),
+                ],
+                None
+            )
+            .unwrap_err(),
+            "`a\u{fffd}b` is not the name of a key"
+        );
+    }
+
+    #[test]
+    fn send_with_keys_needs_a_key() {
+        assert_eq!(
+            refusal(&["send", "2", "--keys"]),
+            "send --keys takes a tab id and the names of the keys"
+        );
+    }
+
+    #[test]
+    fn send_with_paste_joins_the_words_with_single_spaces() {
+        assert_eq!(
+            request(&["send", "2", "--paste", "one\ntwo", "three"]),
+            Request::Paste {
+                id: 2,
+                text: "one\ntwo three".to_owned(),
+                enter: false
+            }
+        );
+    }
+
+    #[test]
+    fn send_with_paste_and_enter_asks_for_the_enter_key_after_the_text() {
+        assert_eq!(
+            request(&["send", "2", "--paste", "--enter", "ls"]),
+            Request::Paste {
+                id: 2,
+                text: "ls".to_owned(),
+                enter: true
+            }
+        );
+    }
+
+    #[test]
+    fn send_with_paste_needs_text() {
+        assert_eq!(
+            refusal(&["send", "2", "--paste", "--enter"]),
+            "send --paste takes a tab id and the text to paste"
+        );
+    }
+
+    #[test]
+    fn send_refuses_keys_and_paste_together() {
+        assert_eq!(
+            refusal(&["send", "2", "--keys", "--paste", "up"]),
+            "send takes --keys or --paste, not both"
         );
     }
 
