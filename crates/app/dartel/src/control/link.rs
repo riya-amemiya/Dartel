@@ -5,7 +5,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use dartel_config::{Named, Shortcut};
 use dartel_control::wire::field;
@@ -19,7 +19,6 @@ use crate::session::{Ending, Handle, Signal};
 const REQUEST_LIMIT: u64 = 1 << 24;
 const STREAM_TIMEOUT: Duration = Duration::from_secs(10);
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
-const POLL: Duration = Duration::from_millis(100);
 const RETRY: Duration = Duration::from_millis(100);
 
 struct Record<'a> {
@@ -93,7 +92,7 @@ impl Picked {
     }
 }
 
-fn lined(text: &str) -> Vec<u8> {
+pub(super) fn lined(text: &str) -> Vec<u8> {
     if text.is_empty() {
         Vec::new()
     } else {
@@ -130,7 +129,7 @@ fn closing() -> String {
     "dartel is closing".to_owned()
 }
 
-fn exit_code(exit: Exit) -> i32 {
+pub(super) fn exit_code(exit: Exit) -> i32 {
     match exit {
         Exit::Code(code) => code,
         Exit::Signal(signal) => 128 + signal,
@@ -242,49 +241,6 @@ impl Link {
         Ok(Reply::Success(listing.into_bytes()))
     }
 
-    fn wait(&self, handle: &Handle, timeout: Option<Duration>) -> Result<Reply, String> {
-        let deadline = timeout.and_then(|timeout| Instant::now().checked_add(timeout));
-        let sent = !handle.settled(handle.term().finished());
-        loop {
-            if let Some(ending) = handle.held() {
-                return Ok(Reply::Success(lined(&exit_code(ending.exit()).to_string())));
-            }
-            let (running, status, finished) = {
-                let term = handle.term();
-                (
-                    if sent {
-                        term.running()
-                    } else {
-                        handle.running(&term)
-                    },
-                    term.last_status(),
-                    term.finished(),
-                )
-            };
-            if !running && handle.settled(finished) {
-                return Ok(Reply::Success(lined(
-                    &status.map_or_default(|code| code.to_string()),
-                )));
-            }
-            if handle.ended() {
-                return match handle.held() {
-                    Some(ending) => {
-                        Ok(Reply::Success(lined(&exit_code(ending.exit()).to_string())))
-                    }
-                    None => Err(format!("tab {} is closed", handle.id())),
-                };
-            }
-            if self.stopped.load(Ordering::Acquire) {
-                return Err("the control socket was closed".to_owned());
-            }
-            let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
-            if left.is_some_and(|left| left.is_zero()) {
-                return Ok(Reply::Timeout(Vec::new()));
-            }
-            thread::sleep(left.map_or(POLL, |left| left.min(POLL)));
-        }
-    }
-
     fn serve(&self, request: Request) -> Result<Reply, String> {
         match request {
             Request::List => self.list(),
@@ -359,7 +315,7 @@ impl Link {
                 let id = self.ask(|reply| Call::Connect(connecting, reply))??;
                 Ok(Reply::Success(format!("{id}\n").into_bytes()))
             }
-            Request::Wait { id, timeout } => self.wait(&self.tab(id)?, timeout),
+            Request::Wait { id, timeout, until } => self.wait(&self.tab(id)?, timeout, &until),
             Request::Focus { id } => self.change(id, |reply| Call::Focus(id, reply)),
             Request::Close { id } => self.change(id, |reply| Call::Close(id, reply)),
             Request::Title { id, text } => self.change(id, |reply| Call::Title(id, text, reply)),
@@ -405,6 +361,8 @@ impl Link {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use dartel_term::Selection;
     use dartel_vt::Parser;
 

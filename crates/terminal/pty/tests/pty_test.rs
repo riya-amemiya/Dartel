@@ -584,6 +584,43 @@ fn foreground_keeps_answering_after_the_pty_is_dropped() {
 }
 
 #[test]
+fn foreground_hides_input_while_a_line_is_read_without_echo() {
+    let pty = Pty::spawn(shell("stty -echo; read line"), SIZE).unwrap();
+    let foreground = pty.foreground().unwrap();
+    assert!(becomes(true, || foreground.hides_input()));
+}
+
+#[test]
+fn foreground_hides_input_while_keys_are_read_one_by_one_with_only_newlines_echoed() {
+    let pty = Pty::spawn(shell("stty -echo -icanon echonl; read line"), SIZE).unwrap();
+    let foreground = pty.foreground().unwrap();
+    assert!(becomes(true, || foreground.hides_input()));
+}
+
+#[test]
+fn foreground_shows_input_while_the_terminal_echoes() {
+    let pty = Pty::spawn(shell("printf ready; read line"), SIZE).unwrap();
+    read_until(&mut pty.reader().unwrap(), "ready");
+    assert!(!pty.foreground().unwrap().hides_input());
+}
+
+#[test]
+fn foreground_shows_input_again_after_the_echo_is_back() {
+    let pty = Pty::spawn(shell("stty -echo; read line; stty echo; read line"), SIZE).unwrap();
+    let foreground = pty.foreground().unwrap();
+    assert!(becomes(true, || foreground.hides_input()));
+    pty.writer().unwrap().write_all(b"secret\n").unwrap();
+    assert!(becomes(false, || foreground.hides_input()));
+}
+
+#[test]
+fn raw_terminal_without_echo_hides_no_input() {
+    let pty = Pty::spawn(shell("stty raw -echo; printf ready; read line"), SIZE).unwrap();
+    read_until(&mut pty.reader().unwrap(), "ready");
+    assert!(!pty.foreground().unwrap().hides_input());
+}
+
+#[test]
 fn kill_job_ends_a_job_that_ignores_hangup_and_terminate() {
     let pty = interactive_shell("sh -c 'trap \"\" HUP TERM; sleep 30'");
     assert!(becomes(true, || pty.busy()));

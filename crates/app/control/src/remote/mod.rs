@@ -31,6 +31,8 @@ struct Options<'a> {
     since: Option<&'a OsStr>,
     cwd: Option<&'a OsStr>,
     timeout: Option<&'a OsStr>,
+    text: Option<&'a OsStr>,
+    idle: Option<&'a OsStr>,
     flags: Vec<&'a str>,
     words: Vec<&'a OsStr>,
 }
@@ -74,6 +76,7 @@ pub fn run(arguments: &[OsString]) -> ExitCode {
             print(&payload, ExitCode::SUCCESS)
         }
         Ok(Reply::Timeout(payload)) => print(&payload, ExitCode::from(2)),
+        Ok(Reply::Ended(payload)) => print(&payload, ExitCode::from(3)),
         Ok(Reply::Failure(message)) | Err(message) => {
             eprintln!("dartel: {message}");
             ExitCode::FAILURE
