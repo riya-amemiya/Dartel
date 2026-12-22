@@ -1,12 +1,20 @@
+use std::mem;
 use std::ops::RangeInclusive;
+use std::time::{Duration, Instant};
 
 use crate::layout::{Direction, Side};
+use crate::mouse::{self, Mouse, Reading};
+
+pub const REPEAT: Duration = Duration::from_millis(500);
 
 const ESCAPE: u8 = 0x1b;
 const PREFIX: u8 = 0x02;
 const PREFIX_CODE: u32 = 0x62;
 const SHIFT: u32 = 1;
+const ALT: u32 = 2;
 const CONTROL: u32 = 4;
+const STEP: u16 = 1;
+const STRIDE: u16 = 5;
 const LOCKS: u32 = 0b1100_0000;
 const RELEASE: u32 = 3;
 const MODIFIER_KEYS: RangeInclusive<u32> = 57441..=57452;
@@ -57,8 +65,10 @@ pub enum Command {
     Split(Side),
     NextPane,
     Move(Direction),
+    Resize(Direction, u16),
     ClosePane,
     Scroll(Scroll),
+    Mouse(Mouse),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -73,16 +83,16 @@ enum Mode {
 pub struct Keys {
     mode: Mode,
     pasting: bool,
+    partial: Vec<u8>,
+    repeat: Option<Instant>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Key {
     Char(char),
     Escape,
-    Up,
-    Down,
-    Right,
-    Left,
+    Arrow(Direction),
+    Stretch(Direction, u16),
     PageUp,
     PageDown,
     Other,
@@ -180,14 +190,38 @@ fn typed(key: Kitty) -> Key {
     }
 }
 
+fn direction(last: u8) -> Option<Direction> {
+    match last {
+        b'A' => Some(Direction::Up),
+        b'B' => Some(Direction::Down),
+        b'C' => Some(Direction::Right),
+        b'D' => Some(Direction::Left),
+        _ => None,
+    }
+}
+
+fn arrow(direction: Direction, params: &[u8]) -> Key {
+    if params.is_empty() {
+        return Key::Arrow(direction);
+    }
+    match kitty(params).filter(|key| key.code == 1) {
+        Some(key) if key.event == RELEASE => Key::Ignored,
+        Some(key) => match key.modifiers {
+            0 => Key::Arrow(direction),
+            CONTROL => Key::Stretch(direction, STEP),
+            ALT => Key::Stretch(direction, STRIDE),
+            _ => Key::Other,
+        },
+        None => Key::Other,
+    }
+}
+
 fn sequence(bytes: &[u8]) -> (Key, usize) {
     if let Some((params, last, length)) = csi(bytes) {
-        let plain = params.is_empty() || params == b"1";
+        if let Some(direction) = direction(last) {
+            return (arrow(direction, params), length);
+        }
         let key = match last {
-            b'A' if plain => Key::Up,
-            b'B' if plain => Key::Down,
-            b'C' if plain => Key::Right,
-            b'D' if plain => Key::Left,
             b'~' if params == b"5" => Key::PageUp,
             b'~' if params == b"6" => Key::PageDown,
             b'u' => kitty(params).map_or(Key::Other, typed),
@@ -197,16 +231,7 @@ fn sequence(bytes: &[u8]) -> (Key, usize) {
     }
     match bytes {
         [ESCAPE, b'[', ..] => (Key::Other, bytes.len()),
-        [ESCAPE, b'O', last, ..] => (
-            match last {
-                b'A' => Key::Up,
-                b'B' => Key::Down,
-                b'C' => Key::Right,
-                b'D' => Key::Left,
-                _ => Key::Other,
-            },
-            3,
-        ),
+        [ESCAPE, b'O', last, ..] => (direction(*last).map_or(Key::Other, Key::Arrow), 3),
         _ => (Key::Escape, 1),
     }
 }
@@ -249,21 +274,58 @@ impl Keys {
     }
 
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<Command> {
+        self.feed_at(bytes, Instant::now())
+    }
+
+    pub fn feed_at(&mut self, bytes: &[u8], now: Instant) -> Vec<Command> {
+        let mut input = mem::take(&mut self.partial);
+        input.extend_from_slice(bytes);
         let mut commands = Vec::new();
-        let mut rest = bytes;
+        let mut rest = input.as_slice();
         while !rest.is_empty() {
-            rest = match self.mode {
-                Mode::Normal => self.normal(rest, &mut commands),
-                Mode::Prefix => self.prefix(rest, &mut commands),
-                Mode::Scroll => self.scroll(rest, &mut commands),
+            rest = match mouse::read(rest) {
+                Reading::Event(mouse, length) if !self.pasting => {
+                    commands.extend(mouse.map(Command::Mouse));
+                    &rest[length..]
+                }
+                Reading::Partial if !self.pasting => {
+                    self.partial = rest.to_vec();
+                    &[]
+                }
+                _ => match self.mode {
+                    Mode::Normal => match self.again(rest, now, &mut commands) {
+                        Some(length) => &rest[length..],
+                        None => self.normal(rest, &mut commands),
+                    },
+                    Mode::Prefix => self.prefix(rest, now, &mut commands),
+                    Mode::Scroll => self.scroll(rest, &mut commands),
+                },
             };
         }
         commands
     }
 
+    fn again(&mut self, bytes: &[u8], now: Instant, commands: &mut Vec<Command>) -> Option<usize> {
+        let until = self.repeat.take().filter(|until| now <= *until)?;
+        let (key, length) = key(bytes);
+        self.repeat = match key {
+            Key::Ignored => Some(until),
+            Key::Stretch(direction, cells) => {
+                commands.push(Command::Resize(direction, cells));
+                Some(now + REPEAT)
+            }
+            _ => return None,
+        };
+        Some(length)
+    }
+
     fn normal<'a>(&mut self, bytes: &'a [u8], commands: &mut Vec<Command>) -> &'a [u8] {
         let mut index = 0;
         while index < bytes.len() {
+            if !self.pasting && mouse::read(&bytes[index..]) != Reading::Other {
+                send(commands, &bytes[..index]);
+                return &bytes[index..];
+            }
             if bytes[index] == ESCAPE
                 && let Some((params, last, length)) = csi(&bytes[index..])
             {
@@ -294,7 +356,12 @@ impl Keys {
         &[]
     }
 
-    fn prefix<'a>(&mut self, bytes: &'a [u8], commands: &mut Vec<Command>) -> &'a [u8] {
+    fn prefix<'a>(
+        &mut self,
+        bytes: &'a [u8],
+        now: Instant,
+        commands: &mut Vec<Command>,
+    ) -> &'a [u8] {
         let (key, length) = key(bytes);
         let command = match key {
             Key::Ignored => return &bytes[length..],
@@ -313,10 +380,11 @@ impl Keys {
             Key::Char('"') => Some(Command::Split(Side::Below)),
             Key::Char('o') => Some(Command::NextPane),
             Key::Char('x') => Some(Command::ClosePane),
-            Key::Up => Some(Command::Move(Direction::Up)),
-            Key::Down => Some(Command::Move(Direction::Down)),
-            Key::Right => Some(Command::Move(Direction::Right)),
-            Key::Left => Some(Command::Move(Direction::Left)),
+            Key::Arrow(direction) => Some(Command::Move(direction)),
+            Key::Stretch(direction, cells) => {
+                self.repeat = Some(now + REPEAT);
+                Some(Command::Resize(direction, cells))
+            }
             Key::Char('[') => {
                 self.mode = Mode::Scroll;
                 return &bytes[length..];
@@ -334,8 +402,8 @@ impl Keys {
         let (key, length) = key(bytes);
         let scroll = match key {
             Key::Char('q') | Key::Escape => Some(Scroll::Leave),
-            Key::Char('k') | Key::Up => Some(Scroll::Lines(1)),
-            Key::Char('j') | Key::Down => Some(Scroll::Lines(-1)),
+            Key::Char('k') | Key::Arrow(Direction::Up) => Some(Scroll::Lines(1)),
+            Key::Char('j') | Key::Arrow(Direction::Down) => Some(Scroll::Lines(-1)),
             Key::Char('b' | '\u{2}') | Key::PageUp => Some(Scroll::Pages(1)),
             Key::Char('f' | ' ' | '\u{6}') | Key::PageDown => Some(Scroll::Pages(-1)),
             Key::Char('g') => Some(Scroll::Top),

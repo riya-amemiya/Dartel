@@ -60,22 +60,38 @@ Every key goes to the shell in the active pane, except Ctrl+B, which runs a comm
 | `"` | Split the pane top and bottom |
 | `o` | Move to the next pane |
 | Arrows | Move to the pane in that direction |
+| Ctrl+Arrows, Alt+Arrows | Move the border of the pane by 1 or by 5 columns or lines, and again without Ctrl+B within half a second |
 | `x` | Hang up the shell in the pane, which closes the pane |
 | `[` | Scroll the history of the pane |
 | Ctrl+B | Send Ctrl+B to the shell |
 
 In the history, `k` and `j` or the up and down arrows move by one line, `b` and `f`, Ctrl+B and Ctrl+F, the space bar, or Page Up and Page Down move by a page, `g` goes to the top, `G` to the bottom, and `q` or Escape leave. Other keys do nothing while the history is shown.
 
+Ctrl and Alt with an arrow move the border on the right of the pane for the left and right arrows, or the one below it for the up and down arrows. A pane with no border on that side moves the one on its other side. Only that border moves, unless a pane next to it is down to 2 columns or 1 line, which pushes the border behind it.
+
 A pane closes when its shell exits, a window with its last pane, and a session with its last window. A pane keeps the number of lines of history that the `scrollback` setting names.
+
+## Mouse
+
+| Mouse | Command |
+| --- | --- |
+| Click in a pane | Move to that pane |
+| Drag a border with the left button | Move the border |
+| Wheel over a pane | Scroll its history by line, until the next key goes to the shell |
+
+- A program that turned on mouse reporting, such as vim with `mouse=a`, gets the clicks, the drags, and the wheel over its pane, with positions that count from the corner of the pane. A click in another pane also moves to that pane.
+- The wheel sends arrow keys to a program that uses the alternate screen without mouse reporting, such as less, unless it turned that off with `CSI ? 1007 l`.
+- The terminal that shows the session passes the mouse to it, so selecting text there needs the way of that terminal around mouse reporting, which is Shift with the drag in most terminals. In Dartel, Command+R on macOS, or Ctrl+Shift+R on Linux, stops and resumes passing the mouse too, as [Selection](selection.md) explains.
+- An OSC 8 link in a pane is a link in the terminal that shows the session, so the click that opens links there opens it. In Dartel that is a click with Command on macOS, or with Ctrl+Shift on Linux, as [Links](links.md) explains.
 
 ## The screen
 
 The last line of the screen lists the windows of the session after its name in brackets, such as `[work] 0:zsh 1:vim*`. Each window shows its number and the title of its active pane, which is the title the program set or else the name of the program, cut to 24 characters, and a star marks the window shown. The right end of the line shows a notice until the next key, such as `the pane is too small to split`, and the position in the history while it is scrolled, such as `[12/840]`, the lines scrolled back and the lines of history.
 
-- A split gives each pane half of the space, and a line of `│` or `─` separates them. The border next to the active pane is green.
+- A split gives each pane half of the space, and a line of `│` or `─` separates them. The border next to the active pane is green. A border that was moved keeps its share of the space when the terminal changes size.
 - A pane splits side by side when it has 5 columns or more, and top and bottom when it has 3 lines or more.
-- Colors, attributes, wide characters, combining marks, the cursor with its shape, the bell, and copies through OSC 52 reach the terminal that shows the session. Application cursor keys, the application keypad, bracketed paste, focus events, and the kitty keyboard flags of the active pane are set in that terminal too.
-- Mouse reporting, images, and OSC 8 links stay inside the pane, so the terminal that shows the session keeps its own selection with the mouse.
+- Colors, attributes, wide characters, combining marks, the cursor with its shape, the bell, OSC 8 links, and copies through OSC 52 reach the terminal that shows the session. Application cursor keys, the application keypad, bracketed paste, focus events, and the kitty keyboard flags of the active pane are set in that terminal too.
+- Images stay inside the pane and are not shown.
 - The screen is sent as the cells that changed since the last frame, inside synchronized output, at most once every 8 milliseconds.
 
 ## The shells

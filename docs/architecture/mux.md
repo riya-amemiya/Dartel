@@ -3,10 +3,10 @@
 `dartel mux` keeps shells in sessions of a server process and shows a session
 in any terminal. `dartel-mux` holds all of it: the messages between a terminal
 and the server in `wire`, the tree of panes in `layout`, the prefix key and
-scroll mode in `keys`, a shell with its terminal state in `pane`, the frame
-and its painter in `screen`, the server in `server`, the side of the terminal
-in `client`, and the arguments, the start of the server, and the subcommand in
-`lib`. The crate depends on `dartel-pty` for the shells, on `dartel-term` and
+scroll mode in `keys`, the mouse reports in `mouse`, a shell with its terminal
+state in `pane`, the frame and its painter in `screen`, the server in
+`server`, the side of the terminal in `client`, and the arguments, the start
+of the server, and the subcommand in `lib`. The crate depends on `dartel-pty` for the shells, on `dartel-term` and
 `dartel-vt` for their terminal state, on `dartel-tty` for the terminal that
 shows a session, on `dartel-width` for the status line, on `hc-internal` for the
 Base64 of OSC 52, and on `rustix` for `setsid`, and nothing else. It does not depend on
@@ -113,10 +113,27 @@ waits for the send and reply threads.
 A session holds windows, the index of the window shown, the terminal that
 shows it, and its size. A window holds a `Layout`, a binary tree whose leaves
 are pane ids and whose inner nodes split their area side by side or top and
-bottom, and the id of the active pane. `Layout::arrange` gives each pane its
-area and each split a border of one column or one line, with the first half
-taking `(n - 1) / 2` of the `n` columns or lines. The last line of the session
-is the status line, so the panes share the lines above it.
+bottom, and the id of the active pane. Each split keeps a `Share`, the part of
+the space without the border that its first half takes, as a fraction that
+starts at one half. `Layout::arrange` takes the area and the `Limits`, which
+are the width of a border and the least size of a pane, and returns an
+`Arrangement` with the area of each pane and the border of each split, here
+one column or one line. The first half gets its share of the space rounded
+down, kept between the least sizes that the panes of both halves need. The
+last line of the session is the status line, so the panes share the lines
+above it.
+
+`Layout::shift` moves one border, named by its index in
+`Arrangement::borders`, to a column or a line. It sets the `Share` of that
+split to the new size over the space it was measured in, so the border keeps
+its proportion when the terminal changes size, and recomputes the shares of
+the splits inside both halves along the same axis, so their borders stay where
+they were unless a pane at its least size pushes them.
+`Arrangement::edge` finds the border that a key moves, the one after the pane
+or else the one before it, and `pane_at` and `border_at` find what is under
+the mouse. A moved border sets `moved` of the session, and `draw` gives the
+panes their new sizes just before it composes the frame, so a drag resizes a
+shell at most once in 8 milliseconds.
 
 A pane is a `Pane`: the pseudo terminal of `dartel-pty`, a `Term` and a
 `Parser` of its own, the program name for the status line, and the sender of
@@ -140,7 +157,44 @@ prefix it reads one key, as a UTF-8 character, an arrow in the CSI or SS3
 form, Page Up or Page Down, or a kitty key, whose shifted character it finds
 from the text, the shifted code, or the US layout, and skips releases and
 modifier keys. `[` enters scroll mode, which moves the display offset of the
-active `Term` until `q` or Escape.
+active `Term` until `q` or Escape. An arrow with Ctrl or Alt moves a border by
+1 or 5 cells and lets the next arrow with Ctrl or Alt do the same without the
+prefix for `REPEAT`, 500 milliseconds.
+
+## Mouse
+
+The painter turns on button and drag reports with modes 1002 and 1006 in the
+outer terminal, and every motion with mode 1003 only while a pane of the shown
+window asked for it. Outside a bracketed paste `Keys` reads each SGR report
+into a `Mouse` in every mode, keeps a report that a read cut in two until the
+next `Input`, and passes no report on as keys.
+
+```mermaid
+flowchart TD
+    report["Mouse"] --> act{"Mouse::act"}
+    act -->|"press on a pane"| select["select the pane and hold it"]
+    act -->|"left press on a border"| hold["hold the border"]
+    act -->|"drag with a border held"| shift["Layout::shift"]
+    act -->|"drag or release with a pane held"| wanted
+    act -->|"wheel or motion"| under["the pane under the pointer"]
+    select --> wanted{"does the program want it?"}
+    under --> wanted
+    wanted -->|"yes"| send["Mouse::report to the pane"]
+    wanted -->|"no, wheel, normal screen"| scroll["scroll the history"]
+    wanted -->|"no, wheel, alternate screen"| arrows["arrow keys"]
+```
+
+- A press sets the `Grip` of the client to the pane or the border under it,
+  and a release or a command key clears it, so a drag that leaves a pane still
+  goes to the program that got its press.
+- `Mouse::report` counts positions from the corner of the pane, keeps them
+  inside it, and writes the SGR form or, for a program without mode 1006, the
+  older three bytes, which hold positions up to 223.
+- The wheel scrolls the display offset of the `Term` by one line for each
+  report, since a terminal sends one for each line. While the active pane is
+  in scroll mode the wheel over it scrolls too, and other reports over it are
+  dropped. Bytes sent to a pane other than a focus report, and the end of the
+  connection, return the display to the last line.
 
 ## Painting
 
@@ -157,6 +211,15 @@ right edge of a pane becomes a space, a run starts one column early when it
 would start on the second half of a wide character, and the cursor moves
 again after every character that is not ASCII, so a terminal that measures a
 character differently cannot shift the rest of the line.
+
+A frame numbers its OSC 8 links in a table of its own, `Links`, in the order
+in which its cells use them, because each `Term` numbers its links by itself
+and may give a number to another address later. Before the comparison the
+painter turns the numbers of the frame it sent last into those of the new
+frame by address, so a cell is sent again only when its address changed. Each
+link that it writes carries an `id` made from the address, so the outer
+terminal sees the parts of a link on several lines, or sent in several frames,
+as one link. An address with a control character is left out.
 
 ## The terminal that shows a session
 
