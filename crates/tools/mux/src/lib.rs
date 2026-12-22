@@ -3,6 +3,7 @@
 mod client;
 pub mod keys;
 pub mod layout;
+pub mod mouse;
 mod pane;
 pub mod screen;
 pub mod server;
@@ -55,12 +56,20 @@ which runs a command with the next key:
   %       Split the pane side by side
   "       Split the pane top and bottom
   o       Move to the next pane
-  Arrows  Move to the pane in that direction
+  Arrows  Move to the pane in that direction, or with Ctrl or Alt move the
+          border of the pane by 1 or by 5 columns or lines, and again
+          without Ctrl+B within half a second
   x       Hang up the shell in the pane, which closes the pane
   [       Scroll the history of the pane: k and j or the arrows move by line,
           b and f or Page Up and Page Down by page, g to the top, G to the
           bottom, and q or Escape leave
   Ctrl+B  Send Ctrl+B to the shell
+
+A click moves to the pane under it, a drag with the left button moves a
+border, and the wheel scrolls the history of the pane under it until the next
+key goes to the shell. A program that turned on mouse reporting gets the mouse
+over its pane. Most terminals select text while Shift is held. An OSC 8 link
+in a pane opens with the click that opens links in this terminal.
 
 A pane closes when its shell exits, a window with its last pane, and a session
 with its last window. A pane keeps the number of lines of history that the
