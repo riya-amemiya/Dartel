@@ -1,5 +1,6 @@
 mod gate;
 mod link;
+mod run;
 mod wait;
 
 use std::fs::{self, DirBuilder, Permissions};

@@ -33,7 +33,7 @@ const LIST: &str = concat!(
 Print one line for each tab of every window of the running Dartel, with these
 fields separated by tabs:
 
-  1. The id of the tab, which read, send, wait, focus, close, and title take
+  1. The id of the tab, which read, send, run, wait, focus, close, and title take
   2. The number of its window, counted from 1 in the order the windows opened
   3. The number of the tab, counted from 1 in its window
   4. 1 for the active tab of its window, and 0 otherwise
@@ -164,7 +164,7 @@ Type TEXT into the tab ID as if it were typed on the keyboard, byte for byte,
 with the words joined by single spaces. Control characters go in as they are.
 A tab whose shell has exited takes no text, and send fails for it. A magenta
 line along the top of a tab in the tab bar, or of the window while it has one
-tab, shows that send, or open with a COMMAND, has typed into the tab.
+tab, shows that send, run, or open with a COMMAND has typed into the tab.
 
 With --keys, every word of TEXT is the name of a key to press, and the tab gets
 the bytes that the keyboard sends for it in the mode that the program in the
@@ -242,6 +242,50 @@ Exit status:
 "
 );
 
+const RUN: &str = concat!(
+    r"Usage: dartel run ID [--timeout SECONDS] [--socket PATH] COMMAND...
+
+Run COMMAND in the tab ID, wait until it ends, and print its output. One line
+on standard error gives its exit status and how long it ran, and run exits with
+that status. The words of COMMAND are joined by single spaces and typed at the
+prompt of the shell in the tab, so quote what that shell has to expand, and an
+assignment, a cd, or an alias works as it does when the user types it.
+
+run needs shell integration in the tab, which dartel shell --help explains. It
+types nothing and fails while a command runs in the tab, while the input line
+holds text, or when the tab shows no prompt with shell integration. A shell that
+is still starting gets 5 seconds to show its prompt, so run can follow open at
+once. The output is only that of COMMAND, also when the user runs another
+command right after it. What a full-screen program such as vim draws is not
+part of the output, and output that has left the scrollback is missing at its
+start, which the line on standard error says.
+
+COMMAND can have several lines, and the shell gets them as one paste. A control
+character other than a tab and a newline is refused.
+
+Options:
+  --timeout SECONDS  Stop waiting after SECONDS, which can have a fraction, and
+                     print the output so far. COMMAND keeps running in the tab.
+  --socket PATH      Talk to the control socket at PATH
+  --help             Print this help
+
+The options come before COMMAND, and -- ends them.
+
+Examples:
+  dartel run 3 make test
+  dartel run 3 --timeout 60 'cd ~/src/app && ls *.rs | wc -l'
+",
+    socket!(),
+    r"
+Exit status:
+  124  The timeout passed first
+  125  COMMAND was not typed or did not start, its exit status is unknown,
+       control.scope does not allow the command, the socket was not found or
+       did not answer, or an argument is wrong, with one line on standard error
+  Any other status is the exit status of COMMAND, which can be 124 or 125 too.
+"
+);
+
 const WAIT: &str = concat!(
     r"Usage: dartel wait ID [--text TEXT] [--idle SECONDS] [--password]
                       [--timeout SECONDS] [--socket PATH]
@@ -273,7 +317,7 @@ prints its name: text, idle, or password. When the command ends before any of
 them is met, wait prints the exit code as above and exits with status 3.
 
 --text looks for TEXT as it is, in the same case and within one line, in what
-was printed after the last send or open with a command, also before wait
+was printed after the last send, run, or open with a command, also before wait
 started. Text that an earlier wait --text found does not count again, so
 several waits can follow the steps of one command. When nothing was sent to
 the tab, the text has to come after the start of the first such wait. With
@@ -406,6 +450,7 @@ pub(super) fn text(command: &str) -> Option<&'static str> {
         "read" => Some(READ),
         "send" => Some(SEND),
         "open" => Some(OPEN),
+        "run" => Some(RUN),
         "wait" => Some(WAIT),
         "focus" => Some(FOCUS),
         "close" => Some(CLOSE),

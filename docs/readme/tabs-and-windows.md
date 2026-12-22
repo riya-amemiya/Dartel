@@ -24,7 +24,7 @@ A program reports its progress with `OSC 9 ; 4 ; state ; value`, where the value
 
 The line goes away when the program sends state `0`, when the shell starts the next prompt with `OSC 133 ; A`, and after 15 seconds without an `OSC 9 ; 4`, so a program that stops without removing it leaves no line behind. A program keeps the line by sending its progress again within 15 seconds.
 
-A line in `colors.normal.magenta` along the top edge of a tab means that a program typed into the tab through the [control socket](control-socket.md), with `dartel send` or with `dartel open` and a command. It stays until the tab closes. While the window has one tab, the line runs along the top of the window, and a progress line is drawn right below it.
+A line in `colors.normal.magenta` along the top edge of a tab means that a program typed into the tab through the [control socket](control-socket.md), with `dartel send`, with `dartel run`, or with `dartel open` and a command. It stays until the tab closes. While the window has one tab, the line runs along the top of the window, and a progress line is drawn right below it.
 
 ## Windows
 

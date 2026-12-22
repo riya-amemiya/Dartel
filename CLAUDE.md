@@ -181,9 +181,10 @@ it, so open the one whose work matches the change.
   and of a kept selection, the lines that `read` prints without a count, the
   line of the position before the text of `read`, the message for an id that
   names no open tab, the reason that `send` to an ended tab fails with, and the
-  joined bytes of the keys of `send`, `control/wait.rs` the time that `--idle`
-  has left and the reply to the end of a command with and without a condition,
-  `app/calls.rs`
+  joined bytes of the keys of `send`, `control/run.rs` the bytes that `run`
+  types, the commands and the tabs that it refuses, and the report it answers
+  with, `control/wait.rs` the time that `--idle` has left and the reply to the
+  end of a command with and without a condition, `app/calls.rs`
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
   paths, the bytes of a paste, and the arrow keys that a click on a prompt
   sends, `input/press.rs` the bytes of a named key with and without the kitty
@@ -291,8 +292,12 @@ it, so open the one whose work matches the change.
 - `dartel-color` has no test file. `term_test.rs` checks the palette and the
   color specifications of OSC sequences through `Term`, and `config_test.rs`
   the colors of the settings.
-- In `dartel-control`, `remote/parse.rs` unit-tests the argument parsing and
-  `remote/connection.rs` the choice of the socket, and `wire_test.rs` checks
+- `trace_test.rs` of `dartel-term` feeds the prompts, marks, and missing-newline
+  marks that zsh 5.9, bash 5.2, and fish 3.7 were seen to print into a `Term`,
+  and checks `Term::input_line`, the stages of a trace, and the captured output.
+- In `dartel-control`, `remote/parse.rs` unit-tests the argument parsing,
+  `remote/connection.rs` the choice of the socket, and `remote/mod.rs` the line
+  and the exit status that `run` ends with, and `wire_test.rs` checks
   the encoding and decoding of requests and replies. `parse.rs` also
   unit-tests the host and the port of `connect`.
 - `client_test.rs` of `dartel-remote` runs the steps of the guest against a

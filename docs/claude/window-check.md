@@ -89,6 +89,8 @@ printf '[control]\nenabled = true\n' > on.toml
 ./target/debug/dartel read 1
 ./target/debug/dartel send 1 --enter 'sleep 2; (exit 3)'
 ./target/debug/dartel wait 1
+./target/debug/dartel run 1 'seq 3; (exit 4)'
+./target/debug/dartel run 1 --timeout 1 'echo started; sleep 5'
 ./target/debug/dartel focus 0
 ./target/debug/dartel title 1 build logs
 ./target/debug/dartel title 1
@@ -100,7 +102,10 @@ needs shell integration in the tab and prints `3` here. With `SHELL=/bin/bash`
 and no startup file, so without shell integration, `vim` typed with `xdotool`
 makes `list` print `1` in the running field, a `wait` started then returns
 after `:q!` with nothing printed, and Run Command Again from the command
-palette shows the notice of a running command. `focus`, `title`,
+palette shows the notice of a running command. The first `run` prints three
+lines and exits with 4, the second prints `started` and exits with 124, and a
+`run` before its `sleep` has ended, with text on the input line, or in the tab
+without shell integration exits with 125 and types nothing. `focus`, `title`,
 and `close` print nothing, and `list` and a screenshot show the active tab,
 the label, and the tabs left. Without a window manager the window does not
 take the input focus after `focus`, so only the change of the active tab can
