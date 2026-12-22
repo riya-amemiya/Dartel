@@ -30,10 +30,14 @@ struct Options<'a> {
     lines: Option<&'a OsStr>,
     cwd: Option<&'a OsStr>,
     timeout: Option<&'a OsStr>,
-    output: bool,
-    enter: bool,
-    help: bool,
+    flags: Vec<&'a str>,
     words: Vec<&'a OsStr>,
+}
+
+impl Options<'_> {
+    fn has(&self, flag: &str) -> bool {
+        self.flags.contains(&flag)
+    }
 }
 
 fn print(payload: &[u8], code: ExitCode) -> ExitCode {
