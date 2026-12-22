@@ -85,16 +85,17 @@ fn departed(active: usize, next: usize, count: usize) -> Option<usize> {
     (active != next && active < count).then_some(active)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) enum Place {
     Beside,
     End,
+    Background,
 }
 
 fn slot(place: Place, active: usize, count: usize) -> usize {
     match place {
         Place::Beside => (active + 1).min(count),
-        Place::End => count,
+        Place::End | Place::Background => count,
     }
 }
 
@@ -139,7 +140,7 @@ impl View {
         }
     }
 
-    pub(super) fn open(&mut self, directory: Option<PathBuf>, place: Place) -> io::Result<()> {
+    pub(super) fn open(&mut self, directory: Option<PathBuf>, place: Place) -> io::Result<usize> {
         self.scene.show_tabs(!self.tabs.is_empty());
         let socket = self.common.socket.borrow().clone();
         let fit = self.fitting();
@@ -155,7 +156,7 @@ impl View {
         self.adopt(opened, String::new(), None, place, fit)
     }
 
-    pub(super) fn connect(&mut self, target: Target) -> io::Result<()> {
+    pub(super) fn connect(&mut self, target: Target) -> io::Result<usize> {
         self.scene.show_tabs(!self.tabs.is_empty());
         let title = target.name();
         let remote = Some(target.clone());
@@ -183,9 +184,12 @@ impl View {
         remote: Option<Target>,
         place: Place,
         fit: (Size, [u16; 2]),
-    ) -> io::Result<()> {
+    ) -> io::Result<usize> {
+        let background = place == Place::Background;
         let opened = opened.map(|(session, missing)| {
-            self.leave();
+            if !background {
+                self.leave();
+            }
             self.common.spawned.set(self.common.spawned.get() + 1);
             let index = slot(place, self.active, self.tabs.len());
             self.tabs.insert(
@@ -207,7 +211,11 @@ impl View {
                     fit,
                 },
             );
-            self.select(index);
+            if background {
+                self.caret = None;
+            } else {
+                self.select(index);
+            }
             if missing {
                 let words = words(self.config.language);
                 self.notify(format!(
@@ -217,8 +225,12 @@ impl View {
                     words.missing_directory[1]
                 ));
             }
+            index
         });
-        if !self.tabs.is_empty() {
+        if background && self.tabs.get(self.active).is_some_and(|tab| tab.fit == fit) {
+            self.enumerate();
+            self.window.request_redraw();
+        } else if !self.tabs.is_empty() {
             self.arrange();
         }
         opened
@@ -260,8 +272,7 @@ impl View {
     }
 
     pub(super) fn arrange(&mut self) {
-        self.scene.show_tabs(self.tabs.len() > 1);
-        self.scene.balance(self.size.height);
+        self.enumerate();
         for tab in &mut self.tabs {
             tab.anchor = None;
             tab.selection = None;
@@ -270,6 +281,12 @@ impl View {
             }
         }
         self.fit(self.active);
+        self.find();
+    }
+
+    fn enumerate(&mut self) {
+        self.scene.show_tabs(self.tabs.len() > 1);
+        self.scene.balance(self.size.height);
         self.labels = self
             .tabs
             .iter()
@@ -278,7 +295,6 @@ impl View {
             .collect();
         self.states = self.tabs.iter().map(Tab::state).collect();
         self.progress = self.tabs.iter().map(Tab::shown).collect();
-        self.find();
         self.skim();
     }
 
@@ -480,6 +496,11 @@ mod tests {
         let mut tabs = vec![1, 2, 3];
         tabs.insert(slot(Place::End, 0, tabs.len()), 4);
         assert_eq!(tabs, [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn new_tab_in_the_background_opens_after_the_last_tab() {
+        assert_eq!(slot(Place::Background, 0, 3), 3);
     }
 
     #[test]
