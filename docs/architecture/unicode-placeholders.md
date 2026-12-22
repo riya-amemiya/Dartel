@@ -59,3 +59,6 @@ flowchart TD
   dropping its `Picture` at the quota of displayed pictures remove it.
 - `Term::animate` counts an image as visible when a placeholder cell on the
   screen shows it, so an animation seen only through placeholders plays.
+- A relative placement can have a virtual placement as its parent. Each frame
+  places it from the first line and the leftmost column of the tiles that
+  the placeholder cells on the screen give, as [Images](images.md) explains.

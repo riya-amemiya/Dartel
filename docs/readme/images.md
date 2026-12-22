@@ -21,10 +21,12 @@ An image is at most 4096 pixels on each side. Each tab keeps up to 256 MiB of im
 - The formats are RGB (`f=24`), RGBA (`f=32`), and PNG (`f=100`), each with optional zlib compression (`o=z`) and split into chunks with `m`.
 - Image ids (`i`), image numbers (`I`), placement ids (`p`), and replies with the quiet levels of `q`.
 - A placement takes a source rectangle (`x`, `y`, `w`, `h`), an offset inside the first cell (`X`, `Y`), a size in cells (`c`, `r`), and the cursor policy (`C`).
-- Delete takes the targets `a`, `c`, `f`, `i`, `n`, `p`, `q`, `r`, `x`, `y`, and `z`, and the uppercase forms also free the image data. `f` and `F` remove every frame of the image named by `i` or `I` except the root frame.
+- `z` orders images. An image with a `z` of 0 or more is drawn above the text, and 0 is the default. An image with a negative `z` is drawn under the text and above the background colors of the cells, and one with a `z` below -1,073,741,824 is also drawn under those background colors, so it shows only where cells have the default background. Of two images with the same `z`, the one with the lower image id is drawn first. Sixel and iTerm2 images have a `z` of 0.
+- `P` places an image relative to another placement. `P` is the image id and `Q` the placement id of that parent, and `H` and `V` count the columns and rows from its top left cell, to the left and up when they are negative. Without `Q`, the oldest placement of the image `P` is the parent. The cursor stays in place. The image moves with its parent, is cut off at the edges of the screen, and is removed with its parent, and its data is freed when the image has no other placement.
+- A parent can be a relative placement itself. A missing parent gets the reply `ENOPARENT`, a parent that depends on the placement itself gets `ECYCLE`, a placement with more than 8 placements above it gets `ETOODEEP`, and a placement that names itself or has `U=1` gets `EINVAL`.
+- Delete takes the targets `a`, `c`, `f`, `i`, `n`, `p`, `q`, `r`, `x`, `y`, and `z`, and the uppercase forms also free the image data. `q` and `z` compare the `z` of a placement, and `z` also reaches the placements in the scrollback. `f` and `F` remove every frame of the image named by `i` or `I` except the root frame.
 - Data is read from the escape code (`t=d`), from a file (`t=f`), or from a temporary file (`t=t`), whose absolute path is the payload. The file must be a regular file outside `/proc`, `/sys`, and `/dev`, symbolic links are followed, and `S` and `O` read `S` bytes from the offset `O`. A temporary file is deleted after the read when its path lies in `/tmp`, `/dev/shm`, or `TMPDIR` and contains `tty-graphics-protocol`. Every failure to read or decode a file gets the same reply, `EBADF:Failed to read image file`.
-- Transmission through shared memory is not supported, and neither are relative placements (`P`), the indexed formats (`f=8`, `f=16`), and feature queries (`e`). Such a command gets an error reply when it names an image.
-- Every image is drawn above the text. `z` does not order images, and only the delete targets read it.
+- Transmission through shared memory is not supported, and neither are the indexed formats (`f=8`, `f=16`) and feature queries (`e`). Such a command gets an error reply when it names an image.
 - Text written over an image leaves it in place, and so do the erase commands other than `CSI 2 J`.
 
 ## kitty Unicode placeholders
@@ -35,6 +37,8 @@ An image is at most 4096 pixels on each side. Each tab keeps up to 256 MiB of im
 - Placeholder cells are ordinary text, so they scroll, wrap, and are erased or overwritten like other characters. Their combining marks are not drawn and are not part of copied text. A cell outside the rectangle of its placement shows nothing.
 - Delete removes virtual placements only for the targets `i`, `n`, and `r` and their uppercase forms. Sending an image again, or a placement with the same image id and placement id, removes its virtual placements, and so does dropping the image or its picture at the 256 MiB limits.
 - An animation shown through placeholders plays while one of its placeholder cells is on the screen.
+- `z` of a virtual placement orders its cells like the `z` of any other placement.
+- A virtual placement can be the parent of a relative placement. `H` and `V` then count from the first line and the leftmost column of its placeholder cells on the screen, and the image is not shown while none of them is on the screen.
 
 ## kitty animation
 

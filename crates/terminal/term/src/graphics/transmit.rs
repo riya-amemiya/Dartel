@@ -126,8 +126,9 @@ impl Term {
             return;
         }
         let id = self.store(command, &image);
+        self.prune();
         let result = placed.map_or(Ok(()), |placed| {
-            placed.map(|prepared| self.present(command, id, cell, prepared))
+            placed.and_then(|prepared| self.present(command, id, cell, prepared))
         });
         self.answer(command, id, result);
     }
@@ -158,6 +159,7 @@ impl Term {
             self.graphics.animations.remove(&id);
             self.graphics.showings.remove(&id);
             self.graphics.virtuals.retain(|held| held.image != id);
+            self.graphics.relatives.retain(|held| held.spot.image != id);
             self.strip(|tile| tile.image == id);
         }
     }

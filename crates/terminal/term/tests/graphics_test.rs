@@ -70,6 +70,7 @@ const ANIMATED_WEBP: &[u8] = &[
 const PNG_PIXELS: [u8; 16] = [255, 0, 0, 255, 0, 128, 0, 128, 0, 0, 0, 0, 64, 64, 64, 64];
 const MISSING: &str = "ENOENT:no image with this id";
 const UNREADABLE: &str = "EBADF:Failed to read image file";
+const NO_PARENT: &str = "ENOPARENT:no placement with these parent ids";
 const DIGITS: [char; 3] = ['\u{305}', '\u{30D}', '\u{30E}'];
 
 fn term(lines: usize, cols: usize) -> Term {
@@ -310,6 +311,45 @@ fn erased(control: &str) -> bool {
     let mut term = hollow("i=1,c=2,r=2", "");
     feed(&mut term, &order(control));
     term.has_virtual_placements()
+}
+
+fn family(inputs: &[&str]) -> Term {
+    let mut term = fed(
+        6,
+        8,
+        &[
+            &solid("a=t,i=1,q=2", 10, 20),
+            &solid("a=t,i=2,q=2", 10, 20),
+            &solid("a=t,i=3,q=2", 30, 40),
+            b"\x1b[3;4H",
+            &order("a=p,i=1,p=1,q=2"),
+        ],
+    );
+    for input in inputs {
+        feed(&mut term, &order(input));
+    }
+    term
+}
+
+fn relatives(term: &Term) -> Vec<(usize, u16)> {
+    term.relative_tiles()
+        .iter()
+        .map(|(line, tile)| (*line, tile.column))
+        .collect()
+}
+
+fn chained(count: u32) -> String {
+    let mut term = family(&["a=p,i=2,p=1,P=1,q=1"]);
+    for placement in 2..=count {
+        feed(
+            &mut term,
+            &order(&format!(
+                "a=p,i=2,p={placement},P=2,Q={},q=1",
+                placement - 1
+            )),
+        );
+    }
+    reply(&mut term)
 }
 
 fn jumped(term: &mut Term, frame: u32) -> Vec<u8> {
@@ -1877,11 +1917,418 @@ fn animation_shown_through_a_placeholder_reports_its_next_change() {
 }
 
 #[test]
-fn relative_placement_is_rejected() {
-    assert_eq!(
-        answered(&[&solid("a=T,i=1,P=2", 1, 1)]),
-        answer(1, "EINVAL:unsupported placement")
+fn tile_keeps_the_z_index_of_its_placement() {
+    let term = fed(6, 8, &[&solid("a=T,z=-5", 10, 20)]);
+    assert_eq!(tiles(&term, 0)[0].depth, -5);
+}
+
+#[test]
+fn placement_without_a_z_index_has_depth_zero() {
+    let term = fed(6, 8, &[&solid("a=T", 10, 20)]);
+    assert_eq!(tiles(&term, 0)[0].depth, 0);
+}
+
+#[test]
+fn z_index_below_32_bits_becomes_the_smallest_one() {
+    let term = fed(6, 8, &[&solid("a=T,z=-4294967296", 10, 20)]);
+    assert_eq!(tiles(&term, 0)[0].depth, i32::MIN);
+}
+
+#[test]
+fn placeholder_tile_keeps_the_z_index_of_its_virtual_placement() {
+    let term = hollow(
+        "i=1,c=1,r=1,z=-2",
+        &format!("\x1b[38;5;1m{}", placeholder(&[0, 0])),
     );
+    assert_eq!(term.placeholder_tiles(0)[0].depth, -2);
+}
+
+#[test]
+fn relative_placement_starts_at_the_first_cell_of_its_parent() {
+    let term = family(&["a=p,i=2,P=1,Q=1,q=2"]);
+    assert_eq!(relatives(&term), [(2, 3)]);
+}
+
+#[test]
+fn relative_placement_is_shifted_by_cells() {
+    let term = family(&["a=p,i=2,P=1,Q=1,H=2,V=-1,q=2"]);
+    assert_eq!(relatives(&term), [(1, 5)]);
+}
+
+#[test]
+fn relative_placement_puts_no_tile_on_the_rows() {
+    let term = family(&["a=p,i=2,P=1,V=1,q=2"]);
+    assert_eq!(counts(&term), [0, 0, 1, 0, 0, 0]);
+}
+
+#[test]
+fn relative_placement_keeps_its_z_index() {
+    let term = family(&["a=p,i=2,P=1,z=-7,q=2"]);
+    assert_eq!(term.relative_tiles()[0].1.depth, -7);
+}
+
+#[test]
+fn relative_placement_is_cut_at_the_edges_of_the_screen() {
+    let cut = |shift: &str| {
+        family(&[&format!("a=p,i=3,P=1,q=2,{shift}")])
+            .relative_tiles()
+            .iter()
+            .map(|(line, tile)| (*line, tile.column, tile.x, tile.y, tile.width))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(cut("H=-4,V=-3"), [(0, 0, 10, 20, 20)]);
+    assert_eq!(cut("H=3,V=3"), [(5, 6, 0, 0, 20)]);
+}
+
+#[test]
+fn relative_placement_off_the_screen_has_no_tiles() {
+    let term = family(&["a=p,i=2,P=1,H=-4,q=2"]);
+    assert_eq!(relatives(&term), []);
+}
+
+#[test]
+fn pixel_offset_of_a_relative_placement_is_kept_past_the_left_edge() {
+    let term = family(&["a=p,i=3,P=1,X=5,H=-4,q=2"]);
+    let tile = &term.relative_tiles()[0].1;
+    assert_eq!((tile.column, tile.left, tile.x, tile.width), (0, 0, 5, 25));
+}
+
+#[test]
+fn relative_placement_leaves_the_cursor_in_place() {
+    let mut term = family(&[]);
+    let before = cursor(&term);
+    feed(&mut term, &order("a=p,i=3,P=1,C=0,q=2"));
+    assert_eq!(cursor(&term), before);
+}
+
+#[test]
+fn transmitted_image_can_be_placed_relative_to_another() {
+    let mut term = family(&[]);
+    feed(&mut term, &solid("a=T,i=4,P=1,H=1", 10, 20));
+    assert_eq!(
+        (reply(&mut term), relatives(&term)),
+        (answer(4, "OK"), vec![(2, 4)])
+    );
+}
+
+#[test]
+fn relative_placement_of_a_missing_image_fails() {
+    let mut term = family(&["a=p,i=9,P=1"]);
+    assert_eq!(reply(&mut term), answer(9, MISSING));
+}
+
+#[test]
+fn relative_placement_to_a_missing_image_fails() {
+    let mut term = family(&["a=p,i=2,P=9"]);
+    assert_eq!(reply(&mut term), answer(2, NO_PARENT));
+}
+
+#[test]
+fn relative_placement_to_a_missing_placement_fails() {
+    let mut term = family(&["a=p,i=2,P=1,Q=2"]);
+    assert_eq!(reply(&mut term), answer(2, NO_PARENT));
+}
+
+#[test]
+fn relative_placement_to_an_image_without_placements_fails() {
+    let mut term = family(&["a=p,i=2,P=3"]);
+    assert_eq!(reply(&mut term), answer(2, NO_PARENT));
+}
+
+#[test]
+fn relative_placement_to_a_parent_scrolled_out_of_the_grid_fails() {
+    let mut term = Term::new(2, 8, 0);
+    term.set_cell_size(10, 20);
+    feed(&mut term, &solid("a=T,i=1,q=2", 10, 20));
+    feed(&mut term, &solid("a=T,i=2,P=1,q=2", 10, 20));
+    feed(&mut term, b"\r\n\n\n");
+    feed(&mut term, &solid("a=T,i=3,P=2", 10, 20));
+    assert_eq!(reply(&mut term), answer(3, NO_PARENT));
+}
+
+#[test]
+fn virtual_placement_cannot_be_relative() {
+    let mut term = family(&["a=p,i=2,U=1,P=1"]);
+    assert_eq!(
+        reply(&mut term),
+        answer(2, "EINVAL:a virtual placement cannot be relative")
+    );
+}
+
+#[test]
+fn placement_cannot_be_its_own_parent() {
+    let mut term = family(&["a=p,i=1,p=1,P=1,Q=1"]);
+    assert_eq!(
+        (reply(&mut term), counts(&term)),
+        (
+            "\x1b_Gi=1,p=1;EINVAL:a placement cannot be its own parent\x1b\\".to_owned(),
+            vec![0, 0, 1, 0, 0, 0]
+        )
+    );
+}
+
+#[test]
+fn placement_cannot_be_relative_to_its_descendant() {
+    let mut term = family(&["a=p,i=2,p=1,P=1,q=2", "a=p,i=1,p=1,P=2,Q=1"]);
+    assert_eq!(
+        (reply(&mut term), counts(&term), relatives(&term)),
+        (
+            "\x1b_Gi=1,p=1;ECYCLE:the parent is a descendant of this placement\x1b\\".to_owned(),
+            vec![0, 0, 1, 0, 0, 0],
+            vec![(2, 3)]
+        )
+    );
+}
+
+#[test]
+fn chain_of_eight_relative_placements_is_accepted() {
+    assert_eq!(chained(8), "");
+}
+
+#[test]
+fn chain_of_nine_relative_placements_is_too_deep() {
+    assert_eq!(
+        chained(9),
+        "\x1b_Gi=2,p=9;ETOODEEP:too many levels of relative placements\x1b\\"
+    );
+}
+
+#[test]
+fn relative_placement_follows_another_relative_one() {
+    let term = family(&["a=p,i=2,p=1,P=1,H=1,q=2", "a=p,i=2,p=2,P=2,Q=1,V=1,q=2"]);
+    assert_eq!(relatives(&term), [(2, 4), (3, 4)]);
+}
+
+#[test]
+fn oldest_placement_of_an_image_is_the_parent_without_a_placement_id() {
+    let mut term = family(&[]);
+    feed(&mut term, b"\x1b[1;1H");
+    feed(&mut term, &order("a=p,i=1,p=2,q=2"));
+    feed(&mut term, &order("a=p,i=2,P=1,q=2"));
+    assert_eq!(relatives(&term), [(2, 3)]);
+}
+
+#[test]
+fn relative_placement_follows_a_parent_that_is_placed_again() {
+    let mut term = family(&["a=p,i=2,P=1,H=1,q=2"]);
+    feed(&mut term, b"\x1b[5;2H");
+    feed(&mut term, &order("a=p,i=1,p=1,q=2"));
+    assert_eq!(relatives(&term), [(4, 2)]);
+}
+
+#[test]
+fn relative_placement_placed_again_takes_its_new_place() {
+    let term = family(&["a=p,i=2,p=1,P=1,H=1,q=2", "a=p,i=2,p=1,P=1,H=3,q=2"]);
+    assert_eq!(relatives(&term), [(2, 6)]);
+}
+
+#[test]
+fn relative_placement_placed_at_the_cursor_leaves_its_parent() {
+    let mut term = family(&["a=p,i=2,p=1,P=1,q=2"]);
+    feed(&mut term, b"\x1b[1;1H");
+    feed(&mut term, &order("a=p,i=2,p=1,q=2"));
+    assert_eq!(
+        (term.has_relative_placements(), counts(&term)),
+        (false, vec![1, 0, 1, 0, 0, 0])
+    );
+}
+
+#[test]
+fn relative_placement_scrolls_with_its_parent() {
+    let mut term = family(&["a=p,i=2,P=1,V=1,q=2"]);
+    feed(&mut term, b"\x1b[6;1H\n");
+    assert_eq!(relatives(&term), [(2, 3)]);
+}
+
+#[test]
+fn relative_placement_below_a_parent_in_the_history_stays_visible() {
+    let mut term = family(&["a=p,i=2,P=1,V=2,q=2"]);
+    feed(&mut term, b"\x1b[6;1H\n\n\n\n");
+    assert_eq!(relatives(&term), [(0, 3)]);
+}
+
+#[test]
+fn relative_placement_scrolled_into_the_history_shows_when_scrolled_back() {
+    let mut term = family(&["a=p,i=2,P=1,q=2"]);
+    feed(&mut term, b"\x1b[6;1H\n\n\n\n");
+    let below = relatives(&term);
+    term.scroll_display(4);
+    assert_eq!((below, relatives(&term)), (vec![], vec![(2, 3)]));
+}
+
+#[test]
+fn relative_placement_of_the_main_screen_is_hidden_on_the_alternate_one() {
+    let mut term = family(&["a=p,i=2,P=1,q=2"]);
+    feed(&mut term, b"\x1b[?1049h");
+    let alternate = relatives(&term);
+    feed(&mut term, b"\x1b[?1049l");
+    assert_eq!((alternate, relatives(&term)), (vec![], vec![(2, 3)]));
+}
+
+#[test]
+fn relative_placement_to_a_placeholder_starts_at_its_first_line_and_column() {
+    let mut term = hollow(
+        "i=1,c=2,r=2",
+        &format!(
+            "\x1b[38;5;1m\x1b[2;4H{}\x1b[3;3H{}",
+            placeholder(&[0, 1]),
+            placeholder(&[1, 0])
+        ),
+    );
+    feed(&mut term, &solid("a=T,i=2,P=1,q=2", 10, 20));
+    assert_eq!(relatives(&term), [(1, 2)]);
+}
+
+#[test]
+fn relative_placement_to_a_virtual_one_without_placeholders_is_hidden() {
+    let mut term = hollow("i=1,c=2,r=2", "");
+    feed(&mut term, &solid("a=T,i=2,P=1", 10, 20));
+    assert_eq!(
+        (
+            reply(&mut term),
+            term.has_relative_placements(),
+            relatives(&term)
+        ),
+        (answer(2, "OK"), true, vec![])
+    );
+}
+
+#[test]
+fn deleting_the_parent_removes_every_descendant() {
+    let term = family(&[
+        "a=p,i=2,p=1,P=1,q=2",
+        "a=p,i=2,p=2,P=2,Q=1,q=2",
+        "a=d,d=i,i=1",
+    ]);
+    assert!(!term.has_relative_placements());
+}
+
+#[test]
+fn deleting_the_parent_frees_an_image_that_has_no_placement_left() {
+    let mut term = family(&["a=p,i=2,P=1,q=2", "a=d,d=i,i=1"]);
+    assert_eq!((kept(&mut term, 1), kept(&mut term, 2)), (true, false));
+}
+
+#[test]
+fn deleting_the_parent_keeps_an_image_with_another_placement() {
+    let mut term = family(&["a=p,i=2,p=1,P=1,q=2", "a=p,i=2,p=2,q=2", "a=d,d=i,i=1"]);
+    assert!(kept(&mut term, 2));
+}
+
+#[test]
+fn sending_the_image_of_the_parent_again_removes_its_children() {
+    let mut term = family(&["a=p,i=2,P=1,q=2"]);
+    feed(&mut term, &solid("a=t,i=1,q=2", 10, 20));
+    assert!(!term.has_relative_placements());
+}
+
+#[test]
+fn sending_the_image_of_a_relative_placement_again_removes_it() {
+    let mut term = family(&["a=p,i=2,P=1,q=2"]);
+    feed(&mut term, &solid("a=t,i=2,q=2", 10, 20));
+    assert!(!term.has_relative_placements());
+}
+
+#[test]
+fn delete_commands_reach_relative_placements() {
+    let removed = |control: &str| {
+        !family(&["a=p,i=2,p=5,P=1,H=2,V=1,z=4,q=2", control]).has_relative_placements()
+    };
+    for control in [
+        "a=d,d=i,i=2",
+        "a=d,d=i,i=2,p=5",
+        "a=d,d=r,x=2,y=3",
+        "a=d,d=p,x=6,y=4",
+        "a=d,d=q,x=6,y=4,z=4",
+        "a=d,d=x,x=6",
+        "a=d,d=y,y=4",
+        "a=d,d=z,z=4",
+    ] {
+        assert!(removed(control), "{control}");
+    }
+}
+
+#[test]
+fn delete_commands_for_other_placements_keep_relative_ones() {
+    let kept = |control: &str| {
+        family(&["a=p,i=2,p=5,P=1,H=2,V=1,z=4,q=2", control]).has_relative_placements()
+    };
+    for control in [
+        "a=d,d=i,i=2,p=1",
+        "a=d,d=p,x=1,y=1",
+        "a=d,d=q,x=6,y=4",
+        "a=d,d=x,x=1",
+        "a=d,d=y,y=1",
+        "a=d,d=z,z=-4",
+    ] {
+        assert!(kept(control), "{control}");
+    }
+}
+
+#[test]
+fn delete_at_the_cursor_removes_a_relative_placement_under_it() {
+    let mut term = family(&["a=p,i=2,P=1,H=2,q=2"]);
+    feed(&mut term, b"\x1b[3;6H");
+    feed(&mut term, &order("a=d,d=c"));
+    assert_eq!(
+        (term.has_relative_placements(), counts(&term)),
+        (false, vec![0, 0, 1, 0, 0, 0])
+    );
+}
+
+#[test]
+fn lowercase_delete_keeps_the_image_of_a_relative_placement() {
+    let mut term = family(&["a=p,i=2,P=1,q=2", "a=d,d=i,i=2"]);
+    assert!(kept(&mut term, 2));
+}
+
+#[test]
+fn uppercase_delete_frees_the_image_of_a_relative_placement() {
+    let mut term = family(&["a=p,i=2,P=1,V=1,q=2", "a=d,d=Y,y=4"]);
+    assert_eq!((kept(&mut term, 1), kept(&mut term, 2)), (true, false));
+}
+
+#[test]
+fn uppercase_delete_keeps_the_image_of_a_remaining_relative_placement() {
+    let mut term = family(&[
+        "a=p,i=2,p=1,P=1,V=1,q=2",
+        "a=p,i=2,p=2,q=2",
+        "a=d,d=I,i=2,p=2",
+    ]);
+    assert!(kept(&mut term, 2));
+}
+
+#[test]
+fn erasing_the_whole_screen_removes_relative_placements() {
+    let mut term = family(&["a=p,i=2,P=1,V=2,q=2"]);
+    feed(&mut term, b"\x1b[6;1H\n\n\n\n\x1b[2J");
+    assert!(!term.has_relative_placements());
+}
+
+#[test]
+fn frame_change_reaches_a_relative_placement() {
+    let mut term = family(&[]);
+    feed(&mut term, &pixel("a=T,i=4,P=1,q=2", RED));
+    feed(&mut term, &pixel("a=f,i=4,q=1", GREEN));
+    feed(&mut term, &order("a=a,i=4,c=2,q=1"));
+    term.animate(Instant::now());
+    assert_eq!(term.relative_tiles()[0].1.picture.pixels, GREEN);
+}
+
+#[test]
+fn animation_of_a_relative_placement_reports_its_next_change() {
+    let mut term = family(&[]);
+    feed(&mut term, &pixel("a=T,i=4,P=1,q=2", RED));
+    feed(&mut term, &pixel("a=f,i=4,q=1", GREEN));
+    feed(&mut term, &order("a=a,i=4,r=1,z=100,s=3,q=1"));
+    assert!(term.animate(Instant::now()).is_some());
+}
+
+#[test]
+fn full_reset_removes_relative_placements() {
+    let mut term = family(&["a=p,i=2,P=1,q=2"]);
+    feed(&mut term, b"\x1bc");
+    assert!(!term.has_relative_placements());
 }
 
 #[test]
@@ -1989,7 +2436,7 @@ fn delete_at_a_cell_removes_the_placement_covering_it() {
 }
 
 #[test]
-fn delete_at_a_cell_and_depth_matches_the_only_depth_in_use() {
+fn delete_at_a_cell_and_depth_matches_a_placement_without_a_z_index() {
     assert_eq!(deleted("a=d,d=q,x=4,y=3"), [1, 0, 0, 0, 0, 0]);
 }
 
@@ -2009,13 +2456,62 @@ fn delete_by_row_removes_placements_crossing_it() {
 }
 
 #[test]
-fn delete_by_depth_removes_placements_at_the_only_depth_in_use() {
+fn delete_by_depth_removes_placements_without_a_z_index() {
     assert_eq!(deleted("a=d,d=z"), [0; 6]);
 }
 
 #[test]
 fn delete_by_another_depth_removes_nothing() {
     assert_eq!(deleted("a=d,d=z,z=-1"), [1, 0, 1, 0, 0, 0]);
+}
+
+#[test]
+fn delete_by_a_negative_depth_removes_the_placements_there() {
+    let term = fed(
+        6,
+        8,
+        &[
+            &solid("a=T,i=1,z=-1", 10, 20),
+            b"\x1b[3;1H",
+            &solid("a=T,i=2", 10, 20),
+            &order("a=d,d=z,z=-1"),
+        ],
+    );
+    assert_eq!(counts(&term), [0, 0, 1, 0, 0, 0]);
+}
+
+#[test]
+fn delete_at_a_cell_and_depth_keeps_the_other_placement_there() {
+    let term = fed(
+        6,
+        8,
+        &[
+            &solid("a=T,i=1,z=3,C=1", 10, 20),
+            &solid("a=T,i=2,C=1", 10, 20),
+            &order("a=d,d=q,x=1,y=1,z=3"),
+        ],
+    );
+    assert_eq!(
+        tiles(&term, 0)
+            .iter()
+            .map(|tile| tile.image)
+            .collect::<Vec<_>>(),
+        [2]
+    );
+}
+
+#[test]
+fn delete_by_depth_reaches_into_the_scrollback() {
+    let term = fed(
+        2,
+        8,
+        &[
+            &solid("a=T,z=2", 10, 20),
+            b"\r\n\n\n",
+            &order("a=d,d=z,z=2"),
+        ],
+    );
+    assert!(term.grid().absolute(0).tiles().is_empty());
 }
 
 #[test]

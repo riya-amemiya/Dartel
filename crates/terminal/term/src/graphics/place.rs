@@ -5,10 +5,34 @@ use dartel_image::{Image, MAX_SIDE};
 use super::command::append;
 use super::decode::Job;
 use super::{
-    Anchor, Command, Gather, MAX_SIXEL, MISSING_IMAGE, Picture, QUOTA, Showing, Spot, Tile, Virtual,
+    Command, Gather, MAX_SIXEL, MISSING_IMAGE, Picture, QUOTA, Relative, Showing, Spot, Tile,
+    Virtual,
 };
-use crate::Term;
 use crate::placeholder::{self, Seat};
+use crate::{Modes, Row, Term};
+
+impl Spot {
+    pub(super) fn tile(&self, index: u32, from: u32, x: u32, width: u32) -> Tile {
+        let [cell_w, cell_h] = self.cell.map(u32::from);
+        let top = if index == 0 { self.top } else { 0 };
+        let y = (index * cell_h).saturating_sub(self.top);
+        Tile {
+            picture: Arc::clone(&self.picture),
+            column: (from / cell_w) as u16,
+            left: (from % cell_w) as u16,
+            top: top as u16,
+            x,
+            y,
+            width,
+            height: (cell_h - top).min(self.picture.height - y),
+            cell: self.cell,
+            depth: self.depth,
+            image: self.image,
+            placement: self.placement,
+            fragile: self.fragile,
+        }
+    }
+}
 
 impl Virtual {
     fn tile(&self, seat: &Seat) -> Option<Tile> {
@@ -27,6 +51,7 @@ impl Virtual {
             width: cell_w.min(self.picture.width - x),
             height: cell_h.min(self.picture.height - y),
             cell: self.cell,
+            depth: self.depth,
             image: self.image,
             placement: self.placement,
             fragile: false,
@@ -97,10 +122,10 @@ pub(super) fn prepare(
     image: &Image,
     cell: [u16; 2],
 ) -> Result<Prepared, &'static str> {
-    if command.anchor == Anchor::Relative {
-        return Err("EINVAL:unsupported placement");
+    if command.unicode && command.parent != 0 {
+        return Err("EINVAL:a virtual placement cannot be relative");
     }
-    if command.anchor == Anchor::Placeholder && !named {
+    if command.unicode && !named {
         return Err("EINVAL:a virtual placement needs an image id");
     }
     let (showing, span) = fitted(command, image, cell.map(u32::from))?;
@@ -167,6 +192,7 @@ impl Term {
                 image: 0,
                 placement: 0,
                 fragile: true,
+                depth: 0,
                 cell,
             },
             true,
@@ -185,7 +211,11 @@ impl Term {
         if self.graphics.virtuals.is_empty() {
             return Vec::new();
         }
-        placeholder::seats(self.visible_row(line), |id| self.style(id))
+        self.seated(self.visible_row(line))
+    }
+
+    pub(super) fn seated(&self, row: &Row) -> Vec<Tile> {
+        placeholder::seats(row, |id| self.style(id))
             .filter_map(|seat| {
                 self.graphics
                     .virtuals
@@ -201,6 +231,7 @@ impl Term {
     }
 
     pub(super) fn put(&mut self, command: &Command) {
+        self.prune();
         let id = self.target(command);
         match self.graphics.current(id) {
             Some(image) => self.defer(Job::Place {
@@ -218,7 +249,7 @@ impl Term {
         id: u32,
         cell: [u16; 2],
         prepared: Prepared,
-    ) {
+    ) -> Result<(), &'static str> {
         let [cell_w, cell_h] = cell.map(u32::from);
         let Prepared {
             showing,
@@ -230,13 +261,27 @@ impl Term {
             command.offset[0].min(cell_w - 1),
             command.offset[1].min(cell_h - 1),
         );
+        let replaced = self.replaced(command, id);
+        let parent = if command.parent == 0 {
+            None
+        } else {
+            Some(self.parent(command, replaced)?)
+        };
         if id != 0 && command.placement != 0 {
             self.strip(|tile| tile.image == id && tile.placement == command.placement);
             self.graphics
                 .virtuals
                 .retain(|held| held.image != id || held.placement != command.placement);
+            self.graphics
+                .relatives
+                .retain(|held| held.spot.image != id || held.spot.placement != command.placement);
         }
         let picture = self.picture(area[0], area[1], pixels);
+        for held in &mut self.graphics.relatives {
+            if replaced == Some(held.parent) {
+                held.parent = picture.serial;
+            }
+        }
         if id != 0 {
             let showings = self.graphics.showings.entry(id).or_default();
             showings.retain(|held| held.picture.strong_count() > 0);
@@ -245,33 +290,42 @@ impl Term {
                 ..showing
             });
         }
-        if command.anchor == Anchor::Placeholder {
+        if command.unicode {
             self.graphics.virtuals.push(Virtual {
                 image: id,
                 placement: command.placement,
                 picture,
+                depth: command.depth,
                 cell,
             });
             self.damage.full = true;
-            return;
+            return Ok(());
         }
-        self.lay(
-            &Spot {
-                picture,
-                left,
-                top,
-                rows: if rows == 0 {
-                    (top + area[1]).div_ceil(cell_h)
-                } else {
-                    rows
-                },
-                image: id,
-                placement: command.placement,
-                fragile: false,
-                cell,
+        let spot = Spot {
+            picture,
+            left,
+            top,
+            rows: if rows == 0 {
+                (top + area[1]).div_ceil(cell_h)
+            } else {
+                rows
             },
-            !command.stay,
-        );
+            image: id,
+            placement: command.placement,
+            fragile: false,
+            depth: command.depth,
+            cell,
+        };
+        if let Some(parent) = parent {
+            self.graphics.relatives.push(Relative {
+                spot,
+                parent,
+                shift: command.shift,
+                alternate: self.modes.contains(Modes::ALTERNATE),
+            });
+            return Ok(());
+        }
+        self.lay(&spot, !command.stay);
         if !command.stay {
             self.step_past(if columns == 0 {
                 (left + area[0]).div_ceil(cell_w)
@@ -279,6 +333,7 @@ impl Term {
                 columns
             });
         }
+        Ok(())
     }
 
     pub(super) fn step_past(&mut self, columns: u32) {
@@ -305,14 +360,16 @@ impl Term {
             self.graphics
                 .virtuals
                 .retain(|held| !dropped.contains(&held.picture.serial));
+            self.graphics
+                .relatives
+                .retain(|held| !dropped.contains(&held.spot.picture.serial));
             self.strip(|tile| dropped.contains(&tile.picture.serial));
         }
         picture
     }
 
     pub(super) fn lay(&mut self, spot: &Spot, advance: bool) {
-        let cell = spot.cell;
-        let [cell_w, cell_h] = cell.map(u32::from);
+        let cell_w = u32::from(spot.cell[0]);
         let (start, column) = (self.cursor.line, self.cursor.column);
         let width = spot
             .picture
@@ -328,26 +385,11 @@ impl Term {
             if line >= self.lines() {
                 break;
             }
-            let skip = if index == 0 { spot.top } else { 0 };
-            let y = (index * cell_h).saturating_sub(spot.top);
             let row = self.grid.row_mut(line);
             if spot.fragile {
                 row.uncover(covered.clone());
             }
-            row.place(Tile {
-                picture: Arc::clone(&spot.picture),
-                column: column as u16,
-                left: spot.left as u16,
-                top: skip as u16,
-                x: 0,
-                y,
-                width,
-                height: (cell_h - skip).min(spot.picture.height - y),
-                cell,
-                image: spot.image,
-                placement: spot.placement,
-                fragile: spot.fragile,
-            });
+            row.place(spot.tile(index, column as u32 * cell_w + spot.left, 0, width));
             if advance && index + 1 < spot.rows {
                 if self.cursor.line != self.bottom && self.cursor.line + 1 >= self.lines() {
                     break;

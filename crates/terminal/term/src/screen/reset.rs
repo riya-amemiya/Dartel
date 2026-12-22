@@ -13,6 +13,7 @@ impl Term {
         self.modes.set(Modes::ALTERNATE, enable);
         if enable && clear {
             let blank = self.blank();
+            self.clear_relatives();
             self.grid.clear(blank);
         }
         self.display_offset = 0;

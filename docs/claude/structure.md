@@ -294,6 +294,7 @@ Dartel/
 │   │   │   │   │   ├── frames.rs # Animation frames and their composition
 │   │   │   │   │   ├── inline.rs # iTerm2 inline images, their arguments and size, multipart files
 │   │   │   │   │   ├── place.rs  # Placements, virtual placements, Sixel placement, tiles on rows
+│   │   │   │   │   ├── relative.rs # Relative placements, their parents, and their tiles on the screen
 │   │   │   │   │   ├── store.rs  # Stored images, their ids, and the quota
 │   │   │   │   │   └── transmit.rs # Image data of a transmission
 │   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow, scrolled rows since a stamp

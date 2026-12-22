@@ -21,6 +21,7 @@ impl Graphics {
             animations: HashMap::new(),
             showings: HashMap::new(),
             virtuals: Vec::new(),
+            relatives: Vec::new(),
             upload: None,
             pending: None,
             decode: None,
