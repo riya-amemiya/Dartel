@@ -3,8 +3,8 @@
 While `Config::control` is set, `App` holds a `Control`, which owns the
 socket file `control-PID.sock` in the directory of the state file and a
 `dartel-control` thread that accepts connections on it. Each connection gets
-a short-lived `dartel-request` thread. The `list`, `read`, `send`, `open`,
-`run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of the
+a short-lived `dartel-request` thread. The `list`, `read`, `history`, `send`,
+`open`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of the
 same binary are the clients. `dartel-control`
 holds `Request`, `Reply`, their wire format in `wire`, and the clients in
 `remote`, and the `dartel` crate holds the socket and its threads. The reload
@@ -170,6 +170,18 @@ sequenceDiagram
   it changes nothing. `Link::run` calls `Term::untrace` whichever way it ends.
   A second `run` in the same tab finds a stage other than `Stage::Idle` and is
   refused as for a running command.
+- `history` sends `Request::History`, and the request thread writes one line
+  for each `Command` of `Term::commands` with `entry` of `control/history.rs`,
+  which turns the start into a date and a time in UTC without a time zone
+  library. `read --command` sends `Request::Command` and prints
+  `Term::command_output`. When that gives nothing, the message tells a number
+  that `Term::commands` still lists, whose output is gone, from a number that
+  the tab does not know. [Shell marks, links, and the working
+  directory](shell-marks-links-and-the-working-directory.md) describes the
+  record of commands. A command that still runs when the session ends is ended
+  through `Term::end_command`, by `Shared::finish` with the exit status of the
+  shell, or 128 plus the signal, and without a code when the reader thread
+  panicked or a remote session failed.
 - `Link::wait` in `control/wait.rs` locks the `Term` every 100 ms to read the
   running state, `Term::last_status`, and `Term::finished`, the count of
   `OSC 133 ; D` marks, and stops when the command ends, a condition of its
@@ -244,7 +256,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    cli["dartel list, read, send, open, run, wait, focus, close, title, or connect"] --> parse["Parse the arguments into a Request"]
+    cli["dartel list, read, history, send, open, run, wait, focus, close, title, or connect"] --> parse["Parse the arguments into a Request"]
     parse --> find{"--socket, DARTEL_SOCKET, or one control-*.sock in the state directory"}
     find -- none or several --> fail["One line on standard error, exit 1, or 125 for run"]
     find -- found --> connect["Connect, write the Request, shut down the write side"]

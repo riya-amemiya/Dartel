@@ -1,7 +1,7 @@
 use dartel_search::Query;
 
 use super::{Finder, Point, Selection, Span, push_cells};
-use crate::{Grid, Term};
+use crate::{Grid, Modes, Term};
 
 pub(super) fn copy(grid: &Grid, span: Span) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -59,6 +59,28 @@ impl Term {
     #[must_use]
     pub fn text(&self, span: Span) -> String {
         String::from_utf8_lossy(&copy(&self.grid, span)).into_owned()
+    }
+
+    #[must_use]
+    pub fn command_output(&self, number: u64) -> Option<String> {
+        let grid = if self.modes.contains(Modes::ALTERNATE) {
+            &self.inactive
+        } else {
+            &self.grid
+        };
+        let start = (0..grid.total())
+            .rev()
+            .find(|&index| grid.absolute(index).command_number() == Some(number))?;
+        if grid.absolute(start).is_prompt() {
+            return Some(String::new());
+        }
+        let next = (start + 1..grid.total())
+            .find(|&index| {
+                let row = grid.absolute(index);
+                row.is_prompt() || row.is_output()
+            })
+            .unwrap_or(grid.total());
+        Some(String::from_utf8_lossy(&copy(grid, rows(grid, start, next - 1))).into_owned())
     }
 
     #[must_use]

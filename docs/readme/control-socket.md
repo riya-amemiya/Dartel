@@ -1,6 +1,6 @@
 # Control socket
 
-Programs such as coding agents can list the tabs, read their text, type into them, open new ones, run a command in them and get its output, wait for their commands, bring them to the front, close them, and name them, from a shell inside Dartel or from anywhere else on the machine. The `list`, `read`, `send`, `open`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
+Programs such as coding agents can list the tabs, read their text, type into them, open new ones, run a command in them and get its output, wait for their commands, list the commands that ran in them, bring them to the front, close them, and name them, from a shell inside Dartel or from anywhere else on the machine. The `list`, `read`, `history`, `send`, `open`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
 
 ```toml
 [control]
@@ -12,7 +12,7 @@ A change in the settings window or a load opens or closes the socket in the runn
 
 While the socket is open, any program that runs as your user can use it. `scope`, Socket access under General in the settings window, says what the socket allows:
 
-| `control.scope` | `list`, `read`, `wait` | `send`, `run`, `focus`, `close`, `title` | `open`, `connect` |
+| `control.scope` | `list`, `read`, `history`, `wait` | `send`, `run`, `focus`, `close`, `title` | `open`, `connect` |
 | --- | --- | --- | --- |
 | `"read"` | Every tab | Refused | Refused |
 | `"opened"` | The tabs opened through the socket | The tabs opened through the socket | Allowed |
@@ -39,8 +39,9 @@ A tab that got text or keys through the socket, by `dartel send`, by `dartel run
 dartel list
 dartel read ID [--lines N] [--position]
 dartel read ID --since POSITION
-dartel read ID [--output | --json | --visible]
+dartel read ID [--output | --command N | --json | --visible]
 dartel read [ID] --selection
+dartel history ID
 dartel send ID [--keys | --paste] [--enter] TEXT...
 dartel open [--background] [--cwd DIR] [COMMAND...]
 dartel run ID [--timeout SECONDS] COMMAND...
@@ -104,6 +105,28 @@ $ dartel read 3 --since 42
 - Several programs can read the same tab, each with its own position. Positions stay valid through a resize of the window, a cleared screen, and a reset of the terminal.
 - While a full-screen program such as `vim` shows its own screen, the changed lines of that screen follow the new lines of the shell.
 - A position holds for its tab alone, and a number that the tab has not printed yet fails with status 1.
+
+`dartel history ID` prints one line per command that ran in the tab, the oldest first, with fields separated by tabs:
+
+1. The number of the command, counted from 1 in its tab
+2. The time when it started, in UTC
+3. How long it ran in seconds, or how long it has run so far
+4. Its exit code, or nothing while it runs and when the shell reported none
+5. `1` while it runs and `0` otherwise
+6. The command line, or nothing when it is unknown
+
+```console
+$ dartel history 3
+1	2026-12-22T01:20:30Z	0.014	0	0	git status --short
+2	2026-12-22T01:21:02Z	41.870	101	0	cargo test
+3	2026-12-22T01:23:45Z	12.305		1	npm run dev
+$ dartel read 3 --command 2
+error[E0425]: cannot find value `cout` in this scope
+```
+
+The tab keeps its last 1,000 commands, and a command keeps its number when older ones are dropped. The list stays after `clear` and a reset of the terminal, and a tab of `dartel connect` lists the commands that ran in its session before it was attached. The commands come from the `OSC 133` marks of [shell integration](shell-integration.md), so the list is empty without it, and the commands of a full-screen program such as `vim` or `tmux` are not in it. Control characters in the command line, such as the line breaks of a command of several lines, become spaces. In bash, the command line is the text that the screen shows after the prompt, so a command of several lines also holds the `>` of its later prompts.
+
+`dartel read ID --command N` prints the output of the command with the number `N` in that list, up to now while the command runs. It reads the output from the scrollback, so it fails when the first line of the output has left the scrollback, whose size is `scrollback.lines` in the [settings](settings.md), or was cleared from the screen.
 
 `dartel read ID --visible` prints the rows that the tab shows, which are rows of the scrollback while the tab is scrolled back, and leaves out blank rows at the bottom. `dartel read ID --selection` prints only the text selected in the tab, and `dartel read --selection` the text selected last in any tab of any window. So after you select an error, Claude Code with the exported skill can read what "fix this" means.
 

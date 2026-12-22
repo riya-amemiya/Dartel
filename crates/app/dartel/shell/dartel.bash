@@ -44,7 +44,7 @@ __dartel_needs_id() {
   local index=2
   while (( index < COMP_CWORD )); do
     case ${COMP_WORDS[index]} in
-      --socket|--lines|--since|--timeout|--text|--idle) (( index += 2 )) ;;
+      --socket|--lines|--since|--command|--timeout|--text|--idle) (( index += 2 )) ;;
       --*) (( index += 1 )) ;;
       *) return 1 ;;
     esac
@@ -54,10 +54,10 @@ __dartel_needs_id() {
 __dartel_complete() {
   local current=${COMP_WORDS[COMP_CWORD]} words=
   case ${COMP_WORDS[COMP_CWORD-1]} in
-    --socket|--cwd|--lines|--since|--timeout|--text|--speed|--idle|--name) return ;;
+    --socket|--cwd|--lines|--since|--command|--timeout|--text|--speed|--idle|--name) return ;;
   esac
   if (( COMP_CWORD == 1 )); then
-    words='config shell icat show-key record replay clipboard grep mux find key serve list read send open run wait focus close title connect --help --version'
+    words='config shell icat show-key record replay clipboard grep mux find key serve list read history send open run wait focus close title connect --help --version'
   elif [[ $current == -* ]]; then
     case ${COMP_WORDS[1]} in
       config|shell|icat|clipboard|key|find) words='--help' ;;
@@ -75,8 +75,8 @@ __dartel_complete() {
       record) (( COMP_CWORD == 2 )) && words='--help' ;;
       replay) words='--speed --idle --help' ;;
       grep) words='-i -F --help' ;;
-      list|focus|close|title|connect) words='--socket --help' ;;
-      read) words='--lines --position --since --output --json --visible --selection --socket --help' ;;
+      read) words='--lines --position --since --output --command --json --visible --selection --socket --help' ;;
+      list|history|focus|close|title|connect) words='--socket --help' ;;
       send) words='--keys --paste --enter --socket --help' ;;
       open) words='--background --cwd --socket --help' ;;
       run) words='--timeout --socket --help' ;;
@@ -95,7 +95,7 @@ __dartel_complete() {
           return
         fi
         ;;
-      read|send|run|wait|focus|close|title) __dartel_needs_id && words=$(__dartel_tabs) ;;
+      read|history|send|run|wait|focus|close|title) __dartel_needs_id && words=$(__dartel_tabs) ;;
       connect) words=$(compgen -A hostname) ;;
     esac
   fi

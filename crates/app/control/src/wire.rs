@@ -51,6 +51,9 @@ impl Request {
                 vec![b"read".to_vec(), digits(Some(id)), digits(lines.as_ref())]
             }
             Request::Output { id } => vec![b"output".to_vec(), digits(Some(id))],
+            Request::Command { id, number } => {
+                vec![b"command".to_vec(), digits(Some(id)), digits(Some(number))]
+            }
             Request::Screen { id } => vec![b"screen".to_vec(), digits(Some(id))],
             Request::Visible { id } => vec![b"visible".to_vec(), digits(Some(id))],
             Request::Selection { id } => vec![b"selection".to_vec(), digits(id.as_ref())],
@@ -62,6 +65,7 @@ impl Request {
             Request::Since { id, position } => {
                 vec![b"since".to_vec(), digits(Some(id)), digits(Some(position))]
             }
+            Request::History { id } => vec![b"history".to_vec(), digits(Some(id))],
             Request::Send { id, text } => vec![b"send".to_vec(), digits(Some(id)), text.clone()],
             Request::Keys { id, keys } => [b"keys".to_vec(), digits(Some(id))]
                 .into_iter()
@@ -133,6 +137,10 @@ impl Request {
                 lines: optional(lines).ok()?,
             },
             [b"output", id] => Request::Output { id: number(id)? },
+            [b"command", id, command] => Request::Command {
+                id: number(id)?,
+                number: number(command)?,
+            },
             [b"screen", id] => Request::Screen { id: number(id)? },
             [b"visible", id] => Request::Visible { id: number(id)? },
             [b"selection", id] => Request::Selection {
@@ -146,6 +154,7 @@ impl Request {
                 id: number(id)?,
                 position: number(position)?,
             },
+            [b"history", id] => Request::History { id: number(id)? },
             [b"send", id, text] => Request::Send {
                 id: number(id)?,
                 text: text.to_vec(),
