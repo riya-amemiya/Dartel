@@ -78,6 +78,13 @@ impl Viewed {
     }
 }
 
+pub fn exit_code(exit: Exit) -> i32 {
+    match exit {
+        Exit::Code(code) => code,
+        Exit::Signal(signal) => 128 + signal,
+    }
+}
+
 struct Shared {
     term: Mutex<Term>,
     foreground: Option<Foreground>,
@@ -293,6 +300,7 @@ impl Shared {
     }
 
     fn finish(&self, id: u64, exit: Option<Exit>, proxy: &EventLoopProxy<Signal>) {
+        lock(&self.term).end_command(exit.map(exit_code));
         if let Some(exit) = exit
             && Hold::ALL[usize::from(self.hold.load(Ordering::Acquire))].keeps(exit.success())
         {
@@ -305,6 +313,7 @@ impl Shared {
     fn panicked(&self, read: impl FnOnce()) -> bool {
         let panicked = panic::catch_unwind(AssertUnwindSafe(read)).is_err();
         if panicked {
+            lock(&self.term).end_command(None);
             let _ = self.held.set(Ending::Panicked);
             self.ended.store(true, Ordering::Release);
         }
@@ -315,7 +324,11 @@ impl Shared {
         while self.frame_waiting.load(Ordering::Acquire) {
             thread::yield_now();
         }
-        report(&mut lock(&self.term), text);
+        {
+            let mut term = lock(&self.term);
+            term.end_command(None);
+            report(&mut term, text);
+        }
         self.finish(id, Some(FAILURE), proxy);
     }
 }
@@ -830,14 +843,14 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use dartel_pty::{Pty, Size};
+    use dartel_pty::{Exit, Pty, Size};
     use dartel_remote::client::{self, Choice};
     use dartel_remote::frame::{self, Entry, Frame};
     use dartel_remote::transport::ALIVE;
     use dartel_term::Term;
     use dartel_vt::Parser;
 
-    use super::{Ending, Handle, Out, Shared, lock, pressed, recover, report, wait};
+    use super::{Ending, Handle, Out, Shared, exit_code, lock, pressed, recover, report, wait};
 
     const SIZE: Size = Size {
         lines: 24,
@@ -1227,6 +1240,26 @@ mod tests {
         });
         report(&mut lock(&shared.term), "gone");
         assert_eq!(lock(&shared.term).cursor().column, 6);
+    }
+
+    #[test]
+    fn panic_of_the_reader_ends_the_running_command_without_an_exit_code() {
+        let shared = remote();
+        Parser::new().advance(&mut *lock(&shared.term), b"\x1b]133;C;cmdline_url=ls\x07");
+        shared.panicked(|| panic!("reader"));
+        let term = lock(&shared.term);
+        let command = term.commands().next().unwrap();
+        assert_eq!((command.running(), command.status()), (false, None));
+    }
+
+    #[test]
+    fn exit_code_of_a_process_that_exited_is_its_status() {
+        assert_eq!(exit_code(Exit::Code(3)), 3);
+    }
+
+    #[test]
+    fn exit_code_of_a_process_ended_by_a_signal_is_128_plus_the_signal() {
+        assert_eq!(exit_code(Exit::Signal(9)), 137);
     }
 
     #[test]

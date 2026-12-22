@@ -180,9 +180,12 @@ it, so open the one whose work matches the change.
   of `list`, the rows that a tab shows and their text, the text of a marked
   and of a kept selection, the lines that `read` prints without a count, the
   line of the position before the text of `read`, the message for an id that
-  names no open tab, the reason that `send` to an ended tab fails with, and the
-  joined bytes of the keys of `send`, `control/run.rs` the bytes that `run`
-  types, the commands and the tabs that it refuses, and the report it answers
+  names no open tab, the messages for a command whose output is gone and for
+  a number that no command has, the reason that `send` to an ended tab fails
+  with, and the joined bytes of the keys of `send`, `control/history.rs` the
+  time of a command in UTC and the line that `dartel history` prints for it,
+  `control/run.rs` the bytes that `run` types, the commands and the tabs that it
+  refuses, and the report it answers
   with, `control/wait.rs` the time that `--idle` has left and the reply to the
   end of a command with and without a condition, `app/calls.rs`
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
@@ -230,8 +233,9 @@ it, so open the one whose work matches the change.
   chooses a remote session, the `Alive` that `wait` writes when it is due
   into a `Vec<u8>` or a writer that fails, the marks that a `Handle` sets for
   input and for a tab that the control socket opened, the line that `report`
-  starts, the reset of `recover` after a write that panics, and the end of a
-  session whose reader panics. `hosting.rs` unit-tests the outcome that the start and the stop
+  starts, the reset of `recover` after a write that panics, the end of a
+  session whose reader panics together with that of its running command, and the
+  exit code of an exit status and of a signal. `hosting.rs` unit-tests the outcome that the start and the stop
   of the remote host read from a line, a starter, or `serve.sock` in a
   scratch directory, the thread that hands it over, and its notice in both
   languages.

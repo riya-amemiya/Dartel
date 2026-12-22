@@ -7,13 +7,21 @@
   Every method of `Row` that writes cells keeps both, because clearing a row,
   the check for a split wide character, and `Scene::compose_row` rely on
   them. `Scene::compose_row` reads no cell past `Row::used`.
-- `Row` is 40 bytes. Combining marks, image tiles, and the command line of an
-  output row live in `Extras` behind `Row::extras`, which is `None` unless
-  the row holds one of them. A method that can empty them calls
-  `Row::prune`, because `Row::release` takes the slow path for every row
-  whose `extras` is set. Do not add a field without measuring throughput.
-  The wrap flag is the bit `WRAPPED` of `Row::tags`, which `Row::tags()`
-  leaves out, because the epoch took the last free bytes of the 40.
+- `Row` is 40 bytes. Combining marks, image tiles, and the number and the
+  command line of the command whose output starts on the row live in
+  `Extras` behind `Row::extras`, which is `None` unless the row holds one of
+  them. A method that can empty them calls `Row::prune`, because
+  `Row::release` takes the slow path for every row whose `extras` is set. Do
+  not add a field without measuring throughput. The wrap flag is the bit
+  `WRAPPED` of `Row::tags`, which `Row::tags()` leaves out, because the
+  epoch took the last free bytes of the 40.
+- The number of a command never changes and is never given twice, because
+  `dartel read --command` finds the output by the number that
+  `dartel history` printed earlier. `Commands::start` alone gives new numbers,
+  `Term::reset` carries `Term::commands` over the new `Term` it builds, and
+  only a snapshot writes `OSC 133 ; H` and the `number` of `OSC 133 ; C`,
+  which bring the numbers of the host to an attached view. A `C` that a shell
+  prints tags its row with the number of the record it starts.
 - `Grid::row_mut` stores `Grid::epoch` in the row, which is how `Term::since`
   finds the rows written after a position, so an edit of the text of a row goes
   through it and never through `Grid::rows_mut`. A path that drops a row

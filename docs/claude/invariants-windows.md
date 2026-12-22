@@ -286,6 +286,11 @@
   `dartel-read` thread runs its loop inside `Shared::panicked`, which fills
   `held` with `Ending::Panicked` in the same order whatever `Shared::hold`
   says, because a tab that closed would never show where the report is.
+- Every path that ends a session calls `Term::end_command` before it sets
+  `ended`, so `dartel history` of a held tab shows no command as running.
+  `Shared::finish` passes the exit code of the shell, and
+  `Shared::panicked` and `Shared::fail` pass none. The first call ends the
+  command, and a later one changes nothing.
 - After a panic of the reader thread the `Term` may break the invariants its
   methods rely on, so `Session::report` writes to it through `recover`,
   which resets it and writes again when the first write panics. A panic there

@@ -110,6 +110,7 @@ impl Snapshot<'_> {
             self.tags(primary.0.row(line), line);
         }
         self.status(primary.0);
+        self.commands();
         self.screen(primary.0);
         self.saved(primary.0, primary.1);
         self.keyboard(primary.2);
@@ -366,12 +367,7 @@ impl Snapshot<'_> {
         }
         if row.is_output() {
             self.at(line, 0);
-            self.out.extend_from_slice(b"\x1b]133;C");
-            if let Some(command) = row.command() {
-                self.out.extend_from_slice(b";cmdline_url=");
-                self.out.extend_from_slice(&encoded(command));
-            }
-            self.out.extend_from_slice(b"\x1b\\");
+            self.command(row);
             self.shell = (true, None);
         }
         if row.is_input() {
@@ -380,11 +376,38 @@ impl Snapshot<'_> {
         }
     }
 
-    fn mark<'a>(&self, mark: &'a str) -> &'a str {
-        if mark == "A" {
-            self.term.click.prompt_mark()
+    fn command(&mut self, row: &Row) {
+        let _ = write!(
+            self.out,
+            "\x1b]133;C;number={}",
+            row.command_number().unwrap_or(0)
+        );
+        if let Some(line) = row.command() {
+            self.out.extend_from_slice(b";cmdline_url=");
+            self.out.extend_from_slice(&encoded(line));
+        }
+        self.out.extend_from_slice(b"\x1b\\");
+    }
+
+    fn commands(&mut self) {
+        for command in self.term.commands() {
+            let _ = write!(self.out, "\x1b]133;H;{};", command.fields());
+            self.out
+                .extend_from_slice(&encoded(command.line().unwrap_or_default()));
+            self.out.extend_from_slice(b"\x1b\\");
+        }
+    }
+
+    fn mark(&mut self, mark: &str, row: &Row) {
+        if mark == "C" {
+            self.command(row);
         } else {
-            mark
+            let mark = if mark == "A" {
+                self.term.click.prompt_mark()
+            } else {
+                mark
+            };
+            let _ = write!(self.out, "\x1b]133;{mark}\x1b\\");
         }
     }
 
@@ -403,8 +426,7 @@ impl Snapshot<'_> {
         if let Some(places) = places {
             for (mark, line) in marks.iter().zip(places) {
                 self.at(line, 0);
-                let mark = self.mark(mark);
-                let _ = write!(self.out, "\x1b]133;{mark}\x1b\\");
+                self.mark(mark, grid.row(line));
             }
             self.shell = wanted;
             return;
@@ -422,11 +444,10 @@ impl Snapshot<'_> {
         }
         self.at(line, 0);
         if wanted.1.is_some() {
-            let _ = write!(self.out, "\x1b]133;{}\x1b\\", self.mark("A"));
+            self.mark("A", grid.row(line));
         }
         for mark in marks {
-            let mark = self.mark(&mark);
-            let _ = write!(self.out, "\x1b]133;{mark}\x1b\\");
+            self.mark(&mark, grid.row(line));
         }
         self.sgr(Style::default());
         self.out.extend_from_slice(b"\x1b[M");

@@ -1,14 +1,16 @@
 use std::io::Write;
+use std::sync::Arc;
 
+use super::commands::parsed;
 use super::links::Kept;
-use super::row::{FAILED, INPUT, OUTPUT, PROMPT};
+use super::row::{FAILED, INPUT, OUTPUT, PROMPT, Started};
 use super::{
-    Click, ClipboardQuery, ClipboardReads, MAX_COMMAND_BYTES, MAX_LINK_BYTES, Modes, Progress,
-    ProgressState, Rgb, Term,
+    Click, ClipboardQuery, ClipboardReads, MAX_COMMAND_BYTES, MAX_LINK_BYTES, Modes, Point,
+    Progress, ProgressState, Rgb, Span, Term,
 };
 
 fn number(bytes: &[u8]) -> Option<u8> {
-    std::str::from_utf8(bytes).ok()?.parse().ok()
+    parsed(bytes)
 }
 
 fn color(bytes: &[u8]) -> Option<Rgb> {
@@ -39,9 +41,12 @@ fn location(uri: &[u8]) -> Option<(String, String)> {
     ))
 }
 
-fn command_line(rest: &[&[u8]]) -> Option<Box<str>> {
-    rest.iter()
-        .find_map(|param| param.strip_prefix(b"cmdline_url="))
+fn parameter<'a>(rest: &[&'a [u8]], name: &[u8]) -> Option<&'a [u8]> {
+    rest.iter().find_map(|param| param.strip_prefix(name))
+}
+
+fn command_line(encoded: &[u8]) -> Option<Arc<str>> {
+    Some(encoded)
         .filter(|encoded| encoded.len() <= MAX_COMMAND_BYTES * 3)
         .map(unescaped)
         .filter(|command| !command.is_empty() && command.len() <= MAX_COMMAND_BYTES)
@@ -169,6 +174,7 @@ impl Term {
         match kind.first() {
             Some(b'A') => {
                 self.running = false;
+                self.commands.end(None);
                 self.click = Click::from_params(rest);
                 if self.progress.take().is_some() {
                     self.outbox.progress_changed = true;
@@ -183,11 +189,20 @@ impl Term {
                 self.running = true;
                 self.click = Click::Off;
                 self.status = None;
+                let command = parameter(rest, b"cmdline_url=").and_then(command_line);
+                let number = parameter(rest, b"number=")
+                    .and_then(parsed)
+                    .filter(|_| !self.commands.running())
+                    .unwrap_or_else(|| {
+                        let typed = command.clone().or_else(|| self.typed());
+                        self.commands.start(typed)
+                    });
                 let row = self.grid.row_mut(line);
                 row.tag(OUTPUT);
-                if let Some(command) = command_line(rest) {
-                    row.set_command(command);
-                }
+                row.set_command(Started {
+                    number,
+                    line: command,
+                });
             }
             Some(b'D') => {
                 self.running = false;
@@ -197,15 +212,40 @@ impl Term {
                     .and_then(|code| std::str::from_utf8(code).ok())
                     .and_then(|code| code.parse::<i64>().ok());
                 self.status = code.and_then(|code| i32::try_from(code).ok());
+                self.commands.end(self.status);
                 if code.is_some_and(|code| code != 0) && self.grid.tag_prompt(line, FAILED) {
                     self.damage.full = true;
                 }
             }
+            Some(b'H') => self
+                .commands
+                .restore(rest, rest.get(5).copied().and_then(command_line)),
             _ => {}
         }
         if let Some(&mark) = kind.first() {
             self.trace_mark(mark);
         }
+    }
+
+    fn typed(&self) -> Option<Arc<str>> {
+        let command = self.grid.history() + self.cursor.line;
+        let input = (0..command)
+            .rev()
+            .find(|&index| self.grid.absolute(index).tags() != 0)
+            .filter(|&index| self.grid.absolute(index).is_input())?;
+        let text = self.text(Span {
+            start: Point {
+                line: input,
+                column: usize::from(self.input),
+            },
+            end: Point {
+                line: command - 1,
+                column: self.cols() - 1,
+            },
+        });
+        Some(text.trim())
+            .filter(|text| !text.is_empty() && text.len() <= MAX_COMMAND_BYTES)
+            .map(Arc::from)
     }
 
     fn progress_command(&mut self, rest: &[&[u8]]) {

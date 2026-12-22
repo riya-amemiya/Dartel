@@ -61,6 +61,10 @@ pub enum Request {
     Output {
         id: u64,
     },
+    Command {
+        id: u64,
+        number: u64,
+    },
     Screen {
         id: u64,
     },
@@ -77,6 +81,9 @@ pub enum Request {
     Since {
         id: u64,
         position: u32,
+    },
+    History {
+        id: u64,
     },
     Send {
         id: u64,
@@ -126,11 +133,13 @@ impl Request {
             Request::List | Request::Selection { id: None } => Reach::Tabs,
             Request::Read { id, .. }
             | Request::Output { id }
+            | Request::Command { id, .. }
             | Request::Screen { id }
             | Request::Visible { id }
             | Request::Selection { id: Some(id) }
             | Request::Position { id, .. }
             | Request::Since { id, .. }
+            | Request::History { id }
             | Request::Wait { id, .. } => Reach::Read(id),
             Request::Send { id, .. }
             | Request::Keys { id, .. }

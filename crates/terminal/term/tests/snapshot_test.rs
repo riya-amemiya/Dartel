@@ -1,3 +1,5 @@
+use std::time::{Duration, UNIX_EPOCH};
+
 use dartel_term::{
     CursorView, Modes, Point, Progress, ProgressState, PromptClick, Row, Style, Term,
 };
@@ -506,6 +508,90 @@ fn snapshot_reproduces_a_running_command() {
     let copy = copied(&source);
     assert_eq!((copy.running(), copy.last_status()), (true, None));
     assert_eq!(rows(&copy), rows(&source));
+}
+
+type CommandView = (u64, Option<String>, Option<i32>, u128, bool);
+
+fn commands(term: &Term) -> Vec<CommandView> {
+    term.commands()
+        .map(|command| {
+            (
+                command.number(),
+                command.line().map(str::to_owned),
+                command.status(),
+                command
+                    .started()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_millis(),
+                command.running(),
+            )
+        })
+        .collect()
+}
+
+const COMMANDS: &str = concat!(
+    "\x1b]133;A\x07$ false\r\n\x1b]133;C;cmdline_url=false%3B%20x\x07\x1b]133;D;1\x07",
+    "\x1b]133;A\x07$ ls\r\n\x1b]133;C\x07out\r\n\x1b]133;D;0\x07\x1b]133;A\x07$ y\r\n",
+);
+
+#[test]
+fn snapshot_reproduces_the_list_of_commands() {
+    let source = fed(9, 20, COMMANDS);
+    let copy = copied(&source);
+    assert_eq!(commands(&source).len(), 2);
+    assert_eq!(commands(&copy), commands(&source));
+}
+
+#[test]
+fn snapshot_keeps_the_duration_of_a_finished_command() {
+    let source = fed(2, 10, "\x1b]133;H;4;1000;61234;0;0;make\x07");
+    let copy = copied(&source);
+    assert_eq!(
+        copy.commands().next().unwrap().duration(),
+        Duration::from_millis(61_234)
+    );
+}
+
+#[test]
+fn snapshot_reproduces_a_running_command_in_the_list() {
+    let mut source = fed(9, 20, COMMANDS);
+    feed(&mut source, b"\x1b]133;C;cmdline_url=sleep\x07");
+    let mut copy = copied(&source);
+    assert_eq!(commands(&copy), commands(&source));
+    both(&mut source, &mut copy, "\x1b]133;D;7\x07");
+    assert_eq!(copy.commands().last().unwrap().status(), Some(7));
+}
+
+#[test]
+fn snapshot_of_a_running_command_keeps_the_time_that_passed() {
+    let source = fed(2, 10, "\x1b]133;H;1;1000;90000;;1;sleep\x07");
+    assert!(copied(&source).commands().next().unwrap().duration() >= Duration::from_secs(90));
+}
+
+#[test]
+fn snapshot_keeps_the_commands_whose_output_left_the_scrollback() {
+    let mut source = Term::new(2, 20, 0);
+    feed(&mut source, COMMANDS.as_bytes());
+    assert_eq!(commands(&copied(&source)), commands(&source));
+}
+
+#[test]
+fn snapshot_reproduces_the_output_of_each_command() {
+    let source = fed(9, 20, COMMANDS);
+    let copy = copied(&source);
+    assert_eq!(copy.command_output(2).unwrap().trim_end(), "out");
+    for number in 0..4 {
+        assert_eq!(copy.command_output(number), source.command_output(number));
+    }
+}
+
+#[test]
+fn snapshot_gives_the_next_command_the_next_number() {
+    let mut source = fed(9, 20, COMMANDS);
+    let mut copy = copied(&source);
+    both(&mut source, &mut copy, "\x1b]133;C\x07");
+    assert_eq!(copy.commands().last().unwrap().number(), 3);
 }
 
 #[test]
