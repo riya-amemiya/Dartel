@@ -215,7 +215,9 @@ fn reading(id: u64, options: &Options<'_>) -> Result<Request, String> {
 
 fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
     match name {
-        "list" | "history" | "focus" | "close" | "connect" => Ok((&["socket"], usize::MAX)),
+        "list" | "history" | "screenshot" | "focus" | "close" | "connect" => {
+            Ok((&["socket"], usize::MAX))
+        }
         "read" => Ok((
             &[
                 "socket",
@@ -276,6 +278,9 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
         ("history", [id]) => Request::History {
             id: identifier(id)?,
         },
+        ("screenshot", [id, _]) => Request::Screenshot {
+            id: identifier(id)?,
+        },
         ("send", _) => sent(&options)?,
         ("open", command) => Request::Open(Opening {
             directory: options.cwd.map(directory).transpose()?,
@@ -320,12 +325,20 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
         ("connect", _) => return Err("connect takes one host".to_owned()),
         ("list", _) => return Err("list takes no arguments".to_owned()),
         ("run", _) => return Err("run takes a tab id and the command to run".to_owned()),
+        ("screenshot", _) => {
+            return Err("screenshot takes a tab id and the file to write".to_owned());
+        }
         ("title", _) => return Err("title takes a tab id and the words of the title".to_owned()),
         _ => return Err(format!("{name} takes one tab id")),
     };
     Ok(Command {
         socket: options.socket.map(PathBuf::from),
         request,
+        file: options
+            .words
+            .get(1)
+            .filter(|_| name == "screenshot")
+            .map(PathBuf::from),
     })
 }
 
@@ -545,6 +558,51 @@ mod tests {
         assert_eq!(refusal(&["read", "--visible"]), "read takes one tab id");
         assert_eq!(refusal(&["read", "1", "2"]), "read takes one tab id");
         assert_eq!(refusal(&["read", "x"]), "`x` is not a tab id");
+    }
+
+    #[test]
+    fn screenshot_asks_for_the_tab_and_keeps_the_file() {
+        let command = parsed(&["screenshot", "3", "a b.png"]).unwrap();
+        assert_eq!(command.request, Request::Screenshot { id: 3 });
+        assert_eq!(command.file, Some(PathBuf::from("a b.png")));
+    }
+
+    #[test]
+    fn screenshot_keeps_a_file_name_that_is_not_utf8() {
+        let name = OsStr::from_bytes(b"\xFF.png");
+        let command = parse(&["screenshot".into(), "3".into(), name.into()], None).unwrap();
+        assert_eq!(command.file, Some(PathBuf::from(name)));
+    }
+
+    #[test]
+    fn screenshot_takes_a_file_that_starts_with_dashes_after_a_double_dash() {
+        assert_eq!(
+            parsed(&["screenshot", "3", "--", "--a.png"]).unwrap().file,
+            Some(PathBuf::from("--a.png"))
+        );
+    }
+
+    #[test]
+    fn screenshot_needs_one_id_and_one_file() {
+        for arguments in [
+            ["screenshot"].as_slice(),
+            &["screenshot", "1"],
+            &["screenshot", "1", "a.png", "b.png"],
+        ] {
+            assert_eq!(
+                refusal(arguments),
+                "screenshot takes a tab id and the file to write"
+            );
+        }
+        assert_eq!(
+            refusal(&["screenshot", "a.png", "1"]),
+            "`a.png` is not a tab id"
+        );
+    }
+
+    #[test]
+    fn command_that_saves_nothing_has_no_file() {
+        assert_eq!(parsed(&["title", "3", "a.png"]).unwrap().file, None);
     }
 
     #[test]
@@ -1226,6 +1284,7 @@ mod tests {
             ["list", "--socket", "/tmp/s.sock"].as_slice(),
             &["read", "1", "--socket", "/tmp/s.sock"],
             &["history", "1", "--socket", "/tmp/s.sock"],
+            &["screenshot", "1", "--socket", "/tmp/s.sock", "a.png"],
             &["send", "1", "--socket", "/tmp/s.sock", "x"],
             &["open", "--socket", "/tmp/s.sock"],
             &["run", "1", "--socket", "/tmp/s.sock", "x"],
@@ -1260,6 +1319,10 @@ mod tests {
             (
                 ["title", "1", "--lines"],
                 "`--lines` is not an option of title",
+            ),
+            (
+                ["screenshot", "1", "--json"],
+                "`--json` is not an option of screenshot",
             ),
             (
                 ["connect", "--background", "box"],
@@ -1329,6 +1392,7 @@ mod tests {
         for arguments in [
             ["read", "3", "--help"].as_slice(),
             &["read", "--lines", "4", "--help"],
+            &["screenshot", "3", "a.png", "--help"],
             &["send", "2", "--help"],
             &["run", "2", "--timeout", "4", "--help"],
             &["title", "2", "--help"],

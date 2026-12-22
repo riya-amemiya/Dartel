@@ -114,8 +114,8 @@ be checked this way.
 `control.scope` was checked in the same window by loading a file with each
 value and running every subcommand on tab 0, which the window opened itself,
 and on a tab of `dartel open`. With `"opened"`, `list` left out tab 0 and
-every command that names it failed, and with `"read"` only `list`, `read`, and
-`wait` worked. A tab that got text from `send` or `open` had a magenta line of
+every command that names it failed, and with `"read"` only `list`, `read`,
+`screenshot`, and `wait` worked. A tab that got text from `send` or `open` had a magenta line of
 2 pixels along its top edge, a tab typed into with `xdotool` had none, and
 with one tab the line ran along the top of the window with the progress line
 right below it:
@@ -128,6 +128,22 @@ printf '[control]\nenabled = true\nscope = "opened"\n' > opened.toml
 ./target/debug/dartel send 0 ls
 ./target/debug/dartel send 1 --enter "printf '\e]9;4;1;50\e\\\\'"
 import -window root shot.png
+```
+
+`dartel screenshot` was checked against `import` of the same window. A window
+with one tab, at the size that it opens with, has no tab bar and no leftover
+height, so the two pictures have the same size, and
+`compare` printed 0 for colored text, box drawing characters, wide characters,
+an emoji, a kitty image, a selection, and a tab scrolled back with its scroll
+thumb. With a second tab the picture starts below the tab bar, so the capture
+is cropped by its height first. A second `import` after `dartel screenshot` of
+a tab in the background, and one with the search prompt open, showed that the
+window did not change:
+
+```sh
+./target/debug/dartel screenshot 0 tab.png
+import -window "$(xdotool search --name Dartel | tail -1)" window.png
+compare -metric AE tab.png window.png null:
 ```
 
 The reload socket was checked with two Dartel processes on one display, the

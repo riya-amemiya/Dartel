@@ -3,9 +3,9 @@
 While `Config::control` is set, `App` holds a `Control`, which owns the
 socket file `control-PID.sock` in the directory of the state file and a
 `dartel-control` thread that accepts connections on it. Each connection gets
-a short-lived `dartel-request` thread. The `list`, `read`, `history`, `send`,
-`open`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of the
-same binary are the clients. `dartel-control`
+a short-lived `dartel-request` thread. The `list`, `read`, `history`,
+`screenshot`, `send`, `open`, `run`, `wait`, `focus`, `close`, `title`, and
+`connect` subcommands of the same binary are the clients. `dartel-control`
 holds `Request`, `Reply`, their wire format in `wire`, and the clients in
 `remote`, and the `dartel` crate holds the socket and its threads. The reload
 socket `reload-PID.sock` in the same directory is open whatever
@@ -24,8 +24,8 @@ sequenceDiagram
 
     CLI->>Request: NUL-separated fields, then shutdown of the write side
     Request->>Request: Gate::admit compares Request::reach with control.scope, and asks Call Tabs for the tab with "opened"
-    Request->>UI: Call Tabs, Open, Focus, Close, Title, or Connect on the channel, then Signal Control
-    UI-->>Request: one Entry per tab with a Handle, a new id, or the next id for a missing tab
+    Request->>UI: Call Tabs, Screenshot, Open, Focus, Close, Title, or Connect on the channel, then Signal Control
+    UI-->>Request: one Entry per tab with a Handle, a Snapshot, a new id, or the next id for a missing tab
     Request->>Term: lock, take the text, the title, the state, or the modes, unlock
     Request->>PTY: tcgetpgrp through Foreground for list and wait, while the Term is locked and Term::running is clear
     Request->>PTY: tcgetattr through Foreground for wait with --password, with the Term unlocked
@@ -53,9 +53,9 @@ sequenceDiagram
   `Call::Focus`, `Call::Close`, and `Call::Title` carry the session id and
   reply with `Ok(())`, or with `Err` holding the id the next session will
   take when no open tab has the id, and the request thread turns that into
-  the same message as `Call::Tabs`. The UI thread only clones handles and
-  opens, selects, closes, and renames tabs, so a slow or silent client never
-  holds it.
+  the same message as `Call::Tabs`. The UI thread only clones handles, draws
+  a tab for `screenshot`, and opens, selects, closes, and renames tabs, so a
+  slow or silent client never holds it.
 - `Config::control_scope` says what the socket allows, and `control/gate.rs`
   is the one place that checks it. `Control` and every `Link` share a `Gate`,
   an atomic byte with the `Scope`, and `App::steer` stores a new value in it
@@ -82,6 +82,18 @@ sequenceDiagram
   empty, once the session has not ended, and nothing clears it. The first such
   `send` of a tab also sends `Signal::Wake`, so the mark that
   [Tabs](tabs.md) describes shows without waiting for output of the tab.
+- `screenshot` sends `Call::Screenshot`, and `View::shoot` answers it on the UI
+  thread with a `Snapshot`. It locks the `Term` of the tab, composes it with
+  `Scene::portray`, unlocks, and starts the drawing with `Gpu::shoot`, which
+  [Rendering](rendering.md) describes, without a wait for the GPU. The
+  `Shot` in the reply holds the buffer that the GPU fills. The request thread
+  waits for it in `Shot::read`, writes the pixels as a PNG with
+  `dartel_png::encode`, and answers with the bytes of the PNG, which the
+  client saves to the file. While the program holds a synchronized update, the
+  reply is `Snapshot::Updating`, and the request thread asks again after 5 ms,
+  until `SYNC_TIMEOUT` has passed and the call says that it is late. The call
+  leaves `Damage`, `wake_pending`, and the bell of the `Term` to the next
+  frame of the window.
 - `focus` selects the tab through `View::select` and calls `focus_window` on
   its window. `close` sends its reply first and then closes the tab through
   `View::close` and `App::finish`, as the Close Tab action does once it
@@ -256,12 +268,12 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    cli["dartel list, read, history, send, open, run, wait, focus, close, title, or connect"] --> parse["Parse the arguments into a Request"]
+    cli["dartel list, read, history, screenshot, send, open, run, wait, focus, close, title, or connect"] --> parse["Parse the arguments into a Request"]
     parse --> find{"--socket, DARTEL_SOCKET, or one control-*.sock in the state directory"}
     find -- none or several --> fail["One line on standard error, exit 1, or 125 for run"]
     find -- found --> connect["Connect, write the Request, shut down the write side"]
     connect --> reply{"First line of the reply"}
-    reply -- ok --> out["Payload to standard output, exit 0"]
+    reply -- ok --> out["Payload to standard output, or to the file of screenshot, exit 0"]
     reply -- lost --> gone["Payload to standard output, a warning on standard error, exit 0"]
     reply -- timeout --> late["Payload to standard output, exit 2"]
     reply -- ended --> early["Payload to standard output, exit 3"]
