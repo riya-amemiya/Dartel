@@ -34,39 +34,39 @@ resolver = "3"
 
 [workspace.package]
 edition = "2024"
-version = "1.1.0"
+version = "1.2.0"
 repository = "https://github.com/riya-amemiya/Dartel"
 license = "MIT"
 
 [workspace.dependencies]
 dartel-clipboard = { path = "crates/tools/clipboard" }
-dartel-color = { path = "crates/terminal/color", version = "=1.1.0" }
+dartel-color = { path = "crates/terminal/color", version = "=1.2.0" }
 dartel-config = { path = "crates/app/config" }
 dartel-control = { path = "crates/app/control" }
 dartel-find = { path = "crates/tools/find" }
 dartel-font = { path = "crates/app/font" }
-dartel-gif = { path = "crates/image/codec/gif", version = "=1.1.0" }
+dartel-gif = { path = "crates/image/codec/gif", version = "=1.2.0" }
 dartel-grep = { path = "crates/tools/grep" }
 dartel-icat = { path = "crates/image/icat" }
-dartel-image = { path = "crates/image/core", version = "=1.1.0" }
-dartel-jpeg = { path = "crates/image/codec/jpeg", version = "=1.1.0" }
+dartel-image = { path = "crates/image/core", version = "=1.2.0" }
+dartel-jpeg = { path = "crates/image/codec/jpeg", version = "=1.2.0" }
 dartel-keys = { path = "crates/terminal/keys" }
 dartel-mux = { path = "crates/tools/mux" }
 dartel-palette = { path = "crates/app/palette" }
-dartel-png = { path = "crates/image/codec/png", version = "=1.1.0" }
-dartel-pty = { path = "crates/terminal/pty", version = "=1.1.0" }
+dartel-png = { path = "crates/image/codec/png", version = "=1.2.0" }
+dartel-pty = { path = "crates/terminal/pty", version = "=1.2.0" }
 dartel-record = { path = "crates/tools/record" }
 dartel-remote = { path = "crates/app/remote" }
 dartel-render = { path = "crates/app/render" }
-dartel-search = { path = "crates/terminal/search", version = "=1.1.0" }
+dartel-search = { path = "crates/terminal/search", version = "=1.2.0" }
 dartel-showkey = { path = "crates/tools/showkey" }
-dartel-sixel = { path = "crates/image/codec/sixel", version = "=1.1.0" }
-dartel-term = { path = "crates/terminal/term", version = "=1.1.0" }
+dartel-sixel = { path = "crates/image/codec/sixel", version = "=1.2.0" }
+dartel-term = { path = "crates/terminal/term", version = "=1.2.0" }
 dartel-toml = { path = "crates/app/toml" }
-dartel-tty = { path = "crates/tools/tty", version = "=1.1.0" }
-dartel-vt = { path = "crates/terminal/vt", version = "=1.1.0" }
-dartel-webp = { path = "crates/image/codec/webp", version = "=1.1.0" }
-dartel-width = { path = "crates/terminal/width", version = "=1.1.0" }
+dartel-tty = { path = "crates/tools/tty", version = "=1.2.0" }
+dartel-vt = { path = "crates/terminal/vt", version = "=1.2.0" }
+dartel-webp = { path = "crates/image/codec/webp", version = "=1.2.0" }
+dartel-width = { path = "crates/terminal/width", version = "=1.2.0" }
 hc-internal = "=2.2.0"
 memmap2 = "=0.9.12"
 muda = { version = "=0.22.2", default-features = false }
