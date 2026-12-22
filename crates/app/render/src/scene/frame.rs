@@ -221,8 +221,8 @@ impl Scene {
         }
         if self.bar {
             self.compose_tabs(term.palette(), overlay);
-        } else if let Some(Some(progress)) = overlay.progress.get(overlay.active) {
-            self.compose_progress(term.palette(), *progress, 0, 0, overlay.width as i32);
+        } else {
+            self.compose_lone_tab(term.palette(), overlay);
         }
         self.popup = None;
         if let Some(popup) = &overlay.popup {

@@ -296,6 +296,7 @@ impl View {
             .collect();
         self.states = self.tabs.iter().map(Tab::state).collect();
         self.progress = self.tabs.iter().map(Tab::shown).collect();
+        self.typed = self.tabs.iter().map(|tab| tab.session.typed()).collect();
         self.skim();
     }
 
@@ -336,9 +337,13 @@ impl View {
             term.take_bell()
         };
         tab.attention |= bell;
-        if self.states[index] != tab.state() || self.progress[index] != tab.shown() {
+        if self.states[index] != tab.state()
+            || self.progress[index] != tab.shown()
+            || self.typed[index] != tab.session.typed()
+        {
             self.states[index] = tab.state();
             self.progress[index] = tab.shown();
+            self.typed[index] = tab.session.typed();
             self.window.request_redraw();
         }
         self.deliver(bell);
@@ -372,6 +377,7 @@ impl View {
         carry(&mut self.tabs, from, to);
         carry(&mut self.states, from, to);
         carry(&mut self.progress, from, to);
+        carry(&mut self.typed, from, to);
         for index in from.min(to)..=from.max(to) {
             self.labels[index] = label(
                 index,

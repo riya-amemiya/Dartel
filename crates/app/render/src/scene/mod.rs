@@ -86,6 +86,7 @@ pub struct Overlay<'a> {
     pub tabs: &'a [String],
     pub states: &'a [TabState],
     pub progress: &'a [Option<Progress>],
+    pub typed: &'a [bool],
     pub active: usize,
     pub hover: Option<Part>,
     pub width: u32,
