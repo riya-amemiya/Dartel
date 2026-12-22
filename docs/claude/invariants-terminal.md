@@ -61,6 +61,20 @@
 - A new place that holds a `StyleId` in `Term` between two characters, as
   `Pen::id` and `Pen::blank` do, passes it through `Reclaim::keep` in
   `Term::compact_styles`.
+- `Style::link` is an id of `Links`, and `Term::release_links` gives the id of
+  a link that no cell shows to a new URI once all 65535 ids are taken. Nothing
+  outside `Term` keeps a link id between frames, and a new field of `Term`
+  that keeps a `Style` is passed to `Kept::keep` there, as `Pen::interned` and
+  both `Saved::pen` are. `Kept` stops at 49149 links, so every release frees
+  at least 16386 ids and the scan of the rows stays rare. When it stops, the
+  cells of older rows lose their link through `StyleTable::unlink`, which
+  clears the link of each such style and builds `slots` again before the id is
+  used for another URI. That leaves thousands of equal styles, so
+  `StyleTable::index` gives equal styles one slot.
+- `spread` multiplies the upper half of a style key first, because the link id
+  is in the top 16 bits of the key and a multiplication moves bits only
+  upward. With the upper half last, the low 16 bits of the hash were the same
+  for every link, and each new link searched through all earlier ones.
 - `Term::intern` reaches `StyleTable` at offset 0 of `Term`. A new field of
   `Term` that rustc places first costs an instruction per call there, so
   compare the instruction counts of the parser benchmark in callgrind after

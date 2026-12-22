@@ -6,6 +6,7 @@ classDiagram
         Grid grid
         Grid inactive
         StyleTable styles
+        Links links
         Pen pen
         Palette palette
         Modes modes
@@ -41,6 +42,11 @@ classDiagram
         Array recent
         usize limit
     }
+    class Links {
+        Vec uris
+        HashMap ids
+        Vec free
+    }
     class Damage {
         Vec~bool~ lines
         bool full
@@ -48,11 +54,13 @@ classDiagram
     }
     Term *-- Grid
     Term *-- StyleTable
+    Term *-- Links
     Term *-- Damage
     Grid *-- Row
     Row *-- Cell
     Row o-- Extras
     Cell ..> StyleTable : StyleId is an index
+    StyleTable ..> Links : a style holds a link id
 ```
 
 - `Cell` is one `u64`. The low 32 bits hold the code point, the next 3 are

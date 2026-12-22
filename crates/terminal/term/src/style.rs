@@ -1,6 +1,7 @@
 use dartel_color::Color;
 
 use super::cell::Cell;
+use super::links::Kept;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct StyleId(u32);
@@ -124,7 +125,7 @@ impl StyleTable {
         let mask = slots - 1;
         for (id, style) in self.styles.iter().enumerate().skip(1) {
             let mut slot = spread(style.key()) & mask;
-            while self.slots[slot] != EMPTY {
+            while self.slots[slot] != EMPTY && self.styles[self.slots[slot] as usize] != *style {
                 slot = (slot + 1) & mask;
             }
             self.slots[slot] = id as u32;
@@ -169,6 +170,16 @@ impl StyleTable {
             self.index(self.slots.len() * 2);
         }
         Some(StyleId(id))
+    }
+
+    pub(super) fn unlink(&mut self, kept: &Kept) {
+        for style in &mut self.styles {
+            if !kept.contains(style.link) {
+                style.link = 0;
+            }
+        }
+        self.index(self.slots.len());
+        self.recent = [(Style::default().key(), StyleId::DEFAULT); RECENT];
     }
 }
 
