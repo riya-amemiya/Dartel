@@ -4,6 +4,7 @@ mod find;
 mod graphics;
 mod grid;
 mod json;
+mod links;
 mod modes;
 mod osc;
 mod perform;
@@ -25,11 +26,9 @@ pub use placeholder::PLACEHOLDER;
 pub use row::Row;
 pub use style::{Attrs, Style, StyleId};
 
-use std::collections::HashMap;
-use std::sync::Arc;
-
 use charset::Charset;
 use graphics::Graphics;
+use links::Links;
 use request::Request;
 use style::StyleTable;
 
@@ -263,8 +262,7 @@ pub struct Term {
     progress: Option<Progress>,
     status: Option<i32>,
     finished: u32,
-    links: Vec<Arc<str>>,
-    link_ids: HashMap<Arc<str>, u16>,
+    links: Links,
     keyboard: Vec<u8>,
     inactive_keyboard: Vec<u8>,
     graphics: Graphics,
@@ -319,8 +317,7 @@ impl Term {
             progress: None,
             status: None,
             finished: 0,
-            links: Vec::new(),
-            link_ids: HashMap::new(),
+            links: Links::default(),
             keyboard: Vec::new(),
             inactive_keyboard: Vec::new(),
             graphics: Graphics::default(),
@@ -491,9 +488,7 @@ impl Term {
 
     #[must_use]
     pub fn link(&self, id: u16) -> Option<&str> {
-        id.checked_sub(1)
-            .and_then(|index| self.links.get(usize::from(index)))
-            .map(|link| &**link)
+        self.links.get(id)
     }
 
     #[inline]
