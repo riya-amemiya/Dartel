@@ -224,6 +224,7 @@ struct Tab {
     named: Option<String>,
     anchor: Option<(Point, bool)>,
     selection: Option<Selection>,
+    kept: Option<(Arc<str>, Instant)>,
     mode: Option<Mode>,
     held: Option<Instant>,
     mouse: bool,

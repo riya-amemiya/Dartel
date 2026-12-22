@@ -326,6 +326,7 @@ impl View {
             let anchor = self.tabs[self.active].anchor.take();
             #[cfg(not(target_os = "macos"))]
             self.offer();
+            self.keep();
             if let Some((point, _)) = anchor
                 && point == self.pointed()
                 && self.tabs[self.active].selection.is_none()

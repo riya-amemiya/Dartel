@@ -10,15 +10,18 @@ use hc_internal::args::{Reader, Token};
 use super::{Command, Options};
 use crate::{Connecting, Opening, Request};
 
-const FLAGS: [&str; 7] = [
+const FLAGS: [&str; 9] = [
     "enter",
     "keys",
     "paste",
     "output",
     "json",
+    "visible",
+    "selection",
     "background",
     "help",
 ];
+const PARTS: [&str; 4] = ["output", "json", "visible", "selection"];
 
 fn options<'a>(
     command: &str,
@@ -156,7 +159,10 @@ fn sent(options: &Options<'_>) -> Result<Request, String> {
 fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
     match name {
         "list" | "focus" | "close" | "connect" => Ok((&["socket"], usize::MAX)),
-        "read" => Ok((&["socket", "lines", "output", "json"], usize::MAX)),
+        "read" => Ok((
+            &["socket", "lines", "output", "json", "visible", "selection"],
+            usize::MAX,
+        )),
         "send" => Ok((&["socket", "enter", "keys", "paste"], 1)),
         "open" => Ok((&["socket", "cwd", "background"], 0)),
         "wait" => Ok((&["socket", "timeout"], usize::MAX)),
@@ -182,24 +188,34 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
     let options = options(name, rest, allowed, fixed)?;
     let request = match (name, options.words.as_slice()) {
         ("list", []) => Request::List,
-        ("read", [_])
-            if options.has("json") && (options.has("output") || options.lines.is_some()) =>
+        ("read", _)
+            if PARTS.iter().filter(|part| options.has(part)).count()
+                + usize::from(options.lines.is_some())
+                > 1 =>
         {
-            return Err("read --json takes neither --lines nor --output".to_owned());
+            return Err(
+                "read takes only one of --lines, --output, --json, --visible, and --selection"
+                    .to_owned(),
+            );
         }
-        ("read", [id]) if options.has("json") => Request::Screen {
-            id: identifier(id)?,
-        },
-        ("read", [id]) => match (options.has("output"), options.lines) {
-            (true, Some(_)) => return Err("read takes --lines or --output, not both".to_owned()),
-            (true, None) => Request::Output {
-                id: identifier(id)?,
-            },
-            (false, lines) => Request::Read {
-                id: identifier(id)?,
-                lines: lines.map(count).transpose()?,
-            },
-        },
+        ("read", []) if options.has("selection") => Request::Selection { id: None },
+        ("read", [id]) => {
+            let id = identifier(id)?;
+            if options.has("output") {
+                Request::Output { id }
+            } else if options.has("json") {
+                Request::Screen { id }
+            } else if options.has("visible") {
+                Request::Visible { id }
+            } else if options.has("selection") {
+                Request::Selection { id: Some(id) }
+            } else {
+                Request::Read {
+                    id,
+                    lines: options.lines.map(count).transpose()?,
+                }
+            }
+        }
         ("send", _) => sent(&options)?,
         ("open", command) => Request::Open(Opening {
             directory: options.cwd.map(directory).transpose()?,
@@ -304,10 +320,10 @@ mod tests {
     }
 
     #[test]
-    fn read_refuses_lines_and_output_together() {
+    fn read_with_visible_asks_for_the_rows_the_tab_shows() {
         assert_eq!(
-            refusal(&["read", "3", "--output", "--lines", "2"]),
-            "read takes --lines or --output, not both"
+            request(&["read", "3", "--visible"]),
+            Request::Visible { id: 3 }
         );
     }
 
@@ -317,14 +333,42 @@ mod tests {
     }
 
     #[test]
-    fn read_refuses_json_together_with_lines_or_output() {
+    fn read_with_selection_asks_for_the_selected_text_of_the_tab() {
+        assert_eq!(
+            request(&["read", "--selection", "3"]),
+            Request::Selection { id: Some(3) }
+        );
+    }
+
+    #[test]
+    fn read_with_selection_and_no_id_asks_for_the_last_selection_of_every_tab() {
+        assert_eq!(
+            request(&["read", "--selection"]),
+            Request::Selection { id: None }
+        );
+    }
+
+    #[test]
+    fn read_with_the_same_option_twice_asks_for_it_once() {
+        assert_eq!(
+            request(&["read", "3", "--output", "--output"]),
+            Request::Output { id: 3 }
+        );
+    }
+
+    #[test]
+    fn read_refuses_two_parts_of_a_tab_together() {
         for arguments in [
-            ["read", "3", "--json", "--lines", "2"].as_slice(),
+            ["read", "3", "--output", "--lines", "2"].as_slice(),
+            &["read", "3", "--json", "--lines", "2"],
             &["read", "3", "--json", "--output"],
+            &["read", "3", "--visible", "--lines", "2"],
+            &["read", "3", "--visible", "--output"],
+            &["read", "--selection", "--visible"],
         ] {
             assert_eq!(
                 refusal(arguments),
-                "read --json takes neither --lines nor --output"
+                "read takes only one of --lines, --output, --json, --visible, and --selection"
             );
         }
     }
@@ -340,6 +384,7 @@ mod tests {
     #[test]
     fn read_needs_one_id() {
         assert_eq!(refusal(&["read"]), "read takes one tab id");
+        assert_eq!(refusal(&["read", "--visible"]), "read takes one tab id");
         assert_eq!(refusal(&["read", "1", "2"]), "read takes one tab id");
         assert_eq!(refusal(&["read", "x"]), "`x` is not a tab id");
     }

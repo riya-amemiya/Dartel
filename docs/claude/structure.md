@@ -155,7 +155,7 @@ Dartel/
 │   │           │   ├── mouse.rs  # Pointer, its shape, and hiding it while typing, link hover, mouse reports, wheel, clicks on the tab bar, long press on a tab, middle click paste
 │   │           │   ├── prompt.rs # Prompts that save and load the settings with a notice for each error or warning of a load, ask before a load drops changes of the settings window, rename a tab, ask before closing, and paste after the question
 │   │           │   ├── search.rs # Search prompt and the place of a paste that is on its way
-│   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy, the primary selection on Linux
+│   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy, the primary selection on Linux, the text kept for dartel read --selection
 │   │           │   ├── shortcuts.rs # Match of a key event with the shortcut of an action
 │   │           │   ├── tabs.rs   # Tabs of a window, their order, labels, and states
 │   │           │   ├── view.rs   # Creation of a window, resize, zoom, focus
@@ -163,7 +163,7 @@ Dartel/
 │   │           ├── clipboard.rs  # Clipboard and the primary selection of Linux through the platform commands with their time limit, the thread that runs copies, pastes, and OSC 52 writes and queries in order
 │   │           ├── control/      # Control socket
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
-│   │           │   └── link.rs   # Listener and request threads, the lines of list, the keys and the paste of send
+│   │           │   └── link.rs   # Listener and request threads, the lines of list, the visible rows, the selected text, the keys and the paste of send
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log, the path of that file
 │   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, mux, key, and serve
 │           ├── hosting.rs    # Start and stop of the remote host from the window on the dartel-host thread, the outcome and its notice

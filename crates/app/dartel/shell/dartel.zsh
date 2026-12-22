@@ -31,13 +31,12 @@ add-zsh-hook precmd __dartel_precmd
 add-zsh-hook preexec __dartel_preexec
 
 __dartel_tabs() {
-  local line rest title
-  local -a tabs
+  local line title
+  local -a fields tabs
   for line in ${(f)"$("$DARTEL_BIN" list 2>/dev/null)"}; do
-    title=${line##*$'\t'}
-    rest=${line%$'\t'*}
-    [[ -n $title ]] || title=${rest##*$'\t'}
-    tabs+=("${line%%$'\t'*}:${title//:/\\:}")
+    fields=("${(@ps:\t:)line}")
+    title=${fields[7]:-$fields[6]}
+    tabs+=("$fields[1]:${title//:/\\:}")
   done
   _describe -t tabs tab tabs
 }
@@ -117,9 +116,13 @@ __dartel_complete() {
         find) _arguments $help '1:pattern: ' '*:path:_files' ;;
         list) _arguments $socket ;;
         read)
-          _arguments $socket '(--output --json)--lines[Print the last N rows]:N: ' \
-            '(--lines --json)--output[Print the output of the last command]' \
-            '(--lines --output)--json[Print the screen as JSON]' '1:tab:__dartel_tabs'
+          _arguments $socket \
+            '(--output --json --visible --selection)--lines[Print the last N rows]:N: ' \
+            '(--lines --json --visible --selection)--output[Print the output of the last command]' \
+            '(--lines --output --visible --selection)--json[Print the screen as JSON]' \
+            '(--lines --output --json --selection)--visible[Print the rows that the tab shows]' \
+            '(--lines --output --json --visible)--selection[Print the selected text]' \
+            '1:tab:__dartel_tabs'
           ;;
         send)
           _arguments -S $socket '--enter[Press Enter after the text]' \

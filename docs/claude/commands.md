@@ -206,7 +206,8 @@ only while `control.enabled` is on. A shell that Dartel starts has
 
 ```sh
 cargo run -p dartel -- list
-cargo run -p dartel -- read ID [--lines N | --output | --json]
+cargo run -p dartel -- read ID [--lines N | --output | --json | --visible]
+cargo run -p dartel -- read [ID] --selection
 cargo run -p dartel -- send ID [--keys | --paste] [--enter] TEXT...
 cargo run -p dartel -- open [--background] [--cwd DIR] [COMMAND...]
 cargo run -p dartel -- wait ID [--timeout SECONDS]
