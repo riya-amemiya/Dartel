@@ -1,6 +1,6 @@
 ---
 name: dartel
-description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, type into them, press keys in them, open new tabs, wait for their commands, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
+description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, read the text the user selected or the rows the user is looking at, type into them, press keys in them, open new tabs, wait for their commands, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Use it also when the user points at something in the terminal without quoting it, such as "fix this" or "what does this error mean" after selecting text there. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
 ---
 
 # Dartel
@@ -23,7 +23,8 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 
 ```sh
 "$DARTEL_BIN" list [--socket PATH]
-"$DARTEL_BIN" read ID [--lines N | --output | --json] [--socket PATH]
+"$DARTEL_BIN" read ID [--lines N | --output | --json | --visible] [--socket PATH]
+"$DARTEL_BIN" read [ID] --selection [--socket PATH]
 "$DARTEL_BIN" send ID [--keys | --paste] [--enter] [--socket PATH] TEXT...
 "$DARTEL_BIN" open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
 "$DARTEL_BIN" wait ID [--timeout SECONDS] [--socket PATH]
@@ -39,9 +40,13 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 - An unknown id, a closed tab, a closed socket, and a malformed request print one line on standard error and exit with status 1.
 - Options of `send`, `open`, and `title` come before the text and the command, and `--` ends the options.
 
-`list` prints one line per tab of every window, with fields separated by tabs: the tab id, the window number counted from 1, the tab number in its window counted from 1, `1` for the active tab of its window or `0`, `1` while a command runs in the tab or `0`, the working directory the shell reported with OSC 7 or nothing, and the title. A command runs while the foreground process group of the terminal is not the shell, so a program such as `vim` counts without shell integration, and with shell integration also from `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`. A tab whose shell has exited and that stays open shows `0` there.
+`list` prints one line per tab of every window, with fields separated by tabs: the tab id, the window number counted from 1, the tab number in its window counted from 1, `1` for the active tab of its window or `0`, `1` while a command runs in the tab or `0`, the working directory the shell reported with OSC 7 or nothing, the title, `1` for every tab of the window that has the focus or had it last or `0`, the rows the tab shows as `FIRST-LAST/TOTAL` counted from 1 at the oldest row of the scrollback, and the whole seconds since the user selected text in the tab or nothing. The tab with `1` in both the fourth and the eighth field is the one the user looks at, and `LAST` is less than `TOTAL` while the user has scrolled back. A command runs while the foreground process group of the terminal is not the shell, so a program such as `vim` counts without shell integration, and with shell integration also from `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`. A tab whose shell has exited and that stays open shows `0` there.
 
 `read ID` prints the last lines of the tab, as many as the screen has, without blank lines at the bottom. `--lines N` prints the last `N` rows, reaching into the scrollback, and a wrapped line is printed without a break. `--output` prints the output of the last command instead and fails when the tab has none. It needs shell integration.
+
+`read ID --visible` prints the rows the tab shows at its scroll position, without blank rows at the bottom, so it prints what the user sees also while the user has scrolled back.
+
+`read --selection` prints only the text the user selected last in any tab, and `read ID --selection` the text selected in that tab. Run it first when the user refers to something in the terminal without quoting it, such as "fix this". The text is copied when the selection ends, so later output and typing do not change it, and it stays until the user selects other text in that tab or clicks in its text without selecting any. The last field of `list` tells how old it is, so check it when the text does not fit the request. The command fails with status 1 when no text is selected, and then `read ID --visible` of the tab the user looks at is the next place to look. When you run inside Dartel yourself, that tab can be your own, `DARTEL_SESSION`.
 
 `read ID --json` prints the screen as one line of JSON. Use it when the plain text does not show what matters, such as the selected item of a menu, the position of the cursor, or whether a full-screen program runs. Lines and columns are counted from 1, and a wide character takes two columns.
 
@@ -198,6 +203,20 @@ Read what a tab shows:
 ```sh
 "$DARTEL_BIN" list
 "$DARTEL_BIN" read 3 --lines 50
+```
+
+Read what the user means by "this": the selected text, then the tab it is in and the rows that tab shows. The `awk` line prints the id of the tab whose text was selected last:
+
+```sh
+"$DARTEL_BIN" read --selection
+"$DARTEL_BIN" list | awk -F '\t' '$10 != "" { print $10 "\t" $1 }' | sort -n | head -n 1 | cut -f 2
+"$DARTEL_BIN" read 3 --visible
+```
+
+Read the tab the user looks at when no text is selected:
+
+```sh
+"$DARTEL_BIN" read "$("$DARTEL_BIN" list | awk -F '\t' '$4 == 1 && $8 == 1 { print $1 }')" --visible
 ```
 
 Find the selected item of a menu that marks it with reverse video. When nothing is printed, compare the `foreground` and `background` of the runs instead:

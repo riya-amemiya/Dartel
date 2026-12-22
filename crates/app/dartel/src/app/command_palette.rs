@@ -83,6 +83,7 @@ impl View {
                 column: cols - 1,
             },
         }));
+        self.keep();
         self.window.request_redraw();
     }
 

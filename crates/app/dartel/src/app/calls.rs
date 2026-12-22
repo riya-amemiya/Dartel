@@ -123,22 +123,26 @@ impl App {
         }
     }
 
-    fn tabs(&self) -> Tabs {
+    fn tabs(&mut self) -> Tabs {
+        let used = self.near(None).ok();
+        let mut entries = Vec::new();
+        for (window, view) in self.views.iter_mut().enumerate() {
+            for index in 0..view.tabs.len() {
+                let picked = view.picked(index);
+                let tab = &view.tabs[index];
+                entries.push(Entry {
+                    window: window + 1,
+                    tab: index + 1,
+                    active: index == view.active,
+                    used: used == Some(window),
+                    title: tab.named.clone(),
+                    picked,
+                    handle: tab.session.handle(),
+                });
+            }
+        }
         Tabs {
-            entries: self
-                .views
-                .iter()
-                .enumerate()
-                .flat_map(|(window, view)| {
-                    view.tabs.iter().enumerate().map(move |(index, tab)| Entry {
-                        window: window + 1,
-                        tab: index + 1,
-                        active: index == view.active,
-                        title: tab.named.clone(),
-                        handle: tab.session.handle(),
-                    })
-                })
-                .collect(),
+            entries,
             next: self.common.spawned.get(),
         }
     }
