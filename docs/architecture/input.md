@@ -63,14 +63,17 @@
   y and Enter in copy mode after Copy. A release without a selection leaves
   the primary selection as it was. `View::copy` and `View::offer` take the
   text from `View::selected`, so both hold the same characters.
+- On both systems, the same left release and y and Enter in copy mode call
+  `View::keep`, which keeps the text for `dartel read --selection` while the
+  control socket is open, as [Control socket](control-socket.md) describes.
 - On Linux, a middle press that `View::press` does not report calls
   `View::paste_primary`, which hands `Job::ReadPrimary` to `View::fetch`, as
   `View::paste` hands `Job::Read` to it, so the search prompt and bracketed
   paste treat it as the Paste shortcut does. The press marks its button in
   `View::swallowed`, so the release is not reported when Shift goes up before
   the button. `View::offer`, `View::paste_primary`, `Job::Select`, and
-  `Job::ReadPrimary` exist only on Linux, so the left release and the middle
-  press do on macOS what they did before.
+  `Job::ReadPrimary` exist only on Linux, so on macOS the left release writes
+  no clipboard and the middle press pastes nothing.
 - A settings prompt, the prompt with the title of a tab, and the questions
   before closing a busy tab or window, before quitting, and before an unsafe
   paste, which share `View::ask`, take keys before the search prompt, and the search prompt takes them before the shell. A question takes
