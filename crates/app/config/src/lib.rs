@@ -50,6 +50,7 @@ const LANGUAGE_LOCALES: [Option<&str>; 2] = [None, Some("ja_JP.UTF-8")];
 const META_CODES: [&str; 4] = ["left", "right", "both", "none"];
 const SHAPE_NAMES: [&str; 3] = ["block", "bar", "underline"];
 const HOLD_NAMES: [&str; 3] = ["never", "non-zero", "always"];
+const SCOPE_NAMES: [&str; 3] = ["read", "opened", "all"];
 const ACTIONS: usize = 37;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -155,6 +156,22 @@ impl Hold {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Scope {
+    Read,
+    Opened,
+    Every,
+}
+
+impl Scope {
+    pub const ALL: [Scope; 3] = [Scope::Read, Scope::Opened, Scope::Every];
+
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        SCOPE_NAMES[self as usize]
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Mouse {
     pub hide_while_typing: bool,
 }
@@ -175,6 +192,7 @@ pub struct Remote {
 pub struct Config {
     pub language: Language,
     pub control: bool,
+    pub control_scope: Scope,
     pub clipboard_read: bool,
     pub paste: Paste,
     pub option_as_meta: Meta,
@@ -214,6 +232,7 @@ impl Default for Config {
         Config {
             language: Language::English,
             control: false,
+            control_scope: Scope::Every,
             clipboard_read: false,
             paste: Paste { confirm: true },
             option_as_meta: Meta::Left,

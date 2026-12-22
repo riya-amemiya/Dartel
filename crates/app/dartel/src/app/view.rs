@@ -121,6 +121,7 @@ impl View {
             labels: Vec::new(),
             states: Vec::new(),
             progress: Vec::new(),
+            typed: Vec::new(),
             active: 0,
             common,
             request: None,

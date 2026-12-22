@@ -40,6 +40,12 @@ flowchart LR
 - `Config::control` is `[control] enabled`, a boolean, and a record of one
   byte in the state file, `0` or `1`. `Config::settings` shows it as
   `true` or `false`, and `Config::with` accepts only those two words for it.
+- `Config::control_scope` is `[control] scope`, one of `"read"`, `"opened"`,
+  and `"all"`, which are `Scope::Read`, `Scope::Opened`, and `Scope::Every`,
+  and a record of one byte in the state file with id 35, the index of the
+  value in `Scope::ALL`. Its default and its upgrade value are both
+  `Scope::Every`, which allows what earlier versions allowed.
+  [Control socket](control-socket.md) describes the check.
 - `Config::clipboard_read` is `[clipboard] read`, a boolean, and a record of
   one byte in the state file, `0` or `1`. `Session::spawn` and
   `View::apply` pass it to `Term::set_clipboard_read`, so an OSC 52 query is
@@ -344,9 +350,10 @@ flowchart LR
   16 to 19 of the shell settings, the records 25 to 27 of the cell and the
   ligatures, the record 20 of the paste confirmation, the record 28 of the
   width of ambiguous characters, the records 31 to 33 of the remote port,
-  address, and hosts, the record 34 of the font features, and then a record
-  64 for each change of the settings window. A record is a `u16` id and a
-  `u32` length, both little-endian, and the value. Numbers
+  address, and hosts, the record 34 of the font features, the record 35 of
+  the scope of the control socket, and then a record 64 for each change of the
+  settings window. A record is a `u16` id and a `u32` length, both
+  little-endian, and the value. Numbers
   are little-endian, a color is three bytes, the fallback fonts are one byte
   for the count and then a length byte and the UTF-8 bytes of each name, and
   the font family is its UTF-8 bytes. The record of an action holds the
@@ -369,7 +376,8 @@ flowchart LR
     port --> bind["id 32, length 4 or 16, remote address"]
     bind --> hosts["id 33, the saved remote hosts"]
     hosts --> features["id 34, the font features"]
-    features --> change["id 64 for each change of the settings window"]
+    features --> scope["id 35, length 1, scope of the control socket"]
+    scope --> change["id 64 for each change of the settings window"]
 ```
 
 - `Config::decode` starts from `Config::upgraded`, the values that a kept

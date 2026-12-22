@@ -12,6 +12,7 @@ use dartel_control::wire::field;
 use dartel_pty::Exit;
 use dartel_term::{Modes, Point, Span, Term};
 
+use super::gate::Admitted;
 use super::{Call, Entry, Link, Picked, Reply, Request};
 use crate::input;
 use crate::session::{Ending, Handle, Signal};
@@ -154,14 +155,6 @@ fn state(handle: &Handle) -> (Modes, u8) {
     (term.modes(), term.keyboard())
 }
 
-fn deliver(handle: &Handle, bytes: Vec<u8>) -> Result<Reply, String> {
-    if handle.send(bytes) {
-        Ok(Reply::Success(Vec::new()))
-    } else {
-        Err(refusal(handle.id(), handle.held()))
-    }
-}
-
 impl Link {
     fn ask<T>(&self, call: impl FnOnce(Sender<T>) -> Call) -> Result<T, String> {
         let (reply, answer) = mpsc::channel();
@@ -175,11 +168,21 @@ impl Link {
     }
 
     fn entry(&self, id: u64) -> Result<Entry, String> {
-        let tabs = self.ask(Call::Tabs)?;
-        tabs.entries
-            .into_iter()
-            .find(|entry| entry.handle.id() == id && !entry.handle.closing())
-            .ok_or_else(|| absent(id, tabs.next))
+        self.ask(Call::Tabs)?
+            .entry(id)
+            .map_err(|next| absent(id, next))
+    }
+
+    fn deliver(&self, handle: &Handle, bytes: Vec<u8>) -> Result<Reply, String> {
+        let marked = handle.typed();
+        if handle.send(bytes) {
+            if !marked {
+                let _ = self.proxy.send_event(Signal::Wake(handle.id()));
+            }
+            Ok(Reply::Success(Vec::new()))
+        } else {
+            Err(refusal(handle.id(), handle.held()))
+        }
     }
 
     fn tab(&self, id: u64) -> Result<Handle, String> {
@@ -194,8 +197,8 @@ impl Link {
                 .map(|picked| (entry.handle, picked))
                 .ok_or_else(|| format!("tab {id} has no selected text"))?
         } else {
-            self.ask(Call::Tabs)?
-                .entries
+            self.gate
+                .entries(self.ask(Call::Tabs)?)
                 .into_iter()
                 .filter(|entry| !entry.handle.closing())
                 .filter_map(|entry| Some((entry.handle, entry.picked?)))
@@ -217,8 +220,8 @@ impl Link {
 
     fn list(&self) -> Result<Reply, String> {
         let listing: String = self
-            .ask(Call::Tabs)?
-            .entries
+            .gate
+            .entries(self.ask(Call::Tabs)?)
             .iter()
             .map(|entry| {
                 let term = entry.handle.term();
@@ -241,8 +244,8 @@ impl Link {
         Ok(Reply::Success(listing.into_bytes()))
     }
 
-    fn serve(&self, request: Request) -> Result<Reply, String> {
-        match request {
+    fn serve(&self, admitted: Admitted) -> Result<Reply, String> {
+        match admitted.request() {
             Request::List => self.list(),
             Request::Read { id, lines } => {
                 let handle = self.tab(id)?;
@@ -292,11 +295,11 @@ impl Link {
                 Ok(Reply::Success(lined(&text)))
             }
             Request::Selection { id } => self.selection(id),
-            Request::Send { id, text } => deliver(&self.tab(id)?, text),
+            Request::Send { id, text } => self.deliver(&self.tab(id)?, text),
             Request::Keys { id, keys } => {
                 let handle = self.tab(id)?;
                 let (modes, keyboard) = state(&handle);
-                deliver(&handle, pressed(id, &keys, modes, keyboard)?)
+                self.deliver(&handle, pressed(id, &keys, modes, keyboard)?)
             }
             Request::Paste { id, text, enter } => {
                 let handle = self.tab(id)?;
@@ -305,7 +308,7 @@ impl Link {
                     .then(|| input::press(Named::Enter.into(), modes, keyboard))
                     .flatten()
                     .unwrap_or_default();
-                deliver(&handle, [input::pasted(&text, modes), end].concat())
+                self.deliver(&handle, [input::pasted(&text, modes), end].concat())
             }
             Request::Open(opening) => {
                 let id = self.ask(|reply| Call::Open(opening, reply))??;
@@ -334,7 +337,12 @@ impl Link {
         } else {
             Request::decode(&bytes).map_or_else(
                 || Reply::Failure("malformed request".to_owned()),
-                |request| self.serve(request).unwrap_or_else(Reply::Failure),
+                |request| {
+                    self.gate
+                        .admit(request, |id| Ok(self.tab(id)?.opened()))
+                        .and_then(|admitted| self.serve(admitted))
+                        .unwrap_or_else(Reply::Failure)
+                },
             )
         };
         stream.write_all(&reply.encode())?;

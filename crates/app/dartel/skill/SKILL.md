@@ -36,10 +36,18 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 "$DARTEL_BIN" connect [--socket PATH] HOST[:PORT]
 ```
 
-These talk to the running Dartel through a Unix domain socket, which is closed by default. The user opens it with Control socket under General in the settings window, or with `enabled = true` under `[control]` in a settings file loaded with `config load`. While it is open, any program of the user can read every tab and type into it, so ask the user before turning it on.
+These talk to the running Dartel through a Unix domain socket, which is closed by default. The user opens it with Control socket under General in the settings window, or with `enabled = true` under `[control]` in a settings file loaded with `config load`. While it is open, any program of the user can use it as far as the setting `control.scope` allows, by default to read every tab and type into it, so ask the user before turning it on.
+
+The user chooses in `control.scope`, Socket access in the settings window, what these commands can do:
+
+- `"all"`, the default, allows every command on every tab.
+- `"read"` allows `list`, `read`, and `wait` on every tab. `send`, `open`, `connect`, `focus`, `close`, and `title` fail with `the setting control.scope is "read", which refuses commands that open or change a tab`.
+- `"opened"` allows every command, but only on the tabs that `open` and `connect` opened. `list` prints only those tabs, and `read --selection` without an id finds text selected in those tabs alone. For another tab, a command fails with `the setting control.scope is "opened", and tab 3 was not opened through the control socket`. Open a tab with `open --background` and work in that one.
+
+The setting is the limit that the user has set for you. When it refuses a command, do the work within it or tell the user what you need, and never change it with `config set`, `config load`, or an edit of the settings file unless the user asks for that change.
 
 - The socket is found through `--socket PATH`, then `DARTEL_SOCKET`, and otherwise as the only `control-*.sock` in `$XDG_STATE_HOME/dartel` or `~/.local/state/dartel`. With none or several there, the command stops and asks for `DARTEL_SOCKET`.
-- An unknown id, a closed tab, a closed socket, and a malformed request print one line on standard error and exit with status 1.
+- An unknown id, a closed tab, a command that `control.scope` refuses, a closed socket, and a malformed request print one line on standard error and exit with status 1.
 - Options of `send`, `open`, and `title` come before the text and the command, and `--` ends the options.
 
 `list` prints one line per tab of every window, with fields separated by tabs: the tab id, the window number counted from 1, the tab number in its window counted from 1, `1` for the active tab of its window or `0`, `1` while a command runs in the tab or `0`, the working directory the shell reported with OSC 7 or nothing, the title, `1` for every tab of the window that has the focus or had it last or `0`, the rows the tab shows as `FIRST-LAST/TOTAL` counted from 1 at the oldest row of the scrollback, and the whole seconds since the user selected text in the tab or nothing. The tab with `1` in both the fourth and the eighth field is the one the user looks at, and `LAST` is less than `TOTAL` while the user has scrolled back. A command runs while the foreground process group of the terminal is not the shell, so a program such as `vim` counts without shell integration, and with shell integration also from `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`. A tab whose shell has exited and that stays open shows `0` there.
@@ -65,7 +73,7 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 - `rows` lists the rows that hold text, each with `line`, `text`, and `runs`.
 - `runs` lists the parts of the row that have a color or an attribute, each with the `column` where it starts and its `text`. `foreground` and `background` are there when they are not the default color, as the number of a palette color from 0 to 255 or as a string such as `"#ff8700"`. `bold`, `dim`, `italic`, `underline`, `blink`, `reverse`, `hidden`, and `strikethrough` are `true` when they are on and left out otherwise.
 
-`send ID TEXT...` types the words, joined by single spaces, into the tab byte for byte, as if typed on the keyboard. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are. It fails for a tab whose shell has exited.
+`send ID TEXT...` types the words, joined by single spaces, into the tab byte for byte, as if typed on the keyboard. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are. It fails for a tab whose shell has exited. From the first `send` on, and after `open` with a `COMMAND`, a magenta line along the top of the tab shows the user that the tab was typed into through the socket.
 
 `send ID --keys KEY...` presses keys instead, one per word, such as `ctrl+c`, `up`, `shift+tab`, or `f5`. Use it for every key that is not text, because the bytes of a key depend on the mode of the program in the tab, and Dartel picks them for that mode. A name is one character of a US keyboard, or `up`, `down`, `left`, `right`, `pageup`, `pagedown`, `home`, `end`, `enter`, `tab`, `escape`, `space`, `backspace`, `delete`, `insert`, or `f1` to `f12`, after any of `cmd+`, `ctrl+`, `shift+`, and `alt+`. Case makes no difference, except that a capital letter alone, such as `G`, is `shift+g`. An unknown name fails, and so does a key such as `cmd+k` or `ctrl+1` while the program has not turned on the kitty keyboard protocol, and then no key is pressed at all. Send `escape` in a call of its own, because many programs read an escape right before another key as that key with Alt. `--enter` presses Enter after the keys.
 
