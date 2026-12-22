@@ -160,8 +160,9 @@ it, so open the one whose work matches the change.
   unit-tests the lines that `wrap` breaks the messages of the settings window
   into. `fixed.rs` of `dartel-font`
   unit-tests the rounding of its 16.16 multiplication and division and the
-  scale of a size, `fallback.rs` the check that picks the text form of a
-  character, `database.rs` the choice
+  scale of a size, `coverage.rs` the faces that its table lists for the
+  characters of small fonts that the tests build, `fallback.rs` the check that
+  picks the text form of a character, `database.rs` the choice
   of a face by width, style, and weight, `sfnt.rs` the families, weight,
   width, style, and pitch that it reads from font files that the tests
   write under the temporary directory, `fontconfig.rs` the directories and

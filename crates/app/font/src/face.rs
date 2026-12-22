@@ -211,6 +211,32 @@ fn group(data: &[u8], offset: usize, c: u32) -> Option<u16> {
     None
 }
 
+fn segments(data: &[u8], offset: usize) -> Option<Vec<(u32, u32)>> {
+    let doubled = usize::from(be::u16(data, offset + 6)?);
+    data.get(offset..offset + 16 + doubled * 4)?;
+    let ends = offset + 14;
+    let starts = ends + doubled + 2;
+    (0..doubled / 2)
+        .map(|segment| {
+            Some((
+                u32::from(be::u16(data, starts + segment * 2)?),
+                u32::from(be::u16(data, ends + segment * 2)?),
+            ))
+        })
+        .collect()
+}
+
+fn groups(data: &[u8], offset: usize) -> Option<Vec<(u32, u32)>> {
+    let count = be::u32(data, offset + 12)? as usize;
+    let records = data.get(offset + 16..offset + 16 + count.checked_mul(12)?)?;
+    records
+        .as_chunks::<12>()
+        .0
+        .iter()
+        .map(|record| Some((be::u32(record, 0)?, be::u32(record, 4)?)))
+        .collect()
+}
+
 impl Tables {
     pub(crate) fn read(data: &[u8], index: u32) -> Option<Tables> {
         let base = start(data, index)?;
@@ -268,6 +294,37 @@ impl Tables {
             return find(u32::from(c) + 0xF000);
         }
         glyph
+    }
+
+    pub(crate) fn chars(&self, data: &[u8]) -> impl Iterator<Item = char> + use<> {
+        let symbols = self
+            .charmap
+            .filter(|charmap| charmap.symbol)
+            .map(|_| (0, 0xFF));
+        let ranges = self
+            .charmap
+            .and_then(|charmap| match charmap.format {
+                4 => segments(data, charmap.offset),
+                _ => groups(data, charmap.offset),
+            })
+            .unwrap_or_default();
+        let mut next = 0;
+        symbols
+            .into_iter()
+            .chain(ranges)
+            .flat_map(move |(start, end)| {
+                let start = start.max(next);
+                let end = end.min(u32::from(char::MAX));
+                next = next.max(end + 1);
+                start..=end
+            })
+            .filter_map(char::from_u32)
+    }
+
+    pub(crate) fn colored(&self, data: &[u8]) -> bool {
+        [Tag::Colr, Tag::Sbix, Tag::Cbdt]
+            .into_iter()
+            .any(|tag| self.table(data, tag).is_some())
     }
 
     pub(crate) fn advance(&self, data: &[u8], glyph: u16) -> u16 {
