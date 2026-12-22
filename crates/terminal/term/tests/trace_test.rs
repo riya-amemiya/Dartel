@@ -350,6 +350,31 @@ fn capture_after_a_resize_starts_at_the_start_of_the_output() {
     assert_eq!(output(&mut term), "one two three\nfour\n");
 }
 
+fn narrowed() -> Term {
+    let mut term = Term::new(2, 8, 3);
+    feed(&mut term, PROMPT);
+    term.trace();
+    feed(&mut term, &format!("x{START}abcdefgh\r\nijklmnop\r\nq\r\n"));
+    term.resize_view(2, 4);
+    term
+}
+
+#[test]
+fn capture_right_after_resize_view_is_cut_to_the_rewrapped_scrollback() {
+    let mut term = narrowed();
+    feed(&mut term, &format!("{END}{PROMPT}"));
+    let captured = captured(&mut term);
+    assert_eq!(captured.output, "efgh\nijklmnop\nq\n");
+    assert!(captured.cut);
+}
+
+#[test]
+fn capture_of_a_running_command_right_after_resize_view_is_cut_to_the_rewrapped_scrollback() {
+    let captured = captured(&mut narrowed());
+    assert_eq!(captured.output, "efgh\nijklmnop\nq\n");
+    assert!(captured.cut);
+}
+
 #[test]
 fn capture_after_a_reset_holds_the_text_after_it() {
     let mut term = traced(4, 20, &format!("reset{START}old\x1bcnew\r\n{END}{PROMPT}"));

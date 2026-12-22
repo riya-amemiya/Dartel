@@ -119,6 +119,15 @@
   session was spawned or connected with, so a new tab is not resized twice.
   `Scene::invalidate` runs when the active tab changes, because `Scene`
   caches the rows of one `Term`.
+- `Session::resize` leaves the older rows of the scrollback at their earlier
+  width, and `View::rewrap` rewraps them once `Tab::rewrap` is due.
+  `Session::term` rewraps them before it returns the `Term`, so code that runs
+  for each frame of a resize takes the lock with `Session::frame` or reads the
+  modes with `Session::modes`. `Handle::term` of the control socket does not
+  rewrap, so a request that reads rows above the view, numbers rows, as
+  `list` does, or compares rows with an earlier look, as `wait --text` does,
+  calls `Term::rewrap` first. `View::fit` rewraps a tab with a `Tab::mode` at
+  once, because search and copy mode hold row numbers.
 - A `Signal::Wake` of the active tab never asks for a frame directly.
   `View::wake` puts a `Settle` in `View::quiet`, and `View::rest`, which
   `new_events` runs when a timer is reached, asks for the frame once

@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use dartel_config::quoted;
 use dartel_pty::{Exit, Size};
@@ -15,6 +15,8 @@ use super::{Ask, Mode, PROGRESS_TIMEOUT, Tab, View};
 use crate::crash;
 use crate::session::{Ending, Session};
 use crate::words::{Words, words};
+
+const REWRAP_DELAY: Duration = Duration::from_millis(200);
 
 pub(super) fn take_progress(slot: &mut Option<(Progress, Instant)>, term: &mut Term) {
     if term.take_progress_change() {
@@ -210,6 +212,7 @@ impl View {
                     progress: None,
                     exit: None,
                     fit,
+                    rewrap: None,
                 },
             );
             if background {
@@ -240,7 +243,7 @@ impl View {
     pub(super) fn leave(&self) {
         if let Some(tab) = self.tabs.get(self.active)
             && self.focused
-            && tab.session.term().modes().contains(Modes::FOCUS)
+            && tab.session.modes().contains(Modes::FOCUS)
         {
             tab.session.send(b"\x1b[O".to_vec());
         }
@@ -263,7 +266,7 @@ impl View {
         }
         self.window
             .set_title(caption(&tab.heading(words(self.config.language))));
-        if self.focused && tab.session.term().modes().contains(Modes::FOCUS) {
+        if self.focused && tab.session.modes().contains(Modes::FOCUS) {
             tab.session.send(b"\x1b[I".to_vec());
         }
         self.find();
@@ -307,9 +310,25 @@ impl View {
     fn fit(&mut self, index: usize) {
         let fit = self.fitting();
         let tab = &mut self.tabs[index];
-        if tab.fit != fit {
+        let stale = if tab.fit == fit {
+            tab.rewrap.is_some()
+        } else {
             tab.fit = fit;
-            tab.session.resize(fit.0, fit.1);
+            tab.session.resize(fit.0, fit.1)
+        };
+        if stale && tab.mode.is_some() {
+            tab.session.rewrap();
+        }
+        tab.rewrap = (stale && tab.mode.is_none()).then(|| Instant::now() + REWRAP_DELAY);
+    }
+
+    pub(super) fn rewrap(&mut self) {
+        for tab in &mut self.tabs {
+            if tab.rewrap.is_some_and(|due| due <= Instant::now()) {
+                tab.rewrap = None;
+                tab.session.rewrap();
+                self.window.request_redraw();
+            }
         }
     }
 

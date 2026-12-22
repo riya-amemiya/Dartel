@@ -307,7 +307,7 @@ Dartel/
 │   │   │   │   │   ├── relative.rs # Relative placements, their parents, and their tiles on the screen
 │   │   │   │   │   ├── store.rs  # Stored images, their ids, and the quota
 │   │   │   │   │   └── transmit.rs # Image data of a transmission
-│   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow, scrolled rows since a stamp, epochs of the rows
+│   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow of the view and later of the older rows, scrolled rows since a stamp, epochs of the rows
 │   │   │   │   ├── json.rs       # Term::screen_json, the screen as JSON for dartel read --json
 │   │   │   │   ├── links.rs      # URIs of OSC 8 links, their ids, and the ids that a release keeps
 │   │   │   │   ├── modes.rs      # Terminal mode flags

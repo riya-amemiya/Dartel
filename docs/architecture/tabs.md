@@ -218,6 +218,15 @@ flowchart TD
   window at that moment, so dragging the edge of a window with many tabs
   reflows one grid per frame and sends no `SIGWINCH` to the shells that are
   not shown.
+- `Session::resize` rewraps only the rows that the next frame shows, through
+  `Term::resize_view`, and `View::fit` sets `Tab::rewrap` to 200 ms later when
+  older rows are left. Each new size moves that time, `View::deadline` wakes
+  the event loop at it, and `View::rewrap` rewraps the older rows once and
+  asks for a frame. A key, a click, the wheel, a search, or a command of the
+  control socket that reads text needs the older rows earlier, so
+  `Session::term` rewraps them before it returns the `Term`. A tab in search
+  or copy mode has all its rows rewrapped at each size, because both modes
+  hold row numbers.
 - `WindowEvent::Resized` only keeps the new size in `View::resized`, and the
   next frame applies the last kept size through `View::reshape` before it
   draws, so the many sizes of one drag between two frames resize the surface

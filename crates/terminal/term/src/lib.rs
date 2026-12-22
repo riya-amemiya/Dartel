@@ -338,11 +338,17 @@ impl Term {
     }
 
     pub fn resize(&mut self, lines: usize, cols: usize) {
+        self.resize_view(lines, cols);
+        self.rewrap();
+    }
+
+    pub fn resize_view(&mut self, lines: usize, cols: usize) {
         let (lines, cols) = (lines.clamp(1, MAX_SIZE), cols.clamp(2, MAX_SIZE));
         if (lines, cols) == (self.lines(), self.cols()) {
             return;
         }
         let alternate = self.modes.contains(Modes::ALTERNATE);
+        let last = self.grid.total() - 1 - self.display_offset;
         (self.cursor.line, self.cursor.column) = self.grid.resize(
             lines,
             cols,
@@ -373,8 +379,27 @@ impl Term {
         self.top = 0;
         self.bottom = lines - 1;
         self.tabs = default_tabs(cols);
-        self.display_offset = self.display_offset.min(self.grid.history());
+        self.display_offset = self
+            .grid
+            .refresh_view(last, self.display_offset)
+            .min(self.grid.history());
         self.damage = Damage::new(lines);
+    }
+
+    pub fn rewrap(&mut self) {
+        if self.is_stale() {
+            self.display_offset = self
+                .grid
+                .refresh_all(self.display_offset)
+                .min(self.grid.history());
+            self.inactive.refresh_all(0);
+            self.damage.full = true;
+        }
+    }
+
+    #[must_use]
+    pub fn is_stale(&self) -> bool {
+        self.grid.is_stale() || self.inactive.is_stale()
     }
 
     #[inline]
