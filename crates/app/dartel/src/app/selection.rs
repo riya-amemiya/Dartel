@@ -96,7 +96,7 @@ impl View {
 
     pub(super) fn copy(&self) {
         if let Some(text) = self.selected() {
-            clipboard::write(&text);
+            clipboard::write(text);
         }
     }
 

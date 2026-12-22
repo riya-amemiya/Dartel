@@ -170,6 +170,21 @@ xdotool mousemove 300 200 click 2
 xdotool keydown shift mousedown 2 keyup shift mouseup 2
 ```
 
+A paste from a program that hangs was checked in that window with an `xclip`
+that owns the clipboard and is stopped. After the Paste shortcut, `echo typed`
+showed nothing in that tab for 5 seconds and then ran, while a second tab took
+its own keys and the window kept drawing. With `kill -CONT` within the 5
+seconds, the pasted text came first and the typed text after it:
+
+```sh
+printf 'echo pasted ' | xclip -selection clipboard
+kill -STOP "$(pgrep -n xclip)"
+xdotool key ctrl+shift+v
+xdotool type --delay 20 'typed'
+xdotool key Return
+kill -CONT "$(pgrep -o xclip)"
+```
+
 The paste question was checked in that window with `SHELL=/bin/sh`, whose
 dash never turns on bracketed paste. A paste of two lines showed the question,
 Escape sent nothing, and Enter ran both lines. The Paste shortcut, Paste in the
