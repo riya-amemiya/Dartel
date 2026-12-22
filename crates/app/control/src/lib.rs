@@ -29,6 +29,8 @@ pub enum Request {
     Read { id: u64, lines: Option<usize> },
     Output { id: u64 },
     Screen { id: u64 },
+    Visible { id: u64 },
+    Selection { id: Option<u64> },
     Send { id: u64, text: Vec<u8> },
     Keys { id: u64, keys: Vec<Shortcut> },
     Paste { id: u64, text: String, enter: bool },

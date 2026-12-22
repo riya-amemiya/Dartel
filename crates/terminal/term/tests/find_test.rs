@@ -1,5 +1,7 @@
 use dartel_search::{Case, Query};
-use dartel_term::{Ambiguous, Finder, Point, PromptClick, Span, Target, Term, path_candidate};
+use dartel_term::{
+    Ambiguous, Finder, Point, PromptClick, Selection, Span, Target, Term, path_candidate,
+};
 use dartel_vt::Parser;
 
 fn fed(lines: usize, cols: usize, input: &str) -> Term {
@@ -603,6 +605,14 @@ fn block_text_joins_the_columns_of_each_row_with_line_breaks() {
         term.block_text(Span::block(at(0, 1), at(2, 3))),
         "bcd\nhij\nnop"
     );
+}
+
+#[test]
+fn selected_text_follows_the_kind_of_the_selection() {
+    let term = fed(2, 10, "abcde\r\nfghij");
+    let corners = Span::block(at(0, 1), at(1, 2));
+    assert_eq!(term.selected(Selection::Stream(corners)), "bcde\nfgh");
+    assert_eq!(term.selected(Selection::Block(corners)), "bc\ngh");
 }
 
 #[test]
