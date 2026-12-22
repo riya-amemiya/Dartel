@@ -297,6 +297,7 @@ Dartel/
 │   │   │   │   │   ├── store.rs  # Stored images, their ids, and the quota
 │   │   │   │   │   └── transmit.rs # Image data of a transmission
 │   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow, scrolled rows since a stamp
+│   │   │   │   ├── json.rs       # Term::screen_json, the screen as JSON for dartel read --json
 │   │   │   │   ├── modes.rs      # Terminal mode flags
 │   │   │   │   ├── osc.rs        # OSC title, palette, clipboard write and query, directory, link, notification, progress, shell mark, and iTerm2 image sequences
 │   │   │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
@@ -317,6 +318,7 @@ Dartel/
 │   │   │   └── tests/
 │   │   │       ├── find_test.rs  # Term::search, Finder, words, link targets, prompt rows
 │   │   │       ├── graphics_test.rs
+│   │   │       ├── json_test.rs  # Term::screen_json, its cursor, rows, runs, and colors
 │   │   │       ├── snapshot_test.rs # Term::snapshot fed into a new Term
 │   │   │       └── term_test.rs
 │   │   ├── color/                # dartel-color, the colors of the terminal and the settings, no dependency
