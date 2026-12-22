@@ -110,10 +110,10 @@ impl View {
             (Some(Entry::Action(action)), _) => self.perform(action),
             (Some(Entry::OpenLink), Some(link)) => launch(link),
             (Some(Entry::CopyLink), Some(Opening::Url(url))) => {
-                clipboard::write(url);
+                clipboard::write(url.clone());
             }
             (Some(Entry::CopyLink), Some(Opening::File(path))) => {
-                clipboard::write(&path.to_string_lossy());
+                clipboard::write(path.to_string_lossy().into_owned());
             }
             _ => {}
         }

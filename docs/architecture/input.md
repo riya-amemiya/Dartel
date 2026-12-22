@@ -55,13 +55,13 @@
   the primary selection as it was. `View::copy` and `View::offer` take the
   text from `View::selected`, so both hold the same characters.
 - On Linux, a middle press that `View::press` does not report calls
-  `View::paste_primary`, which reads `clipboard::read_primary` and hands the
-  text to `View::paste_text`, the function after the read of `View::paste`,
-  so the search prompt and bracketed paste treat it as the Paste shortcut
-  does. The press marks its button in `View::swallowed`, so the release is
-  not reported when Shift goes up before the button. `View::offer`,
-  `View::paste_primary`, and `Job::Select` exist only on Linux, so the left
-  release and the middle press do on macOS what they did before.
+  `View::paste_primary`, which hands `Job::ReadPrimary` to `View::fetch`, as
+  `View::paste` hands `Job::Read` to it, so the search prompt and bracketed
+  paste treat it as the Paste shortcut does. The press marks its button in
+  `View::swallowed`, so the release is not reported when Shift goes up before
+  the button. `View::offer`, `View::paste_primary`, `Job::Select`, and
+  `Job::ReadPrimary` exist only on Linux, so the left release and the middle
+  press do on macOS what they did before.
 - A settings prompt, the prompt with the title of a tab, and the questions
   before closing a busy tab or window, before quitting, and before an unsafe
   paste, which share `View::ask`, take keys before the search prompt, and the search prompt takes them before the shell. A question takes
@@ -137,38 +137,50 @@
   pointer is hidden and puts it back when the pointer is shown.
 - When the application enabled bracketed paste, paste removes `ESC` from the
   text and wraps it in the markers. Otherwise it converts line breaks to
-  carriage returns. `send_text` does both for one session, and
-  `View::type_text` calls it for the active tab. A paste goes through
+  carriage returns. `typed` does both for one session, and
+  `View::type_text` sends its bytes to the active tab. A paste goes through
   `View::pour`, which runs `View::settle_tab` for the tab, puts the id of its
   session in `View::echo` so the echo of the paste is drawn without the wait
   of a `Settle`, returns its view to the bottom with `Term::reset_display`,
-  calls `send_text`, and asks for a frame, so text pasted while the view
-  shows the scrollback is seen where the shell puts it.
-- `View::paste_text` is the one function that every paste reaches: the Paste
+  sends the bytes of `typed` and then the keys pressed while the text was on
+  its way with `Session::pass`, and asks for a frame, so text pasted while
+  the view shows the scrollback is seen where the shell puts it.
+- `View::fetch` is the one function that starts every paste: the Paste
   action, whether it comes from the shortcut, the menu bar, the context
-  menu, or the command palette, reads the clipboard in `View::paste`, and the
-  middle click on Linux reads the primary selection in `View::paste_primary`.
-  While `View::ask` holds `Ask::Paste`, `View::paste_text` returns before it
-  looks at the text, so every paste is dropped, nothing reaches a tab, and
-  the question keeps its text until Enter or Escape. Under the other
+  menu, or the command palette, calls it from `View::paste`, and the middle
+  click on Linux from `View::paste_primary`. It asks the `dartel-clipboard`
+  thread for the text and marks the active tab, or its search prompt, as the
+  one that waits for it. `View::pasted` gets the text later, as
+  [Threads and data flow](threads-and-data-flow.md) describes, and the keys
+  pressed in between are held behind it.
+  While `View::ask` holds `Ask::Paste`, `View::fetch` returns at once, so
+  every paste is dropped, nothing reaches a tab, and the question keeps its
+  text until Enter or Escape. The same holds in `View::pasted` for a second
+  paste of that tab that was on its way when the question opened, and only
+  the keys after it join the question. A paste of another tab that would ask
+  too is dropped, and the keys after it go to their shell. Under the other
   questions a paste takes the paths below.
-  Outside the search prompt, while `paste.confirm` is on and the active tab
-  has not enabled bracketed paste, text in which `unsafe_lines` finds a
-  control character other than the tab character, a newline, a carriage
-  return, an escape, or a C1 control among them, becomes `Ask::Paste` with
-  the session id of the tab, the text, and its number of lines, where
-  `\r\n`, `\n`, and a lone `\r` each end a line and a line break at the end
-  starts no new line. The banner shows the count, Enter sends the text to
-  the tab with that id through `View::pour`, and Escape drops it, so a tab
-  switch in between never pastes into another tab. Text whose only control
-  characters are tab characters, text without control characters, a tab
-  with bracketed paste, and the setting off go to `View::pour` at once.
-  `dartel send`, Run Command Again, and a dropped file do not pass
-  `View::paste_text` and never ask.
+  Outside the search prompt, while `paste.confirm` is on and the tab has not
+  enabled bracketed paste, text in which `unsafe_lines` finds a control
+  character other than the tab character, a newline, a carriage return, an
+  escape, or a C1 control among them, becomes `Ask::Paste` with the session
+  id of the tab, the text, its number of lines, where `\r\n`, `\n`, and a
+  lone `\r` each end a line and a line break at the end starts no new line,
+  and the keys pressed after the paste. When another tab became active in
+  between, the tab of the paste is selected first, so the question shows
+  over the shell it is about. The banner shows the count, Enter sends the
+  text and then the keys to the tab with that id through `View::pour`, and
+  Escape drops both, so a tab switch in between never pastes into another
+  tab. Text whose only control characters are tab characters, text without
+  control characters, a tab with bracketed paste, and the setting off go to
+  `View::pour` at once. `dartel send`, Run Command Again, and a dropped file
+  do not pass `View::fetch` and never ask.
 - While the search prompt is open and neither the command palette nor a
-  settings prompt covers it, `View::paste_text` adds the pasted text to the
-  query without its control characters and runs `View::find`, as a typed
-  character does, and sends nothing to the shell.
+  settings prompt covers it, `View::fetch` marks the prompt, and
+  `Search::fill` puts the text without its control characters at the place
+  where the query ended when the paste was asked for. `View::find` then runs
+  as after a typed character, and nothing goes to the shell. A prompt that
+  closed in between drops the text.
 - IME preedit text is drawn at the cursor and is never sent to the shell.
   Committed text is sent as is.
 - winit sends one `WindowEvent::DroppedFile` for each file dropped on a
