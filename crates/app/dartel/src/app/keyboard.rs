@@ -21,12 +21,8 @@ fn unsafe_lines(text: &str) -> Option<usize> {
 }
 
 fn typed(session: &Session, text: &str) -> Vec<u8> {
-    if session.term().modes().contains(Modes::BRACKETED_PASTE) {
-        format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', ""))
-    } else {
-        text.replace("\r\n", "\r").replace('\n', "\r")
-    }
-    .into_bytes()
+    let modes = session.term().modes();
+    input::pasted(text, modes)
 }
 
 impl View {
