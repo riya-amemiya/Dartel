@@ -212,6 +212,7 @@ cargo run -p dartel -- read ID [--output | --json | --visible]
 cargo run -p dartel -- read [ID] --selection
 cargo run -p dartel -- send ID [--keys | --paste] [--enter] TEXT...
 cargo run -p dartel -- open [--background] [--cwd DIR] [COMMAND...]
+cargo run -p dartel -- run ID [--timeout SECONDS] COMMAND...
 cargo run -p dartel -- wait ID [--text TEXT] [--idle SECONDS] [--password] [--timeout SECONDS]
 cargo run -p dartel -- focus ID
 cargo run -p dartel -- close ID

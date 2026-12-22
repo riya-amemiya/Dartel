@@ -3,7 +3,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::{Connecting, Opening, Reply, Request, Until};
+use super::{Connecting, Opening, Outcome, Reply, Report, Request, Running, Until};
 
 const BACKGROUND: &[u8] = b"open-background";
 
@@ -23,8 +23,12 @@ fn digits(value: Option<impl ToString>) -> Vec<u8> {
     value.map_or_default(|value| value.to_string().into_bytes())
 }
 
+fn milliseconds(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
 fn millis(value: Option<Duration>) -> Vec<u8> {
-    digits(value.map(|value| u64::try_from(value.as_millis()).unwrap_or(u64::MAX)))
+    digits(value.map(milliseconds))
 }
 
 fn duration(field: &[u8]) -> Result<Option<Duration>, ()> {
@@ -81,6 +85,12 @@ impl Request {
                     .map_or_default(|directory| directory.as_os_str().as_bytes().to_vec()),
                 digits(opening.near),
                 opening.input.clone(),
+            ],
+            Request::Run(running) => vec![
+                b"run".to_vec(),
+                digits(Some(running.id)),
+                millis(running.timeout),
+                running.command.clone(),
             ],
             Request::Wait { id, timeout, until } => {
                 let mut fields = vec![b"wait".to_vec(), digits(Some(id)), millis(*timeout)];
@@ -156,6 +166,11 @@ impl Request {
                 background: *verb == BACKGROUND,
                 input: input.to_vec(),
             }),
+            [b"run", id, timeout, command] => Request::Run(Running {
+                id: number(id)?,
+                command: command.to_vec(),
+                timeout: duration(timeout).ok()?,
+            }),
             [b"wait", id, timeout] => Request::Wait {
                 id: number(id)?,
                 timeout: duration(timeout).ok()?,
@@ -187,6 +202,43 @@ impl Request {
     }
 }
 
+impl Report {
+    fn encode(&self) -> Vec<u8> {
+        let outcome = match self.outcome {
+            Outcome::Ended(status) => digits(status),
+            Outcome::Running => b"running".to_vec(),
+        };
+        let head = [
+            b"report".to_vec(),
+            outcome,
+            digits(Some(milliseconds(self.elapsed))),
+            digits(Some(u8::from(self.cut))),
+        ]
+        .join(&b' ');
+        [head.as_slice(), b"\n", &self.output].concat()
+    }
+
+    fn decode(head: &[u8], output: &[u8]) -> Option<Report> {
+        let fields: Vec<&[u8]> = head.split(|byte| *byte == b' ').collect();
+        let [outcome, elapsed, cut] = fields.as_slice() else {
+            return None;
+        };
+        Some(Report {
+            outcome: match *outcome {
+                b"running" => Outcome::Running,
+                status => Outcome::Ended(optional(status).ok()?),
+            },
+            elapsed: Duration::from_millis(number(elapsed)?),
+            cut: match *cut {
+                b"0" => false,
+                b"1" => true,
+                _ => return None,
+            },
+            output: output.to_vec(),
+        })
+    }
+}
+
 impl Reply {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
@@ -195,6 +247,7 @@ impl Reply {
             Reply::Lost(payload) => [b"lost\n".as_slice(), payload].concat(),
             Reply::Ended(payload) => [b"ended\n".as_slice(), payload].concat(),
             Reply::Timeout(payload) => [b"timeout\n".as_slice(), payload].concat(),
+            Reply::Report(report) => report.encode(),
             Reply::Failure(message) => format!("error {}\n", field(message)).into_bytes(),
         }
     }
@@ -208,9 +261,12 @@ impl Reply {
             b"lost" => Reply::Lost(payload.to_vec()),
             b"ended" => Reply::Ended(payload.to_vec()),
             b"timeout" => Reply::Timeout(payload.to_vec()),
-            _ => {
-                Reply::Failure(String::from_utf8_lossy(head.strip_prefix(b"error ")?).into_owned())
-            }
+            _ => match head.strip_prefix(b"report ") {
+                Some(fields) => Reply::Report(Report::decode(fields, payload)?),
+                None => Reply::Failure(
+                    String::from_utf8_lossy(head.strip_prefix(b"error ")?).into_owned(),
+                ),
+            },
         })
     }
 }

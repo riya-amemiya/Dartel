@@ -15,6 +15,7 @@ mod screen;
 mod sgr;
 mod snapshot;
 mod style;
+mod trace;
 
 pub use cell::Cell;
 pub use dartel_color::{Color, Palette, Rgb, SELECTION};
@@ -25,12 +26,14 @@ pub use modes::Modes;
 pub use placeholder::PLACEHOLDER;
 pub use row::Row;
 pub use style::{Attrs, Style, StyleId};
+pub use trace::{Captured, InputLine, Stage};
 
 use charset::Charset;
 use graphics::Graphics;
 use links::Links;
 use request::Request;
 use style::StyleTable;
+use trace::Trace;
 
 const MAX_SIZE: usize = (u16::MAX / 2) as usize;
 const TAB_STOP: usize = 8;
@@ -181,6 +184,7 @@ struct Outbox {
     clipboard_query: Option<ClipboardQuery>,
     clipboard_reads: ClipboardReads,
     request: Option<Request>,
+    trace: Trace,
 }
 
 #[derive(Clone, Debug)]

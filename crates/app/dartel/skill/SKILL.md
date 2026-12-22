@@ -1,6 +1,6 @@
 ---
 name: dartel
-description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, read the text the user selected or the rows the user is looking at, type into them, press keys in them, open new tabs, wait for their commands, for a text, or for a password prompt, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Use it also when the user points at something in the terminal without quoting it, such as "fix this" or "what does this error mean" after selecting text there. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
+description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, read the text the user selected or the rows the user is looking at, type into them, press keys in them, open new tabs, run a command in a tab and get its output and exit status, wait for their commands, for a text, or for a password prompt, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Use it also when the user points at something in the terminal without quoting it, such as "fix this" or "what does this error mean" after selecting text there. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
 ---
 
 # Dartel
@@ -29,6 +29,7 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 "$DARTEL_BIN" read [ID] --selection [--socket PATH]
 "$DARTEL_BIN" send ID [--keys | --paste] [--enter] [--socket PATH] TEXT...
 "$DARTEL_BIN" open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
+"$DARTEL_BIN" run ID [--timeout SECONDS] [--socket PATH] COMMAND...
 "$DARTEL_BIN" wait ID [--text TEXT] [--idle SECONDS] [--password] [--timeout SECONDS] [--socket PATH]
 "$DARTEL_BIN" focus ID [--socket PATH]
 "$DARTEL_BIN" close ID [--socket PATH]
@@ -41,14 +42,14 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 The user chooses in `control.scope`, Socket access in the settings window, what these commands can do:
 
 - `"all"`, the default, allows every command on every tab.
-- `"read"` allows `list`, `read`, and `wait` on every tab. `send`, `open`, `connect`, `focus`, `close`, and `title` fail with `the setting control.scope is "read", which refuses commands that open or change a tab`.
+- `"read"` allows `list`, `read`, and `wait` on every tab. `send`, `open`, `run`, `connect`, `focus`, `close`, and `title` fail with `the setting control.scope is "read", which refuses commands that open or change a tab`.
 - `"opened"` allows every command, but only on the tabs that `open` and `connect` opened. `list` prints only those tabs, and `read --selection` without an id finds text selected in those tabs alone. For another tab, a command fails with `the setting control.scope is "opened", and tab 3 was not opened through the control socket`. Open a tab with `open --background` and work in that one.
 
 The setting is the limit that the user has set for you. When it refuses a command, do the work within it or tell the user what you need, and never change it with `config set`, `config load`, or an edit of the settings file unless the user asks for that change.
 
 - The socket is found through `--socket PATH`, then `DARTEL_SOCKET`, and otherwise as the only `control-*.sock` in `$XDG_STATE_HOME/dartel` or `~/.local/state/dartel`. With none or several there, the command stops and asks for `DARTEL_SOCKET`.
-- An unknown id, a closed tab, a command that `control.scope` refuses, a closed socket, and a malformed request print one line on standard error and exit with status 1.
-- Options of `send`, `open`, and `title` come before the text and the command, and `--` ends the options.
+- An unknown id, a closed tab, a command that `control.scope` refuses, a closed socket, and a malformed request print one line on standard error and exit with status 1, or 125 for `run`.
+- Options of `send`, `open`, `run`, and `title` come before the text and the command, and `--` ends the options.
 
 `list` prints one line per tab of every window, with fields separated by tabs: the tab id, the window number counted from 1, the tab number in its window counted from 1, `1` for the active tab of its window or `0`, `1` while a command runs in the tab or `0`, the working directory the shell reported with OSC 7 or nothing, the title, `1` for every tab of the window that has the focus or had it last or `0`, the rows the tab shows as `FIRST-LAST/TOTAL` counted from 1 at the oldest row of the scrollback, and the whole seconds since the user selected text in the tab or nothing. The tab with `1` in both the fourth and the eighth field is the one the user looks at, and `LAST` is less than `TOTAL` while the user has scrolled back. A command runs while the foreground process group of the terminal is not the shell, so a program such as `vim` counts without shell integration, and with shell integration also from `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`. A tab whose shell has exited and that stays open shows `0` there.
 
@@ -73,7 +74,7 @@ The setting is the limit that the user has set for you. When it refuses a comman
 - `rows` lists the rows that hold text, each with `line`, `text`, and `runs`.
 - `runs` lists the parts of the row that have a color or an attribute, each with the `column` where it starts and its `text`. `foreground` and `background` are there when they are not the default color, as the number of a palette color from 0 to 255 or as a string such as `"#ff8700"`. `bold`, `dim`, `italic`, `underline`, `blink`, `reverse`, `hidden`, and `strikethrough` are `true` when they are on and left out otherwise.
 
-`send ID TEXT...` types the words, joined by single spaces, into the tab byte for byte, as if typed on the keyboard. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are. It fails for a tab whose shell has exited. From the first `send` on, and after `open` with a `COMMAND`, a magenta line along the top of the tab shows the user that the tab was typed into through the socket.
+`send ID TEXT...` types the words, joined by single spaces, into the tab byte for byte, as if typed on the keyboard. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are. It fails for a tab whose shell has exited. From the first `send` or `run` on, and after `open` with a `COMMAND`, a magenta line along the top of the tab shows the user that the tab was typed into through the socket.
 
 `send ID --keys KEY...` presses keys instead, one per word, such as `ctrl+c`, `up`, `shift+tab`, or `f5`. Use it for every key that is not text, because the bytes of a key depend on the mode of the program in the tab, and Dartel picks them for that mode. A name is one character of a US keyboard, or `up`, `down`, `left`, `right`, `pageup`, `pagedown`, `home`, `end`, `enter`, `tab`, `escape`, `space`, `backspace`, `delete`, `insert`, or `f1` to `f12`, after any of `cmd+`, `ctrl+`, `shift+`, and `alt+`. Case makes no difference, except that a capital letter alone, such as `G`, is `shift+g`. An unknown name fails, and so does a key such as `cmd+k` or `ctrl+1` while the program has not turned on the kitty keyboard protocol, and then no key is pressed at all. Send `escape` in a call of its own, because many programs read an escape right before another key as that key with Alt. `--enter` presses Enter after the keys.
 
@@ -81,11 +82,20 @@ The setting is the limit that the user has set for you. When it refuses a comman
 
 `open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last. Without `--background`, the new tab becomes the active tab, and the keys that the user is typing go to it from then on. `--background` opens the tab after the last tab and keeps the active tab, so pass it unless the user asked to be taken to the new tab. `--cwd DIR` starts it in `DIR`. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
 
+`run ID COMMAND...` types the command at the prompt of the shell in the tab, waits until it ends, and prints its output on standard output. It exits with the exit status of the command, and one line on standard error, such as `dartel: exit status 0 after 1.234 s`, gives the status and the duration. Use it for every command in another tab that ends on its own, instead of `send`, `wait`, and `read --output`, because the output is only that of this command, also when the user runs another one right after it. The words are joined by single spaces and read by the shell in the tab, so put a command with `$`, quotes, `|`, or `&&` in single quotes. A command can have several lines.
+
+- It needs shell integration in the tab. It fails with status 125 and types nothing while a command runs in the tab, while the input line holds text, which may be something the user is typing, and in a tab that shows no prompt with shell integration. Open a tab of your own with `open --background` then. A shell that is still starting gets 5 seconds to show its prompt, so `run` can follow `open` at once.
+- `run` in the tab of `DARTEL_SESSION`, the one you run in yourself, always fails, because your own command runs there.
+- `--timeout SECONDS` stops waiting, prints the output so far, and exits with status 124. The command keeps running in the tab, so follow it with `wait` and `read`, or stop it with `send ID --keys ctrl+c`.
+- Without `--timeout`, a command that never ends, such as a server or an editor, holds `run`. Start it with `open --background -- COMMAND` instead.
+- When a program asks a question, such as a password, `run` waits for the answer in the tab. What a full-screen program such as `vim` draws is not part of the output.
+- When the start of the output has left the scrollback, the line on standard error says so, and only the rest is printed.
+
 `wait ID` waits until no command runs in the tab and prints the exit code the shell reported for the last command, or nothing when it reported none. It exits with status 0 when the command ended and with 2 when `--timeout SECONDS` passed first. A command runs by the same rule as in `list`, so without shell integration it waits for a program such as `vim` to exit and prints nothing. A program that keeps the terminal, such as a shell started inside the tab or `ssh`, holds such a `wait` until that program exits. A `wait` that starts after a `send` or an `open` with a command, before a command ended after that input, waits instead for a command to end after that input, which only shell integration reports, and returns when it ends, even inside a shell started in the tab. Without shell integration, or after input that ends no command, such as text without `--enter`, such a `wait` lasts until its timeout, so give it a `--timeout`. For a tab whose shell has exited and that stays open, it returns at once with the exit status of the shell, or 128 plus the signal that ended it.
 
 Three options end the wait before the command does. Use them for a command that keeps running, such as a server, or that can stop to ask something. They can be given together, and the first one that is met ends the wait, prints its name, `text`, `idle`, or `password`, and exits with status 0. When the command ends before any of them is met, `wait` prints the exit code and exits with status 3, so a server that failed to start does not hold the wait. Give a `--timeout` with them.
 
-- `--text TEXT` waits until `TEXT` is printed, as it is, in the same case and within one line. What was printed after the last `send` or `open` with a command counts, also before `wait` started. Text that an earlier `wait --text` found does not count again, so call `wait` once for each step of a command. Choose a text that the command line does not hold, because without shell integration the echo of the command counts too.
+- `--text TEXT` waits until `TEXT` is printed, as it is, in the same case and within one line. What was printed after the last `send`, `run`, or `open` with a command counts, also before `wait` started. Text that an earlier `wait --text` found does not count again, so call `wait` once for each step of a command. Choose a text that the command line does not hold, because without shell integration the echo of the command counts too.
 - `--idle SECONDS` waits until no output has come for `SECONDS`. Use it when you do not know what the program prints, such as at the first screen of a full-screen program, and then read the tab. A program that draws a clock or a spinner is never idle.
 - `--password` waits until a program reads a password with the echo of the terminal turned off, as `sudo` and `ssh` do. It does not see `sudo` with `pwfeedback` or a program on another machine, such as `sudo` inside `ssh`, so wait for the text of those prompts, and a tab of `connect` refuses the option. Never ask the user for the password and never type one. Tell the user which tab waits for it and what for, bring that tab to the front with `focus` when the user agrees, and then `wait` without the option, because the prompt is still there.
 
@@ -208,19 +218,19 @@ Prints the bytes that the terminal sends for each key press, one line per read, 
 "$DARTEL_BIN" shell fish
 ```
 
-Prints the shell integration script for zsh, bash, or fish. The script marks prompts, commands, and their exit codes with OSC 133 and reports the working directory with OSC 7. `read --output` needs it, and `wait` needs it for exit codes and for the end of a command after `send` or `open`. The user adds one line to the startup file of the shell, such as `[[ -n $DARTEL_BIN ]] && eval "$("$DARTEL_BIN" shell zsh)"` in `~/.zshrc`.
+Prints the shell integration script for zsh, bash, or fish. The script marks prompts, commands, and their exit codes with OSC 133 and reports the working directory with OSC 7. `run` and `read --output` need it, and `wait` needs it for exit codes and for the end of a command after `send` or `open`. The user adds one line to the startup file of the shell, such as `[[ -n $DARTEL_BIN ]] && eval "$("$DARTEL_BIN" shell zsh)"` in `~/.zshrc`.
 
 ## Recipes
 
 Run a command in another tab and collect its output:
 
 ```sh
-id=$("$DARTEL_BIN" open --cwd "$PWD" -- make test)
-"$DARTEL_BIN" wait "$id" --timeout 600
-"$DARTEL_BIN" read "$id" --output
+id=$("$DARTEL_BIN" open --background --cwd "$PWD")
+"$DARTEL_BIN" run "$id" --timeout 600 make test
+"$DARTEL_BIN" run "$id" 'git status --short | wc -l'
 ```
 
-`wait` prints the exit code of the command. Without shell integration in the new tab, `wait` and `read --output` cannot work, so read the screen with `read "$id" --lines 100` instead.
+The exit status of `run` is that of the command. Without shell integration in the new tab, `run` fails with status 125, so type the command with `send "$id" --enter` and read the screen with `read "$id" --lines 100` instead.
 
 Read what a tab shows:
 
@@ -273,10 +283,10 @@ Find the selected item of a menu that marks it with reverse video. When nothing 
 "$DARTEL_BIN" read 3 --json | jq -r '.rows[].runs[] | select(.reverse).text'
 ```
 
-Type into a tab and run the line:
+Answer a question of the program in a tab, and wait until its command ends:
 
 ```sh
-"$DARTEL_BIN" send 3 --enter 'git status --short'
+"$DARTEL_BIN" send 3 --enter yes
 "$DARTEL_BIN" wait 3 --timeout 60
 ```
 
