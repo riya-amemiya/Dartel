@@ -191,8 +191,18 @@
   tab that was already on its way adds only its held keys to the question,
   so a second paste never replaces the question and never reaches the tab
   before Enter or Escape. A new way to paste calls `View::fetch`.
-  `View::type_text` never asks, because Run Command Again, a dropped file,
-  and `dartel send` are not pastes.
+  `View::type_text` never asks, because Run Command Again and a dropped file
+  are not pastes. `dartel send --paste` never asks either. Its request thread
+  takes the bytes from `input::pasted`, as `typed` does, because a question
+  in the window would leave the command without a reply until someone answers
+  it.
+- `dartel send --keys` encodes every key with `input::press` on its request
+  thread, from the modes and the keyboard flags that it reads under one lock of
+  the `Term`, and sends the bytes of all keys as one input. A key without a
+  sequence in that mode fails the whole request before anything is sent.
+  `input::press` calls the same `legacy::named`, `legacy::control_code`, and
+  `dartel_keys::encode` as `input::encode` does for a key event, so a change of
+  the encoding reaches both.
 - The close request of a window and Quit Dartel on macOS ask on the banner
   before they close a busy tab. The close request runs `View::close_window`,
   and Quit Dartel is a menu item of its own that sends `Signal::Quit` to
