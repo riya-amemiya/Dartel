@@ -42,7 +42,7 @@ function __dartel_needs_id
     set -e words[1..2]
     while set -q words[1]
         switch $words[1]
-            case --socket --lines --timeout
+            case --socket --lines --since --timeout
                 set -e words[1]
                 set -q words[1]; and set -e words[1]
             case '--*'
@@ -128,6 +128,8 @@ complete -c dartel -n '__dartel_command list read send open wait focus close tit
 complete -c dartel -n '__dartel_command connect' -a '(__fish_print_hostnames)'
 complete -c dartel -n __dartel_needs_id -a '(__dartel_tabs)'
 complete -c dartel -n '__dartel_command read' -l lines -x -d 'Print the last N rows'
+complete -c dartel -n '__dartel_command read' -l position -d 'Print the position of the tab before the text'
+complete -c dartel -n '__dartel_command read' -l since -x -d 'Print only the lines written after POSITION'
 complete -c dartel -n '__dartel_command read' -l output -d 'Print the output of the last command'
 complete -c dartel -n '__dartel_command read' -l json -d 'Print the screen as JSON'
 complete -c dartel -n '__dartel_command read' -l visible -d 'Print the rows that the tab shows'
