@@ -265,12 +265,21 @@ pub(crate) fn family(table: &[u8]) -> Option<String> {
         .decode()
 }
 
+pub(crate) fn label(table: &[u8], id: u16) -> Option<String> {
+    let names = names(table)?.filter(|name| name.id == id && (name.unicode() || name.roman()));
+    names
+        .clone()
+        .find(|name| name.english())
+        .or_else(|| names.clone().next())?
+        .decode()
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
     use std::{env, fs, process};
 
-    use super::{Info, Style, faces};
+    use super::{Info, Style, faces, label};
 
     const WINDOWS: (u16, u16) = (3, 1);
     const MAC: (u16, u16) = (1, 0);
@@ -395,6 +404,18 @@ mod tests {
         ]);
         let found = read("roman", &font(&[(b"name", table)]));
         assert_eq!(found[0].families, ["Caf\u{E9}", "Japanese"]);
+    }
+
+    #[test]
+    fn label_of_a_feature_is_english_when_the_font_has_it() {
+        let table = name_table(&[
+            windows(0x0411, 256, "Japanese"),
+            windows(0x0409, 256, "Classic construction"),
+            windows(0x0411, 257, "Only"),
+        ]);
+        assert_eq!(label(&table, 256).as_deref(), Some("Classic construction"));
+        assert_eq!(label(&table, 257).as_deref(), Some("Only"));
+        assert_eq!(label(&table, 258), None);
     }
 
     #[test]

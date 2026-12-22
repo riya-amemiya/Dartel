@@ -2,7 +2,7 @@ use super::cluster::{Cluster, Parser, Token};
 use super::face::{Tables, Tag};
 use super::glyphs::Buffer;
 use super::gsub::{self, Gdef, Store};
-use super::{Face, Fonts, Ligature, morx};
+use super::{Chosen, Face, Fonts, Ligature, REGULAR, morx};
 
 const SHAPES: usize = 4096;
 
@@ -13,11 +13,11 @@ pub(super) enum Substitution {
 }
 
 impl Substitution {
-    pub(super) fn read(data: &[u8], tables: &Tables) -> Substitution {
+    fn read(data: &[u8], tables: &Tables, chosen: &[Chosen]) -> Substitution {
         let gsub = tables.offset(Tag::Gsub);
         if gsub != 0 {
             let gdef = Gdef::read(data, tables.offset(Tag::Gdef));
-            return Store::build(data, &gdef, gsub)
+            return Store::build(data, &gdef, gsub, chosen)
                 .map_or(Substitution::Nothing, Substitution::Gsub);
         }
         match tables.offset(Tag::Morx) {
@@ -27,15 +27,24 @@ impl Substitution {
     }
 }
 
-pub(super) fn ligates(data: &[u8], tables: &Tables) -> bool {
+fn ligates(data: &[u8], tables: &Tables, chosen: &[Chosen]) -> bool {
     let gsub = tables.offset(Tag::Gsub);
     let gpos = tables.offset(Tag::Gpos);
     if gsub != 0 || gpos != 0 {
-        return gsub::ligates(data, gsub, gpos);
+        return gsub::ligates(data, gsub, gpos, chosen);
     }
     match tables.offset(Tag::Morx) {
         0 => false,
         offset => morx::ligates(data, offset),
+    }
+}
+
+impl Face {
+    fn vary(&self, glyph: u16) -> u16 {
+        match &self.substitution {
+            Some(Substitution::Gsub(store)) => store.vary(self.bytes(), glyph),
+            _ => glyph,
+        }
     }
 }
 
@@ -102,15 +111,38 @@ impl Fonts {
     fn prepare(&mut self, index: usize) {
         let face = &mut self.faces[index];
         if face.substitution.is_none() {
-            face.substitution = Some(Substitution::read(face.bytes(), &face.tables));
+            let chosen = if self.styles.contains(&index) {
+                &self.features[..]
+            } else {
+                &[]
+            };
+            face.substitution = Some(Substitution::read(face.bytes(), &face.tables, chosen));
         }
+    }
+
+    pub(super) fn ligates(&mut self) -> bool {
+        let index = self.styles[REGULAR];
+        if !self.features.is_empty() {
+            self.prepare(index);
+        }
+        let face = &self.faces[index];
+        matches!(&face.substitution, Some(Substitution::Gsub(store)) if store.joins())
+            || ligates(face.bytes(), &face.tables, &self.features)
+    }
+
+    pub(super) fn vary(&mut self, index: usize, glyph: u16) -> u16 {
+        if self.features.is_empty() {
+            return glyph;
+        }
+        self.prepare(index);
+        self.faces[index].vary(glyph)
     }
 
     fn substitute(&mut self, text: &str, style: usize) -> Box<[Ligature]> {
         let index = self.styles[style];
         self.prepare(index);
         let face = &self.faces[index];
-        let nominal: Vec<u16> = text.chars().map(|c| face.glyph(c)).collect();
+        let nominal: Vec<u16> = text.chars().map(|c| face.vary(face.glyph(c))).collect();
         let tokens = text
             .chars()
             .zip(0..)

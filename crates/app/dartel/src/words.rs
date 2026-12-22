@@ -39,6 +39,7 @@ pub struct Words {
     pub low_contrast: [&'static str; 4],
     pub not_installed: [&'static str; 3],
     pub not_installed_closest: [&'static str; 4],
+    pub lacking: [&'static str; 3],
     pub load_drops: [&'static str; 3],
     pub title: &'static str,
     pub general: &'static str,
@@ -70,6 +71,8 @@ pub struct Words {
     pub cell_width: &'static str,
     pub cell_note: &'static str,
     pub ligatures: &'static str,
+    pub features: &'static str,
+    pub add_feature: &'static str,
     pub ambiguous: &'static str,
     pub ambiguous_note: &'static str,
     pub columns: &'static str,
@@ -221,6 +224,7 @@ const ENGLISH: Words = Words {
         " is not installed, the closest installed family is ",
         "",
     ],
+    lacking: ["`", "` ", " is not a feature of the font"],
     load_drops: [
         "the load replaces changes made in the settings window to ",
         ", ",
@@ -256,6 +260,8 @@ const ENGLISH: Words = Words {
     cell_width: "Cell width",
     cell_note: "Pixels added to the height and the width of the cell that the font gives.",
     ligatures: "Ligatures",
+    features: "OpenType features",
+    add_feature: "Add a feature",
     ambiguous: "Wide ambiguous characters",
     ambiguous_note: "\u{25cb}, \u{2605}, \u{203b}, and similar characters take two cells in later output.",
     columns: "Columns",
@@ -435,6 +441,11 @@ const JAPANESE: Words = Words {
         " \u{306f}\u{30a4}\u{30f3}\u{30b9}\u{30c8}\u{30fc}\u{30eb}\u{3055}\u{308c}\u{3066}\u{3044}\u{307e}\u{305b}\u{3093}\u{3002}\u{30a4}\u{30f3}\u{30b9}\u{30c8}\u{30fc}\u{30eb}\u{6e08}\u{307f}\u{3067}\u{3082}\u{3063}\u{3068}\u{3082}\u{8fd1}\u{3044}\u{30d5}\u{30a9}\u{30f3}\u{30c8}\u{306f} ",
         " \u{3067}\u{3059}",
     ],
+    lacking: [
+        "`",
+        "` \u{306e} ",
+        " \u{306f}\u{30d5}\u{30a9}\u{30f3}\u{30c8}\u{306b}\u{306a}\u{3044}\u{6a5f}\u{80fd}\u{3067}\u{3059}",
+    ],
     load_drops: [
         "\u{8a2d}\u{5b9a}\u{30a6}\u{30a4}\u{30f3}\u{30c9}\u{30a6}\u{3067}\u{5909}\u{66f4}\u{3057}\u{305f} ",
         "\u{3001}",
@@ -475,6 +486,8 @@ const JAPANESE: Words = Words {
     cell_width: "\u{30bb}\u{30eb}\u{306e}\u{5e45}",
     cell_note: "\u{30d5}\u{30a9}\u{30f3}\u{30c8}\u{304b}\u{3089}\u{6c7a}\u{307e}\u{308b}\u{30bb}\u{30eb}\u{306e}\u{9ad8}\u{3055}\u{3068}\u{5e45}\u{306b}\u{52a0}\u{3048}\u{308b}\u{30d4}\u{30af}\u{30bb}\u{30eb}\u{6570}\u{3067}\u{3059}\u{3002}",
     ligatures: "\u{5408}\u{5b57}",
+    features: "OpenType \u{6a5f}\u{80fd}",
+    add_feature: "\u{6a5f}\u{80fd}\u{3092}\u{8ffd}\u{52a0}",
     ambiguous: "\u{66d6}\u{6627}\u{306a}\u{5e45}\u{306e}\u{6587}\u{5b57}\u{3092}\u{5168}\u{89d2}\u{306b}",
     ambiguous_note: "\u{25cb}\u{3001}\u{2605}\u{3001}\u{203b} \u{306a}\u{3069}\u{3092}\u{3053}\u{308c}\u{4ee5}\u{964d}\u{306e}\u{51fa}\u{529b}\u{304b}\u{3089} 2 \u{30bb}\u{30eb}\u{3067}\u{8868}\u{793a}\u{3057}\u{307e}\u{3059}\u{3002}",
     columns: "\u{5217}\u{6570}",
@@ -594,6 +607,13 @@ impl Words {
                 quoted(closest),
                 self.not_installed_closest[3]
             ),
+            Issue::Lacking { key, name } => format!(
+                "{}{key}{}{}{}",
+                self.lacking[0],
+                self.lacking[1],
+                quoted(name),
+                self.lacking[2]
+            ),
         }
     }
 
@@ -617,7 +637,7 @@ mod tests {
 
     use super::words;
 
-    fn issues() -> [Issue; 4] {
+    fn issues() -> [Issue; 5] {
         [
             Issue::Alpha {
                 key: "colors.normal.red".to_owned(),
@@ -636,6 +656,10 @@ mod tests {
                 key: "font.family",
                 name: "DejaVu Sans Mnoo".to_owned(),
                 closest: Some("DejaVu Sans Mono".to_owned()),
+            },
+            Issue::Lacking {
+                key: "font.features",
+                name: "ss99".to_owned(),
             },
         ]
     }
@@ -695,6 +719,17 @@ mod tests {
                 closest: Some("DejaVu Sans Mono".to_owned()),
             }),
             "`font.family` \u{306e} \"DejaVu Sans Mnoo\" \u{306f}\u{30a4}\u{30f3}\u{30b9}\u{30c8}\u{30fc}\u{30eb}\u{3055}\u{308c}\u{3066}\u{3044}\u{307e}\u{305b}\u{3093}\u{3002}\u{30a4}\u{30f3}\u{30b9}\u{30c8}\u{30fc}\u{30eb}\u{6e08}\u{307f}\u{3067}\u{3082}\u{3063}\u{3068}\u{3082}\u{8fd1}\u{3044}\u{30d5}\u{30a9}\u{30f3}\u{30c8}\u{306f} \"DejaVu Sans Mono\" \u{3067}\u{3059}"
+        );
+    }
+
+    #[test]
+    fn japanese_lacking_feature_names_the_feature() {
+        assert_eq!(
+            words(Language::Japanese).issue(&Issue::Lacking {
+                key: "font.features",
+                name: "ss99".to_owned(),
+            }),
+            "`font.features` \u{306e} \"ss99\" \u{306f}\u{30d5}\u{30a9}\u{30f3}\u{30c8}\u{306b}\u{306a}\u{3044}\u{6a5f}\u{80fd}\u{3067}\u{3059}"
         );
     }
 

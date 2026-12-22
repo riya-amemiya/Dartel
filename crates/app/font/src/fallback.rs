@@ -10,7 +10,7 @@ impl Fonts {
         for index in [self.styles[style], self.styles[REGULAR]] {
             let glyph = self.faces[index].glyph(c);
             if glyph != 0 {
-                return Some((index, glyph));
+                return Some((index, self.vary(index, glyph)));
             }
         }
         let index = if let Some(&cached) = self.fallbacks.get(&c) {

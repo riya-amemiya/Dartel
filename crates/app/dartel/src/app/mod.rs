@@ -26,7 +26,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use dartel_config::{Action, Config, Locations, Parsed};
+use dartel_config::{Action, Config, Locations, Parsed, Warning};
 use dartel_palette::Usage;
 use dartel_pty::{Exit, Size};
 use dartel_remote::client::Target;
@@ -281,6 +281,15 @@ struct View {
     grip: Option<Grip>,
     caret: Option<(usize, usize)>,
     clicks: Option<(Instant, Point, u8)>,
+}
+
+pub fn warnings(config: &Config, library: &Library) -> Vec<Warning> {
+    let features: Vec<[u8; 4]> = library
+        .features(&config.font_family)
+        .iter()
+        .map(|feature| feature.tag)
+        .collect();
+    config.warnings(&library.names(), &features)
 }
 
 pub fn scan() -> io::Result<JoinHandle<Library>> {

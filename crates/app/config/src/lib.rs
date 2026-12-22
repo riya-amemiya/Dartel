@@ -1,4 +1,5 @@
 mod edit;
+mod features;
 mod files;
 mod from_toml;
 mod hosts;
@@ -9,6 +10,7 @@ mod warnings;
 
 pub use dartel_toml as toml;
 pub use edit::{Change, Dropped, Setting};
+pub use features::FontFeature;
 pub use files::{Error, Locations, active, expand, keep, load, read, save};
 pub use hosts::{Host, split_host};
 pub use keys::{Action, Key, Keys, Modifiers, Named, Shortcut};
@@ -34,6 +36,7 @@ pub const LINES: RangeInclusive<i64> = 1..=1000;
 pub const SCROLLBACK: RangeInclusive<i64> = 0..=1_000_000;
 pub const PORT: RangeInclusive<i64> = 1..=65_535;
 pub const FALLBACK_NAMES: usize = 16;
+pub const FEATURES: usize = 32;
 const NAME_BYTES: RangeInclusive<usize> = 1..=255;
 pub const ARGUMENTS: usize = 32;
 const ARGUMENT_BYTES: RangeInclusive<usize> = 0..=255;
@@ -181,6 +184,7 @@ pub struct Config {
     pub cell_height: i8,
     pub cell_width: i8,
     pub ligatures: Ligatures,
+    pub font_features: Vec<FontFeature>,
     pub ambiguous: Ambiguous,
     pub columns: u16,
     pub lines: u16,
@@ -219,6 +223,7 @@ impl Default for Config {
             cell_height: 0,
             cell_width: 0,
             ligatures: Ligatures::On,
+            font_features: Vec::new(),
             ambiguous: Ambiguous::Narrow,
             columns: 120,
             lines: 30,

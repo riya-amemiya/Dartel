@@ -166,7 +166,10 @@ it, so open the one whose work matches the change.
   picks the text form of a character, `database.rs` the choice
   of a face by width, style, and weight, `sfnt.rs` the families, weight,
   width, style, and pitch that it reads from font files that the tests
-  write under the temporary directory, `fontconfig.rs` the directories and
+  write under the temporary directory and the name of a feature, `gsub.rs`
+  the glyphs that chosen features give, the check for ligatures, and the
+  list of features, with small `GSUB` tables that the tests build,
+  `fontconfig.rs` the directories and
   the monospace family that it reads from fontconfig files that the tests
   write there, and `xml.rs` the tree that its reader builds and the
   documents that it refuses. In the `dartel` crate,
@@ -191,7 +194,8 @@ it, so open the one whose work matches the change.
   that arrives after more typing, `app/command_palette.rs` the tabs that
   offer Save
   This Host… and the list that the save writes, `settings/sections.rs` the
-  split of the host rows into complete rows and rows that wait,
+  split of the host rows into complete rows and rows that wait, the text of
+  a chosen OpenType feature, and the features that the menu offers,
   `settings/text.rs` the moves of the caret of a text field over characters
   and words, the caret after a replacement, and the line breaks of a paste,
   `settings/ui.rs` the events that one frame of the settings window takes
