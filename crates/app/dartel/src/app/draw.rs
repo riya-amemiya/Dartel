@@ -318,6 +318,7 @@ impl View {
                 .iter()
                 .filter_map(|tab| tab.progress.map(|(_, since)| since + PROGRESS_TIMEOUT)),
         )
+        .chain(self.tabs.iter().filter_map(|tab| tab.rewrap))
         .min()
     }
 }

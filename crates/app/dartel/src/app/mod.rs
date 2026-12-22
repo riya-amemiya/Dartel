@@ -234,6 +234,7 @@ struct Tab {
     progress: Option<(Progress, Instant)>,
     exit: Option<Exit>,
     fit: (Size, [u16; 2]),
+    rewrap: Option<Instant>,
 }
 
 struct View {

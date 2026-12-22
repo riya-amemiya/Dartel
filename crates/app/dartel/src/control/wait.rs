@@ -51,7 +51,10 @@ impl Link {
         let deadline = timeout.and_then(|timeout| start.checked_add(timeout));
         let close = |ending: Ending| over(until, Some(exit_code(ending.exit())));
         let (sent, mut watch, mut quiet) = {
-            let term = handle.term();
+            let mut term = handle.term();
+            if until.text.is_some() {
+                term.rewrap();
+            }
             (
                 !handle.settled(term.finished()),
                 until
@@ -75,7 +78,10 @@ impl Link {
                 return Ok(close(ending));
             }
             let (fed, found, running, status, finished) = {
-                let term = handle.term();
+                let mut term = handle.term();
+                if watch.is_some() {
+                    term.rewrap();
+                }
                 let fed = handle.fed();
                 (
                     fed,

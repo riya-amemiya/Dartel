@@ -113,7 +113,8 @@ classDiagram
   growth plus `head` and `dropped` is `head`. Once it is full, both are the
   distance that `head` moved, so more rows than the grid holds are counted
   modulo its number of rows. It returns `None` when the size or the history
-  limit differs from the stamp or the scrollback is shorter than it was.
+  limit differs from the stamp, the scrollback is shorter than it was, or
+  `Term::rewrap` rewrapped older rows since the stamp.
 - `Term` owns two grids, one for the primary screen and one for the alternate
   screen. `grid` is whichever is active and `inactive` is the other, and
   switching screens swaps them. The alternate grid keeps no scrollback.
@@ -282,6 +283,25 @@ by `WRAPPED` are merged into logical lines and split again at the new width,
 and the cursor follows its cell. The alternate screen is truncated or padded
 instead, because full-screen applications redraw it themselves.
 
+`Term::resize_view` rewraps only what a frame shows, and `Term::rewrap`
+rewraps the rest later, so a window whose edge is dragged does not pay for its
+whole scrollback at every size. `Term::resize` runs one after the other.
+
+- `Grid::reflow` rewraps the screen together with the rows above it that
+  belong to its first logical line, and `Grid::refresh` as many logical lines
+  above them as a taller or wider screen needs to be full.
+- `Grid::stale` counts the rows at the start of the scrollback that still have
+  the line breaks of an earlier width, next to a `Stamp`. Rows that output
+  pushed out of a full scrollback since then are subtracted through
+  `Grid::scrolled_since`, so the path that scrolls a line does nothing for it.
+- When the view is scrolled up into those rows, `Grid::refresh_view` rewraps
+  the logical lines in view, and the row at the bottom of the view stays
+  there. `Grid::refresh_all` keeps it there too.
+- The scrollback is cut to the history limit when no such row is left, so
+  between the two calls it can hold a few more rows than the limit. Output in
+  that time pushes out the oldest rows at their earlier width.
+- `Term::is_stale` tells whether `Term::rewrap` has rows left to rewrap.
+
 ## Output since a position
 
 `Term::position` and `Term::since` in `find/fresh.rs` answer
@@ -304,10 +324,11 @@ them. A position that the counter has not passed was never returned, and
 `Term::since` answers `None` for it.
 
 `Grid::lost` is the largest epoch of the rows that the history limit dropped,
-which `Grid::recycle` and a resize update. When it is above the position, rows
-were dropped before the reader saw them, and `Fresh::lost` is set. Rows that a
-program erases, as `CSI 3 J` does, are not counted, and neither are those that
-leave the alternate screen.
+which `Grid::recycle` and `Grid::leave_stale`, the cut to the history limit
+after a resize, update. When it is above the position, rows were dropped before
+the reader saw them, and `Fresh::lost` is set. Rows that a program erases, as
+`CSI 3 J` does, are not counted, and neither are those that leave the alternate
+screen.
 
 ## Text that a wait looks for
 

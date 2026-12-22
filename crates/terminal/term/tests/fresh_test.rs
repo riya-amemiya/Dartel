@@ -190,3 +190,19 @@ fn unread_line_that_a_resize_pushed_out_of_the_scrollback_is_lost() {
         })
     );
 }
+
+#[test]
+fn unread_line_that_a_narrower_width_pushed_out_of_the_scrollback_is_lost() {
+    let mut term = Term::new(2, 8, 2);
+    let position = term.position();
+    feed(&mut term, "abcdefgh\r\nijklmnop\r\nq\r\nr");
+    term.resize_view(2, 4);
+    term.rewrap();
+    assert_eq!(
+        term.since(position),
+        Some(Fresh {
+            text: "ijklmnop\nq\nr".to_owned(),
+            lost: true
+        })
+    );
+}

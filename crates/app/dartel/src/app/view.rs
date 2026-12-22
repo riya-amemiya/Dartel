@@ -240,7 +240,7 @@ impl View {
         let tab = &mut self.tabs[self.active];
         tab.attention &= !focused;
         self.states[self.active] = tab.state();
-        if self.session().term().modes().contains(Modes::FOCUS) {
+        if self.session().modes().contains(Modes::FOCUS) {
             self.session()
                 .send(if focused { b"\x1b[I" } else { b"\x1b[O" }.to_vec());
         }

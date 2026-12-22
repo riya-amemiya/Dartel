@@ -21,6 +21,7 @@ impl ApplicationHandler<Signal> for App {
                     view.grab();
                 }
                 view.rest();
+                view.rewrap();
                 if view.deadline().is_some_and(|due| due <= Instant::now()) {
                     view.animation = None;
                     view.window.request_redraw();

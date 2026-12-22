@@ -52,6 +52,12 @@ fn screen(term: &Term) -> Vec<String> {
         .collect()
 }
 
+fn rows(term: &Term) -> Vec<String> {
+    (0..term.grid().total())
+        .map(|line| shown(term.grid().absolute(line)).trim_end().to_owned())
+        .collect()
+}
+
 fn shown(row: &Row) -> String {
     row.cells().iter().filter_map(|cell| cell.ch()).collect()
 }
@@ -1962,6 +1968,130 @@ fn resize_clamps_degenerate_sizes() {
     let mut term = term(3, 5);
     term.resize(0, 0);
     assert_eq!((term.lines(), term.cols()), (1, 2));
+}
+
+#[test]
+fn resize_view_leaves_the_rows_above_the_screen_at_their_earlier_width() {
+    let mut term = fed(2, 6, "abcdef\r\nuvwxyz\r\nx\r\n1234");
+    term.resize_view(2, 3);
+    assert_eq!(rows(&term), ["abcdef", "uvwxyz", "x", "123", "4"]);
+    assert_eq!(cursor(&term), (1, 1));
+    assert!(term.is_stale());
+}
+
+#[test]
+fn rewrap_after_resize_view_gives_the_rows_of_resize() {
+    let mut term = fed(2, 6, "abcdef\r\nuvwxyz\r\nx\r\n1234");
+    term.resize_view(2, 3);
+    term.rewrap();
+    assert_eq!(rows(&term), ["abc", "def", "uvw", "xyz", "x", "123", "4"]);
+    assert_eq!(cursor(&term), (1, 1));
+    assert!(!term.is_stale());
+}
+
+#[test]
+fn rewrap_joins_the_rows_that_several_resize_views_left() {
+    let mut term = fed(2, 6, "abcdef\r\nuvwxyz\r\nx\r\ny");
+    for cols in [3, 5, 2, 8] {
+        term.resize_view(2, cols);
+    }
+    term.rewrap();
+    assert_eq!(rows(&term), ["abcdef", "uvwxyz", "x", "y"]);
+}
+
+#[test]
+fn resize_view_rewraps_a_line_that_starts_above_the_screen_from_its_first_row() {
+    let mut term = fed(2, 4, "abcdefghijkl");
+    term.resize_view(2, 6);
+    assert_eq!(rows(&term), ["abcdef", "ghijkl"]);
+    assert_eq!(cursor(&term), (1, 5));
+    assert!(!term.is_stale());
+}
+
+#[test]
+fn resize_view_rewraps_the_rows_that_fill_a_taller_screen() {
+    let mut term = fed(2, 3, "abcdef\r\nuvwxyz\r\n1\r\n2");
+    term.resize_view(3, 6);
+    assert_eq!(screen(&term), ["uvwxyz", "1", "2"]);
+    assert_eq!(rows(&term), ["abc", "def", "uvwxyz", "1", "2"]);
+    assert_eq!(cursor(&term), (2, 1));
+}
+
+#[test]
+fn resize_view_rewraps_the_rows_of_a_view_above_the_screen() {
+    let mut term = fed(2, 6, "abcdef\r\nuvwxyz\r\n1\r\n2\r\n3\r\n4");
+    term.scroll_display(4);
+    term.resize_view(2, 3);
+    assert_eq!(shown(term.visible_row(0)), "uvw");
+    assert_eq!(shown(term.visible_row(1)), "xyz");
+    assert_eq!(rows(&term), ["abcdef", "uvw", "xyz", "1", "2", "3", "4"]);
+}
+
+#[test]
+fn resize_view_fills_a_view_at_the_top_of_the_history_with_rewrapped_rows() {
+    let mut term = fed(3, 2, "aabb\r\nc\r\nddee\r\n1\r\n2\r\n3");
+    term.scroll_display(5);
+    term.resize_view(3, 4);
+    assert_eq!(term.display_offset(), term.grid().history());
+    assert_eq!(rows(&term), ["aabb", "c", "ddee", "1", "2", "3"]);
+}
+
+#[test]
+fn rewrap_keeps_the_rows_of_a_view_above_the_screen() {
+    let mut term = fed(2, 6, "abcdef\r\nuvwxyz\r\nghijkl\r\n2\r\n3\r\n4");
+    term.scroll_display(4);
+    term.resize_view(2, 3);
+    term.rewrap();
+    assert_eq!(shown(term.visible_row(0)), "uvw");
+    assert_eq!(shown(term.visible_row(1)), "xyz");
+}
+
+#[test]
+fn rewrap_marks_the_whole_screen_as_damaged() {
+    let mut term = fed(2, 6, "abcdef\r\nx\r\ny");
+    term.resize_view(2, 3);
+    term.reset_damage();
+    term.rewrap();
+    assert!(term.damage().is_full());
+}
+
+#[test]
+fn rewrap_after_output_drops_the_rows_above_the_history_limit() {
+    let mut term = Term::new(2, 6, 3);
+    feed(&mut term, "abcdef\r\nuvwxyz\r\n1\r\n2\r\n3");
+    term.resize_view(2, 3);
+    feed(&mut term, "\r\n4");
+    assert_eq!(rows(&term), ["uvwxyz", "1", "2", "3", "4"]);
+    term.rewrap();
+    assert_eq!(rows(&term), ["xyz", "1", "2", "3", "4"]);
+}
+
+#[test]
+fn rewrap_after_the_saved_lines_are_erased_keeps_the_new_rows() {
+    let mut term = fed(2, 6, "abcdef\r\nx\r\ny");
+    term.resize_view(2, 3);
+    feed(&mut term, "\x1b[3J\r\n1\r\n2");
+    term.rewrap();
+    assert_eq!(rows(&term), ["x", "y", "1", "2"]);
+}
+
+#[test]
+fn rewrap_reaches_the_primary_screen_behind_the_alternate_one() {
+    let mut term = fed(2, 6, "abcdef\r\nx\r\ny\x1b[?1049h");
+    term.resize_view(2, 3);
+    assert!(term.is_stale());
+    term.rewrap();
+    feed(&mut term, "\x1b[?1049l");
+    assert_eq!(rows(&term), ["abc", "def", "x", "y"]);
+}
+
+#[test]
+fn scrolled_since_is_absent_after_a_rewrap() {
+    let mut term = fed(2, 6, "abcdef\r\nx\r\ny");
+    term.resize_view(2, 3);
+    let stamp = term.grid().stamp();
+    term.rewrap();
+    assert_eq!(term.grid().scrolled_since(stamp), None);
 }
 
 #[test]

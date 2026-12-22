@@ -81,6 +81,7 @@ impl Term {
     }
 
     pub fn trace(&mut self) {
+        self.rewrap();
         self.outbox.trace = Trace::Armed(self.place());
     }
 
@@ -102,13 +103,19 @@ impl Term {
 
     pub fn take_captured(&mut self) -> Option<Captured> {
         match std::mem::take(&mut self.outbox.trace) {
-            Trace::Running(start) => Some(self.capture(start)),
+            Trace::Running(start) => {
+                self.rewrap();
+                Some(self.capture(start))
+            }
             Trace::Ended(_, captured) | Trace::Settled(captured) => Some(captured),
             Trace::Idle | Trace::Armed(_) | Trace::Missed => None,
         }
     }
 
     pub(super) fn trace_mark(&mut self, mark: u8) {
+        if self.stage() != Stage::Idle {
+            self.rewrap();
+        }
         self.outbox.trace = match (mark, std::mem::take(&mut self.outbox.trace)) {
             (b'A', Trace::Armed(place)) if self.below(place) => Trace::Missed,
             (b'C', Trace::Armed(_) | Trace::Missed) => Trace::Running(Start {
