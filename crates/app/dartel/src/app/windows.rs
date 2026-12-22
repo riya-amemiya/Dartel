@@ -44,6 +44,7 @@ impl App {
             fonts: Fonts {
                 scan: Some(library),
                 library: None,
+                unindexed: None,
             },
             views: Vec::new(),
             settings: None,

@@ -62,7 +62,14 @@
   character that takes one cell, `Fonts::discover` takes a face without a
   `COLR`, `sbix`, or `CBDT` table when any candidate has the character, and a
   color face only when none does, because Claude Code and other programs print
-  symbols such as U+23FA and U+26A0 for their text form. `Scene::rasterize` is
+  symbols such as U+23FA and U+26A0 for their text form. `Fonts::holders` takes
+  the faces after the preferred ones from the `Coverage` of the `Database`, and
+  from `Database::order` with `Fonts::covers` while no `Coverage` exists. Both
+  ways must find the same face, so a change to the order of the faces, to
+  `Tables::glyph`, or to `Tables::colored` goes into the code that both share.
+  `Library::index` builds the `Coverage` on the `dartel-coverage` thread, which
+  `app::Fonts::index` starts after the first frame. Keep it off the UI thread
+  and never wait for it there. `Scene::rasterize` is
   `#[cold]`, so `Scene::glyph` inlines into `Scene::compose_rows` with only
   its cache lookup, and fallback and presentation work never costs the cached
   path.
