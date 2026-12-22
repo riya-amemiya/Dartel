@@ -130,6 +130,7 @@ fn frame(scene: &mut Scene, term: &mut Term, width: u32) -> (Duration, usize) {
             tabs: &[],
             states: &[],
             progress: &[],
+            typed: &[],
             active: 0,
             hover: None,
             width,

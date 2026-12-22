@@ -250,6 +250,7 @@ struct View {
     labels: Vec<String>,
     states: Vec<TabState>,
     progress: Vec<Option<Progress>>,
+    typed: Vec<bool>,
     active: usize,
     common: Rc<Common>,
     request: Option<Request>,

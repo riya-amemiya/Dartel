@@ -8,7 +8,7 @@ use dartel_color::{Palette, Rgb};
 use dartel_config::{
     Action, Ambiguous, Change, Config, CursorShape, Dropped, Error, FontFeature, Hold, Host, Issue,
     Key, Keys, Language, Ligatures, Locations, Meta, Modifiers, Mouse, Named, Parsed, Paste,
-    Remote, Shortcut, Warning, active, expand, keep, load, save, split_host, toml,
+    Remote, Scope, Shortcut, Warning, active, expand, keep, load, save, split_host, toml,
 };
 
 const MACOS_SHORTCUTS: [&str; 37] = [
@@ -99,6 +99,7 @@ language = \"en\"
 
 [control]
 enabled = false
+scope = \"all\"
 
 [clipboard]
 read = false
@@ -552,6 +553,85 @@ fn written_control_setting_reads_back_as_the_same_config() {
 }
 
 #[test]
+fn default_config_lets_the_control_socket_reach_every_tab() {
+    assert_eq!(Config::default().control_scope, Scope::Every);
+}
+
+#[test]
+fn control_scope_is_read() {
+    for (text, scope) in [
+        ("read", Scope::Read),
+        ("opened", Scope::Opened),
+        ("all", Scope::Every),
+    ] {
+        assert_eq!(
+            parse(&format!("[control]\nscope = \"{text}\""))
+                .unwrap()
+                .control_scope,
+            scope
+        );
+    }
+}
+
+#[test]
+fn control_scope_that_names_no_scope_is_rejected() {
+    for value in ["\"write\"", "\"All\"", "\"\"", "1", "true"] {
+        assert_eq!(
+            rejected(&format!("[control]\nscope = {value}")),
+            refusal(
+                2,
+                "`control.scope` must be \"read\", \"opened\", or \"all\""
+            )
+        );
+    }
+}
+
+#[test]
+fn to_toml_writes_the_control_scope_after_the_control_setting() {
+    let config = Config {
+        control_scope: Scope::Read,
+        ..sample()
+    };
+    assert!(
+        config
+            .to_toml()
+            .contains("\n[control]\nenabled = false\nscope = \"read\"\n")
+    );
+}
+
+#[test]
+fn written_control_scope_reads_back_as_the_same_config() {
+    for scope in Scope::ALL {
+        let config = Config {
+            control_scope: scope,
+            ..sample()
+        };
+        assert_eq!(parse(&config.to_toml()), Ok(config));
+    }
+}
+
+#[test]
+fn settings_show_the_control_scope_without_quotes() {
+    assert_eq!(value(&sample(), "control.scope"), "all");
+}
+
+#[test]
+fn with_reads_a_control_scope() {
+    assert_eq!(
+        changed("control.scope", "opened").control_scope,
+        Scope::Opened
+    );
+}
+
+#[test]
+fn with_rejects_text_that_names_no_control_scope() {
+    assert_eq!(
+        refused("control.scope", "write"),
+        "`control.scope` must be \"read\", \"opened\", or \"all\""
+    );
+}
+
+#[test]
 fn settings_show_a_boolean_as_true_or_false() {
     assert_eq!(value(&sample(), "control.enabled"), "false");
 }
@@ -613,9 +693,9 @@ fn to_toml_writes_the_clipboard_read_setting_after_the_control_setting() {
         ..sample()
     };
     assert!(
-        config
-            .to_toml()
-            .contains("\n[control]\nenabled = false\n\n[clipboard]\nread = true\n")
+        config.to_toml().contains(
+            "\n[control]\nenabled = false\nscope = \"all\"\n\n[clipboard]\nread = true\n"
+        )
     );
 }
 
@@ -3901,6 +3981,7 @@ fn encoded_config_decodes_to_the_same_config() {
     let config = Config {
         language: Language::Japanese,
         control: true,
+        control_scope: Scope::Opened,
         clipboard_read: true,
         paste: Paste { confirm: false },
         option_as_meta: Meta::Both,
@@ -4312,6 +4393,7 @@ fn settings_list_every_key_of_the_toml_in_its_order() {
     let expected: Vec<String> = [
         "interface.language",
         "control.enabled",
+        "control.scope",
         "clipboard.read",
         "paste.confirm",
         "font.family",

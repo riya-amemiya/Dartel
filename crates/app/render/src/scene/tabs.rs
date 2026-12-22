@@ -129,6 +129,9 @@ impl Scene {
             if let Some(Some(progress)) = overlay.progress.get(index) {
                 self.compose_progress(palette, *progress, left, header - 2 * stroke, span - stroke);
             }
+            if overlay.typed.get(index) == Some(&true) {
+                self.compose_typed(palette, left, span - stroke);
+            }
             let reach = reach(close, span);
             let center = [left + span - reach / 2, header / 2];
             match overlay.hover {
@@ -180,7 +183,30 @@ impl Scene {
         self.compose_new(palette, overlay, button);
     }
 
-    pub(super) fn compose_progress(
+    pub(super) fn compose_lone_tab(&mut self, palette: &Palette, overlay: &Overlay<'_>) {
+        let width = overlay.width as i32;
+        let typed = overlay.typed.get(overlay.active) == Some(&true);
+        if typed {
+            self.compose_typed(palette, 0, width);
+        }
+        if let Some(Some(progress)) = overlay.progress.get(overlay.active) {
+            let top = i32::from(typed) * 2 * self.fonts.metrics().stroke as i32;
+            self.compose_progress(palette, *progress, 0, top, width);
+        }
+    }
+
+    fn compose_typed(&mut self, palette: &Palette, left: i32, width: i32) {
+        self.quads.push(solid(
+            left,
+            0,
+            width,
+            2 * self.fonts.metrics().stroke as i32,
+            palette.indexed(5),
+            u8::MAX,
+        ));
+    }
+
+    fn compose_progress(
         &mut self,
         palette: &Palette,
         progress: Progress,

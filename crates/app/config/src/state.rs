@@ -6,7 +6,7 @@ use crate::keys::{Action, Keys, Shortcut, code, decoded};
 use crate::{
     ACTIONS, ARGUMENTS, Ambiguous, CELL, COLUMNS, Change, Config, CursorShape, FALLBACK_NAMES,
     FEATURES, FONT_SIZE, FontFeature, HOST_BYTES, HOSTS, Hold, Host, LINES, Language, Ligatures,
-    Meta, Mouse, NAME_BYTES, PADDING, PORT, Paste, SCROLLBACK, split_host,
+    Meta, Mouse, NAME_BYTES, PADDING, PORT, Paste, SCROLLBACK, Scope, split_host,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -108,6 +108,7 @@ mod id {
     pub(super) const REMOTE_BIND: u16 = 32;
     pub(super) const REMOTE_HOSTS: u16 = 33;
     pub(super) const FONT_FEATURES: u16 = 34;
+    pub(super) const CONTROL_SCOPE: u16 = 35;
     pub(super) const CHANGE: u16 = 64;
 }
 
@@ -453,6 +454,10 @@ fn records(mut bytes: &[u8]) -> Config {
             id::REMOTE_BIND => update(&mut config.remote.bind, address(value)),
             id::REMOTE_HOSTS => update(&mut config.remote.hosts, hosts(value)),
             id::FONT_FEATURES => update(&mut config.font_features, features(value)),
+            id::CONTROL_SCOPE => update(
+                &mut config.control_scope,
+                fixed(value).and_then(|[byte]| pick(byte, &Scope::ALL)),
+            ),
             id::CHANGE => {
                 if let Some(change) = change(value)
                     && !config.changes.iter().any(|kept| kept.key == change.key)
@@ -503,6 +508,7 @@ fn released(bytes: &[u8]) -> Option<Config> {
         control: switches
             .get(1)
             .map_or(Some(base.control), |&byte| pick(byte, &[false, true]))?,
+        control_scope: base.control_scope,
         clipboard_read: switches.get(2).map_or(Some(base.clipboard_read), |&byte| {
             pick(byte, &[false, true])
         })?,
@@ -704,6 +710,9 @@ impl Config {
                 value.extend_from_slice(&feature.tag);
                 value.extend_from_slice(&feature.value.to_le_bytes());
             }
+        });
+        record(&mut bytes, id::CONTROL_SCOPE, |value| {
+            value.push(self.control_scope as u8);
         });
         for change in &self.changes {
             if let Ok(length) = u8::try_from(change.key.len()) {
