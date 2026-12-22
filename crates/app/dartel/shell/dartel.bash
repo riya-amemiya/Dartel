@@ -67,7 +67,7 @@ __dartel_complete() {
       replay) words='--speed --idle --help' ;;
       grep) words='-i -F --help' ;;
       list|focus|close|title|connect) words='--socket --help' ;;
-      read) words='--lines --output --socket --help' ;;
+      read) words='--lines --output --json --socket --help' ;;
       send) words='--enter --socket --help' ;;
       open) words='--background --cwd --socket --help' ;;
       wait) words='--timeout --socket --help' ;;

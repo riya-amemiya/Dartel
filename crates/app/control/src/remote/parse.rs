@@ -10,7 +10,7 @@ use hc_internal::args::{Reader, Token};
 use super::{Command, Options};
 use crate::{Connecting, Opening, Request};
 
-const FLAGS: [&str; 4] = ["enter", "output", "background", "help"];
+const FLAGS: [&str; 5] = ["enter", "output", "json", "background", "help"];
 
 fn options<'a>(
     command: &str,
@@ -111,7 +111,7 @@ fn typed(words: &[&OsStr], enter: bool) -> Vec<u8> {
 fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
     match name {
         "list" | "focus" | "close" | "connect" => Ok((&["socket"], usize::MAX)),
-        "read" => Ok((&["socket", "lines", "output"], usize::MAX)),
+        "read" => Ok((&["socket", "lines", "output", "json"], usize::MAX)),
         "send" => Ok((&["socket", "enter"], 1)),
         "open" => Ok((&["socket", "cwd", "background"], 0)),
         "wait" => Ok((&["socket", "timeout"], usize::MAX)),
@@ -137,6 +137,14 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
     let options = options(name, rest, allowed, fixed)?;
     let request = match (name, options.words.as_slice()) {
         ("list", []) => Request::List,
+        ("read", [_])
+            if options.has("json") && (options.has("output") || options.lines.is_some()) =>
+        {
+            return Err("read --json takes neither --lines nor --output".to_owned());
+        }
+        ("read", [id]) if options.has("json") => Request::Screen {
+            id: identifier(id)?,
+        },
         ("read", [id]) => match (options.has("output"), options.lines) {
             (true, Some(_)) => return Err("read takes --lines or --output, not both".to_owned()),
             (true, None) => Request::Output {
@@ -260,6 +268,24 @@ mod tests {
             refusal(&["read", "3", "--output", "--lines", "2"]),
             "read takes --lines or --output, not both"
         );
+    }
+
+    #[test]
+    fn read_with_json_asks_for_the_screen() {
+        assert_eq!(request(&["read", "3", "--json"]), Request::Screen { id: 3 });
+    }
+
+    #[test]
+    fn read_refuses_json_together_with_lines_or_output() {
+        for arguments in [
+            ["read", "3", "--json", "--lines", "2"].as_slice(),
+            &["read", "3", "--json", "--output"],
+        ] {
+            assert_eq!(
+                refusal(arguments),
+                "read --json takes neither --lines nor --output"
+            );
+        }
     }
 
     #[test]

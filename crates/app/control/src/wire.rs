@@ -39,6 +39,7 @@ impl Request {
                 vec![b"read".to_vec(), digits(Some(id)), digits(lines.as_ref())]
             }
             Request::Output { id } => vec![b"output".to_vec(), digits(Some(id))],
+            Request::Screen { id } => vec![b"screen".to_vec(), digits(Some(id))],
             Request::Send { id, text } => vec![b"send".to_vec(), digits(Some(id)), text.clone()],
             Request::Open(opening) => vec![
                 if opening.background {
@@ -86,6 +87,7 @@ impl Request {
                 lines: optional(lines).ok()?,
             },
             [b"output", id] => Request::Output { id: number(id)? },
+            [b"screen", id] => Request::Screen { id: number(id)? },
             [b"send", id, text] => Request::Send {
                 id: number(id)?,
                 text: text.to_vec(),
