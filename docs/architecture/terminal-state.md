@@ -231,6 +231,19 @@ by `wrapped` are merged into logical lines and split again at the new width,
 and the cursor follows its cell. The alternate screen is truncated or padded
 instead, because full-screen applications redraw it themselves.
 
+## Screen as JSON
+
+`Term::screen_json` in `json.rs` writes the screen as one JSON object with
+`to_string` of `hc_internal::json`, for `dartel read --json`. It reads
+`Grid::row`, the rows that the program writes to, so the scroll position of
+the view changes nothing. A row ends at its last occupied cell, and a row
+without one is left out, so a screen that a program filled with a background
+color stays short. The cells of a row are split into runs where the
+foreground, the background, or the attributes change, and a run of the
+default style is only in the text of the row. Links and underline colors are
+not reported and split no run. While `Modes::REVERSE_VIDEO` is on, `reverse`
+of every run is flipped, as `look` of `dartel-render` flips the drawn cells.
+
 ## Snapshot
 
 `Term::snapshot` in `snapshot.rs` writes the state of a terminal as bytes.

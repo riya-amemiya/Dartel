@@ -43,6 +43,7 @@ fn every_request_decodes_to_itself() {
             lines: Some(40),
         },
         Request::Output { id: 7 },
+        Request::Screen { id: 5 },
         Request::Send {
             id: 1,
             text: b"ls -l\r".to_vec(),

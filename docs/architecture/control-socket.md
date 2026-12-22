@@ -79,7 +79,9 @@ sequenceDiagram
   still unlocks before it writes to the socket.
 - `read` takes the span of `Term::tail`, the last lines up to the last row
   with text, and copies it with `Term::text`. `read --output` copies
-  `Term::last_output`. `send` puts the bytes on the channel of the writer
+  `Term::last_output`. `read --json` sends `Request::Screen` and prints what
+  `Term::screen_json` writes, which
+  [Terminal state](terminal-state.md#screen-as-json) describes. `send` puts the bytes on the channel of the writer
   thread, as a key press does. `open` writes the command line to the new
   session right after `Session::spawn`, and the PTY keeps it until the shell
   reads it.
