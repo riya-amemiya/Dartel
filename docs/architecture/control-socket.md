@@ -37,7 +37,10 @@ sequenceDiagram
   for every tab, with its window number, tab number, whether it is active,
   the title that `dartel title` set in `Entry::title`, and a `Handle`, and
   the id the next session will take, so an id below it names a closed tab.
-  `Call::Open` opens a tab through `View::open` and returns its id.
+  `Call::Open` opens a tab through `View::open` and returns its id, with
+  `Place::Background` when `Opening::background` is set, which
+  [Tabs](tabs.md) describes. `wire` writes such a request with
+  `open-background` as its first field and the other fields of `open`.
   `Call::Connect` carries a `Connecting` with the host, the port when one was
   given, and the tab of `DARTEL_SESSION`, fills a missing port with
   `Config::remote.port`, opens a tab through `View::connect` in the window

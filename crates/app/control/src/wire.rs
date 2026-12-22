@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use super::{Connecting, Opening, Reply, Request};
 
+const BACKGROUND: &[u8] = b"open-background";
+
 fn number<T: std::str::FromStr>(field: &[u8]) -> Option<T> {
     str::from_utf8(field).ok()?.parse().ok()
 }
@@ -39,7 +41,11 @@ impl Request {
             Request::Output { id } => vec![b"output".to_vec(), digits(Some(id))],
             Request::Send { id, text } => vec![b"send".to_vec(), digits(Some(id)), text.clone()],
             Request::Open(opening) => vec![
-                b"open".to_vec(),
+                if opening.background {
+                    BACKGROUND.to_vec()
+                } else {
+                    b"open".to_vec()
+                },
                 opening
                     .directory
                     .as_ref()
@@ -84,10 +90,11 @@ impl Request {
                 id: number(id)?,
                 text: text.to_vec(),
             },
-            [b"open", directory, near, input] => Request::Open(Opening {
+            [verb @ (b"open" | BACKGROUND), directory, near, input] => Request::Open(Opening {
                 directory: (!directory.is_empty())
                     .then(|| PathBuf::from(OsStr::from_bytes(directory))),
                 near: optional(near).ok()?,
+                background: *verb == BACKGROUND,
                 input: input.to_vec(),
             }),
             [b"wait", id, timeout] => Request::Wait {

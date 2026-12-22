@@ -10,6 +10,7 @@ use std::time::Duration;
 pub struct Opening {
     pub directory: Option<PathBuf>,
     pub near: Option<u64>,
+    pub background: bool,
     pub input: Vec<u8>,
 }
 

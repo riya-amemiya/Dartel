@@ -10,7 +10,7 @@ use hc_internal::args::{Reader, Token};
 use super::{Command, Options};
 use crate::{Connecting, Opening, Request};
 
-const FLAGS: [&str; 3] = ["enter", "output", "help"];
+const FLAGS: [&str; 4] = ["enter", "output", "background", "help"];
 
 fn options<'a>(
     command: &str,
@@ -30,9 +30,7 @@ fn options<'a>(
                     .filter(|_| reader.attached().is_none())
                     .ok_or_else(refusal)?;
                 if FLAGS.contains(&name) {
-                    options.output |= name == "output";
-                    options.enter |= name == "enter";
-                    options.help |= name == "help";
+                    options.flags.push(name);
                     continue;
                 }
                 let Some(Cow::Borrowed(value)) = reader.value() else {
@@ -115,7 +113,7 @@ fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
         "list" | "focus" | "close" | "connect" => Ok((&["socket"], usize::MAX)),
         "read" => Ok((&["socket", "lines", "output"], usize::MAX)),
         "send" => Ok((&["socket", "enter"], 1)),
-        "open" => Ok((&["socket", "cwd"], 0)),
+        "open" => Ok((&["socket", "cwd", "background"], 0)),
         "wait" => Ok((&["socket", "timeout"], usize::MAX)),
         "title" => Ok((&["socket"], 1)),
         _ => Err(format!("`{name}` is not a command")),
@@ -128,7 +126,7 @@ pub(super) fn help(arguments: &[OsString]) -> Option<&'static str> {
     let (allowed, fixed) = grammar(name).ok()?;
     options(name, rest, allowed, fixed)
         .ok()
-        .filter(|options| options.help)
+        .filter(|options| options.has("help"))
         .and(super::help::text(name))
 }
 
@@ -139,7 +137,7 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
     let options = options(name, rest, allowed, fixed)?;
     let request = match (name, options.words.as_slice()) {
         ("list", []) => Request::List,
-        ("read", [id]) => match (options.output, options.lines) {
+        ("read", [id]) => match (options.has("output"), options.lines) {
             (true, Some(_)) => return Err("read takes --lines or --output, not both".to_owned()),
             (true, None) => Request::Output {
                 id: identifier(id)?,
@@ -149,13 +147,14 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
                 lines: lines.map(count).transpose()?,
             },
         },
-        ("send", [id, text @ ..]) if !text.is_empty() || options.enter => Request::Send {
+        ("send", [id, text @ ..]) if !text.is_empty() || options.has("enter") => Request::Send {
             id: identifier(id)?,
-            text: typed(text, options.enter),
+            text: typed(text, options.has("enter")),
         },
         ("open", command) => Request::Open(Opening {
             directory: options.cwd.map(directory).transpose()?,
             near: near(session),
+            background: options.has("background"),
             input: typed(command, !command.is_empty()),
         }),
         ("wait", [id]) => Request::Wait {
@@ -363,6 +362,7 @@ mod tests {
             Request::Open(Opening {
                 directory: None,
                 near: None,
+                background: false,
                 input: b"echo hello\r".to_vec()
             })
         );
@@ -375,6 +375,7 @@ mod tests {
             Request::Open(Opening {
                 directory: None,
                 near: None,
+                background: false,
                 input: Vec::new()
             })
         );
@@ -389,6 +390,7 @@ mod tests {
             Request::Open(Opening {
                 directory: None,
                 near: Some(7),
+                background: false,
                 input: Vec::new()
             })
         );
@@ -412,7 +414,41 @@ mod tests {
             Request::Open(Opening {
                 directory: Some(directory),
                 near: None,
+                background: false,
                 input: b"pwd\r".to_vec()
+            })
+        );
+    }
+
+    #[test]
+    fn open_in_the_background_keeps_the_directory_and_the_command() {
+        let directory = env::temp_dir();
+        assert_eq!(
+            request(&[
+                "open",
+                "--background",
+                "--cwd",
+                directory.to_str().unwrap(),
+                "pwd"
+            ]),
+            Request::Open(Opening {
+                directory: Some(directory),
+                near: None,
+                background: true,
+                input: b"pwd\r".to_vec()
+            })
+        );
+    }
+
+    #[test]
+    fn open_reads_background_after_the_command_starts_as_a_word() {
+        assert_eq!(
+            request(&["open", "sleep", "--background"]),
+            Request::Open(Opening {
+                directory: None,
+                near: None,
+                background: false,
+                input: b"sleep --background\r".to_vec()
             })
         );
     }
@@ -680,6 +716,10 @@ mod tests {
             (
                 ["title", "1", "--lines"],
                 "`--lines` is not an option of title",
+            ),
+            (
+                ["connect", "--background", "box"],
+                "`--background` is not an option of connect",
             ),
         ] {
             assert_eq!(refusal(&arguments), message);
