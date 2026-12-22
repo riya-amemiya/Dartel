@@ -9,7 +9,7 @@ use dartel_term::Picture;
 use winit::window::Window;
 
 use crate::atlas::Atlas;
-use crate::gpu::{ATLAS_SIZE, Gpu, Graphics, Layer, Quad, append, stack};
+use crate::gpu::{ATLAS_SIZE, Batch, Gpu, Graphics, Layer, Quad, append, stack};
 
 #[derive(Clone, Copy)]
 struct Glyph {
@@ -353,9 +353,12 @@ impl Form {
         self.bytes.clear();
         append(&below.quads, 0, &mut self.bytes);
         let drawn = self.gpu.draw(
-            &self.bytes,
-            std::slice::from_ref(&(0..self.bytes.len())),
-            &below.layers,
+            &[Batch {
+                bytes: &self.bytes,
+                writes: std::slice::from_ref(&(0..self.bytes.len())),
+                layers: &below.layers,
+                clip: None,
+            }],
             clear.map(|channel| f64::from(channel) / 255.0),
         );
         self.discard();

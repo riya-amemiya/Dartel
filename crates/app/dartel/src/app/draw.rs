@@ -1,12 +1,13 @@
 use std::time::{Duration, Instant};
 
-use dartel_render::{Banner, Overlay, Picker, Popup, picker_caret};
-use dartel_term::{Modes, Point, Rgb, Span};
+use dartel_render::{Banner, Chrome, Overlay, Part, Picker, Popup, TabState};
+use dartel_term::{Modes, Point, Progress, Rgb, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 
+use super::panes::{joined, merged};
 use super::search::SEARCH_LIMIT;
 use super::tabs::{caption, label, take_progress};
-use super::{Ask, BLINK, Grip, Mode, PROGRESS_TIMEOUT, View};
+use super::{Ask, BLINK, CommandPalette, ContextMenu, Grip, Mode, PROGRESS_TIMEOUT, Search, View};
 use crate::control::Snapshot;
 use crate::words::words;
 
@@ -51,28 +52,77 @@ fn filling(color: Rgb) -> [f64; 3] {
     [color.r, color.g, color.b].map(|value| f64::from(value) / 255.0)
 }
 
+struct Front<'a> {
+    palette: Option<(&'a CommandPalette, &'a str)>,
+    popup: Option<&'a ContextMenu>,
+    typed: &'a [bool],
+    active: usize,
+    hover: Option<Part>,
+}
+
+impl<'a> Front<'a> {
+    fn chrome(
+        &self,
+        tabs: &'a [String],
+        states: &'a [TabState],
+        progress: &'a [Option<Progress>],
+    ) -> Chrome<'a> {
+        Chrome {
+            picker: self.palette.map(|(palette, query)| Picker {
+                query,
+                choices: &palette.choices,
+                selected: palette.selected,
+            }),
+            tabs,
+            states,
+            progress,
+            typed: self.typed,
+            active: self.active,
+            hover: self.hover,
+            popup: self.popup.map(|popup| Popup {
+                at: [popup.at.x as i32, popup.at.y as i32],
+                choices: &popup.choices,
+                selected: popup.selected,
+            }),
+        }
+    }
+}
+
+fn prompt(find: &str, search: &Search, preedit: &str) -> String {
+    format!(
+        "{find}{}{preedit}  {}/{}",
+        search.query,
+        (search.current + 1).min(search.finder.len()),
+        search.finder.len()
+    )
+}
+
+fn earlier(one: Option<Instant>, other: Option<Instant>) -> Option<Instant> {
+    one.into_iter().chain(other).min()
+}
+
 impl View {
-    pub(super) fn shoot(&mut self, index: usize, late: bool) -> Snapshot {
-        let tab = &self.tabs[index];
-        let (size, clear) = {
-            let term = tab.session.term();
+    pub(super) fn shoot(&mut self, place: (usize, usize), late: bool) -> Snapshot {
+        let focused = self.focused && place == self.here();
+        let pane = &self.tabs[place.0].panes[place.1];
+        let (portrait, clear) = {
+            let term = pane.session.term();
             if !late && term.modes().contains(Modes::SYNC_UPDATE) {
                 return Snapshot::Updating;
             }
             (
-                self.scene
-                    .portray(&term, self.focused && index == self.active, tab.selection),
+                self.scene.portray(&term, focused, pane.selection),
                 filling(term.palette().background),
             )
         };
         self.scene.flush(&self.gpu);
         self.gpu
-            .shoot(self.scene.bytes(), self.scene.layers(), clear, size)
+            .shoot(&portrait, clear)
             .map_or(Snapshot::TooLarge, Snapshot::Drawn)
     }
 
     pub(super) fn rest(&mut self) {
-        let fed = self.tabs[self.active].session.fed();
+        let fed = self.tabs[self.active].fed();
         if let Some(settle) = &mut self.quiet
             && !settle.waits(Instant::now(), fed)
         {
@@ -81,8 +131,57 @@ impl View {
         }
     }
 
+    fn banner(&self) -> Option<(String, bool)> {
+        let tab = &self.tabs[self.active];
+        let words = words(self.config.language);
+        match (&self.ask, &tab.pane().mode, &self.notice) {
+            (Some(Ask::Path { transfer, path }), _, _) => Some((
+                format!("{}{}{}", transfer.prompt(&self.config), path, self.preedit),
+                false,
+            )),
+            (Some(Ask::Rename { text, .. }), _, _) => Some((
+                format!("{}{}{}", words.tab_title, text, self.preedit),
+                false,
+            )),
+            (Some(Ask::Host { text, .. }), _, _) => Some((
+                format!("{}{}{}", words.host_name, text, self.preedit),
+                false,
+            )),
+            (Some(Ask::Close(_)), _, _) if tab.panes.len() > 1 => {
+                Some((words.close_pane_running.to_owned(), true))
+            }
+            (Some(Ask::Close(_) | Ask::Tab(_)), _, _) => {
+                Some((words.close_running.to_owned(), true))
+            }
+            (Some(Ask::Load { keys, .. }), _, _) => {
+                let [start, separator, end] = words.load_drops;
+                Some((format!("{start}{}{end}", keys.join(separator)), true))
+            }
+            (Some(Ask::Window), _, _) => Some((words.close_window_running.to_owned(), true)),
+            (Some(Ask::Paste { lines, .. }), _, _) => {
+                let words = words.paste_lines;
+                Some((
+                    format!(
+                        "{}{lines}{}",
+                        words[0],
+                        words[if *lines == 1 { 1 } else { 2 }]
+                    ),
+                    true,
+                ))
+            }
+            #[cfg(target_os = "macos")]
+            (Some(Ask::Quit), _, _) => Some((words.quit_running.to_owned(), true)),
+            (None, Some(Mode::Search(search)), _) => {
+                Some((prompt(words.find, search, &self.preedit), false))
+            }
+            (None, _, Some((message, _))) => Some((message.clone(), true)),
+            (None, _, None) => None,
+        }
+    }
+
     pub(super) fn redraw(&mut self) {
         self.reshape();
+        self.tug();
         if self
             .notice
             .as_ref()
@@ -97,114 +196,111 @@ impl View {
             tab.expire();
             *shown = tab.shown();
         }
-        let link = (self.present
-            && self.commanding()
-            && self.scene.over_text(self.pointer.x, self.pointer.y))
-        .then(|| self.hovered())
-        .flatten();
-        let tab = &mut self.tabs[self.active];
-        if let Some(Mode::Search(search)) = &mut tab.mode {
-            search.follow(&tab.session.term());
-            search.finder.scan(SEARCH_LIMIT);
+        let under = self.under();
+        let link = (self.present && self.commanding() && self.over_text(under))
+            .then(|| self.hovered())
+            .flatten();
+        let span = self.tabs[self.active].span();
+        for pane in &mut self.tabs[self.active].panes[span.clone()] {
+            if let Some(Mode::Search(search)) = &mut pane.mode {
+                search.follow(&pane.session.term());
+                search.finder.scan(SEARCH_LIMIT);
+            }
         }
-        let banner = match (&self.ask, &tab.mode, &self.notice) {
-            (Some(Ask::Path { transfer, path }), _, _) => Some((
-                format!("{}{}{}", transfer.prompt(&self.config), path, self.preedit),
-                false,
-            )),
-            (Some(Ask::Rename { text, .. }), _, _) => Some((
-                format!(
-                    "{}{}{}",
-                    words(self.config.language).tab_title,
-                    text,
-                    self.preedit
-                ),
-                false,
-            )),
-            (Some(Ask::Host { text, .. }), _, _) => Some((
-                format!(
-                    "{}{}{}",
-                    words(self.config.language).host_name,
-                    text,
-                    self.preedit
-                ),
-                false,
-            )),
-            (Some(Ask::Close(_)), _, _) => {
-                Some((words(self.config.language).close_running.to_owned(), true))
-            }
-            (Some(Ask::Load { keys, .. }), _, _) => {
-                let [start, separator, end] = words(self.config.language).load_drops;
-                Some((format!("{start}{}{end}", keys.join(separator)), true))
-            }
-            (Some(Ask::Window), _, _) => Some((
-                words(self.config.language).close_window_running.to_owned(),
-                true,
-            )),
-            (Some(Ask::Paste { lines, .. }), _, _) => {
-                let words = words(self.config.language).paste_lines;
-                Some((
-                    format!(
-                        "{}{lines}{}",
-                        words[0],
-                        words[if *lines == 1 { 1 } else { 2 }]
-                    ),
-                    true,
-                ))
-            }
-            #[cfg(target_os = "macos")]
-            (Some(Ask::Quit), _, _) => {
-                Some((words(self.config.language).quit_running.to_owned(), true))
-            }
-            (None, Some(Mode::Search(search)), _) => Some((
-                format!(
-                    "{}{}{}  {}/{}",
-                    words(self.config.language).find,
-                    search.query,
-                    self.preedit,
-                    (search.current + 1).min(search.finder.len()),
-                    search.finder.len()
-                ),
-                false,
-            )),
-            (None, _, Some((message, _))) => Some((message.clone(), true)),
-            (None, _, None) => None,
-        };
+        let banner = self.banner();
         let query = self
             .palette
             .as_ref()
             .map(|palette| format!("{}{}", palette.query, self.preedit));
-        let (clear, bell, caret, modes) =
-            {
-                let mut term = tab.session.frame();
-                if term.modes().contains(Modes::SYNC_UPDATE)
-                    && tab.held.get_or_insert_with(Instant::now).elapsed() < SYNC_TIMEOUT
-                {
-                    return;
+        self.typed[self.active] = self.tabs[self.active].typed();
+        let front = Front {
+            palette: self.palette.as_ref().zip(query.as_deref()),
+            popup: self.popup.as_ref(),
+            typed: &self.typed,
+            active: self.active,
+            hover: self.hover,
+        };
+        let words = words(self.config.language);
+        let tab = &mut self.tabs[self.active];
+        let (divided, focus) = (tab.divided(), tab.focus);
+        let hidden = tab.hidden();
+        let (mut composed, mut bell, mut animation) = (false, false, None);
+        let (mut modes, mut cursor, mut clear, mut palette) = (None, None, None, None);
+        for again in [false, true] {
+            for index in span.clone() {
+                let place = tab.place(index);
+                let stale = self.scene.stale(place);
+                if again && !stale {
+                    continue;
                 }
-                tab.held = None;
-                let (current, matches) = match &mut tab.mode {
+                let pane = &mut tab.panes[index];
+                let mut term = pane.session.frame();
+                if index == under {
+                    modes = Some(term.modes());
+                }
+                if index == focus {
+                    clear = Some(term.palette().background);
+                    if divided {
+                        palette = Some(term.palette().clone());
+                    }
+                }
+                if term.modes().contains(Modes::SYNC_UPDATE)
+                    && pane.held.get_or_insert_with(Instant::now).elapsed() < SYNC_TIMEOUT
+                    && !(divided && stale)
+                {
+                    if !divided {
+                        return;
+                    }
+                    self.scene.hold(place);
+                    continue;
+                }
+                pane.held = None;
+                let searching =
+                    (index != focus)
+                        .then_some(&pane.mode)
+                        .and_then(|mode| match mode {
+                            Some(Mode::Search(search)) => {
+                                Some((prompt(words.find, search, ""), false))
+                            }
+                            _ => None,
+                        });
+                let (current, matches) = match &mut pane.mode {
                     Some(Mode::Search(search)) => search.frame(&term),
                     Some(Mode::Copy(copy)) => {
-                        (Some(copy.frame(&mut tab.selection, &mut term)), Vec::new())
+                        (Some(copy.frame(&mut pane.selection, &mut term)), Vec::new())
                     }
                     None => (None, Vec::new()),
                 };
                 if term.take_title_change() {
-                    term.title().clone_into(&mut tab.title);
-                    let heading = tab.heading(words(self.config.language));
-                    self.labels[self.active] = label(self.active, &heading);
-                    self.window.set_title(caption(&heading));
+                    term.title().clone_into(&mut pane.title);
+                    if index == focus {
+                        let heading = pane.heading(tab.named.as_deref(), words);
+                        self.labels[self.active] = label(self.active, &heading);
+                        self.window.set_title(caption(&heading));
+                    }
                 }
-                self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
-                self.animation = term.animate(Instant::now());
-                let bell = term.take_bell();
-                tab.running = tab.session.running(&term);
-                tab.attention |= bell && !self.focused;
-                take_progress(&mut tab.progress, &mut term);
-                self.states[self.active] = tab.state();
-                self.progress[self.active] = tab.shown();
-                self.typed[self.active] = tab.session.typed();
+                animation = earlier(animation, term.animate(Instant::now()));
+                let rang = term.take_bell();
+                bell |= rang;
+                pane.running = pane.session.running(&term);
+                pane.attention |= rang && !self.focused;
+                take_progress(&mut pane.progress, &mut term);
+                if !divided {
+                    self.states[self.active] = merged(pane.state(), hidden.0);
+                    self.progress[self.active] = joined(pane.shown(), hidden.1);
+                }
+                let caret = if index == focus {
+                    self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
+                    cursor = Some((term.cursor().line, term.cursor().column));
+                    self.ask.is_none()
+                        && pane.mode.is_none()
+                        && query.is_none()
+                        && (!self.blinking
+                            || (self.blink.elapsed().as_millis() / BLINK.as_millis())
+                                .is_multiple_of(2))
+                } else {
+                    pane.mode.is_none()
+                };
                 let sticky = term.sticky_line().map(|line| {
                     term.text(Span {
                         start: Point { line, column: 0 },
@@ -215,68 +311,64 @@ impl View {
                     })
                 });
                 self.scene.compose(
+                    place,
                     &term,
                     &Overlay {
-                        focused: self.focused,
-                        caret: self.ask.is_none()
-                            && tab.mode.is_none()
-                            && query.is_none()
-                            && (!self.blinking
-                                || (self.blink.elapsed().as_millis() / BLINK.as_millis())
-                                    .is_multiple_of(2)),
-                        preedit: if query.is_some() { "" } else { &self.preedit },
-                        selection: tab.selection,
+                        focused: self.focused && index == focus,
+                        caret,
+                        preedit: if query.is_some() || index != focus {
+                            ""
+                        } else {
+                            &self.preedit
+                        },
+                        selection: pane.selection,
                         matches: &matches,
                         current,
-                        link,
-                        banner: banner
+                        link: link.filter(|_| index == under),
+                        banner: if index == focus { &banner } else { &searching }
                             .as_ref()
                             .map(|(text, wrap)| Banner { text, wrap: *wrap }),
-                        tabs: &self.labels,
-                        states: &self.states,
-                        progress: &self.progress,
-                        typed: &self.typed,
-                        active: self.active,
-                        hover: self.hover,
-                        width: self.size.width,
-                        picker: self.palette.as_ref().zip(query.as_deref()).map(
-                            |(palette, query)| Picker {
-                                query,
-                                choices: &palette.choices,
-                                selected: palette.selected,
-                            },
-                        ),
                         sticky: sticky.as_deref(),
-                        popup: self.popup.as_ref().map(|popup| Popup {
-                            at: [popup.at.x as i32, popup.at.y as i32],
-                            height: self.size.height,
-                            choices: &popup.choices,
-                            selected: popup.selected,
-                        }),
+                        chrome: (!divided)
+                            .then(|| front.chrome(&self.labels, &self.states, &self.progress)),
                     },
                 );
                 term.reset_damage();
-                (
-                    term.palette().background,
-                    bell,
-                    query
-                        .as_deref()
-                        .map_or((term.cursor().line, term.cursor().column), |query| {
-                            (0, picker_caret(term.cols(), query))
-                        }),
-                    term.modes(),
-                )
-            };
-        if let Some(Mode::Search(search)) = &self.tabs[self.active].mode
-            && search.finder.pending(SEARCH_LIMIT)
-        {
+                composed = true;
+            }
+        }
+        if !composed {
+            return;
+        }
+        self.animation = animation;
+        if tab.panes[span].iter().any(|pane| {
+            matches!(&pane.mode, Some(Mode::Search(search))
+                if search.finder.pending(SEARCH_LIMIT))
+        }) {
             self.window.request_redraw();
         }
+        let place = tab.place(focus);
+        if let Some(palette) = palette {
+            self.states[self.active] = tab.state();
+            self.progress[self.active] = tab.shown();
+            self.scene.compose_frame(
+                &palette,
+                &front.chrome(&self.labels, &self.states, &self.progress),
+                place,
+            );
+        }
+        let origin = match &query {
+            Some(query) => Some(self.scene.picker_origin(query)),
+            None => cursor.map(|(line, column)| self.scene.cell_origin(place, line, column)),
+        };
         self.deliver(bell);
-        self.aim(link.is_some(), self.reports(modes));
-        if self.caret != Some(caret) {
-            self.caret = Some(caret);
-            let origin = self.scene.cell_origin(caret.0, caret.1);
+        if let Some(modes) = modes {
+            self.aim(link.is_some(), self.reports(under, modes));
+        }
+        if let Some(origin) = origin
+            && self.caret != Some(origin)
+        {
+            self.caret = Some(origin);
             self.window.set_ime_cursor_area(
                 PhysicalPosition::new(origin.0, origin.1),
                 PhysicalSize::new(self.scene.metrics().width, self.scene.metrics().height),
@@ -284,21 +376,15 @@ impl View {
         }
         self.scene.flush(&self.gpu);
         self.window.pre_present_notify();
-        if !self.gpu.draw(
-            self.scene.bytes(),
-            self.scene.writes(),
-            self.scene.layers(),
-            filling(clear),
-        ) {
+        let clear = clear.unwrap_or_default();
+        if !self.gpu.draw(&self.scene.batches(), filling(clear)) {
             self.window.request_redraw();
         }
     }
 
     pub(super) fn deadline(&self) -> Option<Instant> {
+        let tab = &self.tabs[self.active];
         [
-            self.tabs[self.active]
-                .held
-                .map(|since| since + SYNC_TIMEOUT),
             self.blinking.then(|| {
                 self.blink
                     + BLINK * (self.blink.elapsed().as_millis() / BLINK.as_millis() + 1) as u32
@@ -308,17 +394,28 @@ impl View {
             self.drift,
             match self.grip {
                 Some(Grip::Waiting(due)) => Some(due),
-                Some(Grip::Holding) | None => None,
+                Some(Grip::Holding | Grip::Border { .. }) | None => None,
             },
         ]
         .into_iter()
         .flatten()
         .chain(
+            tab.panes[tab.span()]
+                .iter()
+                .filter_map(|pane| pane.held.map(|since| since + SYNC_TIMEOUT)),
+        )
+        .chain(
             self.tabs
                 .iter()
-                .filter_map(|tab| tab.progress.map(|(_, since)| since + PROGRESS_TIMEOUT)),
+                .flat_map(|tab| &tab.panes)
+                .flat_map(|pane| {
+                    [
+                        pane.progress.map(|(_, since)| since + PROGRESS_TIMEOUT),
+                        pane.rewrap,
+                    ]
+                })
+                .flatten(),
         )
-        .chain(self.tabs.iter().filter_map(|tab| tab.rewrap))
         .min()
     }
 }
@@ -327,7 +424,7 @@ impl View {
 mod tests {
     use std::time::Instant;
 
-    use super::{SETTLE, SETTLE_LIMIT, Settle};
+    use super::{SETTLE, SETTLE_LIMIT, Settle, earlier};
 
     #[test]
     fn frame_waits_until_the_pause_has_passed() {
@@ -356,5 +453,21 @@ mod tests {
         let start = Instant::now();
         let mut settle = Settle::new(start, 1);
         assert!(!settle.waits(start + SETTLE_LIMIT, 2));
+    }
+
+    #[test]
+    fn next_frame_of_two_animated_panes_is_due_at_the_earlier_one() {
+        let start = Instant::now();
+        assert_eq!(
+            earlier(Some(start + SETTLE_LIMIT), Some(start + SETTLE)),
+            Some(start + SETTLE)
+        );
+    }
+
+    #[test]
+    fn next_frame_beside_a_still_pane_is_due_with_the_animated_one() {
+        let start = Instant::now();
+        assert_eq!(earlier(None, Some(start)), Some(start));
+        assert_eq!(earlier(Some(start), None), Some(start));
     }
 }

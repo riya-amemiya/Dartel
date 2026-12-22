@@ -56,9 +56,13 @@ impl Search {
 
 impl View {
     pub(super) fn find(&mut self) {
-        let tab = &mut self.tabs[self.active];
-        if let Some(Mode::Search(search)) = &mut tab.mode {
-            tab.session.term().follow(&mut search.finder);
+        self.find_in(self.here());
+    }
+
+    pub(super) fn find_in(&mut self, (index, pane): (usize, usize)) {
+        let found = &mut self.tabs[index].panes[pane];
+        if let Some(Mode::Search(search)) = &mut found.mode {
+            found.session.term().follow(&mut search.finder);
             search.finder.set_query(
                 (!search.query.is_empty())
                     .then(|| {
@@ -71,23 +75,23 @@ impl View {
             search.finder.scan(SEARCH_LIMIT);
             search.current = search.finder.len().saturating_sub(1);
         }
-        self.reveal();
+        self.reveal((index, pane));
     }
 
     fn step(&mut self, forward: bool) {
-        if let Some(Mode::Search(search)) = &mut self.tabs[self.active].mode
+        if let Some(Mode::Search(search)) = &mut self.pane_mut().mode
             && !search.finder.is_empty()
         {
             search.current = (search.current + if forward { 1 } else { search.finder.len() - 1 })
                 % search.finder.len();
         }
-        self.reveal();
+        self.reveal(self.here());
     }
 
-    fn reveal(&mut self) {
-        let tab = &mut self.tabs[self.active];
-        if let Some(Mode::Search(search)) = &mut tab.mode {
-            let mut term = tab.session.term();
+    fn reveal(&mut self, (index, pane): (usize, usize)) {
+        let pane = &mut self.tabs[index].panes[pane];
+        if let Some(Mode::Search(search)) = &mut pane.mode {
+            let mut term = pane.session.term();
             search.follow(&term);
             if let Some(line) = search.finder.line(search.current) {
                 let first = term.grid().history() - term.display_offset();
@@ -106,7 +110,8 @@ impl View {
     }
 
     pub(super) fn search_key(&mut self, event: &KeyEvent) {
-        match (&event.logical_key, &mut self.tabs[self.active].mode) {
+        let tab = &mut self.tabs[self.active];
+        match (&event.logical_key, &mut tab.panes[tab.focus].mode) {
             (Key::Named(NamedKey::Escape), mode) => {
                 *mode = None;
                 self.window.request_redraw();

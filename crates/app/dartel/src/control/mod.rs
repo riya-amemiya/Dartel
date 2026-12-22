@@ -17,7 +17,7 @@ use std::thread;
 use std::time::Instant;
 
 use dartel_config::Scope;
-use dartel_control::{Connecting, Opening, Reply, Request};
+use dartel_control::{Connecting, Opening, Reply, Request, Splitting};
 use dartel_render::Shot;
 use dartel_term::Selection;
 use winit::event_loop::EventLoopProxy;
@@ -55,6 +55,7 @@ pub enum Call {
     Tabs(Sender<Tabs>),
     Screenshot(u64, bool, Sender<Result<Snapshot, u64>>),
     Open(Opening, Sender<Result<u64, String>>),
+    Split(Splitting, Sender<Result<Result<u64, String>, u64>>),
     Focus(u64, Sender<Result<(), u64>>),
     Close(u64, Sender<Result<(), u64>>),
     Title(u64, String, Sender<Result<(), u64>>),

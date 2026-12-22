@@ -19,9 +19,9 @@ use dartel_term::{Attrs, Picture, Progress, Rgb, SELECTION, Selection, Span};
 use hc_internal::walker::glob::FnvMap;
 
 use crate::atlas::Atlas;
-use crate::gpu::{Layer, Quad};
+use crate::gpu::{Batch, Layer, Quad};
 
-pub use text::picker_caret;
+use text::picker_caret;
 
 const JOINER: char = '\u{200D}';
 const SELECTOR: char = '\u{FE0F}';
@@ -83,15 +83,18 @@ pub struct Overlay<'a> {
     pub current: Option<Span>,
     pub link: Option<Span>,
     pub banner: Option<Banner<'a>>,
+    pub sticky: Option<&'a str>,
+    pub chrome: Option<Chrome<'a>>,
+}
+
+pub struct Chrome<'a> {
+    pub picker: Option<Picker<'a>>,
     pub tabs: &'a [String],
     pub states: &'a [TabState],
     pub progress: &'a [Option<Progress>],
     pub typed: &'a [bool],
     pub active: usize,
     pub hover: Option<Part>,
-    pub width: u32,
-    pub picker: Option<Picker<'a>>,
-    pub sticky: Option<&'a str>,
     pub popup: Option<Popup<'a>>,
 }
 
@@ -115,7 +118,6 @@ pub struct Picker<'a> {
 
 pub struct Popup<'a> {
     pub at: [i32; 2],
-    pub height: u32,
     pub choices: &'a [Option<Choice>],
     pub selected: Option<usize>,
 }
@@ -145,10 +147,79 @@ struct Label<'a> {
     underlined: bool,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Field {
+    left: i32,
+    top: i32,
+    cols: usize,
+    lines: usize,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Seen {
     joiner: bool,
     linker: bool,
+}
+
+struct Sheet {
+    area: Option<[i32; 4]>,
+    rows: Vec<Row>,
+    relatives: Vec<Tiled>,
+    slots: Vec<Slot>,
+    marks: Range<usize>,
+    tail: usize,
+    inked: Range<usize>,
+    bytes: Vec<u8>,
+    writes: Vec<Range<usize>>,
+    layers: Vec<Layer>,
+    lift: i32,
+    banner: Option<i32>,
+    thumb: Option<[i32; 4]>,
+    stale: bool,
+}
+
+impl Default for Sheet {
+    fn default() -> Sheet {
+        Sheet {
+            area: None,
+            rows: Vec::new(),
+            relatives: Vec::new(),
+            slots: Vec::new(),
+            marks: 0..0,
+            tail: 0,
+            inked: 0..0,
+            bytes: Vec::new(),
+            writes: Vec::new(),
+            layers: Vec::new(),
+            lift: 0,
+            banner: None,
+            thumb: None,
+            stale: true,
+        }
+    }
+}
+
+impl Sheet {
+    fn forget(&mut self) {
+        self.rows.clear();
+        self.slots.clear();
+        self.stale = true;
+    }
+
+    fn place(&mut self, area: Option<[i32; 4]>, lift: i32) {
+        self.stale |= self.area != area || self.lift != lift;
+        self.area = area;
+        self.lift = lift;
+    }
+
+    fn batch(&self) -> Batch<'_> {
+        Batch {
+            bytes: &self.bytes,
+            writes: &self.writes,
+            layers: &self.layers,
+            clip: self.area,
+        }
+    }
 }
 
 pub struct Scene {
@@ -166,25 +237,18 @@ pub struct Scene {
     pad: Option<Glyph>,
     atlas: Atlas,
     generation: u64,
-    rows: Vec<Row>,
-    relatives: Vec<Tiled>,
-    slots: Vec<Slot>,
-    marks: Range<usize>,
-    tail: usize,
-    inked: Range<usize>,
+    sheet: Sheet,
+    parked: Vec<Sheet>,
+    at: usize,
+    frame: Sheet,
+    borders: Vec<[i32; 4]>,
     spare: Vec<Quad>,
-    bytes: Vec<u8>,
-    writes: Vec<Range<usize>>,
     quads: Vec<Quad>,
-    layers: Vec<Layer>,
+    size: [u32; 2],
     padding: i32,
-    lift: i32,
     bar: bool,
-    banner: Option<i32>,
-    thumb: Option<[i32; 4]>,
     popup: Option<[i32; 4]>,
     popup_rows: Vec<(usize, [i32; 2])>,
-    stale: bool,
     selection: Rgb,
     ink: Option<Rgb>,
 }
@@ -221,25 +285,18 @@ impl Scene {
             pad: None,
             atlas: Atlas::default(),
             generation: 0,
-            rows: Vec::new(),
-            relatives: Vec::new(),
-            slots: Vec::new(),
-            marks: 0..0,
-            tail: 0,
-            inked: 0..0,
+            sheet: Sheet::default(),
+            parked: Vec::new(),
+            at: 0,
+            frame: Sheet::default(),
+            borders: Vec::new(),
             spare: Vec::new(),
-            bytes: Vec::new(),
-            writes: Vec::new(),
             quads: Vec::new(),
-            layers: Vec::new(),
+            size: [0; 2],
             padding,
-            lift: 0,
             bar: false,
-            banner: None,
-            thumb: None,
             popup: None,
             popup_rows: Vec::new(),
-            stale: true,
             selection: SELECTION,
             ink: None,
         })
@@ -255,20 +312,59 @@ impl Scene {
         self.forget_glyphs();
     }
 
-    pub fn balance(&mut self, height: u32) {
-        let lift = slack(
-            height as i32 - self.header() - 2 * self.padding,
-            self.fonts.metrics().height,
-        );
-        self.stale |= self.lift != lift;
-        self.lift = lift;
+    pub fn arrange(&mut self, size: [u32; 2], areas: &[[i32; 4]], borders: &[[i32; 4]]) {
+        self.size = size;
+        self.turn(0);
+        self.parked.resize_with(areas.len(), Sheet::default);
+        if areas.is_empty() {
+            self.sheet
+                .place(None, self.lift(size[1] as i32 - self.header()));
+        }
+        for (index, area) in areas.iter().enumerate() {
+            self.turn(index);
+            self.sheet.place(Some(*area), self.lift(area[3]));
+        }
+        self.frame.bytes.clear();
+        self.borders.clear();
+        self.borders.extend_from_slice(borders);
     }
 
     pub fn invalidate(&mut self) {
-        self.stale = true;
+        self.sheet.stale = true;
+        for sheet in &mut self.parked {
+            sheet.stale = true;
+        }
     }
 
-    fn header(&self) -> i32 {
+    pub fn stale(&mut self, index: usize) -> bool {
+        if self.atlas.generation() != self.generation {
+            self.forget_glyphs();
+        }
+        self.sheet(index).stale
+    }
+
+    pub fn hold(&mut self, index: usize) {
+        self.turn(index);
+        self.sheet.writes.clear();
+    }
+
+    fn turn(&mut self, index: usize) {
+        if index != self.at && index < self.parked.len() {
+            std::mem::swap(&mut self.sheet, &mut self.parked[self.at]);
+            std::mem::swap(&mut self.sheet, &mut self.parked[index]);
+            self.at = index;
+        }
+    }
+
+    fn sheet(&self, index: usize) -> &Sheet {
+        self.parked
+            .get(index)
+            .filter(|_| index != self.at)
+            .unwrap_or(&self.sheet)
+    }
+
+    #[must_use]
+    pub fn header(&self) -> i32 {
         if self.bar {
             self.fonts.metrics().height as i32 + self.padding
         } else {
@@ -276,8 +372,45 @@ impl Scene {
         }
     }
 
+    fn lift(&self, height: i32) -> i32 {
+        slack(height - 2 * self.padding, self.fonts.metrics().height)
+    }
+
+    fn field(&self) -> Field {
+        let [width, height] = self.size;
+        let (lines, cols) = self.grid_size(width, height);
+        let header = self.header();
+        Field {
+            left: self.padding,
+            top: self.padding + header + self.lift(height as i32 - header),
+            cols,
+            lines,
+        }
+    }
+
+    #[must_use]
+    pub fn picker_origin(&self, query: &str) -> (i32, i32) {
+        let field = self.field();
+        let column = picker_caret(field.cols, query) as i32;
+        (
+            field.left + column * self.fonts.metrics().width as i32,
+            field.top,
+        )
+    }
+
+    fn origin(&self, sheet: &Sheet) -> [i32; 2] {
+        let [left, top] = sheet
+            .area
+            .map_or_else(|| [0, self.header()], |[left, top, ..]| [left, top]);
+        [self.padding + left, self.padding + top + sheet.lift]
+    }
+
+    fn left(&self) -> i32 {
+        self.origin(&self.sheet)[0]
+    }
+
     fn top(&self) -> i32 {
-        self.padding + self.header() + self.lift
+        self.origin(&self.sheet)[1]
     }
 
     #[must_use]
@@ -317,59 +450,58 @@ impl Scene {
 
     #[must_use]
     pub fn grid_size(&self, width: u32, height: u32) -> (usize, usize) {
+        self.pane_size(width as i32, height as i32 - self.header())
+    }
+
+    #[must_use]
+    pub fn pane_size(&self, width: i32, height: i32) -> (usize, usize) {
         let metrics = self.fonts.metrics();
         let cells = |pixels: i32, cell: u32| {
             ((pixels - 2 * self.padding).max(0) as u32 / cell).max(1) as usize
         };
-        (
-            cells(height as i32 - self.header(), metrics.height),
-            cells(width as i32, metrics.width),
-        )
+        (cells(height, metrics.height), cells(width, metrics.width))
     }
 
     #[must_use]
-    pub fn cell_at(&self, x: f64, y: f64) -> (usize, usize) {
+    pub fn cell_at(&self, index: usize, x: f64, y: f64) -> (usize, usize) {
         let metrics = self.fonts.metrics();
+        let [left, top] = self.origin(self.sheet(index));
         let cell = |pixels: f64, origin: i32, cell: u32| {
             ((pixels as i32 - origin).max(0) as u32 / cell) as usize
         };
-        (
-            cell(y, self.top(), metrics.height),
-            cell(x, self.padding, metrics.width),
-        )
+        (cell(y, top, metrics.height), cell(x, left, metrics.width))
     }
 
     #[must_use]
-    pub fn over_text(&self, x: f64, y: f64) -> bool {
+    pub fn over_text(&self, index: usize, x: f64, y: f64) -> bool {
         let (column, row) = (x as i32, y as i32);
+        let sheet = self.sheet(index);
         !self.over_tabs(y)
-            && self.banner.is_none_or(|top| row < top)
-            && self.thumb.is_none_or(|[left, top, width, height]| {
+            && sheet.banner.is_none_or(|top| row < top)
+            && sheet.thumb.is_none_or(|[left, top, width, height]| {
                 !((left..left + width).contains(&column) && (top..top + height).contains(&row))
             })
             && !self.over_popup(x, y)
     }
 
     #[must_use]
-    pub fn bytes(&self) -> &[u8] {
-        &self.bytes
+    pub fn batches(&self) -> Vec<Batch<'_>> {
+        if self.parked.is_empty() {
+            return vec![self.sheet.batch()];
+        }
+        (0..self.parked.len())
+            .map(|index| self.sheet(index).batch())
+            .chain(std::iter::once(self.frame.batch()))
+            .collect()
     }
 
     #[must_use]
-    pub fn writes(&self) -> &[Range<usize>] {
-        &self.writes
-    }
-
-    #[must_use]
-    pub fn layers(&self) -> &[Layer] {
-        &self.layers
-    }
-
-    #[must_use]
-    pub fn cell_origin(&self, line: usize, column: usize) -> (i32, i32) {
+    pub fn cell_origin(&self, index: usize, line: usize, column: usize) -> (i32, i32) {
+        let metrics = self.fonts.metrics();
+        let [left, top] = self.origin(self.sheet(index));
         (
-            self.padding + column as i32 * self.fonts.metrics().width as i32,
-            self.top() + line as i32 * self.fonts.metrics().height as i32,
+            left + column as i32 * metrics.width as i32,
+            top + line as i32 * metrics.height as i32,
         )
     }
 }

@@ -1,8 +1,9 @@
 # Tabs
 
-One window holds a list of tabs and draws the active one. A tab is a session
-with its own title, selection, and search state. The window, the `Gpu`, and
-the `Scene` are shared by all tabs of the window.
+One window holds a list of tabs and draws the active one. A tab holds one or
+more panes, each a session with its own title, selection, and search state,
+and [Panes](panes.md) describes how a tab is split. The window, the `Gpu`,
+and the `Scene` are shared by all tabs of the window.
 
 ```mermaid
 flowchart TD
@@ -26,23 +27,25 @@ flowchart TD
     shift -- release or loss of focus --> loose
     digit["Command or Ctrl+Shift with a digit"] --> active
     cycle["Command or Ctrl+Shift with Left or Right"] --> active
-    shut["Command+W or Ctrl+Shift+W"] --> busy{"Term running or a foreground process group other than the shell"}
+    shut["Command+W or Ctrl+Shift+W in the last pane"] --> busy{"Term of a pane running or a foreground process group other than its shell"}
     cross["Click on Part::Close"] --> busy
     busy -- no --> close
-    busy -- yes --> ask["Ask::Close with the session id on the banner"]
+    busy -- yes --> ask["Ask::Close or Ask::Tab with the session id on the banner"]
     ask -- Enter --> close
     ask -- Escape --> keep["Keep the tab"]
     focus["dartel focus"] --> active
-    remove["dartel close"] --> close
+    remove["dartel close of the last pane"] --> close
     name["dartel title"] --> label["Label and window title from the set title, or from the shell title when it is cleared"]
     active --> stale["Scene drops its cached rows"]
-    wake["Signal Wake with a session id"] --> which{"Session of the active tab"}
+    wake["Signal Wake with a session id"] --> which{"Session of a pane that is shown"}
     which -- yes --> frame["Request a frame"]
     which -- no --> drain["Take the title, the bell, and the running state"]
     exit["Signal Exit with a session id"] --> held{"Session held an exit"}
-    held -- no --> close["Remove the tab and reap the shell"]
-    held -- yes --> stay["Write the exit line, set Tab exit, gray or red dot, exited title"]
-    stay -- "key that encodes, IME text, or a close" --> close
+    held -- no --> only{"Last pane of the tab"}
+    held -- yes --> stay["Write the exit line, set Pane exit, gray or red dot, exited title"]
+    stay -- "key that encodes, IME text, or a close" --> only
+    only -- yes --> close["Remove the tab and reap its shells"]
+    only -- no --> rest["Remove the pane and give its space to its neighbor"]
     close --> left{"Tabs left"}
     left -- yes --> active
     left -- no --> quit["Close the window"]
@@ -57,36 +60,39 @@ flowchart TD
   label, the tab state, the progress, or the mark of input through the control
   socket changed. An OSC 52 write of that tab
   reaches the clipboard through the reader thread, not through this wake-up.
-- `View::typed` holds `Session::typed` of each tab for the `Overlay`, which
-  is true once the control socket typed into the session. `redraw` reads the
-  active tab and `wake` a background tab. `Scene::compose_tabs` draws the mark
-  as a solid quad along the top edge of the tab, two strokes high, in palette
+- `View::typed` holds `Tab::typed` of each tab for the `Chrome`, which is
+  true once the control socket typed into a pane of the tab. `redraw` reads
+  the active tab and `wake` a background tab. `Scene::compose_tabs` draws the
+  mark as a solid quad along the top edge of the tab, two strokes high, in palette
   color 5, away from the progress line at the bottom edge. Without a tab bar,
   `Scene::compose_lone_tab` draws it along the top of the window and moves the
   progress line down by its height.
-- `Tab::title` holds the title of the shell, and `Tab::named` the title that
+- `Pane::title` holds the title of the shell, and `Tab::named` the title that
   `dartel title` set. `Tab::heading` returns `Tab::named` while it is set and
-  `Tab::title` otherwise, and the labels and the window title are built from
-  it, in `View::enumerate`, in `View::rename`, and where a title change is
-  taken. A title change of the shell still updates `Tab::title`, so clearing
-  `Tab::named` shows the current title of the shell. No frame reads
-  `Tab::named` unless the shell title changed.
+  the `Pane::title` of the pane with the focus otherwise, and the labels and
+  the window title are built from it, in `View::enumerate`, in `View::rename`,
+  and where a title change is taken. A title change of the shell still updates
+  `Pane::title`, so clearing `Tab::named` shows the current title of the
+  shell. No frame reads `Tab::named` unless the shell title changed.
 - `Term::take_progress_change` reports every `OSC 9 ; 4`, a repeated value
   included, and the clearing at `OSC 133 ; A` and at a full reset.
-  `Tab::progress` keeps the reported `Progress` with the time it arrived, and
+  `Pane::progress` keeps the reported `Progress` with the time it arrived, and
   `View::progress` holds the shown one of each tab for the `Overlay`. `Term`
   has no clock, so the 15 second timeout lives in `View`: `View::deadline`
   includes the earliest expiry, and `redraw` drops every expired progress
   before it composes.
 - `Signal::Exit` runs `View::end`. When `Session::held` is `None` it closes
-  the tab as before. Otherwise the reader thread decided to keep the tab, and
-  `View::end` writes the exit line into the `Term` through `Session::report`,
-  sets `Tab::exit`, clears `Tab::running`, stores `Tab::state` in
-  `View::states`, and runs `View::retitle`, which rebuilds the label and, for
-  the active tab, the window title. `Tab::heading` puts `Words::exited_tab`
-  before the title while `Tab::exit` is set, and `Tab::state` returns
+  the pane through `View::close`, and the tab with its last pane. Otherwise
+  the reader thread decided to keep the pane, and `View::end` writes the exit
+  line into the `Term` through `Session::report`, sets `Pane::exit`, clears
+  `Pane::running`, stores `Tab::state` in `View::states`, and runs
+  `View::retitle`, which rebuilds the label and, for the active tab, the
+  window title. `Pane::heading` puts `Words::exited_tab` before the title
+  while `Pane::exit` is set, and `Pane::state` returns
   `TabState::Exited` for status 0 and `TabState::Failed` otherwise, ahead of
-  every other state. The exit line resets the character set and the
+  every other state of that pane. The line ends with `Words::close_key`, which
+  says that a key closes the tab, or the pane when the tab has others. The
+  exit line resets the character set and the
   attributes, turns `DECAWM` on, starts a new line unless the cursor is in
   the first column,
   writes the text in reverse video, and hides the cursor with `DECTCEM`, so
@@ -98,12 +104,12 @@ flowchart TD
   in a state that panics again, so `recover` catches a panic of
   `Session::report` on the UI thread, resets the `Term` with `RIS`, and writes
   the line again.
-- `View::key` checks `Tab::exit` after the shortcuts, the palette, the
+- `View::key` checks `Pane::exit` after the shortcuts, the palette, the
   question, and the modes, so those keep working on a held tab. Any other
-  press for which `input::encode` returns bytes closes the tab, and so does
+  press for which `input::encode` returns bytes closes the pane, and so does
   `Ime::Commit` when no prompt takes the text, while a modifier key alone
   encodes nothing and leaves it.
-- `Tab::running` holds `Session::running`, which is false once the reader
+- `Pane::running` holds `Session::running`, which is false once the reader
   thread has set `ended`, and otherwise `Term::running`, set by OSC 133
   between `C` and the end of the command, or else `Foreground::busy`, the
   check of the foreground process group. The question before closing and
@@ -111,15 +117,18 @@ flowchart TD
   same check through `Handle::running`, so the blue dot, the question, the
   refusal, `dartel list`, and `dartel wait` agree, apart from a `wait` for the
   command of a `send` or an `open`, which the control socket explains, and a
-  held tab never asks. `Tab::attention` is set by a bell that rings while the
-  tab is in the background or its window has no focus. Selecting the tab in a
-  focused window, or focusing the window of the active tab, clears it.
+  held tab never asks. `Pane::attention` is set by a bell that rings while the
+  pane is not shown or its window has no focus. Showing the pane in a focused
+  window, or focusing the window that shows it, clears it.
   `View::states` holds one `TabState` per tab
-  for the `Overlay`, with `Attention` ahead of `Running`. `redraw` reads the
-  active tab before it composes, and `wake` reads a background tab, each
-  under the lock of the `Term` it already takes. `Foreground::busy` runs only
+  for the `Overlay`, with `Attention` ahead of `Running`, and a tab with
+  several panes combines their states as [Panes](panes.md) explains. `redraw`
+  reads the shown panes before it composes, and `wake` reads a pane that is
+  not shown, each under the lock of the `Term` it already takes.
+  `Foreground::busy` runs only
   while `Term::running` is clear, so on the UI thread `tcgetpgrp` runs at most
-  once per frame of the active tab and once per wake-up of a background tab.
+  once per frame for each shown pane and once per wake-up of a pane that is
+  not shown.
   The request threads of the control socket call it for `list` and on every
   look of `wait`, and it never runs on the reader thread or in the parser. The
   shell gives the terminal to a command after it echoes the command line, so
@@ -137,7 +146,7 @@ flowchart TD
   `View::enumerate`, because
   every tab right of a new tab moved one place and a label starts with the
   number of its place. `View::adopt` returns the place of the new tab, and
-  `Call::Open` and `Call::Connect` reply with the id of the tab there.
+  `Call::Open` and `Call::Connect` reply with the id of its only pane.
 - `Place::Background`, which `dartel open --background` uses, is also the
   length of the list, so no other tab changes its number. `View::adopt` then
   calls neither `View::leave` nor `View::select`, so the active tab, its
@@ -152,16 +161,16 @@ flowchart TD
   `Part::Close` with the index of its tab, or `Part::New`. A left press runs
   `View::tap`, which opens a tab through `View::new_tab` with `Place::End`
   for `Part::New`, where the New Tab action passes `Place::Beside`, and runs
-  `View::close_tab` with the index for `Part::Close`, the same function as the
-  Close Tab action. A press on `Part::Tab` selects the tab. When the
+  `View::close_tab` with the index for `Part::Close`, which closes the tab with
+  all of its panes. A press on `Part::Tab` selects the tab. When the
   previous press was on the same session within 500 ms, which `View::tapped`
   keeps, it runs `View::ask_title` instead of starting a grip.
-- `View::ask_title` puts `Ask::Rename` with the session id and the current
-  `Tab::heading` in `View::ask`, so the banner shows the prompt with the
+- `View::ask_title` puts `Ask::Rename` with the session id of the pane with the
+  focus and `Tab::name` in `View::ask`, so the banner shows the prompt with the
   title, and typed text, Backspace, and IME text edit it as they edit a
   settings path. Enter finds the tab by the id and runs `View::rename` with
   `named` of the text, the same two functions as `dartel title`, so empty
-  text clears `Tab::named`. `View::close` drops the prompt when that tab
+  text clears `Tab::named`. `View::forget` drops the prompt when that pane
   closes first.
 - A left press on `Part::Tab` without a double click sets `View::grip` to
   `Grip::Waiting` with the time 500 ms later, so the tab that moves is always
@@ -178,15 +187,15 @@ flowchart TD
   edge of the window, rotates `View::tabs`, `View::states`, `View::progress`,
   and `View::typed` over the places in between with `carry`, rebuilds the labels of those places,
   because a label starts with the number of its place, and moves the active
-  index with the tab. The session of the active tab stays the same, so the
+  index with the tab. The panes of the active tab stay the same, so the
   `Scene` keeps its cached rows. The release of the left button and the loss
   of focus run `View::loosen`, which clears `View::grip`, takes the hovered
-  part again, and puts back the pointer of the place under it. Outside a
-  press on a tab `View::grip` is `None`, and a pointer move checks only that.
+  part again, and puts back the pointer of the place under it. `View::grip`
+  also holds `Grip::Border` while a border between two panes is dragged.
 - The tab bar is drawn while two or more tabs are open. It takes one cell
   height plus the padding at the top of the window, so opening the second tab
-  and closing it resize the active session and leave the others to
-  `View::fit` when they are shown.
+  and closing it resize the shown panes and leave the others to `View::fit`
+  when they are shown.
 - `Scene::controls` gives the width of the new tab button and of the close
   area of a tab, both the height of the bar, and the button never takes more
   than half of the window. The button takes the right end of the bar, and the
@@ -205,57 +214,58 @@ flowchart TD
   pointer is a pointing hand over `Part::Close` and `Part::New` and an arrow
   over `Part::Tab`. A pointer move inside one part draws nothing.
   `View::grab` clears it, so a moving tab shows no button.
-- `View::enumerate` calls `Scene::balance` with the window height after
-  `Scene::show_tabs`. The height that the padding, the tab bar, and the whole
-  lines leave over is split by `slack`, half of it above the grid in
-  `Scene::lift` and the rest below, so the last line never sits on the full
-  leftover. `Scene::top` adds the lift, and every vertical position of the
-  grid, the overlays, and `Scene::cell_at` goes through `Scene::top`. A change
-  of the lift marks the scene stale.
-- Only the session of the active tab is resized with the window. A
-  background tab keeps the size in `Tab::fit` until `View::select` shows it,
-  and `View::fit` then resizes its `Term` and its PTY once to the size of the
-  window at that moment, so dragging the edge of a window with many tabs
-  reflows one grid per frame and sends no `SIGWINCH` to the shells that are
-  not shown.
+- `View::lay` runs after `Scene::show_tabs` and calls `Scene::arrange` with the
+  size of the window. The height that the padding, the tab bar, and the whole
+  lines leave over in a pane is split by `slack`, half of it above the grid in
+  `Sheet::lift` and the rest below, so the last line never sits on the full
+  leftover. `Scene::top` adds the lift of the pane, and every vertical
+  position of the grid, the overlays, and `Scene::cell_at` goes through it. A
+  change of the lift marks the pane stale.
+- Only the panes that are shown are resized with the window. The panes of a
+  background tab keep the size in `Pane::fit` until `View::select` shows them,
+  and `View::fit` then resizes each `Term` and its PTY once to its size at that
+  moment, so dragging the edge of a window with many tabs reflows only the
+  shown grids and sends no `SIGWINCH` to the shells that are not shown.
 - `Session::resize` rewraps only the rows that the next frame shows, through
-  `Term::resize_view`, and `View::fit` sets `Tab::rewrap` to 200 ms later when
+  `Term::resize_view`, and `View::fit` sets `Pane::rewrap` to 200 ms later when
   older rows are left. Each new size moves that time, `View::deadline` wakes
   the event loop at it, and `View::rewrap` rewraps the older rows once and
   asks for a frame. A key, a click, the wheel, a search, or a command of the
   control socket that reads text needs the older rows earlier, so
-  `Session::term` rewraps them before it returns the `Term`. A tab in search
+  `Session::term` rewraps them before it returns the `Term`. A pane in search
   or copy mode has all its rows rewrapped at each size, because both modes
   hold row numbers.
 - `WindowEvent::Resized` only keeps the new size in `View::resized`, and the
   next frame applies the last kept size through `View::reshape` before it
   draws, so the many sizes of one drag between two frames resize the surface
-  and the grid once.
+  and each shown grid once.
 - Closing a tab calls `Session::close`. The shell is reaped at once when it has
   exited. Otherwise `Pty::kill_job` sends `SIGKILL` to the foreground process
   group of the terminal when that group is not the shell, the process group
   of the shell gets `SIGHUP`, and a `dartel-reap` thread waits for the shell.
   A tab on a shell of another machine sends `Detach` instead, and the shell
   keeps running on the host.
-- The Close Tab action runs `View::close_tab` with the active index, and the
-  close button with the index of its tab. `View::close_tab` locks the `Term`
-  of that tab and calls `Session::running` at that moment, so it asks for a
+- The Close Pane or Tab action runs `View::close_pane` on the pane with the
+  focus, and the close button runs `View::close_tab` with the index of its
+  tab. Both lock the `Term` of each pane that would close and call
+  `Session::running` at that moment, so they ask for a
   command whose dot has not been drawn yet. `Foreground::busy` reads the
   foreground process group with `tcgetpgrp` on a copy of the master that
   `Pty::foreground` made when the session started, and compares it with the
   pid of the shell, which leads its own group after `setsid`. A shell with job
   control gives each job its own group, so a running program counts without
   shell integration, and a builtin running in the shell counts only through
-  `Term::running`, which needs shell integration. A busy tab gets
-  `Ask::Close` with its
-  session id instead of closing, the banner shows the question, and Enter
-  finds the tab by the id, so a tab switch in between does not close another
-  tab. `View::close` drops the question when that tab closes first. The
+  `Term::running`, which needs shell integration. A busy pane gets
+  `Ask::Close` with its session id instead of closing, and a tab with a busy
+  pane gets `Ask::Tab` with the id of its pane with the focus. The banner
+  shows the question, and Enter finds the pane or the tab by the id, so a tab
+  switch in between closes no other tab.
+  `View::forget` drops the question when that pane closes first. The
   control socket closes without asking. The close request of a window and
-  Quit Dartel on macOS ask in the same way for every tab they would close.
-- A new session starts in the directory that the shell of the active tab
-  reported with OSC 7, when the host in the report is empty, `localhost`, or
-  the name of this machine. `Term::directory` holds the report.
+  Quit Dartel on macOS ask in the same way for every pane they would close.
+- A new session starts in the directory that the shell of the pane with the
+  focus reported with OSC 7, when the host in the report is empty,
+  `localhost`, or the name of this machine. `Term::directory` holds the report.
 - `Session::spawn` and `Session::resize` pass the cell size in pixels to
   `Term::set_cell_size`, and the PTY window size carries the pixel size of the
   text area, so applications can size images.

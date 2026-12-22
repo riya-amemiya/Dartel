@@ -17,13 +17,14 @@ use parse::parse;
 const FAILED: u8 = 125;
 const UNFINISHED: u8 = 124;
 
-pub const COMMANDS: [&str; 12] = [
+pub const COMMANDS: [&str; 13] = [
     "list",
     "read",
     "history",
     "screenshot",
     "send",
     "open",
+    "split",
     "run",
     "wait",
     "focus",

@@ -368,6 +368,13 @@ impl Link {
                 let id = self.ask(|reply| Call::Open(opening, reply))??;
                 Ok(Reply::Success(format!("{id}\n").into_bytes()))
             }
+            Request::Split(splitting) => {
+                let id = splitting.id;
+                let new = self
+                    .ask(|reply| Call::Split(splitting, reply))?
+                    .map_err(|next| absent(id, next))??;
+                Ok(Reply::Success(format!("{new}\n").into_bytes()))
+            }
             Request::Connect(connecting) => {
                 let id = self.ask(|reply| Call::Connect(connecting, reply))??;
                 Ok(Reply::Success(format!("{id}\n").into_bytes()))

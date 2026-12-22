@@ -17,7 +17,16 @@
   reply. `App::answer` clones handles, opens, selects, closes, and renames
   tabs, and does nothing that waits. `Signal` stays `Copy`, so a new request
   that needs the windows adds a `Call` variant, not data in `Signal`.
-- `Tab::kept` holds the text that `dartel read --selection` prints. A new way
+- A `Tab` holds one or more `Pane`s, and everything that belongs to one shell
+  is a field of `Pane`. The keys, the menus, and the palette act on
+  `View::pane`, the pane with the focus of the active tab. The pointer acts on
+  the pane that `View::under` names. Code that starts from a session id finds
+  its place with `View::position`, a pair of the index of the tab and the
+  index of the pane, and passes the pair on. A place holds only until a pane
+  or a tab opens, closes, or moves, so code that waits keeps the id instead.
+- `Pane::key` names a pane in `Tab::layout`, and the index of a pane in
+  `Tab::panes` is no key, because closing a pane moves the later ones.
+- `Pane::kept` holds the text that `dartel read --selection` prints. A new way
   to select text calls `View::keep` once the selection is complete, not for
   each step of a drag, because it copies the text on the UI thread, and it
   copies nothing while `Common::socket` is `None`. Only `View::click` clears
@@ -38,7 +47,7 @@
   names takes its tabs from `Gate::entries`, which leaves out the tabs that
   the scope `"opened"` hides, and never reads the entries of `Tabs` in another
   way.
-- Every path on which the control socket opens a tab calls `Handle::claim`
+- Every path on which the control socket opens a tab or a pane calls `Handle::claim`
   before it sends the id, because `"opened"` allows nothing on a tab without
   it. Every input that the control socket gives a tab goes through
   `Handle::send`, which sets the mark `Shared::typed`, and through
@@ -51,12 +60,12 @@
   The request thread waits for it in `Shot::read` and encodes the PNG, so the
   UI thread is held for about the time of one frame. `View::shoot` locks the
   `Term` with `Session::term` and takes no damage, so the next frame of the
-  window still redraws every row that changed. A tab inside a synchronized
+  window still redraws every row that changed. A pane inside a synchronized
   update answers `Snapshot::Updating`, and the request thread asks again every
   5 ms until the update ends or `SYNC_TIMEOUT` has passed, after which it is
-  drawn as it is. The picture holds that one tab and nothing of the window
-  around it, because `control.scope` admits the request as `Reach::Read` of
-  its tab.
+  drawn as it is. The picture holds that one pane and nothing of the window
+  around it, also in a split tab, because `control.scope` admits the request
+  as `Reach::Read` of its id.
 - The start and the stop of the remote host from the window run on a
   `dartel-host` thread that `hosting::spawn` starts, never on the UI thread,
   and come back the same way, as `Call::Hosted` with the `WindowId` and
@@ -65,8 +74,9 @@
   the host as a child.
 - A tab label and the window title show `Tab::heading`, which is
   `Tab::named` while `dartel title` or the prompt of a double click has set
-  it and `Tab::title`, the title of the shell, otherwise. Both set it through
-  `View::rename` with `named`. `Tab::title` follows the shell while `Tab::named` is
+  it and `Pane::title` of the pane with the focus, the title of its shell,
+  otherwise. Both set it through
+  `View::rename` with `named`. `Pane::title` follows the shell while `Tab::named` is
   set, so clearing it shows the current title of the shell.
 - `App` holds a `Control` exactly while `Config::control` is on and the socket
   could be opened, and `App::steer` runs in `App::new` and after every
@@ -123,32 +133,48 @@
   however many sizes arrive in between. `View::size` stays the size of the
   last frame until then, because the hit tests of the tab bar read the
   layout of that frame with it.
-- `View::arrange` resizes only the active tab. `View::fit` resizes a tab
-  when the size that `View::fitting` gives differs from `Tab::fit`, the size
-  its `Term` and PTY last got, and `View::select` calls it before
-  `View::find`, so a background tab is reflowed, gets its `SIGWINCH`, and
-  is searched again only when it is shown. `Tab::fit` starts as the size the
-  session was spawned or connected with, so a new tab is not resized twice.
+- `View::arrange` resizes only the shown panes of the active tab, which
+  `Tab::span` names. `View::fit` resizes a pane
+  when the size that `View::fitting` gives differs from `Pane::fit`, the size
+  its `Term` and PTY last got, and `View::select` calls it through `View::lay` before
+  `View::find`, so a background tab and a pane behind an enlarged one are
+  reflowed, get their `SIGWINCH`, and
+  are searched again only when they are shown. `Pane::fit` starts as the size the
+  session was spawned or connected with, so a new tab or pane is not resized twice.
   `Scene::invalidate` runs when the active tab changes, because `Scene`
-  caches the rows of one `Term`.
+  caches the rows of the shown `Term`s.
+- `View::lay` is the one place that calls `Scene::arrange` and sets
+  `View::arrangement`, so the hit tests, the sizes of the shells, and the
+  picture read one layout. Every change of `Tab::layout`, `Tab::whole`, the
+  size of the window, or the size of a cell runs it, through `View::relay`
+  when panes come or go. `View::arrangement` is empty while one pane fills the
+  tab, and `Scene` then takes the path without a clip rectangle, so check
+  `Tab::divided` and not the number of the panes.
+- `View::relay` drops `Grip::Border`, `View::spot`, and `View::reported`,
+  because they hold the index of a border or of a pane. A new field of `View`
+  that holds such an index is dropped there too.
+- A pointer move while `Grip::Border` holds a border only asks for a frame,
+  and `View::tug` applies the last position once in `View::redraw` and once at
+  the release, because each shift resizes every pane beside the border.
 - `Session::resize` leaves the older rows of the scrollback at their earlier
-  width, and `View::rewrap` rewraps them once `Tab::rewrap` is due.
+  width, and `View::rewrap` rewraps them once `Pane::rewrap` is due.
   `Session::term` rewraps them before it returns the `Term`, so code that runs
   for each frame of a resize takes the lock with `Session::frame` or reads the
   modes with `Session::modes`. `Handle::term` of the control socket does not
   rewrap, so a request that reads rows above the view, numbers rows, as
   `list` does, or compares rows with an earlier look, as `wait --text` does,
-  calls `Term::rewrap` first. `View::fit` rewraps a tab with a `Tab::mode` at
-  once, because search and copy mode hold row numbers.
-- A `Signal::Wake` of the active tab never asks for a frame directly.
+  calls `Term::rewrap` first. `View::fit` rewraps a pane with a `Pane::mode`
+  at once, because search and copy mode hold row numbers.
+- A `Signal::Wake` of a shown pane never asks for a frame directly.
   `View::wake` puts a `Settle` in `View::quiet`, and `View::rest`, which
   `new_events` runs when a timer is reached, asks for the frame once
-  `Session::fed` stayed the same for 1 ms or 8 ms have passed, so a redraw
+  `Tab::fed`, the sum of `Session::fed` over the shown panes, stayed the same
+  for 1 ms or 8 ms have passed, so a redraw
   that a program sends in several writes is shown in one frame. The one
   exception is the first wake-up after input: a key press that sends bytes,
   text that `View::ime` commits to the tab, `View::pour`, and `View::nudge`,
   which sends the arrow keys or the mouse report of a click on a prompt, put
-  the id of the session in `View::echo`, and `View::wake` of the active tab with that
+  the id of the session in `View::echo`, and `View::wake` of a shown pane with that
   id clears it, drops `View::quiet`, and asks for the frame at once, so the
   echo of a key is drawn without the wait. Any new path that sends what the
   user types to a tab sets `View::echo` too.
@@ -157,11 +183,11 @@
   and the timer of a `Settle` draws nothing early.
 - The blink of the cursor lives in `View`, because `Term` has no clock.
   `View::redraw` sets `View::blinking` only while the window has the focus
-  and the cursor of the active tab is visible and blinking, and
+  and the cursor of the pane with the focus is visible and blinking, and
   `View::deadline` asks for the next blink only while it is set, so a steady
   cursor or a window without the focus draws no frame for the cursor. A blink
   marks no damage and rebuilds no line, because the cursor is an overlay over
-  the cached lines of `Scene`.
+  the cached lines of `Scene`. The other panes show a hollow cursor that never blinks.
 - A tab opened with `Place::Background` never runs `View::select`,
   `View::leave`, or, while the size of the grid stays the same,
   `View::arrange`, so the keys, the selection, the search, and the IME text of
@@ -170,16 +196,21 @@
 - `View::labels`, `View::states`, `View::progress`, and `View::typed` hold one
   entry per tab, `View::enumerate` rebuilds them after a tab opens or closes, and
   `View::shift` rotates them with `View::tabs` when a tab moves, because
-  `View::wake` indexes them by the position of the tab.
+  `View::wake` indexes them by the position of the tab. An entry stands for
+  all panes of its tab, so code writes the result of `Tab::state`,
+  `Tab::shown`, and `Tab::typed` there and never that of one pane.
 - `View::grip` is set by a left press on a tab and cleared by the release of
   the left button and by the loss of focus, because a pointer move while it
-  holds `Grip::Holding` moves the active tab.
+  holds `Grip::Holding` moves the active tab. A left press on a border between
+  two panes sets it to `Grip::Border` and keeps the focus where it is.
 - The window hit-tests the tab bar only through `Scene::part_at`, the text
-  only through `Scene::over_text`, and the context menu of Linux only through
+  only through `Scene::over_text` with the place of the pane, the borders
+  between panes only through `View::border`, which reads `View::arrangement`,
+  and the context menu of Linux only through
   `Scene::over_popup` and `Scene::popup_item_at`, which read the layout of
   the last frame, so a click, the pointer shape, and what is drawn agree on
   the new tab button, the close area of each tab, the scroll position bar,
-  the banner, and the rows of the menu. A change to where the bar draws a
+  the banner, the borders, and the rows of the menu. A change to where the bar draws a
   control changes `Scene::controls` or `part_at` with it, and a change to the
   rows of the menu changes `Scene::popup_rows` with it.
 - An item of the context menu runs its action through `View::perform`, the
@@ -218,10 +249,15 @@
   up, and with it asks for a frame only when `View::spot` changed, so the
   link lookup runs at most once per cell. `View::aimed` takes the point under
   the pointer before it locks the terminal for `Term::link_at`, because
-  `View::pointed` locks it too and the mutex is not reentrant.
-- `Ask::Rename`, `Ask::Close`, and `Ask::Paste` name the tab by its session
-  id, so a tab that moves or closes in between never takes the answer of
-  another, and `View::close` drops each when its tab closes. `Ask::Host`
+  `View::pointed` locks it too and the mutex is not reentrant. The guard of
+  `Session::term` in the middle of an expression lives until the end of the
+  statement, so an argument after it never calls a method that locks the same
+  session.
+- `Ask::Rename`, `Ask::Close`, `Ask::Tab`, and `Ask::Paste` name the pane by its session
+  id, so a pane that moves or closes in between never takes the answer of
+  another, and `View::forget` drops each when that pane closes. `Ask::Close`
+  closes that pane, and `Ask::Tab`, the question of the close button in the
+  tab bar, closes the tab with every pane. `Ask::Host`
   holds the address it saves instead, so its answer stays valid after the
   tab closes.
 - Every paste into a tab goes through `View::fetch` and `View::pasted`: the
@@ -231,7 +267,7 @@
   `View::pasted` puts `Ask::Paste` with the text, its line count, and the
   held keys in `View::ask` instead of sending text that `unsafe_lines` finds
   a control character other than `\t` in, unless the tab has
-  `Modes::BRACKETED_PASTE`, and selects the tab first when another one is
+  `Modes::BRACKETED_PASTE`, and moves the focus to the pane with `View::visit` first when another one is
   active. Enter sends the text and then the keys to that tab through
   `View::pour`, whose `typed` reads the mode again, and Escape drops both.
   `View::pour` is the one place where a paste reaches a tab, and it returns
@@ -265,8 +301,8 @@
   `ended` is set and otherwise `Term::running` or `Foreground::busy`. A
   remote session has no `Foreground`, so it rests on `Term::running` alone.
   `Session::running` and
-  `Handle::running` call it and add nothing. `Tab::running` takes it in
-  `redraw` for the active tab and in `wake` for a background tab, the close
+  `Handle::running` call it and add nothing. `Pane::running` takes it in
+  `redraw` for a shown pane and in `wake` for a hidden one, the close
   paths and Run Command Again call it at the moment they act, and a request
   thread of the control socket calls it with the `Term` it locked for `list`
   and for each look of `wait`. The one exception is a `wait` that starts
@@ -322,10 +358,12 @@
   written, and no error, `Debug` form, or text in the tab holds a secret
   key. Closing its tab sends `Detach` and shuts the writer down, and never
   `Kill`, so the shell stays on the host.
-- `View::select` calls `View::wake` for the tab that leaves the foreground.
-  A wake-up that arrived while that tab was active waits for a frame, the
-  frame now draws another tab, and the reader thread sends no
-  `Signal::Wake` while `wake_pending` is set, so only this read clears it.
+- `View::select` calls `View::wake` for each shown pane of the tab that leaves
+  the foreground, and `View::enlarge` for each pane that it hides.
+  A wake-up that arrived while that pane was shown waits for a frame, the
+  frame no longer draws the pane, and the reader thread sends no
+  `Signal::Wake` while `wake_pending` is set, so only this read clears it. A
+  new path that hides a pane calls `View::wake` for it.
 - `App` holds one `View` per window, and each `View` owns its window, `Gpu`,
   `Scene`, and tabs. The `Gpu` of every window holds the same `Graphics`, the
   wgpu device and the glyph atlases, through an `Rc`, and `Common::graphics`
@@ -342,9 +380,9 @@
   together, and a new window builds its `Scene` at that size. `App::apply`
   sets it only when `font.size` changes. A save, the state file, and the
   settings window read `Config`, so the zoomed size is never written.
-- `Tab::mode` holds the search prompt or copy mode, and at most one of them.
+- `Pane::mode` holds the search prompt or copy mode, and at most one of them.
   Key events, the frame, and the overlay check that one field, and the work
-  of copy mode runs only inside the arm for `Mode::Copy`, so a tab without
+  of copy mode runs only inside the arm for `Mode::Copy`, so a pane without
   copy mode pays no more checks per frame or per key than a tab without the
   search prompt did. `CopyMode` keeps a `Stamp` from `Grid::stamp` and asks
   `Grid::scrolled_since` on every frame and before every key how many rows
@@ -359,7 +397,7 @@
   the frame, so the matches it draws belong to the rows of that frame, and
   `Finder::scan` runs outside the lock. A path that moves the
   view, the wheel, a page or prompt jump, a selecting drag, and Run Command
-  Again, calls `View::settle` first, so rows that arrived before the move are
+  Again, calls `View::settle_pane` or `View::settle` first, so rows that arrived before the move are
   never counted against the view after it.
 - `crash::install` runs before `run` starts any thread, so a panic on any
   thread of the window appends its message, location, thread name, and

@@ -53,8 +53,9 @@ pub(super) fn swap(
 impl Scene {
     pub(super) fn ligate_rows(&mut self, term: &Term) -> bool {
         !self.fonts.ligatures()
-            || (0..term.lines())
-                .all(|line| !(self.stale || term.damage().line(line)) || self.ligate(term, line))
+            || (0..term.lines()).all(|line| {
+                !(self.sheet.stale || term.damage().line(line)) || self.ligate(term, line)
+            })
     }
 
     fn ligate(&mut self, term: &Term, line: usize) -> bool {
@@ -78,11 +79,11 @@ impl Scene {
             return true;
         }
         let joins = std::mem::take(&mut self.joins);
-        let mut row = std::mem::take(&mut self.rows[line]);
+        let mut row = std::mem::take(&mut self.sheet.rows[line]);
         let complete = self
             .join_glyphs(term, line, cells, &joins, &mut row)
             .is_some();
-        self.rows[line] = row;
+        self.sheet.rows[line] = row;
         self.joins = joins;
         complete
     }
@@ -108,7 +109,7 @@ impl Scene {
             );
             let glyph = self.shaped_glyph(ligature.glyph, self.fonts.face(look.face))?;
             for offset in 0..ligature.cells {
-                let left = self.padding + (ligature.start + offset) as i32 * width;
+                let left = self.left() + (ligature.start + offset) as i32 * width;
                 let nominal = self.glyph(cells[ligature.start + offset].ch()?, look.face)?;
                 index = swap(
                     &mut row.glyphs,

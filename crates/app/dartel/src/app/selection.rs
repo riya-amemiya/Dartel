@@ -22,7 +22,7 @@ fn overshoot(y: f64, top: i32, bottom: i32, height: u32) -> isize {
 
 impl View {
     pub(super) fn click(&mut self) {
-        let point = self.pointed();
+        let point = self.pointed(self.here().1);
         let count = match self.clicks {
             Some((at, last, count)) if at.elapsed() < MULTI_CLICK && last == point && count < 3 => {
                 count + 1
@@ -31,19 +31,19 @@ impl View {
         };
         self.clicks = Some((Instant::now(), point, count));
         let block = self.blocking();
-        let tab = &mut self.tabs[self.active];
-        tab.kept = None;
-        tab.selection = match count {
-            2 => tab.session.term().word_at(point).map(Selection::Stream),
-            3 => Some(Selection::Stream(tab.session.term().line_at(point))),
+        let pane = self.pane_mut();
+        pane.kept = None;
+        pane.selection = match count {
+            2 => pane.session.term().word_at(point).map(Selection::Stream),
+            3 => Some(Selection::Stream(pane.session.term().line_at(point))),
             _ => None,
         };
-        tab.anchor = (count == 1).then_some((point, block));
+        pane.anchor = (count == 1).then_some((point, block));
         self.window.request_redraw();
     }
 
     pub(super) fn extend(&mut self, anchor: Point, block: bool) {
-        let head = self.pointed();
+        let head = self.pointed(self.here().1);
         let selection = (anchor != head).then(|| {
             if block {
                 Selection::Block(Span::block(anchor, head))
@@ -54,22 +54,23 @@ impl View {
                 })
             }
         });
-        if selection != self.tabs[self.active].selection {
-            self.tabs[self.active].selection = selection;
+        if selection != self.pane().selection {
+            self.pane_mut().selection = selection;
             self.window.request_redraw();
         }
     }
 
     pub(super) fn glide(&mut self) {
-        let Some((anchor, block)) = self.tabs[self.active].anchor else {
+        let Some((anchor, block)) = self.pane().anchor else {
             self.drift = None;
             return;
         };
         let lines = self.session().term().lines();
+        let place = self.place(self.here().1);
         let rows = overshoot(
             self.pointer.y,
-            self.scene.cell_origin(0, 0).1,
-            self.scene.cell_origin(lines, 0).1,
+            self.scene.cell_origin(place, 0, 0).1,
+            self.scene.cell_origin(place, lines, 0).1,
             self.scene.metrics().height,
         );
         if rows != 0 {
@@ -89,9 +90,9 @@ impl View {
     }
 
     fn selected(&self) -> Option<String> {
-        self.tabs[self.active]
-            .selection
-            .map(|selection| self.session().term().selected(selection))
+        let pane = self.pane();
+        pane.selection
+            .map(|selection| pane.session.term().selected(selection))
     }
 
     pub(super) fn keep(&mut self) {
@@ -99,20 +100,19 @@ impl View {
             return;
         }
         if let Some(text) = self.selected() {
-            self.tabs[self.active].kept =
-                (!text.trim().is_empty()).then(|| (text.into(), Instant::now()));
+            self.pane_mut().kept = (!text.trim().is_empty()).then(|| (text.into(), Instant::now()));
         }
     }
 
-    pub(super) fn picked(&mut self, index: usize) -> Option<Picked> {
-        self.settle_tab(index);
-        let tab = &self.tabs[index];
-        if let Some(Mode::Copy(copy)) = &tab.mode
+    pub(super) fn picked(&mut self, (index, pane): (usize, usize)) -> Option<Picked> {
+        self.settle_pane((index, pane));
+        let pane = &self.tabs[index].panes[pane];
+        if let Some(Mode::Copy(copy)) = &pane.mode
             && copy.marks()
         {
-            tab.selection.map(Picked::Marked)
+            pane.selection.map(Picked::Marked)
         } else {
-            tab.kept
+            pane.kept
                 .as_ref()
                 .map(|(text, at)| Picked::Kept(Arc::clone(text), *at))
         }

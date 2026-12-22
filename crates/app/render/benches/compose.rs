@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use dartel_render::{Library, Overlay, Scene};
+use dartel_render::{Chrome, Library, Overlay, Scene};
 use dartel_term::Term;
 use dartel_vt::Parser;
 
@@ -114,9 +114,10 @@ fn feed(parser: &mut Parser, term: &mut Term, load: &Load, index: usize, text: &
     parser.advance(term, text.as_bytes());
 }
 
-fn frame(scene: &mut Scene, term: &mut Term, width: u32) -> (Duration, usize) {
+fn frame(scene: &mut Scene, term: &mut Term) -> (Duration, usize) {
     let start = Instant::now();
     scene.compose(
+        0,
         term,
         &Overlay {
             focused: true,
@@ -127,24 +128,26 @@ fn frame(scene: &mut Scene, term: &mut Term, width: u32) -> (Duration, usize) {
             current: None,
             link: None,
             banner: None,
-            tabs: &[],
-            states: &[],
-            progress: &[],
-            typed: &[],
-            active: 0,
-            hover: None,
-            width,
-            picker: None,
             sticky: None,
-            popup: None,
+            chrome: Some(Chrome {
+                picker: None,
+                tabs: &[],
+                states: &[],
+                progress: &[],
+                typed: &[],
+                active: 0,
+                hover: None,
+                popup: None,
+            }),
         },
     );
+    let batches = scene.batches();
     let elapsed = start.elapsed();
-    black_box(scene.bytes());
+    black_box(batches[0].bytes);
     term.reset_damage();
     (
         elapsed,
-        scene.writes().iter().map(ExactSizeIterator::len).sum(),
+        batches[0].writes.iter().map(ExactSizeIterator::len).sum(),
     )
 }
 
@@ -158,7 +161,7 @@ fn total(frames: impl Iterator<Item = (Duration, usize)>, count: usize) -> [f64;
     ]
 }
 
-fn measure(scene: &mut Scene, load: &Load, setup: &Setup, width: u32) -> [[f64; 2]; 4] {
+fn measure(scene: &mut Scene, load: &Load, setup: &Setup) -> [[f64; 2]; 4] {
     let mut term = Term::new(setup.lines, setup.cols, HISTORY);
     let mut parser = Parser::new();
     let mut text = String::new();
@@ -166,23 +169,23 @@ fn measure(scene: &mut Scene, load: &Load, setup: &Setup, width: u32) -> [[f64; 
         feed(&mut parser, &mut term, load, index, &mut text);
     }
     scene.invalidate();
-    frame(scene, &mut term, width);
+    frame(scene, &mut term);
     let full = total(
         (0..setup.frames).map(|_| {
             scene.invalidate();
-            frame(scene, &mut term, width)
+            frame(scene, &mut term)
         }),
         setup.frames,
     );
     let scroll = total(
         (0..setup.frames).map(|index| {
             feed(&mut parser, &mut term, load, setup.lines + index, &mut text);
-            frame(scene, &mut term, width)
+            frame(scene, &mut term)
         }),
         setup.frames,
     );
     let idle = total(
-        (0..setup.frames).map(|_| frame(scene, &mut term, width)),
+        (0..setup.frames).map(|_| frame(scene, &mut term)),
         setup.frames,
     );
     let echo = total(
@@ -193,7 +196,7 @@ fn measure(scene: &mut Scene, load: &Load, setup: &Setup, width: u32) -> [[f64; 
                 b"\r\x1b[K"
             };
             parser.advance(&mut term, key);
-            frame(scene, &mut term, width)
+            frame(scene, &mut term)
         }),
         setup.frames,
     );
@@ -212,7 +215,7 @@ fn main() {
         eprintln!("no monospace font is installed");
         return;
     };
-    let width = setup.cols as u32 * scene.metrics().width + 2 * PADDING as u32;
+    scene.arrange(scene.window_size(setup.cols, setup.lines), &[], &[]);
     println!(
         "{} lines, {} columns, {} frames, {} runs, microseconds and KiB written for one frame",
         setup.lines, setup.cols, setup.frames, setup.runs
@@ -222,7 +225,7 @@ fn main() {
         .filter(|load| load.name.contains(setup.only.as_str()))
     {
         let mut times: Vec<[[f64; 2]; 4]> = (0..setup.runs)
-            .map(|_| measure(&mut scene, load, &setup, width))
+            .map(|_| measure(&mut scene, load, &setup))
             .collect();
         for (slot, case) in CASES.into_iter().enumerate() {
             times.sort_by(|a, b| a[slot][0].total_cmp(&b[slot][0]));

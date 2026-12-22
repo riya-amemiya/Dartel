@@ -59,7 +59,7 @@ impl View {
             Some(lines) => {
                 self.palette = Some(CommandPalette::new(Source::Lines(lines)));
                 self.ask = None;
-                self.tabs[self.active].mode = None;
+                self.pane_mut().mode = None;
                 self.refilter();
             }
             None => self.notify(words(self.config.language).no_output.to_owned()),
@@ -76,7 +76,7 @@ impl View {
             term.scroll_display(delta);
             term.cols()
         };
-        self.tabs[self.active].selection = Some(Selection::Stream(Span {
+        self.pane_mut().selection = Some(Selection::Stream(Span {
             start: Point { line, column: 0 },
             end: Point {
                 line,
@@ -105,7 +105,7 @@ impl View {
     }
 
     fn ask_host(&mut self) {
-        if let Some(target) = unsaved(self.tabs[self.active].remote.as_ref(), &self.config.remote) {
+        if let Some(target) = unsaved(self.pane().remote.as_ref(), &self.config.remote) {
             let address = target.name();
             self.confirm(Ask::Host {
                 text: address.clone(),
@@ -144,18 +144,20 @@ impl View {
             (palette.picks, palette.choices) = match &palette.source {
                 Source::Actions(usage) => {
                     let hosts = &self.config.remote.hosts;
-                    let remember =
-                        unsaved(self.tabs[self.active].remote.as_ref(), &self.config.remote)
-                            .filter(|_| palette::matches(&palette.query, words.save_host, REMEMBER))
-                            .map(|target| {
-                                (
-                                    Pick::Remember,
-                                    Choice {
-                                        text: words.save_host.to_owned(),
-                                        hint: target.name(),
-                                    },
-                                )
-                            });
+                    let remember = unsaved(
+                        self.tabs[self.active].pane().remote.as_ref(),
+                        &self.config.remote,
+                    )
+                    .filter(|_| palette::matches(&palette.query, words.save_host, REMEMBER))
+                    .map(|target| {
+                        (
+                            Pick::Remember,
+                            Choice {
+                                text: words.save_host.to_owned(),
+                                hint: target.name(),
+                            },
+                        )
+                    });
                     usage
                         .choices(&palette.query, |action| words.actions[action as usize])
                         .into_iter()

@@ -28,6 +28,7 @@ Commands for a running Dartel, while its control socket is open:
   screenshot  Save a tab to a PNG file
   send        Type text into a tab
   open        Open a tab
+  split       Split a tab into panes
   run         Run a command in a tab and print its output
   wait        Wait for the end of a command, a text, a pause, or a password prompt
   focus       Bring a tab to the front

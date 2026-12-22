@@ -1,4 +1,5 @@
 use dartel_config::Action;
+use dartel_mux::layout::{Direction, Side};
 use dartel_palette::Usage;
 use dartel_term::Modes;
 use winit::window::Fullscreen;
@@ -84,13 +85,13 @@ impl View {
             Action::CopyOutput => self.copy_output(),
             Action::Search => {
                 self.ask = None;
-                self.tabs[self.active].mode = Some(Mode::Search(Box::default()));
+                self.pane_mut().mode = Some(Mode::Search(Box::default()));
                 self.window.request_redraw();
             }
             Action::PreviousPrompt => self.jump(false),
             Action::NextPrompt => self.jump(true),
             Action::NewTab => self.new_tab(Place::Beside),
-            Action::CloseTab => self.close_tab(self.active),
+            Action::CloseTab => self.close_pane(),
             Action::NewWindow => self.request = Some(Request::Window(self.directory())),
             Action::PreviousTab => self.cycle(false),
             Action::NextTab => self.cycle(true),
@@ -120,17 +121,17 @@ impl View {
             Action::LoadSettings => self.prompt(Transfer::Load),
             Action::PageUp => {
                 let page = self.session().term().lines() as isize;
-                self.scroll(page);
+                self.scroll(self.here().1, page);
             }
             Action::PageDown => {
                 let page = self.session().term().lines() as isize;
-                self.scroll(-page);
+                self.scroll(self.here().1, -page);
             }
             Action::MouseReporting => {
-                let tab = &mut self.tabs[self.active];
-                tab.mouse = !tab.mouse;
                 let words = words(self.config.language);
-                let state = if tab.mouse {
+                let pane = self.pane_mut();
+                pane.mouse = !pane.mouse;
+                let state = if pane.mouse {
                     words.mouse_on
                 } else {
                     words.mouse_off
@@ -147,9 +148,9 @@ impl View {
                     ))),
                 };
                 self.ask = None;
-                let tab = &mut self.tabs[self.active];
-                if matches!(tab.mode, Some(Mode::Search(_))) {
-                    tab.mode = None;
+                let pane = self.pane_mut();
+                if matches!(pane.mode, Some(Mode::Search(_))) {
+                    pane.mode = None;
                 }
                 self.refilter();
             }
@@ -161,7 +162,7 @@ impl View {
             }
             Action::RerunCommand => self.rerun(),
             Action::CopyMode => {
-                if matches!(self.tabs[self.active].mode, Some(Mode::Copy(_))) {
+                if matches!(self.pane().mode, Some(Mode::Copy(_))) {
                     self.leave_copy_mode();
                 } else {
                     self.enter_copy_mode();
@@ -179,6 +180,13 @@ impl View {
             Action::SecureInput => {}
             Action::StartHost => self.request = Some(Request::Host(Job::Start)),
             Action::StopHost => self.request = Some(Request::Host(Job::Stop)),
+            Action::SplitRight => self.divide(Side::Right),
+            Action::SplitBelow => self.divide(Side::Below),
+            Action::FocusLeft => self.walk(Direction::Left),
+            Action::FocusRight => self.walk(Direction::Right),
+            Action::FocusUp => self.walk(Direction::Up),
+            Action::FocusDown => self.walk(Direction::Down),
+            Action::EnlargePane => self.enlarge(),
         }
     }
 }

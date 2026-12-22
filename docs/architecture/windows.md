@@ -53,7 +53,7 @@ flowchart TD
   `WindowEvent::Resized`, which resizes every tab, so the action keeps no
   state and touches no `Term`.
 - The new-window shortcut requests a window that starts in the directory
-  `View::directory` gives for the active tab, the rule a new tab uses. `App`
+  `View::directory` gives for the pane with the focus, the rule a new tab uses. `App`
   builds the `View` from its own `Config`, so the window has the size in cells
   of the settings, and its `Scene` takes the font size in use from `Common`.
 - A settings load requests `Apply` with the loaded `Config`, and a change in
@@ -71,9 +71,9 @@ flowchart TD
   new `Config` differs from its own, so a color or a shortcut change leaves
   the zoom alone, and a new `font.size` sets every window to it.
 - The close request of a window runs `View::close_window`, which calls
-  `Session::running` for every tab of the window, so a command in a tab that
+  `Session::running` for every pane of the window, so a command in a tab that
   is not active counts. When one is busy, `Ask::Window` puts the question on
-  the banner, Enter calls `Session::close` for each tab, and Escape keeps the
+  the banner, Enter calls `Session::close` for each pane, and Escape keeps the
   window. Otherwise every tab closes at once. A window whose last tab closed
   is removed, and the event loop exits after the last window.
 - All windows share one wgpu instance, adapter, and device. The
@@ -118,7 +118,7 @@ flowchart TD
   `Signal::Context` with the row, and `App::choose` runs it on the `View` whose
   `WindowId` it kept, as [Context menu](context-menu.md) explains.
 - `App::about_to_wait` gives the Allow Mouse Reporting item the state of
-  `Tab::mouse` of the active tab of the focused window. `Bar::check` keeps the
+  `Pane::mouse` of the pane with the focus in the focused window. `Bar::check` keeps the
   last state and calls into AppKit only when it changes.
 - Secure Keyboard Entry is a `CheckMenuItem` in the Dartel menu with the id
   `secure-input`. `Action::SecureInput` sets `Request::SecureInput`, and

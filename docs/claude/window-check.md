@@ -23,13 +23,16 @@ Without a window manager the window has no focus, so run
 `xdotool key ctrl+shift+f` opens the search prompt, `ctrl+shift+c` copies the
 selection, `ctrl+shift+v` pastes, `ctrl+shift+t` opens a tab, and
 `ctrl+shift+s` and `ctrl+shift+l` open the settings prompts.
-`ctrl+shift+w` closes the tab, `ctrl+shift+n` opens a window, `ctrl+shift+1`
-selects the first tab, `ctrl+shift+Left` and `ctrl+shift+Right` select the
-previous and the next tab, `ctrl+shift+equal`, `ctrl+shift+minus`, and
-`ctrl+shift+0` change the font size, `ctrl+shift+o` copies the last
-output, `ctrl+shift+r` stops or resumes mouse reporting for the tab,
-`ctrl+shift+p` opens the command palette, `ctrl+shift+x` enters or leaves
-copy mode, `ctrl+shift+F11` enters or leaves full screen, and
+`ctrl+shift+w` closes the pane with the focus and the tab with its last pane,
+`ctrl+shift+d` and `ctrl+shift+e` open a pane on the right and below,
+`ctrl+shift+alt+Left` and the other arrow keys move the focus between panes,
+`ctrl+shift+Return` enlarges a pane to the whole tab and back,
+`ctrl+shift+n` opens a window, `ctrl+shift+1` selects the first tab,
+`ctrl+shift+Left` and `ctrl+shift+Right` select the previous and the next
+tab, `ctrl+shift+equal`, `ctrl+shift+minus`, and `ctrl+shift+0` change the
+font size, `ctrl+shift+o` copies the last output, `ctrl+shift+r` stops or
+resumes mouse reporting for the pane with the focus, `ctrl+shift+p` opens the
+command palette, `ctrl+shift+x` enters or leaves copy mode, `ctrl+shift+F11` enters or leaves full screen, and
 `ctrl+shift+comma` opens the settings window. Full screen was checked with
 `openbox`, from `apt-get install -y -qq openbox`, running on the display as
 the window manager. `xwininfo -id` then printed the size of the screen for the window, and
@@ -111,6 +114,27 @@ the label, and the tabs left. Without a window manager the window does not
 take the input focus after `focus`, so only the change of the active tab can
 be checked this way.
 
+A split tab was checked in the same window with the shortcuts above and with
+`dartel split`. `list` printed one line per pane with the same tab number and
+`1` in the fourth field for the pane with the focus alone, `xdotool` typed
+into that pane, and `run`, `read`, and `close` with the id of a pane worked on
+that pane. A drag of the border changed the size that `stty size` printed in
+the panes on both sides, `xdotool windowsize` kept their proportions, and
+repeated splits of one pane ended with
+`dartel: tab 0 is too small to split`:
+
+```sh
+xdotool key ctrl+shift+d
+xdotool key ctrl+shift+e
+./target/debug/dartel split 0 --below --background -- echo hi
+./target/debug/dartel list
+xdotool key ctrl+shift+alt+Left
+xdotool key ctrl+shift+Return
+xdotool mousemove 488 100 mousedown 1 mousemove 600 100 mousemove 640 100 mouseup 1
+./target/debug/dartel send 0 --enter 'stty size'
+import -window root shot.png
+```
+
 `control.scope` was checked in the same window by loading a file with each
 value and running every subcommand on tab 0, which the window opened itself,
 and on a tab of `dartel open`. With `"opened"`, `list` left out tab 0 and
@@ -138,7 +162,9 @@ an emoji, a kitty image, a selection, and a tab scrolled back with its scroll
 thumb. With a second tab the picture starts below the tab bar, so the capture
 is cropped by its height first. A second `import` after `dartel screenshot` of
 a tab in the background, and one with the search prompt open, showed that the
-window did not change:
+window did not change. In a tab split into 3 panes, the picture of each pane
+matched its part of the window up to the magenta line, and the window did not
+change either:
 
 ```sh
 ./target/debug/dartel screenshot 0 tab.png

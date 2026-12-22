@@ -49,11 +49,11 @@ end
 
 function __dartel_needs_id
     set -l words (commandline -opc)
-    set -q words[2]; and contains -- $words[2] read history screenshot send run wait focus close title; or return 1
+    set -q words[2]; and contains -- $words[2] read history screenshot send split run wait focus close title; or return 1
     set -e words[1..2]
     while set -q words[1]
         switch $words[1]
-            case --socket --lines --since --command --timeout --text --idle
+            case --socket --cwd --lines --since --command --timeout --text --idle
                 set -e words[1]
                 set -q words[1]; and set -e words[1]
             case '--*'
@@ -96,13 +96,14 @@ complete -c dartel -n '__dartel_count 1' -a history -d 'Print the commands that 
 complete -c dartel -n '__dartel_count 1' -a screenshot -d 'Save a tab to a PNG file'
 complete -c dartel -n '__dartel_count 1' -a send -d 'Type text into a tab'
 complete -c dartel -n '__dartel_count 1' -a open -d 'Open a tab'
+complete -c dartel -n '__dartel_count 1' -a split -d 'Split a tab into panes'
 complete -c dartel -n '__dartel_count 1' -a run -d 'Run a command in a tab and print its output'
 complete -c dartel -n '__dartel_count 1' -a wait -d 'Wait until the command in a tab ends or a condition holds'
 complete -c dartel -n '__dartel_count 1' -a focus -d 'Bring a tab to the front'
 complete -c dartel -n '__dartel_count 1' -a close -d 'Close a tab'
 complete -c dartel -n '__dartel_count 1' -a title -d 'Set the title of a tab'
 complete -c dartel -n '__dartel_count 1' -a connect -d 'Open a tab on a shell of another machine'
-complete -c dartel -n '__dartel_command config shell icat show-key replay clipboard grep mux find key serve list read history screenshot send open run wait focus close title connect' -l help -d 'Print the help'
+complete -c dartel -n '__dartel_command config shell icat show-key replay clipboard grep mux find key serve list read history screenshot send open split run wait focus close title connect' -l help -d 'Print the help'
 complete -c dartel -n '__dartel_command record; and __dartel_count 2' -l help -d 'Print the help'
 complete -c dartel -n '__dartel_command config; and __dartel_count 2' -a 'save load'
 complete -c dartel -n '__dartel_command config; and __dartel_count 3' -F
@@ -138,7 +139,7 @@ complete -c dartel -n '__dartel_command grep' -F
 complete -c dartel -n '__dartel_command find' -F
 complete -c dartel -n '__dartel_command grep' -s i -d 'Ignore case'
 complete -c dartel -n '__dartel_command grep' -s F -d 'Take the pattern as a fixed string'
-complete -c dartel -n '__dartel_command list read history screenshot send open run wait focus close title connect' -l socket -r -F -d 'Talk to the control socket at PATH'
+complete -c dartel -n '__dartel_command list read history screenshot send open split run wait focus close title connect' -l socket -r -F -d 'Talk to the control socket at PATH'
 complete -c dartel -n '__dartel_command connect' -a '(__fish_print_hostnames)'
 complete -c dartel -n __dartel_needs_id -a '(__dartel_tabs)'
 complete -c dartel -n '__dartel_command read' -l lines -x -d 'Print the last N rows'
@@ -156,6 +157,10 @@ complete -c dartel -n '__dartel_command send' -l enter -d 'Press Enter after the
 complete -c dartel -n '__dartel_command open' -l background -d 'Keep the active tab'
 complete -c dartel -n '__dartel_command open' -l cwd -x -a '(__fish_complete_directories)' -d 'Start the tab in DIR'
 complete -c dartel -n '__dartel_command open' -xa '(__fish_complete_subcommand --fcs-skip=2 -- --cwd --socket)'
+complete -c dartel -n '__dartel_command split' -l below -d 'Open the pane below'
+complete -c dartel -n '__dartel_command split' -l background -d 'Keep the focus of the tab'
+complete -c dartel -n '__dartel_command split' -l cwd -x -a '(__fish_complete_directories)' -d 'Start the pane in DIR'
+complete -c dartel -n '__dartel_command split; and not __dartel_needs_id' -xa '(__fish_complete_subcommand --fcs-skip=3 -- --cwd --socket)'
 complete -c dartel -n '__dartel_command run; and not __dartel_needs_id' -xa '(__fish_complete_subcommand --fcs-skip=3 -- --timeout --socket)'
 complete -c dartel -n '__dartel_command wait' -l text -x -d 'Wait until TEXT is printed'
 complete -c dartel -n '__dartel_command wait' -l idle -x -d 'Wait until no output has come for SECONDS'

@@ -224,13 +224,11 @@ impl App {
         )
     }
 
-    pub(super) fn locate(&self, id: u64) -> Option<(usize, usize)> {
-        self.views.iter().enumerate().find_map(|(window, view)| {
-            view.tabs
-                .iter()
-                .position(|tab| tab.session.id() == id)
-                .map(|tab| (window, tab))
-        })
+    pub(super) fn locate(&self, id: u64) -> Option<(usize, (usize, usize))> {
+        self.views
+            .iter()
+            .enumerate()
+            .find_map(|(window, view)| view.position(id).map(|place| (window, place)))
     }
 
     pub(super) fn serve(&mut self, event_loop: &ActiveEventLoop, index: usize, request: Request) {
@@ -362,10 +360,10 @@ impl App {
         &mut self,
         event_loop: &ActiveEventLoop,
         id: u64,
-        deliver: impl FnOnce(&mut View, usize),
+        deliver: impl FnOnce(&mut View, (usize, usize)),
     ) {
-        if let Some((window, tab)) = self.locate(id) {
-            deliver(&mut self.views[window], tab);
+        if let Some((window, place)) = self.locate(id) {
+            deliver(&mut self.views[window], place);
             self.finish(event_loop, window);
         }
     }

@@ -155,14 +155,15 @@ it, so open the one whose work matches the change.
   the plus, `text.rs` the layout of the command palette and the lines that
   `wrap` breaks a notice into, `ligature.rs`
   the split of ligature runs and the swap of glyph quads, `emoji.rs` the
-  search for emoji sequences, `frame.rs` the scroll thumb and the order in
-  which text and pictures are layered, `slots.rs` the
+  search for emoji sequences, `frame.rs` the scroll thumb, the order in
+  which text and pictures are layered over the ground of a pane, and the part
+  of a border that shows the pane with the focus, `slots.rs` the
   joining of the byte ranges a frame writes and the rows that a selection
   covers, `popup.rs` the
   place of the context menu on each axis and its width in columns, and
   `mod.rs` the leftover height of the grid. `form.rs` of `dartel-render`
   unit-tests the lines that `wrap` breaks the messages of the settings window
-  into. `fixed.rs` of `dartel-font`
+  into, and `gpu.rs` the clip rectangle of a batch at the edges of the window. `fixed.rs` of `dartel-font`
   unit-tests the rounding of its 16.16 multiplication and division and the
   scale of a size, `coverage.rs` the faces that its table lists for the
   characters of small fonts that the tests build, `fallback.rs` the check that
@@ -194,12 +195,15 @@ it, so open the one whose work matches the change.
   sends, `input/press.rs` the bytes of a named key with and without the kitty
   keyboard protocol, `app/selection.rs` the rows that a selecting drag past the text
   scrolls, `app/mouse.rs` the shape of the pointer over a link, the text,
-  and the parts of the tab bar, `app/draw.rs` the wait of a frame for output to
-  pause, which a pause without output and the limit end, `app/tabs.rs` the
-  tab that leaves the
+  the parts of the tab bar, and a border between panes, `app/draw.rs` the wait
+  of a frame for output to pause, which a pause without output and the limit
+  end, and the next frame of two panes with an animation, `app/panes.rs` the
+  state and the progress that a tab shows for its panes, the pane that gets
+  the focus when another closes, and the reach of a border for the pointer,
+  `app/tabs.rs` the tab that leaves the
   foreground when another is selected, the place where a new tab opens,
   the order of the tabs after one moves, and the line of a tab whose reader
-  thread panicked, `app/copy_mode.rs` the
+  thread panicked and of a pane whose shell exited, `app/copy_mode.rs` the
   keys of copy mode, the moves of its caret, the offset that shows the
   caret, the selection it builds, and how it follows rows that arrive while
   it is open, `app/context_menu.rs` the groups of the context menu with and

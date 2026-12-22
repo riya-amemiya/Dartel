@@ -11,7 +11,10 @@
 | Search scrollback | Command+F | Ctrl+Shift+F | `search` |
 | Scroll to the previous or the next prompt | Command+Up, Command+Down | Ctrl+Shift+Up, Ctrl+Shift+Down | `previous-prompt`, `next-prompt` |
 | Open a tab | Command+T | Ctrl+Shift+T | `new-tab` |
-| Close the tab | Command+W | Ctrl+Shift+W | `close-tab` |
+| Close the pane with the focus, or the tab when it has one pane | Command+W | Ctrl+Shift+W | `close-tab` |
+| Split the pane with the focus to the right or below | Command+D, Command+Shift+D | Ctrl+Shift+D, Ctrl+Shift+E | `split-right`, `split-below` |
+| Give the focus to the pane on the left, on the right, above, or below | Command+Option+arrow key | Ctrl+Shift+Alt+arrow key | `focus-left`, `focus-right`, `focus-up`, `focus-down` |
+| Enlarge the pane with the focus to the whole tab, or show every pane again | Command+Shift+Enter | Ctrl+Shift+Enter | `enlarge-pane` |
 | Open a window | Command+N | Ctrl+Shift+N | `new-window` |
 | Make the window fill its screen without a border, or return it to its size | Control+Command+F | Ctrl+Shift+F11 | `fullscreen` |
 | Select the previous or the next tab, wrapping around at the ends | Command+Left, Command+Right | Ctrl+Shift+Left, Ctrl+Shift+Right | `previous-tab`, `next-tab` |
