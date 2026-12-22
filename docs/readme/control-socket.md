@@ -90,6 +90,14 @@ $ dartel list
 
 `dartel read ID` prints the last lines of the tab, as many as the screen has, and `--lines N` prints the last `N` lines, reaching into the scrollback. Blank lines at the bottom of the screen are left out. `N` counts rows, and a line that wraps onto the next row is printed without a break. `--output` prints the output of the last command instead, as the copy output shortcut copies it while the view is at the bottom, and fails when the tab has none. It needs [shell integration](shell-integration.md).
 
+The output of the last command can be read from its first line even when that line has left the scrollback. While the control socket is open, Dartel keeps the first 16 MiB of that output for each tab, or for each pane of a split tab, including its color and cursor sequences, and `--output` prints the text of them as the tab showed it. Of a longer output, the lines after the first 16 MiB are printed as far as the scrollback holds them. When some of them are missing, the line `[dartel: lines after the first 16 MiB left out]` stands in their place. A command that was already running when the socket opened can be read only while its first line is still in the scrollback.
+
+An output can hold secrets such as tokens. The kept output is written to a file in the directory of the kept settings with mode 0600, and Dartel removes the name of the file as soon as it has created it, so no other program finds it there and the system frees its space when Dartel closes it. That happens when the next command starts in the tab or pane, when that tab or pane closes, when the control socket closes, and when Dartel exits or crashes. An output of less than 1 MiB stays in memory. When the file cannot be written, `--output` fails for that command and prints the reason.
+
+```sh
+dartel read 3 --output | head -n 50
+```
+
 ```console
 $ dartel read 3 --lines 2
 ok 41 tests
@@ -233,7 +241,7 @@ dartel: exit status 0 after 0.018 s
 ```
 
 - `run` types nothing and fails while a command runs in the tab, while the input line holds text, and in a tab that shows no prompt with shell integration. So it never adds to a line that you are typing. A shell that is still starting gets 5 seconds to show its prompt, so a `run` can follow a `dartel open` at once.
-- The output is only that of the command, also when you run another command right after it. What a full-screen program such as `vim` draws is not part of it. When the start of the output has left the scrollback, `run` prints the rest, and the line on standard error says so.
+- The output is only that of the command, also when you run another command right after it. What a full-screen program such as `vim` draws is not part of it. When the start of the output has left the scrollback, `run` prints the rest, and the line on standard error says so. `dartel read ID --output` then prints the output of the last command from its first line, until the next command starts in the tab.
 - `--timeout SECONDS` stops waiting, prints the output so far, and exits with status 124. The command keeps running in the tab.
 - A command can have several lines, and the shell gets them as one paste. A control character other than a tab and a newline is refused.
 - Status 125 means that the command was not typed or did not start, that the shell reported no exit status, or that the socket did not answer. A command can also exit with 124 or 125 itself, and the line on standard error tells them apart.

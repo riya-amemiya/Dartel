@@ -188,10 +188,11 @@ impl Perform for Term {
     }
 
     fn paused(&self) -> bool {
-        self.decoding()
+        self.decoding() || self.outbox.marks.is_pending()
     }
 
     fn resume(&mut self) {
+        self.outbox.marks.take();
         if let Some(decode) = self.take_decode() {
             self.complete(decode.run());
         }

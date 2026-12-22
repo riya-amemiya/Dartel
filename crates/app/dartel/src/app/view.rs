@@ -287,6 +287,7 @@ impl View {
             let mut term = pane.session.term();
             term.set_palette(config.palette());
             term.set_clipboard_read(config.clipboard_read);
+            pane.session.keep_output(&mut term, config.control);
             term.set_ambiguous(ambiguous(&config));
             style_cursor(&mut term, &config);
         }

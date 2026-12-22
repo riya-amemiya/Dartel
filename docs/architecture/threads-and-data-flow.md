@@ -45,7 +45,9 @@ sequenceDiagram
   reader thread takes the `Decode` with `Term::take_decode`, unlocks, runs
   `Decode::run`, and locks again to hand the `Decoded` to `Term::complete`
   before it parses the rest of the buffer. A large image is therefore
-  decoded while frames are drawn and the control socket is answered. Each
+  decoded while frames are drawn and the control socket is answered. While the
+  control socket is on, a shell mark ends a parse too, and the reader thread goes
+  on in the same lock after `Keeper::collect` took the bytes before it. Each
   part of a buffer counts in `fed`, and the replies, the clipboard jobs, and
   the wake-up of a part are sent after it unlocks.
 - `frame_waiting` is set by the UI thread while it waits for the lock. The
@@ -172,6 +174,57 @@ flood of output is drawn every 8 ms. A frame that anything else asks for,
 such as a key or a blink, is drawn at once and shows what was parsed so far.
 The one wake-up that follows input sent to the active tab skips the wait, as
 described below.
+
+While the control socket is on, the reader thread also keeps the bytes of the
+last output, so `dartel read --output` can print an output from its first line.
+It only copies them. They are parsed a second time and become text when a
+request asks for them, as
+[Terminal state](terminal-state.md#replay-of-an-output) describes.
+
+```mermaid
+sequenceDiagram
+    participant Read as dartel-read thread
+    participant Term as Term behind a Mutex
+    participant Keep as dartel-output thread
+    participant File as File without a name
+    participant Request as dartel-request thread
+
+    Read->>Term: parse up to a mark or the end of the bytes
+    Read->>Read: copy the bytes into the buffer of the Log
+    Read->>Keep: the buffer once it holds 1 MiB
+    Keep->>File: create with mode 0600, remove the name, write
+    Keep->>Read: the emptied buffer
+    Request->>Term: lock, Keeper read, unlock
+    Request->>Keep: wait until the bytes sent so far are written
+    Request->>File: read_exact_at in blocks
+    Request->>Request: parse the blocks in the Replay, send the text
+```
+
+- `Shared::output` is a `Keeper`, which holds the `Log` of the running or last
+  command: the `Replay` at its start, the sizes that the tab took since, the
+  buffer, and the `Spool` with the file. `Keeper::collect` runs in the lock in
+  which the bytes were parsed. The first full buffer starts the `Spool` and its
+  thread, so an output of less than 1 MiB starts no thread and opens no file.
+- A `Log` ends at `LIMIT`, 16 MiB. The copy costs about 0.1 ms per MiB, so a
+  command pays at most about 2 ms for it, however much it prints. `collect` then
+  calls `Term::cut_output`, and the text after the cut comes from the
+  scrollback. When the cut has left the scrollback too, `GAP` stands between
+  the two parts.
+- The file is `output-PID-N` in the directory of the state file. `create`
+  opens it with `create_new` and mode 0600 and removes its name before the
+  first byte is written, so only the descriptor of this process reaches it,
+  and the system frees it when the process ends in any way.
+- `Shelf` is the state that the threads share: the open file with the number of
+  bytes written, or the reason why it failed. The `Spool` drops its `Shelf`
+  before its channel, so the `dartel-output` thread holds the last reference,
+  leaves the buffers that nobody can read, and closes the file outside the lock
+  of the `Term`. A request thread that is reading the file keeps the `Shelf`
+  until its answer is sent.
+- The next `OSC 133 ; C` starts a new `Log`, `ESC [ 3 J` starts one with the
+  rows written since, and a full reset drops it. `Session::close` and a load
+  that turns `control.enabled` off call `Keeper::keep` with `false`, which drops
+  it too, because a program that outlives the shell can keep the reader thread
+  and its `Shared` alive after the pane has closed.
 
 The UI thread sleeps in `ControlFlow::Wait`. It switches to
 `ControlFlow::WaitUntil` only while the wait of a `Settle`, a cursor blink,

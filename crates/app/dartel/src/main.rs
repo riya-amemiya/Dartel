@@ -8,6 +8,7 @@ mod input;
 #[cfg(target_os = "macos")]
 mod menu;
 mod opener;
+mod output;
 mod reload;
 #[cfg(target_os = "macos")]
 mod secure;

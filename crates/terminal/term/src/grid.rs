@@ -2,7 +2,7 @@ use std::mem;
 use std::ops::Range;
 
 use super::cell::Cell;
-use super::row::{Logical, PROMPT, Row, WRAPPED};
+use super::row::{CUT, Logical, OUTPUT, PROMPT, Row, WRAPPED};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stamp {
@@ -321,26 +321,59 @@ impl Grid {
         }
     }
 
+    pub(super) fn tag(&mut self, index: usize, tags: u8) {
+        let slot = self.slot(index);
+        self.rows[slot].tag(tags);
+    }
+
+    pub(super) fn cut(&mut self, index: usize) {
+        for row in &mut self.rows {
+            row.untag(CUT);
+        }
+        self.tag(index, CUT);
+    }
+
     pub(super) fn tag_prompt(&mut self, line: usize, tags: u8) -> bool {
         let found = (0..=self.history() + line)
             .rev()
             .find(|&index| self.absolute(index).tags() & PROMPT != 0);
         if let Some(index) = found {
-            let slot = self.slot(index);
-            self.rows[slot].tag(tags);
+            self.tag(index, tags);
         }
         found.is_some()
     }
 
     pub(super) fn clear(&mut self, blank: Cell) {
         for line in 0..self.lines {
+            let kept = self.row(line).tags() & CUT;
             self.wipe(line, blank);
+            self.row_mut(line).tag(kept);
         }
     }
 
     pub(super) fn clear_history(&mut self) {
+        self.trim_history(0);
+    }
+
+    pub(super) fn trim_history(&mut self, kept: usize) {
         self.settle();
-        self.rows.drain(..self.rows.len() - self.lines);
+        self.rows.drain(..self.history().saturating_sub(kept));
+    }
+
+    pub(super) fn replica(&self, history: bool, scrolls: bool) -> Grid {
+        let first = if history { 0 } else { self.history() };
+        let output = (first..self.total())
+            .rev()
+            .find(|&index| self.absolute(index).is_output());
+        Grid {
+            rows: (first..self.total())
+                .map(|index| {
+                    self.absolute(index)
+                        .replica(if output == Some(index) { OUTPUT } else { 0 })
+                })
+                .collect(),
+            ..Grid::new(self.lines, self.cols, if scrolls { usize::MAX } else { 0 })
+        }
     }
 
     pub(super) fn resize(
