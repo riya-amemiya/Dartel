@@ -18,7 +18,7 @@ use dartel_term::{Color, Style};
 
 use crate::VARIABLE;
 use crate::keys::{Command, Keys, Scroll};
-use crate::layout::{Layout, Rect, Side};
+use crate::layout::{Layout, Limits, Rect, Side};
 use crate::pane::Pane;
 use crate::screen::{Cursor, Frame, Glyph, Outer, Painter};
 use crate::wire::{self, Ending, LIMIT, Message};
@@ -33,6 +33,11 @@ const TITLE: usize = 24;
 const VERTICAL: char = '\u{2502}';
 const HORIZONTAL: char = '\u{2500}';
 const BELL: u8 = 0x07;
+const LIMITS: Limits = Limits {
+    border: 1,
+    cols: 2,
+    lines: 1,
+};
 
 pub(crate) enum Event {
     Hello(u64, UnixStream, Message),
@@ -181,7 +186,9 @@ fn compose(session: &Session, panes: &HashMap<u32, Pane>, scrolling: bool) -> (F
     let Some(window) = session.windows.get(session.active) else {
         return (frame, Outer::default());
     };
-    let arrangement = window.layout.arrange(area(session.cols, session.rows));
+    let arrangement = window
+        .layout
+        .arrange(area(session.cols, session.rows), LIMITS);
     let active = arrangement.rect(window.active).unwrap_or_default();
     for (side, rect) in &arrangement.borders {
         let ch = match side {
@@ -707,7 +714,7 @@ impl State {
         };
         let area = area(session.cols, session.rows);
         for window in &session.windows {
-            for (pane, rect) in window.layout.arrange(area).panes {
+            for (pane, rect) in window.layout.arrange(area, LIMITS).panes {
                 if let Some(pane) = self.panes.get_mut(&pane) {
                     pane.resize(rect.cols, rect.lines);
                 }
@@ -789,7 +796,7 @@ impl State {
             Command::Move(direction) => {
                 if let Some(pane) = window
                     .layout
-                    .arrange(area(session.cols, session.rows))
+                    .arrange(area(session.cols, session.rows), LIMITS)
                     .neighbor(active, direction)
                 {
                     window.active = pane;
@@ -823,8 +830,8 @@ impl State {
             return;
         };
         let rect = match side {
-            Some(side) => match window.layout.arrange(area).rect(window.active) {
-                Some(rect) if rect.fits(side) => rect,
+            Some(side) => match window.layout.arrange(area, LIMITS).rect(window.active) {
+                Some(rect) if rect.fits(side, LIMITS) => rect,
                 _ => {
                     self.sessions[index].notice = Some("the pane is too small to split".to_owned());
                     return;
