@@ -3,9 +3,11 @@ mod fresh;
 mod link;
 mod prompt;
 mod text;
+mod watch;
 
 pub use finder::Finder;
 pub use link::path_candidate;
+pub use watch::Seen;
 
 use super::Row;
 
@@ -81,6 +83,13 @@ fn push_cells(bytes: &mut Vec<u8>, row: &Row, columns: std::ops::Range<usize>) {
                 push_char(bytes, mark);
             }
         }
+    }
+}
+
+fn push_row(bytes: &mut Vec<u8>, row: &Row) {
+    push_cells(bytes, row, 0..row.occupied());
+    if !row.is_wrapped() {
+        bytes.push(b'\n');
     }
 }
 

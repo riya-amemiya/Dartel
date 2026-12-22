@@ -27,8 +27,9 @@ sequenceDiagram
     UI-->>Request: one Entry per tab with a Handle, a new id, or the next id for a missing tab
     Request->>Term: lock, take the text, the title, the state, or the modes, unlock
     Request->>PTY: tcgetpgrp through Foreground for list and wait, while the Term is locked and Term::running is clear
+    Request->>PTY: tcgetattr through Foreground for wait with --password, with the Term unlocked
     Request->>Write: bytes of the text, the keys, or the paste through the Handle
-    Request-->>CLI: ok, lost, timeout, or error line, then the payload until EOF
+    Request-->>CLI: ok, lost, ended, timeout, or error line, then the payload until EOF
 ```
 
 - `Signal` stays `Copy`. A request that needs the windows sends a `Call` on
@@ -119,13 +120,15 @@ sequenceDiagram
   its text from the `Term`, so the UI thread copies no text for a request.
   Without an id, the request thread takes the entry with the least
   `Picked::age`.
-- `wait` locks the `Term` every 100 ms to read the running state,
-  `Term::last_status`, and `Term::finished`, the count of `OSC 133 ; D`
-  marks, and stops when the command ends, the timeout passes, the shell
-  exits, or the socket closes. For a tab that `Session::held` keeps open, it
-  answers with the exit status of the shell, or 128 plus the signal, before
-  it locks the `Term`, and again when it finds `ended`, because the reader
-  thread fills `held` before it sets `ended`. `list` reports `0` as running
+- `Link::wait` in `control/wait.rs` locks the `Term` every 100 ms to read the
+  running state, `Term::last_status`, and `Term::finished`, the count of
+  `OSC 133 ; D` marks, and stops when the command ends, a condition of its
+  `Until` is met, the timeout passes, the shell exits, or the socket closes.
+  For a tab that `Session::held` keeps open, it answers with the exit status
+  of the shell, or 128 plus the signal, as soon as it has read `ended` as set,
+  because the reader thread fills `held` before it sets `ended`. It reads
+  `ended` before it looks at the text, so the last text of a shell still ends
+  a wait for it. `list` reports `0` as running
   for a tab whose session has ended, and `send` to a held tab fails with
   `the process in tab ID has exited`. For a tab whose reader thread
   panicked, `wait` answers 1 and `send` fails with
@@ -140,6 +143,32 @@ sequenceDiagram
   and a shell started inside the tab holds it until that shell exits. Without
   shell integration the count never moves, so a `wait` after `send` or `open`
   lasts until its timeout.
+- `Until` holds the conditions of `wait`, `--text`, `--idle`, and
+  `--password`. A met condition answers `Reply::Success` with its name. The
+  end of the command answers `Reply::Success` without a condition and
+  `Reply::Ended` with one, so a client tells the two apart by the exit status.
+  - `--text` looks with `Term::watch`, which
+    [Terminal state](terminal-state.md#text-that-a-wait-looks-for) describes,
+    for text that is not in a `Viewed`: the rows a request thread has seen,
+    with the value of `fed` at that look. `Handle::send` stores a `Viewed` in
+    `Shared::viewed` before the input reaches the shell, so text printed
+    before the `wait` starts is found, and a `wait` that finds its text stores
+    the rows up to the end of that text, so the next one goes on behind it.
+    The first `wait` in a tab without a `Viewed` stores one itself. When `fed`
+    has not moved since the last look, `Viewed::look` only takes the rows as
+    they are, so the reflow of a resize makes no old text new. The reader
+    thread raises `fed` while it still holds the lock of the `Term`, so the
+    rows and the count of one look belong together.
+  - `--idle` ends when `fed` has not moved for the given time, counted from the
+    start of the `wait`. The sleep between two looks is cut to the time left.
+  - `--password` asks `Foreground::hides_input`, which reads the attributes of
+    the terminal with `tcgetattr` from the master side. It is true while
+    `ECHO` is off and either `ICANON` or `ECHONL` is on. `sudo`, `ssh`, and
+    `getpass` read a line with `ICANON` on, and the `sudo` of sudo-rs reads key
+    by key with `ECHONL` on, while a line editor and a full-screen program
+    turn off all three. Two looks in a row have to agree, because a program
+    can turn off the echo for a moment while it changes the attributes. A
+    remote session has no `Foreground`, so the request fails there.
 - The socket opens in `App::new` and after every `App::apply`, the path of a
   load and of a change in the settings window, when the setting is on and no
   `Control` exists, and closes when the setting is off. Dropping `Control`
@@ -153,10 +182,11 @@ sequenceDiagram
   `dartel_pty::program` for the program of `shell.program`, with the session
   id, which sets `DARTEL_SOCKET` and `DARTEL_SESSION`.
 - A request is read with a timeout of 10 seconds and a limit of 16 MiB. A
-  reply starts with `ok`, `lost`, `timeout`, or `error` and a message on one
-  line, and the payload of `ok`, `lost`, and `timeout` follows until the end of
-  the stream. `lost` answers only `Request::Since`, when lines written after
-  its position left the scrollback before the read.
+  reply starts with `ok`, `lost`, `ended`, `timeout`, or `error` and a message
+  on one line, and the payload of `ok`, `lost`, `ended`, and `timeout` follows
+  until the end of the stream. `lost` answers only `Request::Since`, when lines
+  written after its position left the scrollback before the read, and `ended`
+  only a `Request::Wait` with a condition, when the command ended first.
 
 ```mermaid
 flowchart TD
@@ -168,5 +198,6 @@ flowchart TD
     reply -- ok --> out["Payload to standard output, exit 0"]
     reply -- lost --> gone["Payload to standard output, a warning on standard error, exit 0"]
     reply -- timeout --> late["Payload to standard output, exit 2"]
+    reply -- ended --> early["Payload to standard output, exit 3"]
     reply -- error --> fail
 ```

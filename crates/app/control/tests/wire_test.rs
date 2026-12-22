@@ -5,7 +5,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use dartel_control::{Connecting, Opening, Reply, Request};
+use dartel_control::{Connecting, Opening, Reply, Request, Until};
 
 fn opening(directory: Option<&str>, near: Option<u64>, input: &[u8]) -> Request {
     Request::Open(Opening {
@@ -48,6 +48,14 @@ fn paste(text: &str, enter: bool) -> Request {
     }
 }
 
+fn waiting(timeout: Option<Duration>, until: Until) -> Request {
+    Request::Wait {
+        id: 4,
+        timeout,
+        until,
+    }
+}
+
 #[test]
 fn every_request_decodes_to_itself() {
     for request in [
@@ -82,14 +90,37 @@ fn every_request_decodes_to_itself() {
         opening(Some("/tmp/a b"), Some(2), b"echo hello\r"),
         background(None, None, b""),
         background(Some("/tmp/a b"), Some(2), b"echo hello\r"),
-        Request::Wait {
-            id: 4,
-            timeout: None,
-        },
-        Request::Wait {
-            id: 4,
-            timeout: Some(Duration::from_millis(1500)),
-        },
+        waiting(None, Until::default()),
+        waiting(Some(Duration::from_millis(1500)), Until::default()),
+        waiting(
+            None,
+            Until {
+                text: Some("ready \u{3042}".to_owned()),
+                ..Until::default()
+            },
+        ),
+        waiting(
+            None,
+            Until {
+                idle: Some(Duration::ZERO),
+                ..Until::default()
+            },
+        ),
+        waiting(
+            None,
+            Until {
+                password: true,
+                ..Until::default()
+            },
+        ),
+        waiting(
+            Some(Duration::from_millis(1500)),
+            Until {
+                text: Some("ready".to_owned()),
+                idle: Some(Duration::from_millis(500)),
+                password: true,
+            },
+        ),
         Request::Focus { id: 6 },
         Request::Close { id: 8 },
         Request::Title {
@@ -151,18 +182,46 @@ fn opening_keeps_a_directory_that_is_not_utf8() {
 #[test]
 fn longest_timeout_is_kept_as_the_most_milliseconds() {
     assert_eq!(
-        Request::decode(
-            &Request::Wait {
-                id: 1,
-                timeout: Some(Duration::MAX)
-            }
-            .encode()
-        ),
-        Some(Request::Wait {
-            id: 1,
-            timeout: Some(Duration::from_millis(u64::MAX))
-        })
+        Request::decode(&waiting(Some(Duration::MAX), Until::default()).encode()),
+        Some(waiting(
+            Some(Duration::from_millis(u64::MAX)),
+            Until::default()
+        ))
     );
+}
+
+#[test]
+fn wait_without_a_condition_carries_only_the_tab_id_and_the_timeout() {
+    assert_eq!(
+        waiting(Some(Duration::from_secs(2)), Until::default()).encode(),
+        b"wait\x004\x002000"
+    );
+}
+
+#[test]
+fn wait_with_a_condition_carries_the_text_the_idle_time_and_the_password_flag() {
+    assert_eq!(
+        waiting(
+            None,
+            Until {
+                text: Some("ready".to_owned()),
+                idle: Some(Duration::from_millis(500)),
+                password: true
+            }
+        )
+        .encode(),
+        b"wait\x004\x00\x00ready\x00500\x001"
+    );
+}
+
+#[test]
+fn wait_for_a_text_that_is_not_utf8_is_malformed() {
+    assert_eq!(Request::decode(b"wait\x001\x00\x00a\xFFb\x00\x00"), None);
+}
+
+#[test]
+fn wait_with_an_unknown_password_flag_is_malformed() {
+    assert_eq!(Request::decode(b"wait\x001\x00\x00\x00\x00yes"), None);
 }
 
 #[test]
@@ -188,6 +247,8 @@ fn request_with_a_wrong_field_count_is_malformed() {
         b"open\x00\x00",
         b"open-background\x00\x00",
         b"wait\x001\x00\x00",
+        b"wait\x001\x00\x00ready\x00",
+        b"wait\x001\x00\x00ready\x00\x00\x00",
         b"focus",
         b"focus\x001\x00",
         b"close",
@@ -217,6 +278,7 @@ fn request_with_a_field_that_is_not_a_number_is_malformed() {
         b"open\x00\x00one\x00",
         b"open-background\x00\x00one\x00",
         b"wait\x001\x001.5",
+        b"wait\x001\x00\x00\x001.5\x00",
         b"focus\x00x",
         b"close\x00",
         b"title\x00-1\x00a",
@@ -340,6 +402,7 @@ fn every_reply_decodes_to_itself() {
         Reply::Success(b"one\ntwo\n\x00three".to_vec()),
         Reply::Lost(b"12\none\n".to_vec()),
         Reply::Timeout(Vec::new()),
+        Reply::Ended(b"1\n".to_vec()),
         Reply::Failure("no tab has the id 9".to_owned()),
     ] {
         assert_eq!(Reply::decode(&reply.encode()), Some(reply));
@@ -351,6 +414,7 @@ fn reply_starts_with_its_status_line() {
     assert_eq!(Reply::Success(b"3\n".to_vec()).encode(), b"ok\n3\n");
     assert_eq!(Reply::Lost(b"3\n".to_vec()).encode(), b"lost\n3\n");
     assert_eq!(Reply::Timeout(Vec::new()).encode(), b"timeout\n");
+    assert_eq!(Reply::Ended(b"1\n".to_vec()).encode(), b"ended\n1\n");
     assert_eq!(
         Reply::Failure("tab 2 is closed".to_owned()).encode(),
         b"error tab 2 is closed\n"

@@ -230,6 +230,13 @@
   while `Handle::settled` is false, the wait for the command of a `send` or
   an `open`, which reads `Term::running` alone, so that command ends it even
   while a shell started inside the tab holds the foreground.
+  A `wait` with a condition also ends when it is met, `--text` through
+  `Term::watch`, `--idle` through `Shared::fed`, and `--password` through
+  `Foreground::hides_input`, which calls `tcgetattr` on the request thread
+  after it has unlocked the `Term`. `Shared::feed` raises `fed` before it
+  unlocks, so text and count of one look belong together, and
+  `Handle::send` stores `Shared::viewed` before the input is sent, so a new
+  way to send input for a request goes through `Handle::send`.
   `Foreground::busy` calls `tcgetpgrp`, so it runs only on the UI thread and
   on the request threads, and only after `Term::running` was found clear,
   never on the reader thread, in the parser, or from a timer of the UI
@@ -243,7 +250,9 @@
   `Leader::wait` passes `WNOWAIT`, so the shell stays a zombie until
   `Session::close` reaps it with `try_wait`. The control socket and
   `App::find` use `Session::closing`, which is `ended` without `held`, and
-  `wait` answers a held tab with its exit code before it reads the `Term`.
+  `wait` answers a held tab with its exit code before it reads the `Term`,
+  except that a `wait --text` looks at the text once more first when the
+  reader thread did not panic.
   A remote session fills `held` through `Shared::finish` in the same order,
   from the `Exit` of the host on its reader thread, or with `Exit::Code(1)`
   through `Shared::fail` on the thread that met a failure. Every
