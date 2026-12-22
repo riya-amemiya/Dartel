@@ -44,7 +44,7 @@ __dartel_needs_id() {
   local index=2
   while (( index < COMP_CWORD )); do
     case ${COMP_WORDS[index]} in
-      --socket|--lines|--timeout) (( index += 2 )) ;;
+      --socket|--lines|--since|--timeout) (( index += 2 )) ;;
       --*) (( index += 1 )) ;;
       *) return 1 ;;
     esac
@@ -54,7 +54,7 @@ __dartel_needs_id() {
 __dartel_complete() {
   local current=${COMP_WORDS[COMP_CWORD]} words=
   case ${COMP_WORDS[COMP_CWORD-1]} in
-    --socket|--cwd|--lines|--timeout|--speed|--idle|--name) return ;;
+    --socket|--cwd|--lines|--since|--timeout|--speed|--idle|--name) return ;;
   esac
   if (( COMP_CWORD == 1 )); then
     words='config shell icat show-key record replay clipboard grep mux find key serve list read send open wait focus close title connect --help --version'
@@ -76,7 +76,7 @@ __dartel_complete() {
       replay) words='--speed --idle --help' ;;
       grep) words='-i -F --help' ;;
       list|focus|close|title|connect) words='--socket --help' ;;
-      read) words='--lines --output --json --visible --selection --socket --help' ;;
+      read) words='--lines --position --since --output --json --visible --selection --socket --help' ;;
       send) words='--keys --paste --enter --socket --help' ;;
       open) words='--background --cwd --socket --help' ;;
       wait) words='--timeout --socket --help' ;;

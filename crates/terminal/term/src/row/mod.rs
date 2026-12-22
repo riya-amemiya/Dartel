@@ -10,6 +10,7 @@ pub(super) const PROMPT: u8 = 1;
 pub(super) const OUTPUT: u8 = 1 << 1;
 pub(super) const FAILED: u8 = 1 << 2;
 pub(super) const INPUT: u8 = 1 << 3;
+pub(super) const WRAPPED: u8 = 1 << 4;
 
 #[derive(Clone, Debug, Default)]
 struct Extras {
@@ -22,9 +23,9 @@ struct Extras {
 pub struct Row {
     cells: Vec<Cell>,
     extras: Option<Box<Extras>>,
+    epoch: u32,
     used: u16,
     wide: bool,
-    wrapped: bool,
     tags: u8,
 }
 
@@ -34,6 +35,7 @@ pub(super) struct Logical {
     pub(super) marks: Vec<(usize, char)>,
     pub(super) tiles: Vec<(usize, Tile)>,
     pub(super) tags: u8,
+    pub(super) epoch: u32,
     pub(super) command: Option<Box<str>>,
 }
 
@@ -43,6 +45,7 @@ impl Logical {
         self.marks.clear();
         self.tiles.clear();
         self.tags = 0;
+        self.epoch = 0;
         self.command = None;
     }
 }
@@ -68,9 +71,9 @@ impl Row {
         Row {
             cells: vec![blank; cols],
             extras: None,
+            epoch: 0,
             used: reach(cols, blank),
             wide: false,
-            wrapped: false,
             tags: 0,
         }
     }
@@ -81,7 +84,7 @@ impl Row {
         tiles: Vec<Tile>,
         cols: usize,
         blank: Cell,
-        wrapped: bool,
+        epoch: u32,
         tags: u8,
     ) -> Row {
         let marks: Vec<(u16, char)> = marks.collect();
@@ -97,9 +100,9 @@ impl Row {
                     command: None,
                 })
             }),
+            epoch,
             used: reach(cols, blank).max(stored.min(cols) as u16),
             wide: cells.iter().any(|cell| cell.is_wide() || cell.is_spacer()),
-            wrapped,
             tags,
         };
         if padded {
@@ -137,7 +140,8 @@ impl Row {
 
     pub(super) fn unload(self, keep: usize, logical: &mut Logical) {
         let base = logical.cells.len();
-        logical.tags |= self.tags;
+        logical.tags |= self.tags();
+        logical.epoch = logical.epoch.max(self.epoch);
         if let Some(extras) = self.extras {
             let Extras {
                 marks,
@@ -183,12 +187,16 @@ impl Row {
     #[inline]
     #[must_use]
     pub fn is_wrapped(&self) -> bool {
-        self.wrapped
+        self.tags & WRAPPED != 0
     }
 
     #[inline]
     pub(super) fn set_wrapped(&mut self, wrapped: bool) {
-        self.wrapped = wrapped;
+        self.tags = if wrapped {
+            self.tags | WRAPPED
+        } else {
+            self.tags & !WRAPPED
+        };
     }
 
     #[inline]
@@ -216,12 +224,22 @@ impl Row {
 
     #[inline]
     pub(super) fn tags(&self) -> u8 {
-        self.tags
+        self.tags & !WRAPPED
     }
 
     #[inline]
     pub(super) fn tag(&mut self, tags: u8) {
         self.tags |= tags;
+    }
+
+    #[inline]
+    pub(super) fn epoch(&self) -> u32 {
+        self.epoch
+    }
+
+    #[inline]
+    pub(super) fn set_epoch(&mut self, epoch: u32) {
+        self.epoch = epoch;
     }
 
     #[inline]

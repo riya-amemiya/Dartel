@@ -28,7 +28,7 @@ sequenceDiagram
     Request->>Term: lock, take the text, the title, the state, or the modes, unlock
     Request->>PTY: tcgetpgrp through Foreground for list and wait, while the Term is locked and Term::running is clear
     Request->>Write: bytes of the text, the keys, or the paste through the Handle
-    Request-->>CLI: ok, timeout, or error line, then the payload until EOF
+    Request-->>CLI: ok, lost, timeout, or error line, then the payload until EOF
 ```
 
 - `Signal` stays `Copy`. A request that needs the windows sends a `Call` on
@@ -99,6 +99,14 @@ sequenceDiagram
   `input::pasted`, with `input::press` of Enter after them for `--enter`.
   `open` writes the command line to the new session right after
   `Session::spawn`, and the PTY keeps it until the shell reads it.
+- `read --position` arrives as `Request::Position` and answers with
+  `Term::position` on a line before the text. `read --since` arrives as
+  `Request::Since` and answers with the next `Term::position` on a line before
+  the text of `Term::since`, which
+  [Terminal state](terminal-state.md#output-since-a-position) describes. The
+  request thread takes the text and the position under one lock, so no output
+  falls between them. The window keeps nothing about a reader, so any number
+  of readers follow one tab.
 - `read --selection` prints an `Entry::picked`. `View::keep` copies the
   selected text into `Tab::kept` with the time when a selection ends, on the
   left release, on y or Enter of copy mode, and when the command palette
@@ -145,8 +153,10 @@ sequenceDiagram
   `dartel_pty::program` for the program of `shell.program`, with the session
   id, which sets `DARTEL_SOCKET` and `DARTEL_SESSION`.
 - A request is read with a timeout of 10 seconds and a limit of 16 MiB. A
-  reply starts with `ok`, `timeout`, or `error` and a message on one line,
-  and the payload of `ok` and `timeout` follows until the end of the stream.
+  reply starts with `ok`, `lost`, `timeout`, or `error` and a message on one
+  line, and the payload of `ok`, `lost`, and `timeout` follows until the end of
+  the stream. `lost` answers only `Request::Since`, when lines written after
+  its position left the scrollback before the read.
 
 ```mermaid
 flowchart TD
@@ -156,6 +166,7 @@ flowchart TD
     find -- found --> connect["Connect, write the Request, shut down the write side"]
     connect --> reply{"First line of the reply"}
     reply -- ok --> out["Payload to standard output, exit 0"]
+    reply -- lost --> gone["Payload to standard output, a warning on standard error, exit 0"]
     reply -- timeout --> late["Payload to standard output, exit 2"]
     reply -- error --> fail
 ```

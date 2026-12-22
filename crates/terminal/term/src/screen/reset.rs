@@ -20,6 +20,11 @@ impl Term {
         self.damage.full = true;
     }
 
+    pub(crate) fn count_epochs_from(&mut self, epoch: u32) {
+        self.grid.set_epoch(epoch);
+        self.inactive.set_epoch(epoch);
+    }
+
     pub(crate) fn alignment_test(&mut self) {
         let (lines, cols) = (self.lines(), self.cols());
         for line in 0..lines {
@@ -54,6 +59,7 @@ impl Term {
     pub(crate) fn reset(&mut self) {
         let (shape, blinking) = (self.base_shape, self.base_blink);
         let scrolled = self.grid.scrolled().max(self.inactive.scrolled());
+        let epoch = self.grid.epoch();
         *self = Term {
             outbox: Outbox {
                 title_changed: !self.title.is_empty(),
@@ -71,6 +77,7 @@ impl Term {
             )
         };
         self.grid.count_from(scrolled);
+        self.count_epochs_from(epoch);
         self.set_default_cursor(shape, blinking);
     }
 }

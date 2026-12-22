@@ -63,7 +63,9 @@ Exit status:
 );
 
 const READ: &str = concat!(
-    r##"Usage: dartel read ID [--lines N | --output | --json | --visible] [--socket PATH]
+    r##"Usage: dartel read ID [--lines N] [--position] [--socket PATH]
+       dartel read ID --since POSITION [--socket PATH]
+       dartel read ID [--output | --json | --visible] [--socket PATH]
        dartel read [ID] --selection [--socket PATH]
 
 Print the text of the tab ID. Without an option, the last lines of the tab are
@@ -87,16 +89,33 @@ Options:
   --selection    Print only the text that the user selected in the tab ID, or
                  without ID the text selected last in any tab. It fails when no
                  text is selected.
+  --position     Print the position of the tab on a line of its own before the
+                 text, a number that --since of a later read takes
+  --since POSITION
+                 Print the next position on the first line, and then only the
+                 lines written or changed since the read that printed POSITION
   --socket PATH  Talk to the control socket at PATH
   --help         Print this help
 
-Only one of --lines, --output, --json, --visible, and --selection can be given.
+Only one of --lines, --since, --output, --json, --visible, and --selection can
+be given, and --position goes with --lines alone.
 
 The selected text is copied when the selection ends and while the control
 socket is open, so later output, typing, and scrolling do not change it. It
 stays until the user selects other text in the tab or clicks in its text
 without selecting any. While text is marked in copy mode, it is the marked
 text.
+
+To follow the output of a tab, pass the first line of each read to --since of
+the next one. The text of --since goes from the first line that was written or
+changed after POSITION to the last line with text, so nothing follows the
+position when nothing is new. A line that was not finished at POSITION is
+printed again as a whole once it has changed. While a full-screen program shows
+its own screen, the changed lines of that screen follow those of the scrollback
+and the shell. Position 0 stands before all output of the tab. When lines
+written after POSITION left the scrollback before this read, a warning on
+standard error says so, and the lines that are left are printed. A position
+holds for its tab alone, and a number that the tab has not printed yet fails.
 
 --json prints the screen that the program in the tab writes to, also while the
 window shows the scrollback. Lines and columns are counted from 1, and a wide
@@ -117,8 +136,10 @@ hidden, and strikethrough that is on, as true. A color is the number of a
 palette color from 0 to 255, or a string such as "#ff8700". A menu usually
 marks its selected item with reverse or a background of its own.
 
-Example:
+Examples:
   dartel read 3 --json | jq '.rows[].runs[] | select(.reverse).text'
+  dartel read 3 --lines 20 --position
+  dartel read 3 --since 41
 "##,
     socket!(),
     r"

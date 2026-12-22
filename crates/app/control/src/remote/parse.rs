@@ -10,7 +10,7 @@ use hc_internal::args::{Reader, Token};
 use super::{Command, Options};
 use crate::{Connecting, Opening, Request};
 
-const FLAGS: [&str; 9] = [
+const FLAGS: [&str; 10] = [
     "enter",
     "keys",
     "paste",
@@ -18,6 +18,7 @@ const FLAGS: [&str; 9] = [
     "json",
     "visible",
     "selection",
+    "position",
     "background",
     "help",
 ];
@@ -50,6 +51,7 @@ fn options<'a>(
                 match name {
                     "socket" => options.socket = Some(value),
                     "lines" => options.lines = Some(value),
+                    "since" => options.since = Some(value),
                     "cwd" => options.cwd = Some(value),
                     _ => options.timeout = Some(value),
                 }
@@ -79,6 +81,12 @@ fn count(word: &OsStr) -> Result<usize, String> {
     word.to_str()
         .and_then(|text| text.parse().ok())
         .ok_or_else(|| format!("`{}` is not a number of lines", word.to_string_lossy()))
+}
+
+fn position(word: &OsStr) -> Result<u32, String> {
+    word.to_str()
+        .and_then(|text| text.parse().ok())
+        .ok_or_else(|| format!("`{}` is not a position", word.to_string_lossy()))
 }
 
 fn seconds(word: &OsStr) -> Result<Duration, String> {
@@ -156,11 +164,42 @@ fn sent(options: &Options<'_>) -> Result<Request, String> {
     }
 }
 
+fn parts(options: &Options<'_>) -> usize {
+    PARTS.iter().filter(|part| options.has(part)).count()
+        + usize::from(options.lines.is_some())
+        + usize::from(options.since.is_some())
+}
+
+fn reading(id: u64, options: &Options<'_>) -> Result<Request, String> {
+    let lines = options.lines.map(count).transpose()?;
+    Ok(match options.since {
+        Some(since) => Request::Since {
+            id,
+            position: position(since)?,
+        },
+        None if options.has("output") => Request::Output { id },
+        None if options.has("json") => Request::Screen { id },
+        None if options.has("visible") => Request::Visible { id },
+        None if options.has("selection") => Request::Selection { id: Some(id) },
+        None if options.has("position") => Request::Position { id, lines },
+        None => Request::Read { id, lines },
+    })
+}
+
 fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
     match name {
         "list" | "focus" | "close" | "connect" => Ok((&["socket"], usize::MAX)),
         "read" => Ok((
-            &["socket", "lines", "output", "json", "visible", "selection"],
+            &[
+                "socket",
+                "lines",
+                "since",
+                "position",
+                "output",
+                "json",
+                "visible",
+                "selection",
+            ],
             usize::MAX,
         )),
         "send" => Ok((&["socket", "enter", "keys", "paste"], 1)),
@@ -188,34 +227,20 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
     let options = options(name, rest, allowed, fixed)?;
     let request = match (name, options.words.as_slice()) {
         ("list", []) => Request::List,
-        ("read", _)
-            if PARTS.iter().filter(|part| options.has(part)).count()
-                + usize::from(options.lines.is_some())
-                > 1 =>
-        {
+        ("read", _) if parts(&options) > 1 => {
             return Err(
-                "read takes only one of --lines, --output, --json, --visible, and --selection"
+                "read takes only one of --lines, --since, --output, --json, --visible, and --selection"
                     .to_owned(),
             );
         }
-        ("read", []) if options.has("selection") => Request::Selection { id: None },
-        ("read", [id]) => {
-            let id = identifier(id)?;
-            if options.has("output") {
-                Request::Output { id }
-            } else if options.has("json") {
-                Request::Screen { id }
-            } else if options.has("visible") {
-                Request::Visible { id }
-            } else if options.has("selection") {
-                Request::Selection { id: Some(id) }
-            } else {
-                Request::Read {
-                    id,
-                    lines: options.lines.map(count).transpose()?,
-                }
-            }
+        ("read", _)
+            if options.has("position")
+                && parts(&options) > usize::from(options.lines.is_some()) =>
+        {
+            return Err("read takes --position alone or with --lines".to_owned());
         }
+        ("read", []) if options.has("selection") => Request::Selection { id: None },
+        ("read", [id]) => reading(identifier(id)?, &options)?,
         ("send", _) => sent(&options)?,
         ("open", command) => Request::Open(Opening {
             directory: options.cwd.map(directory).transpose()?,
@@ -364,11 +389,65 @@ mod tests {
             &["read", "3", "--json", "--output"],
             &["read", "3", "--visible", "--lines", "2"],
             &["read", "3", "--visible", "--output"],
+            &["read", "3", "--since", "12", "--lines", "2"],
+            &["read", "3", "--since", "12", "--output"],
             &["read", "--selection", "--visible"],
         ] {
             assert_eq!(
                 refusal(arguments),
-                "read takes only one of --lines, --output, --json, --visible, and --selection"
+                "read takes only one of --lines, --since, --output, --json, --visible, and --selection"
+            );
+        }
+    }
+
+    #[test]
+    fn read_with_position_keeps_the_line_count() {
+        assert_eq!(
+            request(&["read", "3", "--position"]),
+            Request::Position { id: 3, lines: None }
+        );
+        assert_eq!(
+            request(&["read", "3", "--position", "--lines", "40"]),
+            Request::Position {
+                id: 3,
+                lines: Some(40)
+            }
+        );
+    }
+
+    #[test]
+    fn read_with_since_carries_the_position() {
+        assert_eq!(
+            request(&["read", "3", "--since", "12"]),
+            Request::Since {
+                id: 3,
+                position: 12
+            }
+        );
+    }
+
+    #[test]
+    fn read_refuses_position_with_another_part_than_lines() {
+        for arguments in [
+            ["read", "3", "--position", "--since", "12"].as_slice(),
+            &["read", "3", "--position", "--output"],
+            &["read", "3", "--position", "--json"],
+            &["read", "3", "--position", "--visible"],
+            &["read", "--position", "--selection"],
+        ] {
+            assert_eq!(
+                refusal(arguments),
+                "read takes --position alone or with --lines"
+            );
+        }
+    }
+
+    #[test]
+    fn read_refuses_a_position_that_is_not_a_number() {
+        for position in ["-1", "x", "4294967296"] {
+            assert_eq!(
+                refusal(&["read", "3", "--since", position]),
+                format!("`{position}` is not a position")
             );
         }
     }
