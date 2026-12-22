@@ -11,6 +11,16 @@ fn opening(directory: Option<&str>, near: Option<u64>, input: &[u8]) -> Request 
     Request::Open(Opening {
         directory: directory.map(PathBuf::from),
         near,
+        background: false,
+        input: input.to_vec(),
+    })
+}
+
+fn background(directory: Option<&str>, near: Option<u64>, input: &[u8]) -> Request {
+    Request::Open(Opening {
+        directory: directory.map(PathBuf::from),
+        near,
+        background: true,
         input: input.to_vec(),
     })
 }
@@ -39,6 +49,8 @@ fn every_request_decodes_to_itself() {
         },
         opening(None, None, b""),
         opening(Some("/tmp/a b"), Some(2), b"echo hello\r"),
+        background(None, None, b""),
+        background(Some("/tmp/a b"), Some(2), b"echo hello\r"),
         Request::Wait {
             id: 4,
             timeout: None,
@@ -99,6 +111,7 @@ fn opening_keeps_a_directory_that_is_not_utf8() {
     let request = Request::Open(Opening {
         directory: Some(directory),
         near: None,
+        background: false,
         input: Vec::new(),
     });
     assert_eq!(Request::decode(&request.encode()), Some(request));
@@ -135,6 +148,7 @@ fn request_with_a_wrong_field_count_is_malformed() {
         b"output\x003\x00",
         b"send\x001",
         b"open\x00\x00",
+        b"open-background\x00\x00",
         b"wait\x001\x00\x00",
         b"focus",
         b"focus\x001\x00",
@@ -157,6 +171,7 @@ fn request_with_a_field_that_is_not_a_number_is_malformed() {
         b"output\x00",
         b"send\x00\xFF\x00a",
         b"open\x00\x00one\x00",
+        b"open-background\x00\x00one\x00",
         b"wait\x001\x001.5",
         b"focus\x00x",
         b"close\x00",
@@ -172,6 +187,18 @@ fn request_with_a_field_that_is_not_a_number_is_malformed() {
 fn focus_and_close_carry_only_the_tab_id() {
     assert_eq!(Request::Focus { id: 12 }.encode(), b"focus\x0012");
     assert_eq!(Request::Close { id: 3 }.encode(), b"close\x003");
+}
+
+#[test]
+fn open_and_open_in_the_background_differ_only_in_the_first_field() {
+    assert_eq!(
+        opening(Some("/tmp"), Some(4), b"ls\r").encode(),
+        b"open\x00/tmp\x004\x00ls\r"
+    );
+    assert_eq!(
+        background(Some("/tmp"), Some(4), b"ls\r").encode(),
+        b"open-background\x00/tmp\x004\x00ls\r"
+    );
 }
 
 #[test]

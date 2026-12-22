@@ -25,7 +25,7 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 "$DARTEL_BIN" list [--socket PATH]
 "$DARTEL_BIN" read ID [--lines N | --output] [--socket PATH]
 "$DARTEL_BIN" send ID [--enter] [--socket PATH] TEXT...
-"$DARTEL_BIN" open [--cwd DIR] [--socket PATH] [COMMAND...]
+"$DARTEL_BIN" open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
 "$DARTEL_BIN" wait ID [--timeout SECONDS] [--socket PATH]
 "$DARTEL_BIN" focus ID [--socket PATH]
 "$DARTEL_BIN" close ID [--socket PATH]
@@ -45,7 +45,7 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 
 `send ID TEXT...` types the words, joined by single spaces, into the tab byte for byte, as if typed on the keyboard. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are, so `"$DARTEL_BIN" send 3 $'\x03'` in zsh or bash sends Ctrl+C. It is not a paste, so the question that the setting `paste.confirm` asks before a paste never stops it. It fails for a tab whose shell has exited.
 
-`open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last. `--cwd DIR` starts it in `DIR`. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
+`open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last. Without `--background`, the new tab becomes the active tab, and the keys that the user is typing go to it from then on. `--background` opens the tab after the last tab and keeps the active tab, so pass it unless the user asked to be taken to the new tab. `--cwd DIR` starts it in `DIR`. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.
 
 `wait ID` waits until no command runs in the tab and prints the exit code the shell reported for the last command, or nothing when it reported none. It exits with status 0 when the command ended and with 2 when `--timeout SECONDS` passed first. A command runs by the same rule as in `list`, so without shell integration it waits for a program such as `vim` to exit and prints nothing. A program that keeps the terminal, such as a shell started inside the tab or `ssh`, holds such a `wait` until that program exits. A `wait` that starts after a `send` or an `open` with a command, before a command ended after that input, waits instead for a command to end after that input, which only shell integration reports, and returns when it ends, even inside a shell started in the tab. Without shell integration, or after input that ends no command, such as text without `--enter`, such a `wait` lasts until its timeout, so give it a `--timeout`. For a tab whose shell has exited and that stays open, it returns at once with the exit status of the shell, or 128 plus the signal that ended it.
 
