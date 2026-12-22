@@ -246,13 +246,13 @@ pub fn text(words: &[&str]) -> Option<&'static str> {
         ["--help", ..] => Some(DARTEL),
         ["--version", ..] => Some(VERSION),
         ["record", "--help", ..] => Some(dartel_record::RECORD_HELP),
+        ["mux", rest @ ..] => dartel_mux::help(rest),
         [command, rest @ ..] if rest.contains(&"--help") => match *command {
             "config" => Some(CONFIG),
             "shell" => Some(SHELL),
             "icat" => Some(ICAT),
             "show-key" => Some(SHOW_KEY),
             "clipboard" => Some(CLIPBOARD),
-            "mux" => Some(dartel_mux::HELP),
             "key" => Some(KEY),
             "serve" => Some(SERVE),
             _ => None,
@@ -325,6 +325,20 @@ mod tests {
     #[test]
     fn help_after_the_file_of_record_is_part_of_the_command() {
         assert_eq!(text(&["record", "demo.cast", "man", "--help"]), None);
+    }
+
+    #[test]
+    fn help_after_a_mux_command_that_takes_options_is_its_own_help() {
+        for command in ["open", "read", "send", "wait"] {
+            let help = text(&["mux", command, "--help"]).unwrap();
+            assert!(help.starts_with(&format!("Usage: dartel mux {command} ")));
+        }
+    }
+
+    #[test]
+    fn help_in_the_text_that_mux_types_is_part_of_the_text() {
+        assert_eq!(text(&["mux", "send", "work", "git", "--help"]), None);
+        assert_eq!(text(&["mux", "open", "git", "--help"]), None);
     }
 
     #[test]

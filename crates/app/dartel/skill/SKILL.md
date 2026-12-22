@@ -1,6 +1,6 @@
 ---
 name: dartel
-description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, type into them, open new tabs, wait for their commands, and focus, close, or name them. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
+description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, type into them, open new tabs, wait for their commands, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
 ---
 
 # Dartel
@@ -134,9 +134,21 @@ Hosts the shells of this machine for `dartel connect` on a guest. `serve` starts
 "$DARTEL_BIN" mux attach [NAME]
 "$DARTEL_BIN" mux list
 "$DARTEL_BIN" mux kill NAME
+"$DARTEL_BIN" mux open [--name NAME] [--cwd DIR] [COMMAND...]
+"$DARTEL_BIN" mux read NAME [--lines N | --output]
+"$DARTEL_BIN" mux send NAME [--enter] TEXT...
+"$DARTEL_BIN" mux wait NAME [--timeout SECONDS]
 ```
 
 Runs shells in sessions, like tmux, inside the terminal it runs in, which may be any terminal. `mux` and `mux new` start a session named `NAME`, or the lowest free number, and show it in raw mode until it is detached with Ctrl+B then d or its last shell exits, then print `[detached from session NAME]` or `[session NAME exited]`. The first session starts a server in the background that holds every session of the user and ends with the last one. `mux attach` shows the session named `NAME`, or the most recently used one that no terminal shows, and detaches it from any other terminal. `mux list` prints one line per session, `NAME: N windows`, with ` (attached)` when a terminal shows it, and prints nothing when no session runs. `mux kill` hangs up every shell of the session. Ctrl+B then c opens a window, n and p switch windows, % and " split the pane, o and the arrows move between panes, x closes a pane, and [ scrolls its history. A shell in a session has `DARTEL_MUX` set, and `mux` and `mux attach` exit with status 1 there, as for a name in use, an unknown name, or no controlling terminal.
+
+`mux open`, `mux read`, `mux send`, and `mux wait` drive a session by command alone. They need no terminal, no Dartel window, and no control socket, so they work in a script, over ssh, and on a machine without a screen, and also inside a shell of a session. They act on the active pane of the window shown, and the user can watch or take over the session at any time with `mux attach NAME`. On a machine without Dartel, `cargo install dartel-mux` installs the same commands as `dartel-mux open`, `dartel-mux read`, `dartel-mux send`, and `dartel-mux wait`.
+
+- `mux open` starts a session of 80 columns and 23 lines that no terminal shows, and prints its name. `COMMAND` is typed into its shell with a carriage return as soon as the shell starts. The shell keeps running after `COMMAND` ends, so end the session with `mux kill NAME` when it is no longer needed.
+- `mux read NAME` prints the last lines of the pane, as many as its screen has, without blank lines at the bottom. `--lines N` prints the last `N` rows, reaching into the history, and `--output` prints the output of the last command, which needs shell integration.
+- `mux send NAME TEXT...` types the words, joined by single spaces, byte for byte, and `--enter` adds a carriage return. Ctrl+B goes to the shell and runs no command of the multiplexer.
+- `mux wait NAME` waits until no command runs in the pane and prints the exit code that the shell reported, or nothing when it reported none. It exits with status 0 when the command ended and with 2 when `--timeout SECONDS` passed first. After a `mux send` or a `mux open` with a command it waits for the end of that command, also without shell integration, and then it prints no exit code. A program that keeps the terminal, such as `vim` or `ssh`, holds it until that program exits. With shell integration, input that ends no command, such as text without `--enter`, holds it until its timeout, so give it a `--timeout`. When the shell exits, it prints the exit status of the shell, or 128 plus the signal that ended it.
+- Options come before the text and the command, and `--` ends them. A wrong argument, an unknown name, and a name in use print one line on standard error and exit with status 1.
 
 ### show-key
 
@@ -196,6 +208,20 @@ Type into a tab and run the line:
 "$DARTEL_BIN" send 3 --enter 'git status --short'
 "$DARTEL_BIN" wait 3 --timeout 60
 ```
+
+Run a command without a window or a terminal, such as over ssh or on a machine in the cloud:
+
+```sh
+name=$("$DARTEL_BIN" mux open --cwd "$PWD" -- make test)
+"$DARTEL_BIN" mux wait "$name" --timeout 600
+"$DARTEL_BIN" mux read "$name" --lines 100
+"$DARTEL_BIN" mux send "$name" --enter 'git status --short'
+"$DARTEL_BIN" mux wait "$name" --timeout 60
+"$DARTEL_BIN" mux read "$name"
+"$DARTEL_BIN" mux kill "$name"
+```
+
+Without shell integration in the session, `mux wait` prints no exit code, so let the shell print it, as in `mux open -- 'make test; echo "exit $?"'`, and read it from the text.
 
 Label a tab and bring it to the front:
 

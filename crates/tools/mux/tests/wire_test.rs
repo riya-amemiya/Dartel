@@ -3,7 +3,7 @@
 use std::io::{Cursor, ErrorKind};
 use std::path::PathBuf;
 
-use dartel_mux::wire::{self, Ending, LIMIT, Message};
+use dartel_mux::wire::{self, Ending, LIMIT, Message, Take};
 
 fn messages() -> Vec<Message> {
     vec![
@@ -56,6 +56,53 @@ fn messages() -> Vec<Message> {
             ending: Ending::Answered,
             text: "work: 1 window\n".to_owned(),
         },
+        Message::Open {
+            cols: 80,
+            rows: 24,
+            name: "work".to_owned(),
+            directory: PathBuf::from("/tmp/a b"),
+            input: b"make test\r".to_vec(),
+        },
+        Message::Open {
+            cols: 80,
+            rows: 24,
+            name: String::new(),
+            directory: PathBuf::new(),
+            input: Vec::new(),
+        },
+        Message::Read {
+            name: "work".to_owned(),
+            take: Take::Screen,
+        },
+        Message::Read {
+            name: "work".to_owned(),
+            take: Take::Lines(0x0102_0304),
+        },
+        Message::Read {
+            name: String::new(),
+            take: Take::Output,
+        },
+        Message::Send {
+            name: "caf\u{e9}".to_owned(),
+            bytes: vec![0x03, 0xff],
+        },
+        Message::Send {
+            name: "work".to_owned(),
+            bytes: Vec::new(),
+        },
+        Message::Wait {
+            name: "work".to_owned(),
+            timeout: None,
+        },
+        Message::Wait {
+            name: "work".to_owned(),
+            timeout: Some(0),
+        },
+        Message::Wait {
+            name: "work".to_owned(),
+            timeout: Some(u64::MAX),
+        },
+        Message::Expired,
     ]
 }
 
@@ -165,6 +212,46 @@ fn read_refuses_a_name_longer_than_its_message() {
         refused(&[1, 0, 0, 0, 7, 0, 80, 0, 24, 0, 9, b'a']),
         ErrorKind::InvalidData
     );
+}
+
+#[test]
+fn encode_writes_the_length_of_the_name_before_the_text_to_send() {
+    let bytes = wire::encode(&Message::Send {
+        name: "ab".to_owned(),
+        bytes: b"ls".to_vec(),
+    });
+    assert_eq!(bytes, [11, 0, 0, 0, 8, 0, 0, 0, 2, b'a', b'b', b'l', b's']);
+}
+
+#[test]
+fn read_refuses_a_send_without_a_name_length() {
+    assert_eq!(refused(&[11, 0, 0, 0, 3, 0, 0, 0]), ErrorKind::InvalidData);
+}
+
+#[test]
+fn read_refuses_a_part_longer_than_its_message() {
+    assert_eq!(
+        refused(&[11, 0, 0, 0, 5, 0, 0, 0, 9, b'a']),
+        ErrorKind::InvalidData
+    );
+}
+
+#[test]
+fn read_refuses_a_request_for_an_unknown_text() {
+    assert_eq!(
+        refused(&[10, 0, 0, 0, 6, 3, 0, 0, 0, 0, b'a']),
+        ErrorKind::InvalidData
+    );
+}
+
+#[test]
+fn read_refuses_a_request_for_text_without_a_line_count() {
+    assert_eq!(refused(&[10, 0, 0, 0, 2, 1, 0]), ErrorKind::InvalidData);
+}
+
+#[test]
+fn read_refuses_a_wait_without_a_timeout() {
+    assert_eq!(refused(&[12, 0, 0, 0, 2, 0, 0]), ErrorKind::InvalidData);
 }
 
 #[test]

@@ -5,11 +5,12 @@ in any terminal. `dartel-mux` holds all of it: the messages between a terminal
 and the server in `wire`, the tree of panes in `layout`, the prefix key and
 scroll mode in `keys`, the mouse reports in `mouse`, a shell with its terminal
 state in `pane`, the frame and its painter in `screen`, the server in
-`server`, the side of the terminal in `client`, and the arguments, the start
-of the server, and the subcommand in `lib`. The crate depends on `dartel-pty` for the shells, on `dartel-term` and
+`server`, the side of the terminal in `client`, the options of `open`, `read`,
+`send`, and `wait` in `control`, the help texts in `help`, and the other
+arguments, the start of the server, and the subcommand in `lib`. The crate depends on `dartel-pty` for the shells, on `dartel-term` and
 `dartel-vt` for their terminal state, on `dartel-tty` for the terminal that
 shows a session, on `dartel-width` for the status line, on `hc-internal` for the
-Base64 of OSC 52, and on `rustix` for `setsid`, and nothing else. It does not depend on
+Base64 of OSC 52 and the option reader, and on `rustix` for `setsid`, and nothing else. It does not depend on
 the window or the GPU, and no Dartel window takes part.
 
 The crate also builds the `dartel-mux` command from `main.rs`, which
@@ -36,6 +37,9 @@ the terminal, binds `mux.sock` in the directory of the state file with mode
 The command waits up to 10 seconds for that line, connects, and shows the
 session. A command that finds the socket connects to it, and a socket that
 refuses the connection is removed, as `dartel serve` does with `serve.sock`.
+`dartel mux open` starts the server in the same way. When two commands start a
+server at once, the server that binds the socket second sees the first one
+listening, writes `ready`, and exits, so both commands reach the same server.
 
 ```mermaid
 sequenceDiagram
@@ -60,8 +64,11 @@ sequenceDiagram
 
 One message is one kind byte, a big-endian `u32` length, and that many bytes
 of payload, which `wire::read` refuses above 1 MiB. Every connection starts
-with one of the first four messages and the server answers each of them with
-`End` except a `New` or an `Attach` that it accepts, which `Output` follows.
+with one of the first four messages or with `Open`, `Read`, `Send`, or `Wait`.
+The server answers each of them with `End`, except a `New` or an `Attach` that
+it accepts, which `Output` follows, a `Read` that it accepts, whose text comes
+in `Output` messages before the `End`, and a `Wait` whose timeout passes,
+which `Expired` answers.
 
 | Kind | Message | Payload |
 | --- | --- | --- |
@@ -73,6 +80,11 @@ with one of the first four messages and the server answers each of them with
 | `6` | `Resize` | `cols` and `rows` |
 | `7` | `Output` | bytes for the terminal |
 | `8` | `End` | the reason, `0` detached, `1` exited, `2` refused, or `3` answered, then a text |
+| `9` | `Open` | `cols`, `rows`, the name and the start directory, each as a `u32` length and its bytes, then the bytes to type |
+| `10` | `Read` | `0` for the screen, `1` for the last lines, or `2` for the output of the last command, the number of lines as `u32`, then the name |
+| `11` | `Send` | the name as a `u32` length and its bytes, then the bytes to type |
+| `12` | `Wait` | `1` with a timeout or `0` without, the timeout in milliseconds as `u64`, then the name |
+| `13` | `Expired` | empty |
 
 ## Threads of the server
 
@@ -88,7 +100,7 @@ flowchart LR
     events --> state["Server::run, the state"]
     state -->|"typed bytes"| input["dartel-mux-input, one per pane"]
     state -->|"Output messages"| send["dartel-mux-send, one per terminal"]
-    state -->|"End"| reply["dartel-mux-reply"]
+    state -->|"End, the text of Read, Expired"| reply["dartel-mux-reply"]
 ```
 
 - A connection thread reads the first message with a 10 second timeout and
@@ -103,6 +115,11 @@ flowchart LR
 - The state takes up to 256 events after the first one it waits for, then
   draws the terminals whose session changed, at most once every 8
   milliseconds.
+
+- A `Wait` becomes a `Waiter` of the state with its pane, stream, and
+  deadline, and while there is one, the state checks each of them every 100
+  milliseconds. The end of the shell, a `Kill`, and the end of the connection
+  remove it.
 
 The server ends when the last session ends, or 10 seconds after it started
 when no session came. It then stops the accept thread, removes the socket, and
@@ -195,6 +212,44 @@ flowchart TD
   in scroll mode the wheel over it scrolls too, and other reports over it are
   dropped. Bytes sent to a pane other than a focus report, and the end of the
   connection, return the display to the last line.
+
+## Commands without a terminal
+
+`Open` starts a session as `New` does, with 80 columns and 24 lines, and
+answers with its name instead of showing it. `Read`, `Send`, and `Wait` go to
+the active pane of the shown window of the session. `Pane::text` takes the
+text from the `Term`, and `Pane::enter` types bytes and keeps in `Typed` the
+time and the number of commands that had ended by then, which
+`Term::finished` counts. Keys typed in a terminal that shows the session
+leave `Typed` as it is.
+
+`Pane::rests` tells for a `Waiter` whether the command ended:
+
+```mermaid
+flowchart TD
+    look["every 100 ms"] --> marked{"did the shell ever send OSC 133?"}
+    marked -->|"yes"| settled{"did a command end after the typed bytes?"}
+    settled -->|"no"| wait["keep waiting"]
+    settled -->|"yes, and none runs"| done["answer with Term::last_status"]
+    marked -->|"no"| busy{"is another process group in the foreground?"}
+    busy -->|"yes"| wait
+    busy -->|"no"| editing{"does the shell edit its command line?"}
+    editing -->|"yes, but it reads none now"| wait
+    editing -->|"yes, and it reads one"| answered["done after 0.3 s, or 1 s when it printed nothing since"]
+    editing -->|"no"| quiet["done after 1 s without output"]
+```
+
+- `Pty::noncanonical` reads the terminal attributes of the pseudo terminal
+  from its master. bash, fish, and zsh turn `ICANON` off while they read a
+  command line and on again before they run it, so a loop of the shell itself,
+  which stays in the process group of the shell, still counts as a command. A
+  shell with another name counts as one that edits its command line once it was
+  seen with `ICANON` off.
+- The short times cover the moment between the typed bytes and the shell that
+  reads them, in which nothing runs yet. A wait without typed bytes before it
+  ends at the first check that sees no command.
+- When a shell exits, the pane thread hands its `Exit` over with `Exited`, and
+  the waiters of the pane get the code, or 128 plus the signal.
 
 ## Painting
 
