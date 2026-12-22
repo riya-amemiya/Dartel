@@ -1,7 +1,7 @@
 #![cfg(unix)]
 
 use dartel_mux::layout::Rect;
-use dartel_mux::screen::{Cursor, Frame, Glyph, Outer, Painter, SPACER};
+use dartel_mux::screen::{Cursor, Frame, Glyph, Links, Outer, Painter, SPACER};
 use dartel_term::{Attrs, Color, CursorShape, Modes, Rgb, Style, Term};
 use dartel_vt::Parser;
 
@@ -49,6 +49,33 @@ impl Screen {
             })
             .collect()
     }
+
+    fn links(&self) -> Vec<&str> {
+        self.term
+            .visible_row(0)
+            .cells()
+            .iter()
+            .map(|cell| {
+                self.term
+                    .link(self.term.style(cell.style()).link)
+                    .unwrap_or("")
+            })
+            .collect()
+    }
+}
+
+fn linked(parts: &[(&str, &str)]) -> Frame {
+    let mut pane = Screen::new(4, 1);
+    for (uri, text) in parts {
+        pane.feed(format!("\x1b]8;;{uri}\x1b\\{text}").as_bytes());
+    }
+    let mut frame = Frame::new(4, 1);
+    frame.pane(rect(0, 0, 4, 1), &pane.term);
+    frame
+}
+
+fn holds(bytes: &[u8], text: &str) -> bool {
+    String::from_utf8_lossy(bytes).contains(text)
 }
 
 fn written(lines: &[&str]) -> Frame {
@@ -194,6 +221,7 @@ fn a_frame_without_a_cursor_hides_it() {
 fn outer_modes_and_keyboard_flags_are_sent_when_they_change() {
     let on = Outer {
         modes: [true; 4],
+        motion: false,
         keyboard: 1,
     };
     let mut painter = Painter::default();
@@ -212,14 +240,168 @@ fn outer_modes_and_keyboard_flags_are_sent_when_they_change() {
 #[test]
 fn outer_of_reads_the_modes_and_keyboard_flags_of_a_pane() {
     let mut pane = Screen::new(10, 3);
-    pane.feed(b"\x1b[?1h\x1b[?2004h\x1b[=5;1u");
+    pane.feed(b"\x1b[?1h\x1b[?2004h\x1b[?1003h\x1b[=5;1u");
     assert_eq!(
         Outer::of(&pane.term),
         Outer {
             modes: [true, false, true, false],
+            motion: true,
             keyboard: 5,
         }
     );
+}
+
+#[test]
+fn the_outer_terminal_reports_buttons_and_drags() {
+    let mut screen = Screen::new(10, 3);
+    screen.feed(&Painter::default().draw(Frame::new(10, 3), Outer::default()));
+    let modes = screen.term.modes();
+    assert!(modes.contains(Modes::MOUSE_DRAG));
+    assert!(modes.contains(Modes::MOUSE_SGR));
+    assert!(!modes.contains(Modes::MOUSE_MOTION));
+}
+
+#[test]
+fn the_outer_terminal_reports_every_motion_only_while_a_pane_wants_it() {
+    let motion = Outer {
+        motion: true,
+        ..Outer::default()
+    };
+    let mut painter = Painter::default();
+    let mut screen = Screen::new(10, 3);
+    screen.feed(&painter.draw(Frame::new(10, 3), motion));
+    assert!(screen.term.modes().contains(Modes::MOUSE_MOTION));
+    assert!(screen.term.modes().contains(Modes::MOUSE_SGR));
+    assert_eq!(
+        painter.draw(Frame::new(10, 3), motion),
+        [SHOWN, DONE].concat()
+    );
+    screen.feed(&painter.draw(Frame::new(10, 3), Outer::default()));
+    assert!(!screen.term.modes().contains(Modes::MOUSE_MOTION));
+    assert!(screen.term.modes().contains(Modes::MOUSE_DRAG));
+}
+
+#[test]
+fn a_link_of_a_pane_reaches_the_outer_terminal() {
+    let mut screen = Screen::new(4, 1);
+    screen.feed(&Painter::default().draw(
+        linked(&[("https://a.example/?q=1;2", "ab"), ("", "cd")]),
+        Outer::default(),
+    ));
+    assert_eq!(screen.rows(), ["abcd"]);
+    assert_eq!(
+        screen.links(),
+        [
+            "https://a.example/?q=1;2",
+            "https://a.example/?q=1;2",
+            "",
+            ""
+        ]
+    );
+}
+
+#[test]
+fn a_link_at_the_end_of_a_frame_is_closed() {
+    let mut screen = Screen::new(4, 1);
+    screen
+        .feed(&Painter::default().draw(linked(&[("https://a.example", "abcd")]), Outer::default()));
+    screen.feed(b"\x1b[Hx");
+    assert_eq!(screen.links()[0], "");
+}
+
+#[test]
+fn an_unchanged_link_is_not_sent_again() {
+    let parts = [("https://a.example", "ab")];
+    let mut painter = Painter::default();
+    painter.draw(linked(&parts), Outer::default());
+    assert_eq!(
+        painter.draw(linked(&parts), Outer::default()),
+        [SHOWN, DONE].concat()
+    );
+}
+
+#[test]
+fn a_link_that_another_one_precedes_is_not_sent_again() {
+    let mut painter = Painter::default();
+    let mut screen = Screen::new(4, 1);
+    screen.feed(&painter.draw(
+        linked(&[("", "ab"), ("https://a.example", "cd")]),
+        Outer::default(),
+    ));
+    let bytes = painter.draw(
+        linked(&[("https://b.example", "ab"), ("https://a.example", "cd")]),
+        Outer::default(),
+    );
+    assert!(holds(&bytes, "https://b.example"));
+    assert!(!holds(&bytes, "https://a.example"));
+    screen.feed(&bytes);
+    assert_eq!(
+        screen.links(),
+        [
+            "https://b.example",
+            "https://b.example",
+            "https://a.example",
+            "https://a.example"
+        ]
+    );
+}
+
+#[test]
+fn a_new_target_under_the_same_text_is_sent() {
+    let mut painter = Painter::default();
+    let mut screen = Screen::new(4, 1);
+    for uri in ["https://a.example", "https://b.example", ""] {
+        screen.feed(&painter.draw(linked(&[(uri, "abcd")]), Outer::default()));
+        assert_eq!(screen.links(), [uri; 4]);
+    }
+}
+
+#[test]
+fn two_parts_of_a_link_carry_the_same_id() {
+    let bytes = Painter::default().draw(
+        linked(&[
+            ("https://a.example", "a"),
+            ("https://b.example", "b"),
+            ("https://a.example", "c"),
+        ]),
+        Outer::default(),
+    );
+    let sent = String::from_utf8(bytes).unwrap();
+    let ids: Vec<&str> = sent
+        .split("\x1b]8;id=")
+        .skip(1)
+        .filter_map(|link| link.split(';').next())
+        .collect();
+    assert_eq!(ids.len(), 3);
+    assert_eq!(ids[0], ids[2]);
+    assert_ne!(ids[0], ids[1]);
+}
+
+#[test]
+fn links_give_an_address_one_id() {
+    let mut links = Links::default();
+    assert_eq!(links.id("https://a.example"), 1);
+    assert_eq!(links.id("https://b.example"), 2);
+    assert_eq!(links.id("https://a.example"), 1);
+    assert_eq!(links.uri(2), Some("https://b.example"));
+    assert_eq!(links.uri(0), None);
+    assert_eq!(links.uri(3), None);
+}
+
+#[test]
+fn links_leave_out_an_empty_address_and_control_characters() {
+    let mut links = Links::default();
+    assert_eq!(links.id(""), 0);
+    assert_eq!(links.id("https://a.example/\u{85}"), 0);
+}
+
+#[test]
+fn links_stop_at_the_last_id_of_a_frame() {
+    let mut links = Links::default();
+    for number in 1..u16::MAX {
+        assert_eq!(links.id(&number.to_string()), number);
+    }
+    assert_eq!(links.id("https://a.example"), 0);
 }
 
 #[test]
