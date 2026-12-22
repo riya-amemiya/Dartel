@@ -6,10 +6,13 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use dartel_config::{Named, Shortcut};
 use dartel_control::wire::field;
 use dartel_pty::Exit;
+use dartel_term::Modes;
 
 use super::{Call, Link, Reply, Request};
+use crate::input;
 use crate::session::{Ending, Handle, Signal};
 
 const REQUEST_LIMIT: u64 = 1 << 24;
@@ -68,6 +71,32 @@ fn exit_code(exit: Exit) -> i32 {
     match exit {
         Exit::Code(code) => code,
         Exit::Signal(signal) => 128 + signal,
+    }
+}
+
+fn pressed(id: u64, keys: &[Shortcut], modes: Modes, keyboard: u8) -> Result<Vec<u8>, String> {
+    keys.iter()
+        .map(|&key| {
+            input::press(key, modes, keyboard).ok_or_else(|| {
+                format!(
+                    "`{key}` needs the kitty keyboard protocol, which the program in tab {id} has not turned on"
+                )
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(|keys| keys.concat())
+}
+
+fn state(handle: &Handle) -> (Modes, u8) {
+    let term = handle.term();
+    (term.modes(), term.keyboard())
+}
+
+fn deliver(handle: &Handle, bytes: Vec<u8>) -> Result<Reply, String> {
+    if handle.send(bytes) {
+        Ok(Reply::Success(Vec::new()))
+    } else {
+        Err(refusal(handle.id(), handle.held()))
     }
 }
 
@@ -191,13 +220,20 @@ impl Link {
                 let screen = handle.term().screen_json();
                 Ok(Reply::Success(lined(&screen)))
             }
-            Request::Send { id, text } => {
+            Request::Send { id, text } => deliver(&self.tab(id)?, text),
+            Request::Keys { id, keys } => {
                 let handle = self.tab(id)?;
-                if handle.send(text) {
-                    Ok(Reply::Success(Vec::new()))
-                } else {
-                    Err(refusal(id, handle.held()))
-                }
+                let (modes, keyboard) = state(&handle);
+                deliver(&handle, pressed(id, &keys, modes, keyboard)?)
+            }
+            Request::Paste { id, text, enter } => {
+                let handle = self.tab(id)?;
+                let (modes, keyboard) = state(&handle);
+                let end = enter
+                    .then(|| input::press(Named::Enter.into(), modes, keyboard))
+                    .flatten()
+                    .unwrap_or_default();
+                deliver(&handle, [input::pasted(&text, modes), end].concat())
             }
             Request::Open(opening) => {
                 let id = self.ask(|reply| Call::Open(opening, reply))??;
@@ -254,6 +290,35 @@ impl Link {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pressed_keys_are_joined_in_their_order() {
+        assert_eq!(
+            pressed(
+                3,
+                &["ctrl+u", "l", "s", "enter"].map(|name| name.parse().unwrap()),
+                Modes::default(),
+                0
+            ),
+            Ok(b"\x15ls\r".to_vec())
+        );
+    }
+
+    #[test]
+    fn pressed_key_without_a_sequence_is_named_with_its_tab() {
+        assert_eq!(
+            pressed(
+                3,
+                &["up", "ctrl+1"].map(|name| name.parse().unwrap()),
+                Modes::default(),
+                0
+            ),
+            Err(
+                "`ctrl+1` needs the kitty keyboard protocol, which the program in tab 3 has not turned on"
+                    .to_owned()
+            )
+        );
+    }
 
     #[test]
     fn record_separates_the_fields_with_tabs() {

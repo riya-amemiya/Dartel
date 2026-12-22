@@ -33,6 +33,21 @@ fn connecting(host: &str, port: Option<u16>, near: Option<u64>) -> Request {
     })
 }
 
+fn keys(names: &[&str]) -> Request {
+    Request::Keys {
+        id: 5,
+        keys: names.iter().map(|name| name.parse().unwrap()).collect(),
+    }
+}
+
+fn paste(text: &str, enter: bool) -> Request {
+    Request::Paste {
+        id: 5,
+        text: text.to_owned(),
+        enter,
+    }
+}
+
 #[test]
 fn every_request_decodes_to_itself() {
     for request in [
@@ -48,6 +63,9 @@ fn every_request_decodes_to_itself() {
             id: 1,
             text: b"ls -l\r".to_vec(),
         },
+        keys(&["ctrl+c", "shift+g", "ctrl++", "pagedown"]),
+        paste("one\ntwo \u{3042}", false),
+        paste("ls", true),
         opening(None, None, b""),
         opening(Some("/tmp/a b"), Some(2), b"echo hello\r"),
         background(None, None, b""),
@@ -255,6 +273,34 @@ fn connect_with_a_port_above_65535_is_malformed() {
 #[test]
 fn connect_with_a_host_that_is_not_utf8_is_malformed() {
     assert_eq!(Request::decode(b"connect\x00b\xFFx\x00\x00"), None);
+}
+
+#[test]
+fn keys_are_sent_by_their_names() {
+    assert_eq!(
+        keys(&["ctrl+c", "up"]).encode(),
+        b"keys\x005\x00ctrl+c\x00up"
+    );
+}
+
+#[test]
+fn keys_without_a_name_are_malformed() {
+    assert_eq!(Request::decode(b"keys\x005"), None);
+}
+
+#[test]
+fn keys_with_an_unknown_name_are_malformed() {
+    assert_eq!(Request::decode(b"keys\x005\x00up\x00entr"), None);
+}
+
+#[test]
+fn paste_that_is_not_utf8_is_malformed() {
+    assert_eq!(Request::decode(b"paste\x005\x000\x00a\xFFb"), None);
+}
+
+#[test]
+fn paste_with_an_enter_field_other_than_0_and_1_is_malformed() {
+    assert_eq!(Request::decode(b"paste\x005\x002\x00a"), None);
 }
 
 #[test]

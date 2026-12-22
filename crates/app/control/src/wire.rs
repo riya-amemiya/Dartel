@@ -41,6 +41,16 @@ impl Request {
             Request::Output { id } => vec![b"output".to_vec(), digits(Some(id))],
             Request::Screen { id } => vec![b"screen".to_vec(), digits(Some(id))],
             Request::Send { id, text } => vec![b"send".to_vec(), digits(Some(id)), text.clone()],
+            Request::Keys { id, keys } => [b"keys".to_vec(), digits(Some(id))]
+                .into_iter()
+                .chain(keys.iter().map(|key| key.to_string().into_bytes()))
+                .collect(),
+            Request::Paste { id, text, enter } => vec![
+                b"paste".to_vec(),
+                digits(Some(id)),
+                digits(Some(u8::from(*enter))),
+                text.as_bytes().to_vec(),
+            ],
             Request::Open(opening) => vec![
                 if opening.background {
                     BACKGROUND.to_vec()
@@ -91,6 +101,15 @@ impl Request {
             [b"send", id, text] => Request::Send {
                 id: number(id)?,
                 text: text.to_vec(),
+            },
+            [b"keys", id, keys @ ..] if !keys.is_empty() => Request::Keys {
+                id: number(id)?,
+                keys: keys.iter().map(|key| number(key)).collect::<Option<_>>()?,
+            },
+            [b"paste", id, enter @ (b"0" | b"1"), text] => Request::Paste {
+                id: number(id)?,
+                text: str::from_utf8(text).ok()?.to_owned(),
+                enter: *enter == b"1",
             },
             [verb @ (b"open" | BACKGROUND), directory, near, input] => Request::Open(Opening {
                 directory: (!directory.is_empty())

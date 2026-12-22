@@ -25,9 +25,9 @@ sequenceDiagram
     CLI->>Request: NUL-separated fields, then shutdown of the write side
     Request->>UI: Call Tabs, Open, Focus, Close, Title, or Connect on the channel, then Signal Control
     UI-->>Request: one Entry per tab with a Handle, a new id, or the next id for a missing tab
-    Request->>Term: lock, take the text, the title, or the state, unlock
+    Request->>Term: lock, take the text, the title, the state, or the modes, unlock
     Request->>PTY: tcgetpgrp through Foreground for list and wait, while the Term is locked and Term::running is clear
-    Request->>Write: typed bytes through the Handle
+    Request->>Write: bytes of the text, the keys, or the paste through the Handle
     Request-->>CLI: ok, timeout, or error line, then the payload until EOF
 ```
 
@@ -81,10 +81,18 @@ sequenceDiagram
   with text, and copies it with `Term::text`. `read --output` copies
   `Term::last_output`. `read --json` sends `Request::Screen` and prints what
   `Term::screen_json` writes, which
-  [Terminal state](terminal-state.md#screen-as-json) describes. `send` puts the bytes on the channel of the writer
-  thread, as a key press does. `open` writes the command line to the new
-  session right after `Session::spawn`, and the PTY keeps it until the shell
-  reads it.
+  [Terminal state](terminal-state.md#screen-as-json) describes. `send` puts
+  the bytes on the channel of the writer thread, as a key press does.
+  `send --keys` arrives as `Request::Keys` with the names of the keys, which
+  the client has already parsed as `Shortcut`s, so an unknown name fails
+  before the socket is opened. The request thread
+  reads `Term::modes` and `Term::keyboard` under one lock, joins the bytes of
+  `input::press` for every key, and sends them as one input, or answers with
+  the first key that has no sequence in that mode and sends nothing.
+  `send --paste` arrives as `Request::Paste` and becomes the bytes of
+  `input::pasted`, with `input::press` of Enter after them for `--enter`.
+  `open` writes the command line to the new session right after
+  `Session::spawn`, and the PTY keeps it until the shell reads it.
 - `wait` locks the `Term` every 100 ms to read the running state,
   `Term::last_status`, and `Term::finished`, the count of `OSC 133 ; D`
   marks, and stops when the command ends, the timeout passes, the shell
