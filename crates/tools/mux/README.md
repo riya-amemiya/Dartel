@@ -41,9 +41,16 @@ command with the next key:
 | `"` | Split the pane top and bottom |
 | `o` | Move to the next pane |
 | Arrows | Move to the pane in that direction |
+| Ctrl+Arrows, Alt+Arrows | Move the border of the pane by 1 or by 5 columns or lines, and again without Ctrl+B within half a second |
 | `x` | Hang up the shell in the pane, which closes the pane |
 | `[` | Scroll the history of the pane |
 | Ctrl+B | Send Ctrl+B to the shell |
+
+A click moves to the pane under it, a drag with the left button moves a
+border, and the wheel scrolls the history of the pane under it. A program that
+turned on mouse reporting gets the mouse over its pane. Hold Shift to select
+text with the terminal itself in most terminals. An OSC 8 link in a pane opens
+with the click that opens links in the terminal that shows the session.
 
 A pane keeps 10000 lines of history. The socket of the server is `mux.sock`
 in `$XDG_STATE_HOME/dartel`, or in `~/.local/state/dartel` when the variable

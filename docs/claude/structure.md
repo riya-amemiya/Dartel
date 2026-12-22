@@ -364,15 +364,17 @@ Dartel/
 │       │   │   ├── lib.rs        # Help, arguments, errors, the socket in the directory of the state file, the probe and the start of the server, list and kill, and the session that a terminal shows
 │       │   │   ├── main.rs       # The dartel-mux command of cargo install dartel-mux, with the state directory from the environment, a fixed scrollback, and its own name in the help and the errors
 │       │   │   ├── client.rs     # Raw mode and the alternate screen of the terminal that shows a session, the thread that sends keys and size changes, the screen writes, and the end
-│       │   │   ├── keys.rs       # Ctrl+B and the next key as a command, kitty Ctrl+B, bracketed paste, and the keys of scroll mode
-│       │   │   ├── layout.rs     # Tree of panes split side by side or top and bottom, their areas and borders, and the pane across a border
+│       │   │   ├── keys.rs       # Ctrl+B and the next key as a command, kitty Ctrl+B, the border keys that repeat, bracketed paste, mouse reports between keys, and the keys of scroll mode
+│       │   │   ├── layout.rs     # Tree of panes split side by side or top and bottom with a share for each split, their areas and borders, the move of a border, and the pane across a border or at a position
+│       │   │   ├── mouse.rs      # SGR mouse reports of the terminal, what each one does, and the report for a program in a pane
 │       │   │   ├── pane.rs       # Shell in a pseudo terminal with its Term, Parser, and reader and writer threads
-│       │   │   ├── screen.rs     # Frame of glyphs and the cursor, the copy of a Term into an area, and the painter that sends the changed cells with synchronized output
-│       │   │   ├── server.rs     # Socket, accept and connection threads, the event loop with sessions, windows, panes, and terminals, the status line, the borders, and the end with the last session
+│       │   │   ├── screen.rs     # Frame of glyphs, links, and the cursor, the copy of a Term into an area, and the painter that sends the changed cells with synchronized output
+│       │   │   ├── server.rs     # Socket, accept and connection threads, the event loop with sessions, windows, panes, and terminals, the status line, the borders, the mouse, and the end with the last session
 │       │   │   └── wire.rs       # Messages between a terminal and the server, their encoding and limit
 │       │   └── tests/
 │       │       ├── keys_test.rs
 │       │       ├── layout_test.rs
+│       │       ├── mouse_test.rs
 │       │       ├── mux_test.rs
 │       │       ├── screen_test.rs
 │       │       ├── server_test.rs

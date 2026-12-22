@@ -1,7 +1,18 @@
 #![cfg(unix)]
 
-use dartel_mux::keys::{Command, Keys, Scroll};
+use std::time::{Duration, Instant};
+
+use dartel_mux::keys::{Command, Keys, REPEAT, Scroll};
 use dartel_mux::layout::{Direction, Side};
+use dartel_mux::mouse::Mouse;
+
+const PRESS: &[u8] = b"\x1b[<0;3;2M";
+const CLICK: Command = Command::Mouse(Mouse {
+    code: 0,
+    x: 2,
+    y: 1,
+    released: false,
+});
 
 fn fed(bytes: &[u8]) -> Vec<Command> {
     Keys::default().feed(bytes)
@@ -169,4 +180,122 @@ fn leave_returns_to_the_pane() {
     keys.leave();
     assert!(!keys.scrolling());
     assert_eq!(keys.feed(b"k"), [send(b"k")]);
+}
+
+#[test]
+fn ctrl_and_alt_with_an_arrow_move_a_border_after_the_prefix() {
+    let keys: [(&[u8], Direction, u16); 8] = [
+        (b"\x1b[1;5A", Direction::Up, 1),
+        (b"\x1b[1;5B", Direction::Down, 1),
+        (b"\x1b[1;5C", Direction::Right, 1),
+        (b"\x1b[1;5D", Direction::Left, 1),
+        (b"\x1b[1;3A", Direction::Up, 5),
+        (b"\x1b[1;3B", Direction::Down, 5),
+        (b"\x1b[1;3C", Direction::Right, 5),
+        (b"\x1b[1;3D", Direction::Left, 5),
+    ];
+    for (key, direction, cells) in keys {
+        assert_eq!(
+            prefixed(key),
+            [Command::Resize(direction, cells)],
+            "{key:?}"
+        );
+    }
+}
+
+#[test]
+fn another_modifier_with_an_arrow_is_dropped_after_the_prefix() {
+    assert_eq!(prefixed(b"\x1b[1;2A"), Vec::<Command>::new());
+    assert_eq!(prefixed(b"\x1b[2A"), Vec::<Command>::new());
+}
+
+#[test]
+fn a_release_of_an_arrow_after_the_prefix_is_skipped() {
+    assert_eq!(prefixed(b"\x1b[1;5:3Cd"), [Command::Detach]);
+}
+
+#[test]
+fn a_border_key_repeats_without_the_prefix() {
+    let mut keys = Keys::default();
+    let start = Instant::now();
+    let left = [Command::Resize(Direction::Left, 1)];
+    assert_eq!(keys.feed_at(b"\x02\x1b[1;5D", start), left);
+    assert_eq!(keys.feed_at(b"\x1b[1;5D", start + REPEAT), left);
+    assert_eq!(keys.feed_at(b"\x1b[1;5D", start + REPEAT * 2), left);
+}
+
+#[test]
+fn a_release_of_a_border_key_keeps_the_repeat() {
+    assert_eq!(
+        fed(b"\x02\x1b[1;5D\x1b[1;5:3D\x1b[1;3D"),
+        [
+            Command::Resize(Direction::Left, 1),
+            Command::Resize(Direction::Left, 5)
+        ]
+    );
+}
+
+#[test]
+fn a_border_key_goes_to_the_pane_after_the_repeat_time() {
+    let mut keys = Keys::default();
+    let start = Instant::now();
+    keys.feed_at(b"\x02\x1b[1;5D", start);
+    assert_eq!(
+        keys.feed_at(b"\x1b[1;5D", start + REPEAT + Duration::from_millis(1)),
+        [send(b"\x1b[1;5D")]
+    );
+}
+
+#[test]
+fn another_key_ends_the_repeat() {
+    assert_eq!(
+        fed(b"\x02\x1b[1;5Da\x1b[1;5D"),
+        [Command::Resize(Direction::Left, 1), send(b"a\x1b[1;5D")]
+    );
+}
+
+#[test]
+fn a_border_key_without_the_prefix_goes_to_the_pane() {
+    assert_eq!(fed(b"\x1b[1;5D"), [send(b"\x1b[1;5D")]);
+}
+
+#[test]
+fn a_mouse_report_between_keys_becomes_a_command() {
+    assert_eq!(
+        fed(&[b"a", PRESS, b"b"].concat()),
+        [send(b"a"), CLICK, send(b"b")]
+    );
+}
+
+#[test]
+fn a_mouse_report_keeps_the_prefix_waiting() {
+    assert_eq!(prefixed(&[PRESS, b"d"].concat()), [CLICK, Command::Detach]);
+}
+
+#[test]
+fn a_mouse_report_keeps_scroll_mode() {
+    let mut keys = scrolling();
+    assert_eq!(keys.feed(PRESS), [CLICK]);
+    assert!(keys.scrolling());
+}
+
+#[test]
+fn a_mouse_report_cut_by_a_read_waits_for_its_end() {
+    let mut keys = Keys::default();
+    assert_eq!(keys.feed(b"a\x1b[<0;3"), [send(b"a")]);
+    assert_eq!(keys.feed(b";2Mb"), [CLICK, send(b"b")]);
+}
+
+#[test]
+fn a_mouse_report_with_wrong_fields_is_dropped() {
+    assert_eq!(fed(b"\x1b[<0;0;0Ma"), [send(b"a")]);
+}
+
+#[test]
+fn a_mouse_report_inside_a_bracketed_paste_goes_to_the_pane() {
+    let paste = [b"\x1b[200~".as_slice(), PRESS, b"\x1b[<0;3"].concat();
+    let mut keys = Keys::default();
+    assert_eq!(keys.feed(&paste), [send(&paste)]);
+    assert_eq!(keys.feed(b";2M\x1b[201~"), [send(b";2M\x1b[201~")]);
+    assert_eq!(keys.feed(PRESS), [CLICK]);
 }
