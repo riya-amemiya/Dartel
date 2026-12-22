@@ -161,7 +161,7 @@ Dartel/
 │   │           ├── control/      # Control socket
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   └── link.rs   # Listener and request threads, the lines of list
-│   │           ├── crash.rs      # Panic hook that appends a report to crash.log
+│   │           ├── crash.rs      # Panic hook that appends a report to crash.log, the path of that file
 │   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, mux, key, and serve
 │           ├── hosting.rs    # Start and stop of the remote host from the window on the dartel-host thread, the outcome and its notice
 │   │           ├── input/        # Key event to byte sequence encoding
@@ -172,7 +172,7 @@ Dartel/
 │   │           ├── opener.rs     # Links and paths through the platform opener, local paths of file URLs
 │   │           ├── reload.rs     # Reload socket and its listener thread, the connections after a load or a settings change
 │   │           ├── secure.rs     # Secure Input of macOS through Carbon, held while Dartel is active, macOS only
-│   │           ├── session.rs    # Reader and writer threads around the PTY or the connection of a remote session, the choice of a remote session, the Alive of a remote session, handles for the control socket, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read
+│   │           ├── session.rs    # Reader and writer threads around the PTY or the connection of a remote session, the choice of a remote session, the Alive of a remote session, handles for the control socket, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read, the end of a session whose reader thread panics
 │   │           ├── settings/     # Settings window
 │   │           │   ├── mod.rs    # Window, events, redraw
 │   │           │   ├── sections.rs # Controls of each section, the error and warnings at the bottom

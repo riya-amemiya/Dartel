@@ -75,7 +75,7 @@ fn locations() -> Result<Locations, Box<dyn Error>> {
 fn run() -> Result<(), Box<dyn Error>> {
     let locations = Locations::from_env();
     if let Some(locations) = &locations {
-        crash::install(locations.state.with_file_name("crash.log"));
+        crash::install(crash::log(locations));
     }
     let hardware = app::prepare().ok();
     let library = app::scan()?;

@@ -169,15 +169,17 @@ it, so open the one whose work matches the change.
   write there, and `xml.rs` the tree that its reader builds and the
   documents that it refuses. In the `dartel` crate,
   `control/link.rs` unit-tests the lines
-  of `list` and the message for an id that names no open tab, `app/calls.rs`
+  of `list`, the message for an id that names no open tab, and the reason
+  that `send` to an ended tab fails with, `app/calls.rs`
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
   paths and the arrow keys that a click on a prompt sends, `app/selection.rs` the rows that a selecting drag past the text
   scrolls, `app/mouse.rs` the shape of the pointer over a link, the text,
   and the parts of the tab bar, `app/draw.rs` the wait of a frame for output to
   pause, which a pause without output and the limit end, `app/tabs.rs` the
   tab that leaves the
-  foreground when another is selected, the place where a new tab opens, and
-  the order of the tabs after one moves, `app/copy_mode.rs` the
+  foreground when another is selected, the place where a new tab opens,
+  the order of the tabs after one moves, and the line of a tab whose reader
+  thread panicked, `app/copy_mode.rs` the
   keys of copy mode, the moves of its caret, the offset that shows the
   caret, the selection it builds, and how it follows rows that arrive while
   it is open, `app/context_menu.rs` the groups of the context menu with and
@@ -200,8 +202,9 @@ it, so open the one whose work matches the change.
   `dartel wait` share, with a shell in a pseudo terminal of `dartel-pty` and
   without a foreground for a remote session, the key of an input that
   chooses a remote session, the `Alive` that `wait` writes when it is due
-  into a `Vec<u8>` or a writer that fails, and the line that `report`
-  starts. `hosting.rs` unit-tests the outcome that the start and the stop
+  into a `Vec<u8>` or a writer that fails, the line that `report`
+  starts, the reset of `recover` after a write that panics, and the end of a
+  session whose reader panics. `hosting.rs` unit-tests the outcome that the start and the stop
   of the remote host read from a line, a starter, or `serve.sock` in a
   scratch directory, the thread that hands it over, and its notice in both
   languages.

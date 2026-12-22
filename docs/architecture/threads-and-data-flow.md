@@ -61,14 +61,21 @@ sequenceDiagram
   session gets `Exit` or fails, before it sends `Signal::Exit`, so the threads of the control socket can tell a tab whose
   shell is gone from a live one before the UI thread has removed it.
 - `hold` is the `shell.hold` setting as a byte, which `View::apply` stores in
-  every session after a load, and `held` is a `OnceLock<Exit>`. When the read
+  every session after a load, and `held` is a `OnceLock<Ending>`. When the read
   loop ends, the reader thread calls `Leader::wait`, which blocks in `waitid`
   with `WEXITED | WNOWAIT` until the shell has exited and returns its status
   without reaping it, so `Session::close` still reaps it with `try_wait`. When
-  `Hold::keeps` accepts that status, the thread fills `held` before it sets
+  `Hold::keeps` accepts that status, the thread fills `held` with
+  `Ending::Exited` before it sets
   `ended`, so a request thread that sees `ended` also sees the decision.
   `Session::closing` is `ended` without `held`, and the control socket treats
   only such a tab as closed.
+- `Shared::panicked` runs the whole read loop of a `dartel-read` thread, of a
+  local shell and of a remote session, inside `catch_unwind`. After a panic it
+  fills `held` with `Ending::Panicked`, whatever `hold` says, and sets
+  `ended`, and the thread then sends `Signal::Exit`. The shell of such a tab
+  still lives, though a command that prints more than the PTY buffers blocks,
+  and `Session::close` ends it with the tab.
 
 The parser records an OSC 52 write and an OSC 52 query in `Term`, and
 `Outbox` keeps the last of each for one read, without their order inside
@@ -223,6 +230,6 @@ the font scan, so the panic hook
 covers every thread above. A panic appends a report to `crash.log` next to the
 state file, with the version, the platform, the Unix time, the thread name,
 the panic message and location, and a backtrace, and then the previous hook
-prints the message to standard error. A panic on the reader thread leaves the
-tab without output while the window keeps running, and the report still
-names the thread.
+prints the message to standard error. The hook runs before `Shared::panicked`
+catches a panic of a `dartel-read` thread, so the report is written when
+`View::end` shows its path in the tab, and the window keeps running.

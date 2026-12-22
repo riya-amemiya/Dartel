@@ -88,7 +88,9 @@ sequenceDiagram
   it locks the `Term`, and again when it finds `ended`, because the reader
   thread fills `held` before it sets `ended`. `list` reports `0` as running
   for a tab whose session has ended, and `send` to a held tab fails with
-  `the process in tab ID has exited`. `Handle::send` keeps the count at the time of
+  `the process in tab ID has exited`. For a tab whose reader thread
+  panicked, `wait` answers 1 and `send` fails with
+  `the thread that reads the output of tab ID panicked`. `Handle::send` keeps the count at the time of
   the input, and `Handle::settled` holds a `wait` until the count has moved
   past it, so a `wait` right after `send` or `open` does not end before the
   shell starts the command. A `wait` that finds the count still at the input

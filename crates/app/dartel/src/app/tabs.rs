@@ -12,7 +12,8 @@ use winit::dpi::PhysicalSize;
 
 use super::draw::Settle;
 use super::{Ask, Mode, PROGRESS_TIMEOUT, Tab, View};
-use crate::session::Session;
+use crate::crash;
+use crate::session::{Ending, Session};
 use crate::words::{Words, words};
 
 pub(super) fn take_progress(slot: &mut Option<(Progress, Instant)>, term: &mut Term) {
@@ -113,10 +114,21 @@ pub(super) fn label(index: usize, title: &str) -> String {
     format!("{} {title}", index + 1)
 }
 
-fn ending(words: &Words, exit: Exit) -> String {
-    match exit {
-        Exit::Code(code) => format!("{}{code}{}", words.exit_code[0], words.exit_code[1]),
-        Exit::Signal(signal) => format!("{}{signal}{}", words.exit_signal[0], words.exit_signal[1]),
+fn farewell(words: &Words, ending: Ending, log: Option<&Path>) -> String {
+    match (ending, log) {
+        (Ending::Exited(Exit::Code(code)), _) => {
+            format!("{}{code}{}", words.exit_code[0], words.exit_code[1])
+        }
+        (Ending::Exited(Exit::Signal(signal)), _) => {
+            format!("{}{signal}{}", words.exit_signal[0], words.exit_signal[1])
+        }
+        (Ending::Panicked, Some(log)) => format!(
+            "{}{}{}",
+            words.panicked_log[0],
+            log.display(),
+            words.panicked_log[1]
+        ),
+        (Ending::Panicked, None) => words.panicked.to_owned(),
     }
 }
 
@@ -363,12 +375,19 @@ impl View {
 
     pub(super) fn end(&mut self, index: usize) {
         let tab = &mut self.tabs[index];
-        let Some(exit) = tab.session.held() else {
+        let Some(ending) = tab.session.held() else {
             return self.close(index);
         };
-        tab.session
-            .report(&ending(words(self.config.language), exit));
-        tab.exit = Some(exit);
+        tab.session.report(&farewell(
+            words(self.config.language),
+            ending,
+            self.locations
+                .as_ref()
+                .map(crash::log)
+                .filter(|log| log.is_file())
+                .as_deref(),
+        ));
+        tab.exit = Some(ending.exit());
         tab.running = false;
         self.states[index] = tab.state();
         self.retitle(index);
@@ -396,7 +415,33 @@ impl View {
 
 #[cfg(test)]
 mod tests {
-    use super::{Place, carry, departed, slot};
+    use std::path::Path;
+
+    use dartel_config::Language;
+
+    use super::{Place, carry, departed, farewell, slot};
+    use crate::session::Ending;
+    use crate::words::words;
+
+    #[test]
+    fn line_of_a_panicked_reader_names_the_crash_log() {
+        assert_eq!(
+            farewell(
+                words(Language::English),
+                Ending::Panicked,
+                Some(Path::new("/state/crash.log"))
+            ),
+            "the thread that reads the output panicked, the report is in /state/crash.log, press a key to close the tab"
+        );
+    }
+
+    #[test]
+    fn line_of_a_panicked_reader_without_a_crash_log_names_no_file() {
+        assert_eq!(
+            farewell(words(Language::English), Ending::Panicked, None),
+            "the thread that reads the output panicked, press a key to close the tab"
+        );
+    }
 
     #[test]
     fn tab_that_stays_active_is_not_left() {

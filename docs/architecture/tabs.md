@@ -79,9 +79,17 @@ flowchart TD
   before the title while `Tab::exit` is set, and `Tab::state` returns
   `TabState::Exited` for status 0 and `TabState::Failed` otherwise, ahead of
   every other state. The exit line resets the character set and the
-  attributes, starts a new line unless the cursor is in the first column,
+  attributes, turns `DECAWM` on, starts a new line unless the cursor is in
+  the first column,
   writes the text in reverse video, and hides the cursor with `DECTCEM`, so
   the shell left no state that changes how it looks.
+- A tab whose reader thread panicked arrives in `View::end` as
+  `Ending::Panicked`, which counts as status 1. `farewell` then builds the
+  line from `Words::panicked_log` and the path of `crash::log`, or from
+  `Words::panicked` when no such file exists. The panic can leave the `Term`
+  in a state that panics again, so `recover` catches a panic of
+  `Session::report` on the UI thread, resets the `Term` with `RIS`, and writes
+  the line again.
 - `View::key` checks `Tab::exit` after the shortcuts, the palette, the
   question, and the modes, so those keep working on a held tab. Any other
   press for which `input::encode` returns bytes closes the tab, and so does
