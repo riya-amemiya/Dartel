@@ -40,6 +40,8 @@ impl Request {
             }
             Request::Output { id } => vec![b"output".to_vec(), digits(Some(id))],
             Request::Screen { id } => vec![b"screen".to_vec(), digits(Some(id))],
+            Request::Visible { id } => vec![b"visible".to_vec(), digits(Some(id))],
+            Request::Selection { id } => vec![b"selection".to_vec(), digits(id.as_ref())],
             Request::Send { id, text } => vec![b"send".to_vec(), digits(Some(id)), text.clone()],
             Request::Keys { id, keys } => [b"keys".to_vec(), digits(Some(id))]
                 .into_iter()
@@ -98,6 +100,10 @@ impl Request {
             },
             [b"output", id] => Request::Output { id: number(id)? },
             [b"screen", id] => Request::Screen { id: number(id)? },
+            [b"visible", id] => Request::Visible { id: number(id)? },
+            [b"selection", id] => Request::Selection {
+                id: optional(id).ok()?,
+            },
             [b"send", id, text] => Request::Send {
                 id: number(id)?,
                 text: text.to_vec(),

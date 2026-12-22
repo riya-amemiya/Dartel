@@ -34,6 +34,14 @@ fields separated by tabs:
   6. The working directory that the shell reported with OSC 7, or nothing
   7. The title set with dartel title while there is one, and the title that the
      shell set otherwise
+  8. 1 for every tab of the window that has the focus, or that had it last
+     while another program has it, and 0 otherwise. With 1 in field 4 too, it
+     is the tab that the user looks at.
+  9. The rows that the tab shows, as FIRST-LAST/TOTAL, counted from 1 at the
+     oldest row of the scrollback. LAST is less than TOTAL while the user has
+     scrolled back.
+  10. The whole seconds since the user selected text in the tab, or nothing.
+     dartel read ID --selection prints that text.
 
 Control characters in the directory and the title become spaces. A command
 runs while the foreground process group of the terminal is not the shell, so a
@@ -55,7 +63,8 @@ Exit status:
 );
 
 const READ: &str = concat!(
-    r##"Usage: dartel read ID [--lines N | --output | --json] [--socket PATH]
+    r##"Usage: dartel read ID [--lines N | --output | --json | --visible] [--socket PATH]
+       dartel read [ID] --selection [--socket PATH]
 
 Print the text of the tab ID. Without an option, the last lines of the tab are
 printed, as many as its screen has, and blank lines at the bottom of the screen
@@ -72,10 +81,22 @@ Options:
   --json         Print the screen of the tab instead, as one line of JSON with
                  its size, its cursor, and the colors and attributes of its
                  text
+  --visible      Print the rows that the tab shows instead, which are rows of
+                 the scrollback while the user has scrolled back. Blank rows at
+                 the bottom are left out.
+  --selection    Print only the text that the user selected in the tab ID, or
+                 without ID the text selected last in any tab. It fails when no
+                 text is selected.
   --socket PATH  Talk to the control socket at PATH
   --help         Print this help
 
-Only one of --lines, --output, and --json can be given.
+Only one of --lines, --output, --json, --visible, and --selection can be given.
+
+The selected text is copied when the selection ends and while the control
+socket is open, so later output, typing, and scrolling do not change it. It
+stays until the user selects other text in the tab or clicks in its text
+without selecting any. While text is marked in copy mode, it is the marked
+text.
 
 --json prints the screen that the program in the tab writes to, also while the
 window shows the scrollback. Lines and columns are counted from 1, and a wide

@@ -1,5 +1,6 @@
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
+use std::ops::Range;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Sender};
@@ -9,9 +10,9 @@ use std::time::{Duration, Instant};
 use dartel_config::{Named, Shortcut};
 use dartel_control::wire::field;
 use dartel_pty::Exit;
-use dartel_term::Modes;
+use dartel_term::{Modes, Point, Span, Term};
 
-use super::{Call, Link, Reply, Request};
+use super::{Call, Entry, Link, Picked, Reply, Request};
 use crate::input;
 use crate::session::{Ending, Handle, Signal};
 
@@ -21,22 +22,75 @@ const ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
 const RETRY: Duration = Duration::from_millis(100);
 
-fn record(
+struct Record<'a> {
     id: u64,
     window: usize,
     tab: usize,
     active: bool,
     running: bool,
-    directory: &str,
-    title: &str,
-) -> String {
-    format!(
-        "{id}\t{window}\t{tab}\t{}\t{}\t{}\t{}\n",
-        u8::from(active),
-        u8::from(running),
-        field(directory),
-        field(title)
-    )
+    directory: &'a str,
+    title: &'a str,
+    used: bool,
+    shown: Range<usize>,
+    rows: usize,
+    picked: Option<Duration>,
+}
+
+impl Record<'_> {
+    fn line(&self) -> String {
+        format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}-{}/{}\t{}\n",
+            self.id,
+            self.window,
+            self.tab,
+            u8::from(self.active),
+            u8::from(self.running),
+            field(self.directory),
+            field(self.title),
+            u8::from(self.used),
+            self.shown.start + 1,
+            self.shown.end,
+            self.rows,
+            self.picked
+                .map_or_default(|since| since.as_secs().to_string())
+        )
+    }
+}
+
+fn shown(term: &Term) -> Range<usize> {
+    let first = term.grid().history() - term.display_offset();
+    first..first + term.lines()
+}
+
+fn visible(term: &Term) -> String {
+    let rows = shown(term);
+    let text = term.text(Span {
+        start: Point {
+            line: rows.start,
+            column: 0,
+        },
+        end: Point {
+            line: rows.end - 1,
+            column: term.cols() - 1,
+        },
+    });
+    text.trim_end_matches('\n').to_owned()
+}
+
+impl Picked {
+    fn age(&self) -> Duration {
+        match self {
+            Picked::Kept(_, at) => at.elapsed(),
+            Picked::Marked(_) => Duration::ZERO,
+        }
+    }
+
+    fn text(&self, term: &Term) -> String {
+        match self {
+            Picked::Kept(text, _) => text.to_string(),
+            Picked::Marked(selection) => term.selected(*selection),
+        }
+    }
 }
 
 fn lined(text: &str) -> Vec<u8> {
@@ -112,13 +166,36 @@ impl Link {
             .map_err(|_| "the window did not answer".to_owned())
     }
 
-    fn tab(&self, id: u64) -> Result<Handle, String> {
+    fn entry(&self, id: u64) -> Result<Entry, String> {
         let tabs = self.ask(Call::Tabs)?;
         tabs.entries
             .into_iter()
-            .map(|entry| entry.handle)
-            .find(|handle| handle.id() == id && !handle.closing())
+            .find(|entry| entry.handle.id() == id && !entry.handle.closing())
             .ok_or_else(|| absent(id, tabs.next))
+    }
+
+    fn tab(&self, id: u64) -> Result<Handle, String> {
+        self.entry(id).map(|entry| entry.handle)
+    }
+
+    fn selection(&self, id: Option<u64>) -> Result<Reply, String> {
+        let (handle, picked) = if let Some(id) = id {
+            let entry = self.entry(id)?;
+            entry
+                .picked
+                .map(|picked| (entry.handle, picked))
+                .ok_or_else(|| format!("tab {id} has no selected text"))?
+        } else {
+            self.ask(Call::Tabs)?
+                .entries
+                .into_iter()
+                .filter(|entry| !entry.handle.closing())
+                .filter_map(|entry| Some((entry.handle, entry.picked?)))
+                .min_by_key(|(_, picked)| picked.age())
+                .ok_or("no tab has selected text")?
+        };
+        let text = picked.text(&handle.term());
+        Ok(Reply::Success(lined(&text)))
     }
 
     fn change(
@@ -137,15 +214,20 @@ impl Link {
             .iter()
             .map(|entry| {
                 let term = entry.handle.term();
-                record(
-                    entry.handle.id(),
-                    entry.window,
-                    entry.tab,
-                    entry.active,
-                    entry.handle.running(&term),
-                    term.directory().map_or("", |(_, path)| path),
-                    entry.title.as_deref().unwrap_or(term.title()),
-                )
+                Record {
+                    id: entry.handle.id(),
+                    window: entry.window,
+                    tab: entry.tab,
+                    active: entry.active,
+                    running: entry.handle.running(&term),
+                    directory: term.directory().map_or("", |(_, path)| path),
+                    title: entry.title.as_deref().unwrap_or(term.title()),
+                    used: entry.used,
+                    shown: shown(&term),
+                    rows: term.grid().total(),
+                    picked: entry.picked.as_ref().map(Picked::age),
+                }
+                .line()
             })
             .collect();
         Ok(Reply::Success(listing.into_bytes()))
@@ -220,6 +302,12 @@ impl Link {
                 let screen = handle.term().screen_json();
                 Ok(Reply::Success(lined(&screen)))
             }
+            Request::Visible { id } => {
+                let handle = self.tab(id)?;
+                let text = visible(&handle.term());
+                Ok(Reply::Success(lined(&text)))
+            }
+            Request::Selection { id } => self.selection(id),
             Request::Send { id, text } => deliver(&self.tab(id)?, text),
             Request::Keys { id, keys } => {
                 let handle = self.tab(id)?;
@@ -289,7 +377,30 @@ impl Link {
 
 #[cfg(test)]
 mod tests {
+    use dartel_term::Selection;
+    use dartel_vt::Parser;
+
     use super::*;
+
+    const RECORD: Record = Record {
+        id: 5,
+        window: 1,
+        tab: 2,
+        active: true,
+        running: false,
+        directory: "/home/u",
+        title: "vim notes.txt",
+        used: true,
+        shown: 100..124,
+        rows: 900,
+        picked: Some(Duration::from_millis(3900)),
+    };
+
+    fn fed(input: &str) -> Term {
+        let mut term = Term::new(3, 5, 100);
+        Parser::new().advance(&mut term, input.as_bytes());
+        term
+    }
 
     #[test]
     fn pressed_keys_are_joined_in_their_order() {
@@ -323,22 +434,80 @@ mod tests {
     #[test]
     fn record_separates_the_fields_with_tabs() {
         assert_eq!(
-            record(5, 1, 2, true, false, "/home/u", "vim notes.txt"),
-            "5\t1\t2\t1\t0\t/home/u\tvim notes.txt\n"
+            RECORD.line(),
+            "5\t1\t2\t1\t0\t/home/u\tvim notes.txt\t1\t101-124/900\t3\n"
         );
     }
 
     #[test]
-    fn record_leaves_an_unknown_directory_empty() {
-        assert_eq!(record(0, 2, 1, false, true, "", ""), "0\t2\t1\t0\t1\t\t\n");
+    fn record_leaves_an_unknown_directory_and_a_missing_selection_empty() {
+        assert_eq!(
+            Record {
+                active: false,
+                running: true,
+                directory: "",
+                title: "",
+                used: false,
+                picked: None,
+                ..RECORD
+            }
+            .line(),
+            "5\t1\t2\t0\t1\t\t\t0\t101-124/900\t\n"
+        );
     }
 
     #[test]
     fn record_replaces_control_characters_with_spaces() {
         assert_eq!(
-            record(1, 1, 1, false, false, "/tmp/a\tb", "x\ny\u{1b}z"),
-            "1\t1\t1\t0\t0\t/tmp/a b\tx y z\n"
+            Record {
+                directory: "/tmp/a\tb",
+                title: "x\ny\u{1b}z",
+                ..RECORD
+            }
+            .line(),
+            "5\t1\t2\t1\t0\t/tmp/a b\tx y z\t1\t101-124/900\t3\n"
         );
+    }
+
+    #[test]
+    fn shown_rows_at_the_bottom_are_the_last_ones() {
+        assert_eq!(shown(&fed("1\r\n2\r\n3\r\n4\r\n5")), 2..5);
+    }
+
+    #[test]
+    fn shown_rows_follow_the_view_into_the_scrollback() {
+        let mut term = fed("1\r\n2\r\n3\r\n4\r\n5");
+        term.scroll_display(2);
+        assert_eq!(shown(&term), 0..3);
+    }
+
+    #[test]
+    fn visible_text_is_the_text_of_the_shown_rows() {
+        let mut term = fed("1\r\n2\r\n3\r\n4\r\n5");
+        term.scroll_display(1);
+        assert_eq!(visible(&term), "2\n3\n4");
+    }
+
+    #[test]
+    fn visible_text_leaves_out_the_blank_rows_at_the_bottom() {
+        assert_eq!(visible(&fed("\r\na")), "\na");
+        assert_eq!(visible(&fed("a")), "a");
+    }
+
+    #[test]
+    fn marked_selection_is_read_from_the_terminal() {
+        let marked = Picked::Marked(Selection::Stream(Span {
+            start: Point { line: 0, column: 1 },
+            end: Point { line: 1, column: 0 },
+        }));
+        assert_eq!(marked.text(&fed("abc\r\nde")), "bc\nd");
+        assert_eq!(marked.age(), Duration::ZERO);
+    }
+
+    #[test]
+    fn kept_selection_stays_the_text_it_was() {
+        let kept = Picked::Kept("error".into(), Instant::now());
+        assert_eq!(kept.text(&fed("\x1b[2J")), "error");
     }
 
     #[test]
