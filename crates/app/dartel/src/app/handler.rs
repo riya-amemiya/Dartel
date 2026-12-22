@@ -85,7 +85,10 @@ impl ApplicationHandler<Signal> for App {
             WindowEvent::CloseRequested => view.close_window(),
             WindowEvent::Resized(size) => view.resize(size),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => view.rescale(scale_factor),
-            WindowEvent::RedrawRequested => view.redraw(),
+            WindowEvent::RedrawRequested => {
+                view.redraw();
+                self.fonts.index();
+            }
             WindowEvent::Focused(focused) => view.focus(focused),
             WindowEvent::Occluded(false) => view.window.request_redraw(),
             WindowEvent::ModifiersChanged(modifiers) => view.modify(modifiers),

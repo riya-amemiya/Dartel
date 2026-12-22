@@ -1,13 +1,5 @@
-use std::ops::ControlFlow;
-
-use super::face::{Tables, Tag};
-use super::{FALLBACKS, Fonts, REGULAR, map};
-
-fn colored(tables: &Tables, data: &[u8]) -> bool {
-    [Tag::Colr, Tag::Sbix, Tag::Cbdt]
-        .into_iter()
-        .any(|tag| tables.table(data, tag).is_some())
-}
+use super::face::Tables;
+use super::{Fonts, REGULAR, map};
 
 fn textual(c: char) -> bool {
     dartel_width::width(c) != Some(2)
@@ -31,32 +23,12 @@ impl Fonts {
         Some((index, self.faces[index].glyph(c)))
     }
 
-    fn candidates(&self) -> impl Iterator<Item = usize> + '_ {
-        let faces = self.database.faces();
-        self.preferred
-            .iter()
-            .copied()
-            .chain(
-                FALLBACKS
-                    .iter()
-                    .filter_map(|name| self.database.family(name)),
-            )
-            .chain(
-                faces
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, face)| face.monospaced)
-                    .map(|(id, _)| id),
-            )
-            .chain(0..faces.len())
-    }
-
     fn covers(&self, id: usize, c: char) -> Option<bool> {
         let face = self.database.faces().get(id)?;
         let check = |data: &[u8]| {
             Tables::read(data, face.index)
                 .filter(|tables| tables.glyph(data, c) != 0)
-                .map(|tables| colored(&tables, data))
+                .map(|tables| tables.colored(data))
         };
         match self.shared(face.file) {
             Some(data) => check((**data).as_ref()),
@@ -64,19 +36,33 @@ impl Fonts {
         }
     }
 
+    fn holders(&self, c: char) -> impl Iterator<Item = (usize, bool)> + '_ {
+        let coverage = self.database.coverage();
+        let scanned = coverage.is_none().then(|| self.database.order());
+        self.preferred
+            .iter()
+            .copied()
+            .chain(scanned.into_iter().flatten())
+            .filter_map(move |id| Some((id, self.covers(id, c)?)))
+            .chain(
+                coverage
+                    .into_iter()
+                    .flat_map(move |coverage| coverage.faces(c)),
+            )
+    }
+
     #[cold]
     fn discover(&mut self, c: char) -> Option<usize> {
         let text = textual(c);
-        let id = match self
-            .candidates()
-            .try_fold(None, |backup, id| match self.covers(id, c) {
-                Some(true) if text => ControlFlow::Continue(backup.or(Some(id))),
-                Some(_) => ControlFlow::Break(id),
-                None => ControlFlow::Continue(backup),
-            }) {
-            ControlFlow::Break(id) => id,
-            ControlFlow::Continue(backup) => backup?,
-        };
+        let mut backup = None;
+        let found = self.holders(c).find(|&(id, colored)| {
+            let skipped = text && colored;
+            if skipped {
+                backup.get_or_insert(id);
+            }
+            !skipped
+        });
+        let id = found.map(|(id, _)| id).or(backup)?;
         self.load(id)
     }
 
@@ -84,10 +70,8 @@ impl Fonts {
         if let Some(&cached) = self.emoji.get(&c) {
             return cached;
         }
-        let id = self
-            .candidates()
-            .find(|&id| self.covers(id, c) == Some(true));
-        let found = id.and_then(|id| self.load(id));
+        let holder = self.holders(c).find(|&(_, colored)| colored);
+        let found = holder.and_then(|(id, _)| self.load(id));
         self.emoji.insert(c, found);
         found
     }
