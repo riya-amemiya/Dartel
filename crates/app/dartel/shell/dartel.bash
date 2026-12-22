@@ -69,7 +69,7 @@ __dartel_complete() {
       list|focus|close|title|connect) words='--socket --help' ;;
       read) words='--lines --output --socket --help' ;;
       send) words='--enter --socket --help' ;;
-      open) words='--cwd --socket --help' ;;
+      open) words='--background --cwd --socket --help' ;;
       wait) words='--timeout --socket --help' ;;
     esac
   else

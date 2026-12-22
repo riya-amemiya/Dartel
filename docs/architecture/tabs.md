@@ -59,7 +59,7 @@ flowchart TD
 - `Tab::title` holds the title of the shell, and `Tab::named` the title that
   `dartel title` set. `Tab::heading` returns `Tab::named` while it is set and
   `Tab::title` otherwise, and the labels and the window title are built from
-  it, in `View::arrange`, in `View::rename`, and where a title change is
+  it, in `View::enumerate`, in `View::rename`, and where a title change is
   taken. A title change of the shell still updates `Tab::title`, so clearing
   `Tab::named` shows the current title of the shell. No frame reads
   `Tab::named` unless the shell title changed.
@@ -125,10 +125,18 @@ flowchart TD
   they put the tab right of the tab that was active. `Place::End` is the
   length of the list, and `Part::New` uses it, so the new tab button puts the
   tab after the last tab. `View::arrange` then rebuilds `View::labels`,
-  `View::states`, and `View::progress`, because every tab right of a new tab
-  moved one place and a label starts with the number of its place.
-  `Call::Open` and `Call::Connect` reply with the id of the active tab after
-  `View::adopt`, which is the new tab.
+  `View::states`, and `View::progress` through `View::enumerate`, because
+  every tab right of a new tab moved one place and a label starts with the
+  number of its place. `View::adopt` returns the place of the new tab, and
+  `Call::Open` and `Call::Connect` reply with the id of the tab there.
+- `Place::Background`, which `dartel open --background` uses, is also the
+  length of the list, so no other tab changes its number. `View::adopt` then
+  calls neither `View::leave` nor `View::select`, so the active tab, its
+  focus report, and the text of an input method stay as they were. While the
+  size of the grid stays the same, it runs `View::enumerate` alone in place of
+  `View::arrange`, which would clear the selection and move the view to the
+  last match of an open search. The second tab of a window makes the tab bar
+  appear, so that one runs `View::arrange`.
 - The previous-tab and next-tab actions step the active index by one and wrap
   around at the ends, and do nothing with one tab.
 - `Scene::part_at` names the part of the bar under a pixel: `Part::Tab`,
@@ -183,12 +191,12 @@ flowchart TD
   tab, at most half of it, so a narrow tab keeps a half that selects it.
 - `View::hover` holds the part under the pointer, and `View::skim` sets it
   from `Scene::part_at` on a pointer move over the bar, after
-  `View::arrange`, after a grip ends, and when the pointer leaves the window,
+  `View::enumerate`, after a grip ends, and when the pointer leaves the window,
   and asks for a frame only when it changes. `View::aim` reads it, so the
   pointer is a pointing hand over `Part::Close` and `Part::New` and an arrow
   over `Part::Tab`. A pointer move inside one part draws nothing.
   `View::grab` clears it, so a moving tab shows no button.
-- `View::arrange` calls `Scene::balance` with the window height after
+- `View::enumerate` calls `Scene::balance` with the window height after
   `Scene::show_tabs`. The height that the padding, the tab bar, and the whole
   lines leave over is split by `slack`, half of it above the grid in
   `Scene::lift` and the rest below, so the last line never sits on the full
