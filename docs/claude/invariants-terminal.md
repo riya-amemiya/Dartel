@@ -84,6 +84,12 @@
   is in the top 16 bits of the key and a multiplication moves bits only
   upward. With the upper half last, the low 16 bits of the hash were the same
   for every link, and each new link searched through all earlier ones.
+- `Outbox::trace` holds the command that `dartel run` follows. Only
+  `Term::shell_mark` moves it on, and it copies the output at the end mark,
+  before the parser reads the next byte, so a command that follows in the same
+  read never replaces the output. Do not move the copy to the request thread,
+  and do not check the trace in the write path. `Term::reset` carries the
+  `Outbox` over, so `reset` in a traced tab still ends the trace.
 - `Term::intern` reaches `StyleTable` at offset 0 of `Term`. A new field of
   `Term` that rustc places first costs an instruction per call there, so
   compare the instruction counts of the parser benchmark in callgrind after

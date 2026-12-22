@@ -31,6 +31,27 @@ pub struct Until {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Running {
+    pub id: u64,
+    pub command: Vec<u8>,
+    pub timeout: Option<Duration>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Ended(Option<i32>),
+    Running,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Report {
+    pub outcome: Outcome,
+    pub elapsed: Duration,
+    pub cut: bool,
+    pub output: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     List,
     Read {
@@ -71,6 +92,7 @@ pub enum Request {
         enter: bool,
     },
     Open(Opening),
+    Run(Running),
     Wait {
         id: u64,
         timeout: Option<Duration>,
@@ -113,6 +135,7 @@ impl Request {
             Request::Send { id, .. }
             | Request::Keys { id, .. }
             | Request::Paste { id, .. }
+            | Request::Run(Running { id, .. })
             | Request::Focus { id }
             | Request::Close { id }
             | Request::Title { id, .. } => Reach::Change(id),
@@ -127,5 +150,6 @@ pub enum Reply {
     Lost(Vec<u8>),
     Ended(Vec<u8>),
     Timeout(Vec<u8>),
+    Report(Report),
     Failure(String),
 }
