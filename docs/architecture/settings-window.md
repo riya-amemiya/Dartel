@@ -130,8 +130,19 @@
   deadline of the caret blink, which `App::about_to_wait` adds to the
   deadlines of the terminal windows. The colors follow the light or dark
   appearance that winit reports for the window.
-- The clipboard goes through `clipboard::read` and `clipboard::write`.
-  Command on macOS and Control on Linux with A, C, X, or V select all, copy,
+- The clipboard goes through the `dartel-clipboard` thread. A copy or a cut
+  calls `clipboard::write`. The paste shortcut returns `Request::Paste` from
+  `Settings::event`, and `App::paste_settings` asks for the text with
+  `Common::read` and puts the number of the paste as an `Event::Wait` at the
+  end of `Input::events`. `Input::batch` hands a frame the events before the
+  first `Event::Wait`, so the window keeps drawing and the keys typed after
+  the paste stay in the queue, until `Settings::fill` replaces the
+  `Event::Wait` with an `Event::Paste`, or removes it when there was no text.
+  A press of the mouse button drops a paste that has not arrived and the
+  keys after it, because the press moves the caret or the focus. `batch`
+  also ends after Enter, Escape, or Tab, so the events behind a key that
+  leaves a field reach the next field instead of being lost with the first.
+- Command on macOS and Control on Linux with A, C, X, or V select all, copy,
   cut, or paste in the focused field, and the key falls back to its physical
   key, so the shortcuts work with a keyboard layout that has no Latin
   letters.

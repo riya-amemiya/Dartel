@@ -143,22 +143,22 @@ Dartel/
 │   │           ├── app/          # winit handler, windows, and tabs
 │   │           │   ├── mod.rs    # App, View, Tab, and the types of prompts and requests
 │   │           │   ├── actions.rs # View::perform, one arm per action
-│   │           │   ├── calls.rs  # Calls from the control socket and the outcome of the host thread
+│   │           │   ├── calls.rs  # Calls from the control socket, the outcome of the host thread, and the text of a paste from the clipboard thread
 │   │           │   ├── command_palette.rs # Command palette and the filter of output lines
 │   │           │   ├── context_menu.rs # Items of the context menu, its keys, clicks, and choices
 │   │           │   ├── copy_mode.rs # Copy mode, its caret, keys, and selection
 │   │           │   ├── draw.rs   # Redraw of a window and the time of its next frame
 │   │           │   ├── handler.rs # ApplicationHandler of winit
-│   │           │   ├── keyboard.rs # Key events, IME, paste of the clipboard and of the primary selection, the check that asks before an unsafe paste, dropped files
+│   │           │   ├── keyboard.rs # Key events, IME, the request for a paste of the clipboard or of the primary selection and its arrival, the check that asks before an unsafe paste, dropped files
 │   │           │   ├── mouse.rs  # Pointer, its shape, and hiding it while typing, link hover, mouse reports, wheel, clicks on the tab bar, long press on a tab, middle click paste
 │   │           │   ├── prompt.rs # Prompts that save and load the settings with a notice for each error or warning of a load, ask before a load drops changes of the settings window, rename a tab, ask before closing, and paste after the question
-│   │           │   ├── search.rs # Search prompt
+│   │           │   ├── search.rs # Search prompt and the place of a paste that is on its way
 │   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy, the primary selection on Linux
 │   │           │   ├── shortcuts.rs # Match of a key event with the shortcut of an action
 │   │           │   ├── tabs.rs   # Tabs of a window, their order, labels, and states
 │   │           │   ├── view.rs   # Creation of a window, resize, zoom, focus
 │   │           │   └── windows.rs # App, its windows, the menu bar, the context menu of macOS, the settings window
-│   │           ├── clipboard.rs  # Clipboard and the primary selection of Linux through the platform commands, the thread that runs OSC 52 writes and queries and primary selection writes in order
+│   │           ├── clipboard.rs  # Clipboard and the primary selection of Linux through the platform commands with their time limit, the thread that runs copies, pastes, and OSC 52 writes and queries in order
 │   │           ├── control/      # Control socket
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
 │   │           │   └── link.rs   # Listener and request threads, the lines of list

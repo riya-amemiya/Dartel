@@ -50,7 +50,7 @@ flowchart LR
   own because clippy pedantic refuses a fourth `bool` field in `Config`. A
   fresh install takes `true`, and a file without the record, a layout of
   0.2.0 to 0.7.2 included, or with a byte other than `0` and `1`, takes
-  `false`, the paste of earlier versions. `View::paste_text` reads it from
+  `false`, the paste of earlier versions. `View::pasted` reads it from
   `View::config`, as [Input](input.md) describes, so a load or a change
   applies to the next paste of every window.
 - `Config::option_as_meta` is `[keyboard] option-as-meta`, one of `"left"`,

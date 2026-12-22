@@ -8,6 +8,34 @@ use super::{Mode, Search, View};
 pub(super) const SEARCH_LIMIT: usize = 10_000;
 
 impl Search {
+    pub(super) fn wait(&mut self, paste: u64) {
+        self.pastes.push_back((paste, self.query.len()));
+    }
+
+    pub(super) fn waits(&self, paste: u64) -> bool {
+        self.pastes.iter().any(|(waiting, _)| *waiting == paste)
+    }
+
+    pub(super) fn fill(&mut self, paste: u64, text: &str) {
+        if let Some((_, at)) = self.pastes.pop_front_if(|(waiting, _)| *waiting == paste) {
+            let text: String = text
+                .chars()
+                .filter(|character| !character.is_control())
+                .collect();
+            self.query.insert_str(at, &text);
+            for (_, later) in &mut self.pastes {
+                *later += text.len();
+            }
+        }
+    }
+
+    fn erase(&mut self) {
+        self.query.pop();
+        for (_, at) in &mut self.pastes {
+            *at = (*at).min(self.query.len());
+        }
+    }
+
     pub(super) fn follow(&mut self, term: &Term) {
         let dropped = term.follow(&mut self.finder);
         self.current = self
@@ -85,7 +113,7 @@ impl View {
             }
             (Key::Named(NamedKey::Enter), _) => self.step(self.modifiers.state().shift_key()),
             (Key::Named(NamedKey::Backspace), Some(Mode::Search(search))) => {
-                search.query.pop();
+                search.erase();
                 self.find();
             }
             (_, Some(Mode::Search(search))) => {
@@ -100,5 +128,66 @@ impl View {
             }
             (_, _) => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Search;
+
+    fn prompt(query: &str) -> Search {
+        Search {
+            query: query.to_owned(),
+            ..Search::default()
+        }
+    }
+
+    #[test]
+    fn paste_lands_before_the_text_typed_after_it() {
+        let mut search = prompt("a");
+        search.wait(1);
+        search.query.push('b');
+        search.fill(1, "xyz");
+        assert_eq!(search.query, "axyzb");
+    }
+
+    #[test]
+    fn pastes_keep_the_order_of_their_shortcuts() {
+        let mut search = prompt("a");
+        search.wait(1);
+        search.query.push('b');
+        search.wait(2);
+        search.query.push('c');
+        search.fill(1, "\u{3042}");
+        search.fill(2, "y");
+        assert_eq!(search.query, "a\u{3042}byc");
+    }
+
+    #[test]
+    fn paste_loses_its_control_characters() {
+        let mut search = prompt("");
+        search.wait(1);
+        search.fill(1, "a\nb\x1b");
+        assert_eq!(search.query, "ab");
+    }
+
+    #[test]
+    fn paste_of_a_closed_search_is_dropped() {
+        let mut search = prompt("a");
+        search.wait(2);
+        search.fill(1, "x");
+        assert_eq!(search.query, "a");
+        assert!(search.waits(2));
+        assert!(!search.waits(1));
+    }
+
+    #[test]
+    fn paste_lands_at_the_end_of_a_query_that_got_shorter() {
+        let mut search = prompt("abc");
+        search.wait(1);
+        search.erase();
+        search.erase();
+        search.fill(1, "x");
+        assert_eq!(search.query, "ax");
     }
 }
