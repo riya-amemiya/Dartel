@@ -12,6 +12,15 @@
   the row holds one of them. A method that can empty them calls
   `Row::prune`, because `Row::release` takes the slow path for every row
   whose `extras` is set. Do not add a field without measuring throughput.
+  The wrap flag is the bit `WRAPPED` of `Row::tags`, which `Row::tags()`
+  leaves out, because the epoch took the last free bytes of the 40.
+- `Grid::row_mut` stores `Grid::epoch` in the row, which is how `Term::since`
+  finds the rows written after a position, so an edit of the text of a row goes
+  through it and never through `Grid::rows_mut`. A path that drops a row
+  because of the history limit raises `Grid::lost` to the epoch of that row,
+  and one that blanks a row without a write sets its epoch to 0. A path that
+  replaces a grid keeps the epoch of the old one with
+  `Term::count_epochs_from`.
 - `Grid` is a ring. `Grid::slot` maps a row index to its place in the `Vec`,
   and a method that changes the number of rows calls `Grid::settle` first.
 - `Grid::scrolled` is the number of rows that left the top of the screen,

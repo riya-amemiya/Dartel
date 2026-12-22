@@ -19,13 +19,15 @@ classDiagram
         usize lines
         usize cols
         usize history_limit
+        u32 epoch
+        u32 lost
     }
     class Row {
         Vec~Cell~ cells
         Box~Extras~ extras
+        u32 epoch
         u16 used
         bool wide
-        bool wrapped
         u8 tags
     }
     class Extras {
@@ -65,8 +67,9 @@ classDiagram
   or tile and frees it when both are empty, so `Row::extras` is `None` for a
   row of plain text and a `Row` is 40 bytes. `Row::marks` gives the marks of
   one cell, and `Row::mark_entries` gives all pairs of the row in the order
-  they were added. `wrapped` records that the row
-  continues on the next row, and `tags` holds the shell marks of the row.
+  they were added. `tags` holds the shell marks of the row and the bit
+  `WRAPPED`, which records that the row continues on the next row, and
+  `epoch` tells when the row was last written.
 - `Row::used` counts the leading cells that may differ from the default cell,
   so clearing a row and erasing to the end of a line write only those cells.
   `Row::wide` records that the row may hold a wide character. A write looks
@@ -264,9 +267,36 @@ flowchart LR
   the cursor style from `Term::cursor_style`.
 
 Resizing rewraps the primary screen when the column count changes. Rows joined
-by `wrapped` are merged into logical lines and split again at the new width,
+by `WRAPPED` are merged into logical lines and split again at the new width,
 and the cursor follows its cell. The alternate screen is truncated or padded
 instead, because full-screen applications redraw it themselves.
+
+## Output since a position
+
+`Term::position` and `Term::since` in `find/fresh.rs` answer
+`dartel read --position` and `dartel read --since`. `Grid::epoch` is a counter
+that starts at 1, and `Grid::row_mut`, the way to every edit of a row,
+stores it in `Row::epoch`. `Term::position` returns the counter and raises it
+by one, so a row written before the call has an epoch up to the returned
+position, and a row written after it a larger one. A row that scrolls in blank
+has epoch 0 until something is written to it.
+
+`Term::since` finds the first row with an epoch above the position, goes back
+to the start of its logical line, and copies the text from there to the last
+row with text. Nothing is kept for a reader, and a row carries its epoch
+through scrolling, into the scrollback, and through a resize, where a reflow
+gives every row of a logical line the largest epoch of its rows, so a position
+stays valid through all of them. `Term::reset` carries the counter over. Both
+grids count together, and while the alternate screen is active, the changed
+rows of the primary screen come first and those of the alternate screen after
+them. A position that the counter has not passed was never returned, and
+`Term::since` answers `None` for it.
+
+`Grid::lost` is the largest epoch of the rows that the history limit dropped,
+which `Grid::recycle` and a resize update. When it is above the position, rows
+were dropped before the reader saw them, and `Fresh::lost` is set. Rows that a
+program erases, as `CSI 3 J` does, are not counted, and neither are those that
+leave the alternate screen.
 
 ## Screen as JSON
 

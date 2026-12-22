@@ -283,8 +283,9 @@ Dartel/
 │   │   │   │   ├── cell.rs       # 8-byte cell
 │   │   │   │   ├── charset.rs    # DEC special graphics
 │   │   │   │   ├── find/         # Reading of the screen and the scrollback
-│   │   │   │   │   ├── mod.rs    # Point, Span, Selection, Target
+│   │   │   │   │   ├── mod.rs    # Point, Span, Fresh, Selection, Target
 │   │   │   │   │   ├── finder.rs # Finder, the kept text and matches of a search, Term::follow
+│   │   │   │   │   ├── fresh.rs  # Term::position and Term::since, the lines written after a position for dartel read --since
 │   │   │   │   │   ├── link.rs   # Words, lines, link targets, path candidates
 │   │   │   │   │   ├── prompt.rs # Prompt rows, command output, command lines
 │   │   │   │   │   └── text.rs   # Term::search and text extraction
@@ -300,7 +301,7 @@ Dartel/
 │   │   │   │   │   ├── relative.rs # Relative placements, their parents, and their tiles on the screen
 │   │   │   │   │   ├── store.rs  # Stored images, their ids, and the quota
 │   │   │   │   │   └── transmit.rs # Image data of a transmission
-│   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow, scrolled rows since a stamp
+│   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow, scrolled rows since a stamp, epochs of the rows
 │   │   │   │   ├── json.rs       # Term::screen_json, the screen as JSON for dartel read --json
 │   │   │   │   ├── modes.rs      # Terminal mode flags
 │   │   │   │   ├── osc.rs        # OSC title, palette, clipboard write and query, directory, link, notification, progress, shell mark, and iTerm2 image sequences
@@ -322,6 +323,7 @@ Dartel/
 │   │   │   │   └── style.rs      # Style interning
 │   │   │   └── tests/
 │   │   │       ├── find_test.rs  # Term::search, Finder, words, link targets, prompt rows
+│   │   │       ├── fresh_test.rs # Term::position and Term::since
 │   │   │       ├── graphics_test.rs
 │   │   │       ├── json_test.rs  # Term::screen_json, its cursor, rows, runs, and colors
 │   │   │       ├── snapshot_test.rs # Term::snapshot fed into a new Term

@@ -42,6 +42,14 @@ impl Request {
             Request::Screen { id } => vec![b"screen".to_vec(), digits(Some(id))],
             Request::Visible { id } => vec![b"visible".to_vec(), digits(Some(id))],
             Request::Selection { id } => vec![b"selection".to_vec(), digits(id.as_ref())],
+            Request::Position { id, lines } => vec![
+                b"position".to_vec(),
+                digits(Some(id)),
+                digits(lines.as_ref()),
+            ],
+            Request::Since { id, position } => {
+                vec![b"since".to_vec(), digits(Some(id)), digits(Some(position))]
+            }
             Request::Send { id, text } => vec![b"send".to_vec(), digits(Some(id)), text.clone()],
             Request::Keys { id, keys } => [b"keys".to_vec(), digits(Some(id))]
                 .into_iter()
@@ -104,6 +112,14 @@ impl Request {
             [b"selection", id] => Request::Selection {
                 id: optional(id).ok()?,
             },
+            [b"position", id, lines] => Request::Position {
+                id: number(id)?,
+                lines: optional(lines).ok()?,
+            },
+            [b"since", id, position] => Request::Since {
+                id: number(id)?,
+                position: number(position)?,
+            },
             [b"send", id, text] => Request::Send {
                 id: number(id)?,
                 text: text.to_vec(),
@@ -149,6 +165,7 @@ impl Reply {
     pub fn encode(&self) -> Vec<u8> {
         match self {
             Reply::Success(payload) => [b"ok\n".as_slice(), payload].concat(),
+            Reply::Lost(payload) => [b"lost\n".as_slice(), payload].concat(),
             Reply::Timeout(payload) => [b"timeout\n".as_slice(), payload].concat(),
             Reply::Failure(message) => format!("error {}\n", field(message)).into_bytes(),
         }
@@ -160,6 +177,7 @@ impl Reply {
         let (head, payload) = (&bytes[..end], &bytes[end + 1..]);
         Some(match head {
             b"ok" => Reply::Success(payload.to_vec()),
+            b"lost" => Reply::Lost(payload.to_vec()),
             b"timeout" => Reply::Timeout(payload.to_vec()),
             _ => {
                 Reply::Failure(String::from_utf8_lossy(head.strip_prefix(b"error ")?).into_owned())
