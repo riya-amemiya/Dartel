@@ -3,7 +3,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::{Connecting, Opening, Reply, Request};
+use super::{Connecting, Opening, Reply, Request, Until};
 
 const BACKGROUND: &[u8] = b"open-background";
 
@@ -21,6 +21,14 @@ fn optional<T: std::str::FromStr>(field: &[u8]) -> Result<Option<T>, ()> {
 
 fn digits(value: Option<impl ToString>) -> Vec<u8> {
     value.map_or_default(|value| value.to_string().into_bytes())
+}
+
+fn millis(value: Option<Duration>) -> Vec<u8> {
+    digits(value.map(|value| u64::try_from(value.as_millis()).unwrap_or(u64::MAX)))
+}
+
+fn duration(field: &[u8]) -> Result<Option<Duration>, ()> {
+    Ok(optional(field)?.map(Duration::from_millis))
 }
 
 #[must_use]
@@ -74,13 +82,20 @@ impl Request {
                 digits(opening.near),
                 opening.input.clone(),
             ],
-            Request::Wait { id, timeout } => vec![
-                b"wait".to_vec(),
-                digits(Some(id)),
-                digits(
-                    timeout.map(|timeout| u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX)),
-                ),
-            ],
+            Request::Wait { id, timeout, until } => {
+                let mut fields = vec![b"wait".to_vec(), digits(Some(id)), millis(*timeout)];
+                if *until != Until::default() {
+                    fields.extend([
+                        until
+                            .text
+                            .as_ref()
+                            .map_or_default(|text| text.as_bytes().to_vec()),
+                        millis(until.idle),
+                        digits(until.password.then_some(1)),
+                    ]);
+                }
+                fields
+            }
             Request::Focus { id } => vec![b"focus".to_vec(), digits(Some(id))],
             Request::Close { id } => vec![b"close".to_vec(), digits(Some(id))],
             Request::Title { id, text } => vec![
@@ -98,6 +113,7 @@ impl Request {
         fields.join(&0)
     }
 
+    #[must_use]
     pub fn decode(bytes: &[u8]) -> Option<Request> {
         let fields: Vec<&[u8]> = bytes.split(|byte| *byte == 0).collect();
         Some(match fields.as_slice() {
@@ -142,7 +158,18 @@ impl Request {
             }),
             [b"wait", id, timeout] => Request::Wait {
                 id: number(id)?,
-                timeout: optional(timeout).ok()?.map(Duration::from_millis),
+                timeout: duration(timeout).ok()?,
+                until: Until::default(),
+            },
+            [b"wait", id, timeout, text, idle, password @ (b"" | b"1")] => Request::Wait {
+                id: number(id)?,
+                timeout: duration(timeout).ok()?,
+                until: Until {
+                    text: Some(str::from_utf8(text).ok()?.to_owned())
+                        .filter(|text| !text.is_empty()),
+                    idle: duration(idle).ok()?,
+                    password: !password.is_empty(),
+                },
             },
             [b"focus", id] => Request::Focus { id: number(id)? },
             [b"close", id] => Request::Close { id: number(id)? },
@@ -166,6 +193,7 @@ impl Reply {
         match self {
             Reply::Success(payload) => [b"ok\n".as_slice(), payload].concat(),
             Reply::Lost(payload) => [b"lost\n".as_slice(), payload].concat(),
+            Reply::Ended(payload) => [b"ended\n".as_slice(), payload].concat(),
             Reply::Timeout(payload) => [b"timeout\n".as_slice(), payload].concat(),
             Reply::Failure(message) => format!("error {}\n", field(message)).into_bytes(),
         }
@@ -178,6 +206,7 @@ impl Reply {
         Some(match head {
             b"ok" => Reply::Success(payload.to_vec()),
             b"lost" => Reply::Lost(payload.to_vec()),
+            b"ended" => Reply::Ended(payload.to_vec()),
             b"timeout" => Reply::Timeout(payload.to_vec()),
             _ => {
                 Reply::Failure(String::from_utf8_lossy(head.strip_prefix(b"error ")?).into_owned())

@@ -20,7 +20,7 @@ use dartel_pty::{Exit, Foreground, Leader, Pty, Size, failure, login_shell, prog
 use dartel_remote::client::{self, Choice, Event, Target};
 use dartel_remote::frame::{self, Entry, Frame};
 use dartel_remote::transport::{ALIVE, Reader, Writer};
-use dartel_term::Term;
+use dartel_term::{Seen, Term};
 use dartel_vt::Parser;
 use winit::event_loop::EventLoopProxy;
 
@@ -61,6 +61,23 @@ impl Ending {
     }
 }
 
+#[derive(Clone)]
+pub struct Viewed {
+    fed: Option<u64>,
+    pub seen: Seen,
+}
+
+impl Viewed {
+    pub fn look(&mut self, term: &Term, fed: u64, text: &str) -> bool {
+        if self.fed.replace(fed) == Some(fed) {
+            self.seen = term.seen();
+            false
+        } else {
+            term.watch(&mut self.seen, text)
+        }
+    }
+}
+
 struct Shared {
     term: Mutex<Term>,
     foreground: Option<Foreground>,
@@ -71,6 +88,7 @@ struct Shared {
     hold: AtomicU8,
     held: OnceLock<Ending>,
     baseline: AtomicU64,
+    viewed: Mutex<Option<Viewed>>,
 }
 
 enum Out {
@@ -103,8 +121,8 @@ pub struct Handle {
     input: Sender<Vec<u8>>,
 }
 
-fn lock(term: &Mutex<Term>) -> MutexGuard<'_, Term> {
-    term.lock().unwrap_or_else(PoisonError::into_inner)
+fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
+    value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub fn style_cursor(term: &mut Term, config: &Config) {
@@ -207,6 +225,14 @@ impl Shared {
             hold: AtomicU8::new(Hold::Never as u8),
             held: OnceLock::new(),
             baseline: AtomicU64::new(UNSENT),
+            viewed: Mutex::new(None),
+        }
+    }
+
+    fn view(&self, term: &Term) -> Viewed {
+        Viewed {
+            fed: Some(self.fed.load(Ordering::Acquire)),
+            seen: term.seen(),
         }
     }
 
@@ -235,6 +261,7 @@ impl Shared {
                     term.complete(decoded);
                 }
                 index += parser.advance_until_paused(&mut *term, &bytes[index..]);
+                self.fed.fetch_add(1, Ordering::Release);
                 (
                     term.take_decode(),
                     term.take_reply(),
@@ -242,7 +269,6 @@ impl Shared {
                     term.take_clipboard_query(),
                 )
             };
-            self.fed.fetch_add(1, Ordering::Release);
             if !reply.is_empty() {
                 let _ = input.send(reply);
             }
@@ -725,11 +751,32 @@ impl Handle {
         if self.ended() {
             return false;
         }
-        let finished = self.term().finished();
-        self.shared
-            .baseline
-            .store(u64::from(finished), Ordering::Release);
+        {
+            let term = self.term();
+            self.shared
+                .baseline
+                .store(u64::from(term.finished()), Ordering::Release);
+            *lock(&self.shared.viewed) = Some(self.shared.view(&term));
+        }
         self.input.send(bytes).is_ok()
+    }
+
+    pub fn fed(&self) -> u64 {
+        self.shared.fed.load(Ordering::Acquire)
+    }
+
+    pub fn viewed(&self, term: &Term) -> Viewed {
+        lock(&self.shared.viewed)
+            .get_or_insert_with(|| self.shared.view(term))
+            .clone()
+    }
+
+    pub fn found(&self, seen: Seen) {
+        *lock(&self.shared.viewed) = Some(Viewed { fed: None, seen });
+    }
+
+    pub fn hides_input(&self) -> Option<bool> {
+        self.shared.foreground.as_ref().map(Foreground::hides_input)
     }
 
     pub fn settled(&self, finished: u32) -> bool {
@@ -754,8 +801,9 @@ impl Handle {
 mod tests {
     use std::io::{self, ErrorKind, Write};
     use std::process::Command;
+    use std::sync::Arc;
     use std::sync::atomic::Ordering;
-    use std::sync::mpsc;
+    use std::sync::mpsc::{self, Receiver};
     use std::thread;
     use std::time::{Duration, Instant};
 
@@ -766,7 +814,7 @@ mod tests {
     use dartel_term::Term;
     use dartel_vt::Parser;
 
-    use super::{Ending, Out, Shared, lock, pressed, recover, report, wait};
+    use super::{Ending, Handle, Out, Shared, lock, pressed, recover, report, wait};
 
     const SIZE: Size = Size {
         lines: 24,
@@ -814,6 +862,92 @@ mod tests {
         Parser::new().advance(&mut *lock(&shared.term), b"\x1b]133;C\x07");
         shared.ended.store(true, Ordering::Release);
         assert!(!running(&shared));
+    }
+
+    fn handle(shared: Shared) -> (Handle, Receiver<Vec<u8>>) {
+        let (input, pending) = mpsc::channel();
+        (
+            Handle {
+                id: 1,
+                shared: Arc::new(shared),
+                input,
+            },
+            pending,
+        )
+    }
+
+    fn write(handle: &Handle, text: &str) -> u64 {
+        let mut term = handle.term();
+        Parser::new().advance(&mut *term, text.as_bytes());
+        handle.shared.fed.fetch_add(1, Ordering::Release) + 1
+    }
+
+    fn look(handle: &Handle, fed: u64, text: &str) -> bool {
+        let term = handle.term();
+        let mut viewed = handle.viewed(&term);
+        let found = viewed.look(&term, fed, text);
+        if found {
+            handle.found(viewed.seen);
+        }
+        found
+    }
+
+    #[test]
+    fn text_on_the_screen_before_the_first_look_is_not_found() {
+        let (handle, _pending) = handle(remote());
+        write(&handle, "ready");
+        drop(handle.viewed(&handle.term()));
+        let fed = write(&handle, "\r\nmore");
+        assert!(!look(&handle, fed, "ready"));
+    }
+
+    #[test]
+    fn text_that_arrives_after_a_send_is_found_by_a_later_look() {
+        let (handle, _pending) = handle(remote());
+        assert!(handle.send(b"make\r".to_vec()));
+        let fed = write(&handle, "ready");
+        assert!(look(&handle, fed, "ready"));
+    }
+
+    #[test]
+    fn text_before_the_last_send_is_not_found() {
+        let (handle, _pending) = handle(remote());
+        assert!(handle.send(b"make\r".to_vec()));
+        write(&handle, "ready\r\n");
+        assert!(handle.send(b"make\r".to_vec()));
+        let fed = write(&handle, "more");
+        assert!(!look(&handle, fed, "ready"));
+    }
+
+    #[test]
+    fn look_after_a_found_text_goes_on_behind_it_without_new_output() {
+        let (handle, _pending) = handle(remote());
+        assert!(handle.send(b"make\r".to_vec()));
+        let fed = write(&handle, "ready\r\nlistening\r\n");
+        assert!(look(&handle, fed, "ready"));
+        assert!(look(&handle, fed, "listening"));
+    }
+
+    #[test]
+    fn resize_without_new_output_makes_no_old_text_new() {
+        let (handle, _pending) = handle(remote());
+        let fed = write(&handle, "ready");
+        let mut viewed = handle.viewed(&handle.term());
+        handle.term().resize(10, 40);
+        assert!(!viewed.look(&handle.term(), fed, "ready"));
+        let fed = write(&handle, "\r\nmore");
+        assert!(!viewed.look(&handle.term(), fed, "ready"));
+    }
+
+    #[test]
+    fn session_without_a_foreground_tells_nothing_about_hidden_input() {
+        assert_eq!(handle(remote()).0.hides_input(), None);
+    }
+
+    #[test]
+    fn shell_that_reads_a_line_with_echo_hides_no_input() {
+        let (_pty, shared) = shell(&["-c", "read line"]);
+        assert_eq!(handle(shared).0.hides_input(), Some(false));
     }
 
     #[test]
