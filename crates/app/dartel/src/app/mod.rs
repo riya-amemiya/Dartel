@@ -7,6 +7,7 @@ mod draw;
 mod handler;
 mod keyboard;
 mod mouse;
+mod panes;
 mod prompt;
 mod search;
 mod selection;
@@ -27,6 +28,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use dartel_config::{Action, Config, Locations, Parsed, Warning};
+use dartel_mux::layout::{Arrangement, Layout};
 use dartel_palette::Usage;
 use dartel_pty::{Exit, Size};
 use dartel_remote::client::Target;
@@ -128,6 +130,7 @@ enum Ask {
         path: String,
     },
     Close(u64),
+    Tab(u64),
     Rename {
         id: u64,
         text: String,
@@ -156,6 +159,7 @@ enum Ask {
 enum Grip {
     Waiting(Instant),
     Holding,
+    Border { index: usize, offset: i32 },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -218,11 +222,11 @@ struct ContextMenu {
     selected: Option<usize>,
 }
 
-struct Tab {
+struct Pane {
+    key: u32,
     session: Session,
     remote: Option<Target>,
     title: String,
-    named: Option<String>,
     anchor: Option<(Point, bool)>,
     selection: Option<Selection>,
     kept: Option<(Arc<str>, Instant)>,
@@ -235,6 +239,14 @@ struct Tab {
     exit: Option<Exit>,
     fit: (Size, [u16; 2]),
     rewrap: Option<Instant>,
+}
+
+struct Tab {
+    panes: Vec<Pane>,
+    layout: Layout,
+    focus: usize,
+    whole: bool,
+    named: Option<String>,
 }
 
 struct View {
@@ -254,6 +266,7 @@ struct View {
     progress: Vec<Option<Progress>>,
     typed: Vec<bool>,
     active: usize,
+    arrangement: Arrangement,
     common: Rc<Common>,
     request: Option<Request>,
     ask: Option<Ask>,
@@ -267,7 +280,7 @@ struct View {
     seen: Instant,
     pointer: PhysicalPosition<f64>,
     present: bool,
-    spot: Option<(bool, (usize, usize))>,
+    spot: Option<(usize, bool, (usize, usize))>,
     hover: Option<Part>,
     icon: CursorIcon,
     hiding: Hiding,
@@ -275,7 +288,7 @@ struct View {
     wheel: f64,
     pressed: Option<u8>,
     swallowed: u8,
-    reported: Option<(usize, usize)>,
+    reported: Option<(usize, (usize, usize))>,
     blink: Instant,
     blinking: bool,
     animation: Option<Instant>,
@@ -283,7 +296,7 @@ struct View {
     quiet: Option<Settle>,
     echo: Option<u64>,
     grip: Option<Grip>,
-    caret: Option<(usize, usize)>,
+    caret: Option<(i32, i32)>,
     clicks: Option<(Instant, Point, u8)>,
 }
 

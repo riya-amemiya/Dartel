@@ -4,9 +4,11 @@
 pixel rectangle, a texture rectangle, and a color. A frame without images is
 one instanced draw call over a four-vertex triangle strip. A frame with images
 draws the text, each picture from its own texture, and the overlays in
-separate calls over ranges of the same instance buffer. `Scene` keeps a copy
-of that buffer, and a frame writes to the GPU only the byte ranges of the
-copy that changed, so echoing one character writes about one row.
+separate calls over ranges of the same instance buffer. In a tab with a
+split, each pane draws like such a frame, clipped to its rectangle, and one
+more call draws the borders between the panes and the tab bar. `Scene` keeps
+a copy of that buffer, and a frame writes to the GPU only the byte ranges of
+the copy that changed, so echoing one character writes about one row.
 
 ```mermaid
 flowchart TD
@@ -35,13 +37,15 @@ flowchart TD
   `Damage::shift` and moves their quads by that many cell heights, so a frame
   after a scroll rebuilds only the lines that came in at the bottom and the
   lines that changed.
-- `Scene::write_rows` in `slots.rs` lays out `Scene::bytes` as the background
+- `Scene::write_rows` in `slots.rs` lays out `Sheet::bytes` as the background
   slots of the rows, a region for the selection, the glyph slots of the rows,
-  and a tail with the pictures and the overlays. A slot holds the quads of
+  and a tail with the pictures and the overlays. In a tab with a split, one
+  quad that fills the pane with the background color of its `Term` comes
+  before the slots. A slot holds the quads of
   its row and spare room of zero bytes, 2 quads for backgrounds and 16 for
   glyphs, so a row that grows by a few quads stays in its slot. A frame
   writes the slots of the rows that `Row::dirty` marks, compares each quad
-  with the bytes already there, and records in `Scene::writes` the ranges
+  with the bytes already there, and records in `Sheet::writes` the ranges
   that changed, joining ranges less than 4096 bytes apart. A frame packs the
   whole buffer again when the number of lines changes, a row outgrows its
   slot, the selection outgrows its region, every row is dirty, or
@@ -69,7 +73,9 @@ flowchart TD
   matches, the scroll position bar, the cursor, the banner at the bottom,
   the IME preedit text, the tab bar, and on Linux the context menu, which
   `Scene::compose_popup` draws last as [Context menu](context-menu.md)
-  explains. The banner shows the search prompt, a
+  explains. `Overlay::chrome` holds the command palette, the tab bar, and the
+  context menu, which belong to the window and not to a pane, and is `None`
+  for the panes of a split. The banner shows the search prompt, a
   settings prompt, the prompt with the title of a tab, the question before
   closing a busy tab or window, before quitting, or before an unsafe paste,
   or a notice. A prompt,
@@ -79,20 +85,59 @@ flowchart TD
   lines through `wrap`, at the last space that fits or, in a word wider than
   the window and in Japanese text, at the last cell that fits, and draws the
   lines upward from the last line, so the whole text shows. A text taller
-  than the screen keeps its last lines. `Scene::banner` keeps the top
-  of the banner, `Scene::thumb` the rectangle of the scroll position bar, and
+  than the screen keeps its last lines. `Sheet::banner` keeps the top
+  of the banner, `Sheet::thumb` the rectangle of the scroll position bar, and
   `Scene::popup` the rectangle of the context menu of the last frame, and
   `Scene::over_text` answers from them and the height of the tab bar whether
   a pixel is over the text, which the window reads for
   the pointer shape and to keep a press there from the selection. In copy mode, `Overlay::current` carries a span of the one cell
   under the caret, so the caret is drawn as the current search match, and the
   cursor is hidden.
-- The scroll position bar is one quad on the right edge of the window, drawn
+- The scroll position bar is one quad on the right edge of its pane, drawn
   only while the view is scrolled back. Its length is the share of all rows
   that the screen shows, at least one cell, and its position follows the first
   visible row.
 - The cached quads of the lines start below the tab bar. Showing or hiding the
   bar marks every line stale.
+- `Sheet` holds what `Scene` caches for one pane, which is its lines, their
+  slots, the copy of its instance buffer, the changed ranges, the layers,
+  the space above its first line, its banner, and its scroll position bar.
+  The fonts, the glyph caches, and the masks stay in `Scene` and serve every
+  pane. `Scene::arrange` takes the size of the window, the rectangles of the
+  panes that show, and those of the borders. Without a split it gets no
+  rectangle, and `Scene::sheet`, whose `Sheet::area` is `None`, holds the
+  whole frame with the tab bar, the palette, and the context menu. With a
+  split `Scene::parked` has one place per pane, `Scene::turn` swaps the
+  `Sheet` of the next pane into `Scene::sheet`, and `Scene::compose` draws
+  into that one, so the code that draws a line is the same with and without
+  a split. A rectangle that moves or changes its size marks the lines of its
+  own `Sheet` stale.
+- After the panes, `Scene::compose_frame` fills `Scene::frame`, a `Sheet`
+  without lines, with the borders, the command palette, the tab bar, and the
+  context menu. A border is one solid quad in the `tint` of the background
+  and the foreground of the focused pane. Over the half of a border that
+  touches the focused pane, `shared` gives the rectangle of a second quad in
+  its cursor color, so the border shows which of two panes takes the keys.
+- `Scene::batches` returns one `Batch` without a split, and otherwise one for
+  each pane and one for the frame. `Gpu::draw` keeps an instance buffer for
+  each `Batch` and writes only the changed ranges of it. With more than one
+  `Batch` it sets the scissor rectangle of each to the part of
+  `Batch::clip` inside the surface, so a wide glyph, an image, or a banner
+  of one pane never reaches into the next one. The background of the frame
+  is the color of the focused pane, and the first quad of each pane covers
+  it with the color of its own `Term`, because a program sets that color with
+  `OSC 11` for one pane.
+- `View::redraw` composes every pane that shows on each frame, and a pane
+  without damage costs what a frame without changes costs. When a pane fills
+  an atlas, `Scene::forget_glyphs` empties every `Sheet`, also those that
+  were composed before it in the same frame. `View::redraw` therefore asks
+  `Scene::stale` for every pane once more after the last one and composes the
+  stale ones again.
+- A pane in a synchronized update of DEC private mode 2026 keeps what it
+  drew last. `Scene::hold` clears the changed ranges of its `Sheet`, which are
+  on the GPU already, and the other panes go on drawing. A pane that is
+  stale, after a resize for example, is composed in the middle of the update,
+  because its old lines no longer fit its rectangle.
 - A tab whose `TabState` is `Running`, `Attention`, `Failed`, or `Exited` gets
   one textured quad of a disc, colored with palette color 4, 3, or 1, or for
   `Exited` with the color of the title of an inactive tab, and centered in
@@ -134,21 +179,22 @@ flowchart TD
   moves no slot, and a selected cell covers it as it covers a background
   color. Adjacent quads of one `Picture` share a layer, and so do adjacent
   ranges without a `Picture`, so a frame without pictures is one layer.
+  The quad that fills a pane of a split lies below every picture.
   `Gpu::draw` binds the color atlas or the texture of the picture for each
   layer, with the mask atlas beside it, and draws its range of instances. A
   frame without quads, such as a scene without lines, only clears the
   surface, because wgpu panics on an empty vertex buffer slice.
-- `dartel screenshot` draws a tab with the `Scene` and the `Gpu` of its window,
-  so the image has the glyphs, the colors, and the rounding of the window.
-  `Scene::portray` composes the tab alone at the size that its grid takes,
-  without the tab bar, without the leftover height above the grid, and with no
-  overlay except the selection, the scroll position bar, and the cursor. It
-  puts back the fields that the window reads between two frames and marks
-  every line stale. `Gpu::shoot` writes the instance buffer, draws the layers
-  through `Gpu::paint`, the pass of `Gpu::draw`, into an `Rgba8Unorm` texture
-  of the size of the image, and copies the texture into a buffer. The next
-  frame of the window composes every line and writes the whole instance
-  buffer again. `Shot::read` polls the device until the buffer is mapped, on
+- `dartel screenshot` draws a pane with the `Scene` and the `Gpu` of its
+  window, so the image has the glyphs, the colors, and the rounding of the
+  window. `Scene::portray` composes the pane alone at the size that its grid
+  takes, without the tab bar and the borders, without the leftover height
+  above the grid, and with no overlay except the selection, the scroll
+  position bar, and the cursor. It composes into a `Sheet` of its own and
+  returns the quads as a `Portrait`, so the cached lines of the window stay
+  as they are. `Gpu::shoot` writes them to an instance buffer of its own,
+  draws the layers through `Gpu::paint`, the pass of `Gpu::draw`, into an
+  `Rgba8Unorm` texture of the size of the image, and copies the texture into
+  a buffer. `Shot::read` polls the device until the buffer is mapped, on
   the thread that calls it and without a wait inside wgpu, because wgpu holds
   a lock during such a wait that a present on the UI thread needs.
 - `Gpu` gives a `Picture` a texture when a frame first uses it. The key

@@ -321,7 +321,7 @@ and calls `View::connect`, which calls `Session::connect` and adds the tab
 with the host and the port as its title until the shell on the host sets one.
 `Session::connect` starts two threads and returns at once, so the UI thread
 never waits for the network. `View::connect` keeps the `Target` in
-`Tab::remote`.
+`Pane::remote`. A split of that tab opens a shell of this machine.
 
 `Remote::hosts` of the settings is the list of saved hosts, which `from_toml`
 and the state file check with the same `split_host`. The command palette

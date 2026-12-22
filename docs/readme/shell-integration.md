@@ -11,7 +11,7 @@ A shell tells Dartel where prompts and output are by printing these sequences.
 | `OSC 133 ; C` | The output of a command starts | The output shortcut copies the output of the command, the tab shows the blue dot of a running command, and `dartel history` lists the command |
 | `OSC 133 ; C ; cmdline_url=text` | The same, with the command line in percent-encoded UTF-8 | Run Command Again types the command line again, and `dartel history` shows it |
 | `OSC 133 ; D ; code` | The command ended with this exit code | A bar in the bright red color marks the prompt of a command whose code is not 0, and `dartel history` shows the code and how long the command ran |
-| `OSC 7 ; file://host/path` | The working directory | A new tab or window starts there when the host is this machine |
+| `OSC 7 ; file://host/path` | The working directory | A new tab, pane, or window starts there when the host is this machine |
 
 The OSC 133 marks are ignored on the alternate screen.
 
@@ -40,7 +40,7 @@ The scripts also make the shell complete the `dartel` subcommands, for a command
 - The first word completes to the subcommands, `--help`, and `--version`, and zsh and fish show what each one does.
 - Each subcommand completes its options, and `config`, `shell`, and `clipboard` complete the words they take, such as `save` and `load`.
 - Where a subcommand takes a file or a directory, the shell completes its names, and the host of `connect` completes to the host names that the shell knows.
-- Where `read`, `history`, `send`, `run`, `wait`, `focus`, `close`, or `title` takes a tab id, the completion runs `"$DARTEL_BIN" list` and offers the ids of the open tabs, so it offers none while the control socket is closed. zsh and fish show the title of each tab, or its working directory when it has no title.
-- In zsh and fish, the words after the file of `record` and the commands of `open` and `run` complete as that command does. bash completes the name of the command after the file of `record`.
+- Where `read`, `history`, `send`, `split`, `run`, `wait`, `focus`, `close`, or `title` takes a tab id, the completion runs `"$DARTEL_BIN" list` and offers the ids of the open tabs and their panes, so it offers none while the control socket is closed. zsh and fish show the title of each tab, or its working directory when it has no title.
+- In zsh and fish, the words after the file of `record` and the commands of `open`, `split`, and `run` complete as that command does. bash completes the name of the command after the file of `record`.
 
 In zsh, the script registers the completion with `compdef`, so the line in `~/.zshrc` has to come after `compinit`. In bash, a word that has no completion of its own completes to file names.

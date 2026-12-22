@@ -3,7 +3,7 @@ use dartel_term::{Attrs, PLACEHOLDER};
 
 use super::drawn::drawing;
 use super::emoji::linking;
-use super::{Glyph, JOINER, Pattern, SELECTOR, Scene, Seen};
+use super::{Glyph, JOINER, Pattern, SELECTOR, Scene, Seen, Sheet};
 use crate::gpu::{ATLAS_SIZE, Gpu};
 
 pub(super) fn pattern_of(attrs: Attrs) -> Option<Pattern> {
@@ -133,9 +133,8 @@ impl Scene {
         self.cross = None;
         self.pad = None;
         self.generation = self.atlas.generation();
-        self.rows.clear();
-        self.slots.clear();
-        self.stale = true;
+        self.sheet.forget();
+        self.parked.iter_mut().for_each(Sheet::forget);
     }
 
     pub fn flush(&mut self, gpu: &Gpu) {

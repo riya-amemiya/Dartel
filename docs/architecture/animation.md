@@ -55,8 +55,8 @@ flowchart TD
 - `a=d` with `d=f` or `d=F` and an image id or number removes every frame
   except the root frame and shows the root frame. Sending the image again or
   freeing its data drops its animation state.
-- The window keeps the deadline that `Term::animate` returned for its active
-  tab. It is one of the deadlines of `View::deadline`, so the event loop wakes
+- The window keeps the earliest deadline that `Term::animate` returned for the
+  panes it shows. It is one of the deadlines of `View::deadline`, so the event loop wakes
   for it and requests a frame, and a window without a running animation on
   the screen wakes no more often than before. The wake clears the kept
   deadline and the frame it requested sets the next one, so a window whose

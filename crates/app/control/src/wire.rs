@@ -3,7 +3,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::{Connecting, Opening, Outcome, Reply, Report, Request, Running, Until};
+use super::{Connecting, Opening, Outcome, Reply, Report, Request, Running, Splitting, Until};
 
 const BACKGROUND: &[u8] = b"open-background";
 
@@ -33,6 +33,14 @@ fn millis(value: Option<Duration>) -> Vec<u8> {
 
 fn duration(field: &[u8]) -> Result<Option<Duration>, ()> {
     Ok(optional(field)?.map(Duration::from_millis))
+}
+
+fn path(directory: Option<&PathBuf>) -> Vec<u8> {
+    directory.map_or_default(|directory| directory.as_os_str().as_bytes().to_vec())
+}
+
+fn directory(field: &[u8]) -> Option<PathBuf> {
+    (!field.is_empty()).then(|| PathBuf::from(OsStr::from_bytes(field)))
 }
 
 #[must_use]
@@ -84,12 +92,17 @@ impl Request {
                 } else {
                     b"open".to_vec()
                 },
-                opening
-                    .directory
-                    .as_ref()
-                    .map_or_default(|directory| directory.as_os_str().as_bytes().to_vec()),
+                path(opening.directory.as_ref()),
                 digits(opening.near),
                 opening.input.clone(),
+            ],
+            Request::Split(splitting) => vec![
+                b"split".to_vec(),
+                digits(Some(splitting.id)),
+                digits(Some(u8::from(splitting.below))),
+                digits(Some(u8::from(splitting.background))),
+                path(splitting.directory.as_ref()),
+                splitting.input.clone(),
             ],
             Request::Run(running) => vec![
                 b"run".to_vec(),
@@ -170,11 +183,24 @@ impl Request {
                 text: str::from_utf8(text).ok()?.to_owned(),
                 enter: *enter == b"1",
             },
-            [verb @ (b"open" | BACKGROUND), directory, near, input] => Request::Open(Opening {
-                directory: (!directory.is_empty())
-                    .then(|| PathBuf::from(OsStr::from_bytes(directory))),
+            [verb @ (b"open" | BACKGROUND), path, near, input] => Request::Open(Opening {
+                directory: directory(path),
                 near: optional(near).ok()?,
                 background: *verb == BACKGROUND,
+                input: input.to_vec(),
+            }),
+            [
+                b"split",
+                id,
+                below @ (b"0" | b"1"),
+                background @ (b"0" | b"1"),
+                path,
+                input,
+            ] => Request::Split(Splitting {
+                id: number(id)?,
+                below: *below == b"1",
+                background: *background == b"1",
+                directory: directory(path),
                 input: input.to_vec(),
             }),
             [b"run", id, timeout, command] => Request::Run(Running {

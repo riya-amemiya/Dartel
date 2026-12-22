@@ -11,9 +11,9 @@ in $XDG_STATE_HOME/dartel or ~/.local/state/dartel.
 control.scope in the settings says what the socket allows. "all", the default,
 allows every command on every tab. "read" allows only list, read, history,
 screenshot, and wait, on every tab. "opened" allows every command, but only on
-tabs that dartel open or dartel connect opened, and list and a read --selection
-without ID know only those tabs. A command that it does not allow fails with a
-message that names the setting.
+tabs that dartel open or dartel connect opened and on panes that dartel split
+opened, and list and a read --selection without ID know only those. A command
+that it does not allow fails with a message that names the setting.
 "#
     };
 }
@@ -33,11 +33,12 @@ const LIST: &str = concat!(
 Print one line for each tab of every window of the running Dartel, with these
 fields separated by tabs:
 
-  1. The id of the tab, which read, history, screenshot, send, run, wait,
-     focus, close, and title take
+  1. The id of the tab, which read, history, screenshot, send, split, run,
+     wait, focus, close, and title take
   2. The number of its window, counted from 1 in the order the windows opened
   3. The number of the tab, counted from 1 in its window
-  4. 1 for the active tab of its window, and 0 otherwise
+  4. 1 for the active tab of its window, and 0 otherwise. In a split tab only
+     the pane with the focus has 1.
   5. 1 while a command runs in the tab, and 0 otherwise, which includes a tab
      whose shell has exited
   6. The working directory that the shell reported with OSC 7, or nothing
@@ -51,6 +52,10 @@ fields separated by tabs:
      scrolled back.
   10. The whole seconds since the user selected text in the tab, or nothing.
      dartel read ID --selection prints that text.
+
+A split tab prints one line for each of its panes, with the same number in
+field 3. Every pane has an id of its own, and a command that takes the id of a
+tab takes the id of a pane and works on that pane alone.
 
 Control characters in the directory and the title become spaces. A command
 runs while the foreground process group of the terminal is not the shell, so a
@@ -212,7 +217,9 @@ the selection, and the cursor, at the place that the tab is scrolled to. The
 cursor is a filled shape in the active tab of the window that has the focus,
 and an outline otherwise, as in the window, and it never blinks out. The tab
 bar, the line of a tab that got input through the socket, a prompt, the marks
-of a search, the command palette, and menus are left out.
+of a search, the command palette, and menus are left out. In a split tab, the
+image holds the pane ID alone, without the borders, and the cursor is filled
+only in the pane that has the focus.
 
 The tab can be in the background, and its window can be covered by another
 window or be on another desktop. No tab comes to the front, and nothing changes
@@ -242,7 +249,8 @@ Type TEXT into the tab ID as if it were typed on the keyboard, byte for byte,
 with the words joined by single spaces. Control characters go in as they are.
 A tab whose shell has exited takes no text, and send fails for it. A magenta
 line along the top of a tab in the tab bar, or of the window while it has one
-tab, shows that send, run, or open with a COMMAND has typed into the tab.
+tab, shows that send, run, or an open or split with a COMMAND has typed into
+the tab.
 
 With --keys, every word of TEXT is the name of a key to press, and the tab gets
 the bytes that the keyboard sends for it in the mode that the program in the
@@ -364,6 +372,43 @@ Exit status:
 "
 );
 
+const SPLIT: &str = concat!(
+    r"Usage: dartel split ID [--below] [--background] [--cwd DIR] [--socket PATH]
+                    [COMMAND...]
+
+Split the tab ID into two panes and print the id of the new pane, which starts
+a shell of its own. In a tab that is split already, ID names the pane to split.
+The new pane takes the right half of the space and gets the focus of its tab.
+The active tab of the window stays the same. COMMAND is typed into the new pane
+with a carriage return as soon as it starts.
+
+The split fails when one of the two panes would have less than 10 columns or 3
+lines.
+
+Options:
+  --below        Open the pane in the lower half instead of the right half
+  --background   Keep the focus on the pane that has it, so the keys that the
+                 user types still go to that pane
+  --cwd DIR      Start the pane in DIR, instead of in the directory of the pane
+                 that is split
+  --socket PATH  Talk to the control socket at PATH
+  --help         Print this help
+
+The options come before COMMAND, and -- ends them.
+
+Example:
+  dartel split $DARTEL_SESSION --below --background -- npm run dev
+",
+    socket!(),
+    r"
+Exit status:
+  0  The pane was opened
+  1  The tab is unknown, closed, or too small, DIR is not a directory,
+     control.scope does not allow the command, the socket was not found or did
+     not answer, or an argument is wrong, with one line on standard error
+"
+);
+
 const WAIT: &str = concat!(
     r"Usage: dartel wait ID [--text TEXT] [--idle SECONDS] [--password]
                       [--timeout SECONDS] [--socket PATH]
@@ -378,12 +423,13 @@ program such as vim to exit and prints nothing, because only shell integration
 reports exit codes. A program that keeps the terminal, such as a shell started
 inside the tab or ssh, holds such a wait until it exits.
 
-A wait that starts after a send or an open with a command, before a command
-ended after that input, waits instead for a command to end after that input,
-as shell integration reports it, and then until OSC 133 shows no command
-running. It returns when that command ends, even inside a shell started in the
-tab. Without shell integration, or after input that ends no command, such as
-an empty line or text without --enter, such a wait waits until its timeout.
+A wait that starts after a send, or after an open or split with a command,
+before a command ended after that input, waits instead for a command to end
+after that input, as shell integration reports it, and then until OSC 133 shows
+no command running. It returns when that command ends, even inside a shell
+started in the tab. Without shell integration, or after input that ends no
+command, such as an empty line or text without --enter, such a wait waits until
+its timeout.
 
 When the shell of the tab has exited and the tab stays open, as shell.hold in
 the settings decides, wait returns at once and prints the exit status of the
@@ -395,12 +441,12 @@ prints its name: text, idle, or password. When the command ends before any of
 them is met, wait prints the exit code as above and exits with status 3.
 
 --text looks for TEXT as it is, in the same case and within one line, in what
-was printed after the last send, run, or open with a command, also before wait
-started. Text that an earlier wait --text found does not count again, so
-several waits can follow the steps of one command. When nothing was sent to
-the tab, the text has to come after the start of the first such wait. With
-shell integration the command line itself does not count, and without it, the
-echo of the command counts too.
+was printed after the last send or run, or after an open or split with a
+command, also before wait started. Text that an earlier wait --text found does
+not count again, so several waits can follow the steps of one command. When
+nothing was sent to the tab, the text has to come after the start of the first
+such wait. With shell integration the command line itself does not count, and
+without it, the echo of the command counts too.
 
 --idle counts from the start of the wait, or from the last output when some
 came after it. A program that draws a clock or a spinner is never idle.
@@ -435,7 +481,8 @@ const FOCUS: &str = concat!(
     r"Usage: dartel focus ID [--socket PATH]
 
 Make the tab ID the active tab of its window, and ask the system to bring that
-window to the front. Nothing is printed.
+window to the front. In a split tab, the pane ID gets the focus. Nothing is
+printed.
 
 Options:
   --socket PATH  Talk to the control socket at PATH
@@ -452,9 +499,10 @@ Exit status:
 const CLOSE: &str = concat!(
     r"Usage: dartel close ID [--socket PATH]
 
-Close the tab ID as Close Tab closes the active tab, without the question that
-Close Tab asks while a command runs, so a running command is killed. The window
-closes with its last tab. Nothing is printed.
+Close the tab ID, or the pane ID of a split tab, as Close Pane or Tab does, but
+without the question that it asks while a command runs, so a running command is
+killed. A tab closes with its last pane, and the window with its last tab.
+Nothing is printed.
 
 Options:
   --socket PATH  Talk to the control socket at PATH
@@ -475,7 +523,8 @@ Set the title that the tab bar shows for the tab ID to TEXT, with the words
 joined by single spaces. The window shows it while the tab is active, and it
 stays when the shell sets a title of its own. Without TEXT, the title is
 cleared and the tab shows the title of the shell again. Control characters in
-TEXT become spaces. Nothing is printed.
+TEXT become spaces. The panes of a split tab share the title. Nothing is
+printed.
 
 Options:
   --socket PATH  Talk to the control socket at PATH
@@ -530,6 +579,7 @@ pub(super) fn text(command: &str) -> Option<&'static str> {
         "screenshot" => Some(SCREENSHOT),
         "send" => Some(SEND),
         "open" => Some(OPEN),
+        "split" => Some(SPLIT),
         "run" => Some(RUN),
         "wait" => Some(WAIT),
         "focus" => Some(FOCUS),

@@ -16,8 +16,10 @@ const COMMANDS: [Action; 3] = [
     Action::FilterOutput,
     Action::RerunCommand,
 ];
-const SCREEN: [Action; 5] = [
+const SCREEN: [Action; 7] = [
     Action::NewTab,
+    Action::SplitRight,
+    Action::SplitBelow,
     Action::CloseTab,
     Action::Search,
     Action::Settings,
@@ -165,7 +167,7 @@ impl View {
             popup.selected = selected;
             self.window.request_redraw();
         }
-        let reporting = self.reporting().is_some();
+        let reporting = self.reporting(self.under()).is_some();
         self.aim(false, reporting);
     }
 }
@@ -199,6 +201,8 @@ mod tests {
                 Some(Action::RerunCommand),
                 None,
                 Some(Action::NewTab),
+                Some(Action::SplitRight),
+                Some(Action::SplitBelow),
                 Some(Action::CloseTab),
                 Some(Action::Search),
                 Some(Action::Settings),
@@ -214,7 +218,7 @@ mod tests {
             entries[2..6],
             [None, Some(Entry::OpenLink), Some(Entry::CopyLink), None]
         ));
-        assert_eq!(entries.len(), 15);
+        assert_eq!(entries.len(), 17);
     }
 
     #[test]
