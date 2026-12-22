@@ -72,7 +72,9 @@
   not checked.
 - A letter, a digit, a symbol, `enter`, `tab`, `space`, `backspace`,
   `delete`, or `escape` in a shortcut needs `cmd`, `ctrl`, or `alt`, which
-  `chord` checks, because `View::shortcut` matches a shortcut while the held
+  `shortcut` of `from_toml.rs` checks with `Shortcut::typing`, and not
+  `chord`, which reads the names of `dartel send --keys` too, because
+  `View::shortcut` matches a shortcut while the held
   modifiers contain its modifiers and would otherwise take the key from
   typing. `default_shortcuts_of_both_platforms_are_accepted` loads the
   defaults of macOS and Linux, so a new default passes the rule on both.

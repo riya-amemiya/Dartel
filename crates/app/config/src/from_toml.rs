@@ -114,7 +114,7 @@ pub(crate) fn unknown_key<'n>(
     )
 }
 
-fn hint(name: Option<&str>) -> String {
+pub(crate) fn hint(name: Option<&str>) -> String {
     name.map_or_default(|name| format!(", did you mean `{name}`?"))
 }
 
@@ -123,7 +123,7 @@ fn shortcut(section: &str, entry: &Entry<'_>) -> Result<Option<Shortcut>, toml::
     if text.is_empty() {
         return Ok(None);
     }
-    chord(text).map(Some).map_err(|fault| match fault {
+    let shortcut = chord(text).map_err(|fault| match fault {
         Fault::Shape => invalid(section, entry, "a shortcut such as \"ctrl+shift+c\""),
         Fault::Modifier(name) => invalid(
             section,
@@ -141,14 +141,17 @@ fn shortcut(section: &str, entry: &Entry<'_>) -> Result<Option<Shortcut>, toml::
                 hint(closest(name, KEY_NAMES.map(|(known, _)| known)))
             ),
         ),
-        Fault::Typing(shortcut) => invalid(
+    })?;
+    if shortcut.typing() {
+        return Err(invalid(
             section,
             entry,
             &format!(
                 "a shortcut with cmd, ctrl, or alt, because `{shortcut}` would take a key from typing"
             ),
-        ),
-    })
+        ));
+    }
+    Ok(Some(shortcut))
 }
 
 fn invalid(section: &str, entry: &Entry<'_>, expected: &str) -> toml::Error {
