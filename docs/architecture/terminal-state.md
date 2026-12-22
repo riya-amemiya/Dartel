@@ -298,6 +298,29 @@ were dropped before the reader saw them, and `Fresh::lost` is set. Rows that a
 program erases, as `CSI 3 J` does, are not counted, and neither are those that
 leave the alternate screen.
 
+## Text that a wait looks for
+
+`Term::seen` and `Term::watch` in `find/watch.rs` answer
+`dartel wait --text`. A `Seen` holds the text of the rows of the screen,
+from the start of the logical line at its top, with the `Stamp` of the grid,
+once for the primary screen and once for the alternate screen while it is
+active. `Term::watch` moves those rows by `Grid::scrolled_since` and compares
+each row from the first one to the last one with the text it had. The part of
+a row behind the common start of the two texts is new, and so is every row
+after the last seen one, so a line that grows is new only at its end. The
+text is searched with `memchr::memmem::Finder` of `hc-internal`, and a match
+counts when at least one of its bytes is new. The epochs of `Term::since` do
+not tell that, because they mark a whole row.
+
+The rows of the command line, from a row that `OSC 133 ; B` marked to the row
+that `OSC 133 ; C` marked, or to the end while no command runs, are left out,
+so the echo of a command does not end the wait for its output. After a match,
+the `Seen` keeps the text up to the end of the match and the older text of the
+rows below, so the next search finds what follows it. Without a match, it
+takes the rows as they are. When the scrollback dropped all of the seen rows,
+every row that is left is new. When `Grid::scrolled_since` cannot follow the
+stamp, as after a resize, only the rows of the screen are searched, all as new.
+
 ## Screen as JSON
 
 `Term::screen_json` in `json.rs` writes the screen as one JSON object with

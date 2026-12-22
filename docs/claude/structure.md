@@ -163,7 +163,8 @@ Dartel/
 │   │           ├── clipboard.rs  # Clipboard and the primary selection of Linux through the platform commands with their time limit, the thread that runs copies, pastes, and OSC 52 writes and queries in order
 │   │           ├── control/      # Control socket
 │   │           │   ├── mod.rs    # Calls, start and end of the socket
-│   │           │   └── link.rs   # Listener and request threads, the lines of list, the visible rows, the selected text, the keys and the paste of send
+│   │           │   ├── link.rs   # Listener and request threads, the lines of list, the visible rows, the selected text, the keys and the paste of send
+│   │           │   └── wait.rs   # Link::wait, the end of a command, a text, a pause of the output, a password prompt, and the timeout
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log, the path of that file
 │   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, mux, key, and serve
 │           ├── hosting.rs    # Start and stop of the remote host from the window on the dartel-host thread, the outcome and its notice
@@ -288,7 +289,8 @@ Dartel/
 │   │   │   │   │   ├── fresh.rs  # Term::position and Term::since, the lines written after a position for dartel read --since
 │   │   │   │   │   ├── link.rs   # Words, lines, link targets, path candidates
 │   │   │   │   │   ├── prompt.rs # Prompt rows, command output, command lines
-│   │   │   │   │   └── text.rs   # Term::search and text extraction
+│   │   │   │   │   ├── text.rs   # Term::search and text extraction
+│   │   │   │   │   └── watch.rs  # Seen, Term::seen and Term::watch, the text that dartel wait --text looks for
 │   │   │   │   ├── graphics/     # Images
 │   │   │   │   │   ├── mod.rs    # Picture, Tile, Command, Animation, Graphics, and their limits
 │   │   │   │   │   ├── animation.rs # Animation control and the frame that is due
@@ -327,7 +329,8 @@ Dartel/
 │   │   │       ├── graphics_test.rs
 │   │   │       ├── json_test.rs  # Term::screen_json, its cursor, rows, runs, and colors
 │   │   │       ├── snapshot_test.rs # Term::snapshot fed into a new Term
-│   │   │       └── term_test.rs
+│   │   │       ├── term_test.rs
+│   │   │       └── watch_test.rs # Term::seen and Term::watch
 │   │   ├── color/                # dartel-color, the colors of the terminal and the settings, no dependency
 │   │   │   └── src/
 │   │   │       └── lib.rs        # Rgb, its hex and rgb: parsing and contrast ratio, Color, Palette, xterm 256-color table
