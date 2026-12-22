@@ -302,6 +302,7 @@ Dartel/
 │   │   │   │   │   └── transmit.rs # Image data of a transmission
 │   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow, scrolled rows since a stamp
 │   │   │   │   ├── json.rs       # Term::screen_json, the screen as JSON for dartel read --json
+│   │   │   │   ├── links.rs      # URIs of OSC 8 links, their ids, and the ids that a release keeps
 │   │   │   │   ├── modes.rs      # Terminal mode flags
 │   │   │   │   ├── osc.rs        # OSC title, palette, clipboard write and query, directory, link, notification, progress, shell mark, and iTerm2 image sequences
 │   │   │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
