@@ -293,9 +293,18 @@ mod tests {
     #[test]
     fn release_follows_the_press_when_the_program_asks_for_event_types() {
         assert_eq!(
-            kitty("ctrl+c", DISAMBIGUATE | EVENT_TYPES),
+            kitty("up", DISAMBIGUATE | EVENT_TYPES),
+            b"\x1b[A\x1b[1;1:3A"
+        );
+        assert_eq!(
+            kitty("ctrl+c", ALL_KEYS | EVENT_TYPES),
             b"\x1b[99;5u\x1b[99;5:3u"
         );
+    }
+
+    #[test]
+    fn release_of_text_and_enter_is_left_out_unless_all_keys_are_reported() {
+        assert_eq!(kitty("ctrl+c", DISAMBIGUATE | EVENT_TYPES), b"\x1b[99;5u");
         assert_eq!(kitty("enter", DISAMBIGUATE | EVENT_TYPES), b"\r");
     }
 }

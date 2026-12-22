@@ -7,8 +7,9 @@
 - `input::press` turns a `Shortcut` of `dartel-config` into the bytes of that
   key press, without a key event, for `dartel send --keys` and for
   `input::arrows`. It takes the same two paths as `input::encode`, and adds the
-  release when the program asked for event types. A character is a key of a US
-  keyboard, so `?` is the key `/` with Shift for the kitty keyboard protocol.
+  release of every key that `dartel_keys::encode` reports one for. A character
+  is a key of a US keyboard, so `?` is the key `/` with Shift for the kitty
+  keyboard protocol.
   Without the protocol, a character with Ctrl becomes the control character
   that a keyboard makes of it, so `ctrl+/` is `0x1F`. A key with Cmd, and a
   character with Ctrl that has no control character, return `None` there.
