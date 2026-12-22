@@ -72,6 +72,32 @@ fn reply(term: &mut Term) -> String {
     String::from_utf8(term.take_reply()).unwrap()
 }
 
+fn setting(before: &str, name: &str) -> String {
+    reply(&mut fed(5, 10, &format!("{before}\x1bP$q{name}\x1b\\")))
+}
+
+fn capability(name: &str) -> Option<String> {
+    let digits = name
+        .bytes()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<Vec<String>>()
+        .concat();
+    let answer = reply(&mut fed(1, 5, &format!("\x1bP+q{digits}\x1b\\")));
+    let value = answer
+        .strip_prefix(&format!("\x1bP1+r{digits}="))?
+        .strip_suffix("\x1b\\")?;
+    let (pairs, []) = value.as_bytes().as_chunks::<2>() else {
+        return None;
+    };
+    pairs
+        .iter()
+        .map(|pair| {
+            let pair = std::str::from_utf8(pair).ok()?;
+            u8::from_str_radix(pair, 16).ok().map(char::from)
+        })
+        .collect()
+}
+
 fn marks(term: &Term) -> Vec<(bool, bool, bool)> {
     term.grid()
         .rows()
@@ -1150,6 +1176,203 @@ fn cell_size_of_zero_is_raised_to_one_pixel() {
 fn unknown_window_report_is_not_answered() {
     let mut term = fed(5, 10, "\x1b[99t");
     assert_eq!(reply(&mut term), "");
+}
+
+#[test]
+fn capability_query_reports_the_terminal_name() {
+    for name in ["TN", "name"] {
+        assert_eq!(capability(name), Some("xterm-256color".to_owned()));
+    }
+}
+
+#[test]
+fn capability_query_reports_the_number_of_colors() {
+    for name in ["Co", "colors"] {
+        assert_eq!(capability(name), Some("256".to_owned()));
+    }
+}
+
+#[test]
+fn capability_query_reports_true_color_as_a_flag_without_a_value() {
+    let mut term = fed(1, 5, "\x1bP+q5463\x1b\\");
+    assert_eq!(reply(&mut term), "\x1bP1+r5463\x1b\\");
+}
+
+#[test]
+fn capability_query_reports_the_bits_of_each_color_channel() {
+    assert_eq!(capability("RGB"), Some("8/8/8".to_owned()));
+}
+
+#[test]
+fn capability_query_reports_the_sequences_of_direct_colors() {
+    assert_eq!(
+        ["setrgbf", "setrgbb"].map(capability),
+        [
+            Some(r"\E[38;2;%p1%d;%p2%d;%p3%dm".to_owned()),
+            Some(r"\E[48;2;%p1%d;%p2%d;%p3%dm".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn capability_query_reports_styled_underlines_as_a_flag() {
+    let mut term = fed(1, 5, "\x1bP+q5375\x1b\\");
+    assert_eq!(reply(&mut term), "\x1bP1+r5375\x1b\\");
+}
+
+#[test]
+fn capability_query_reports_the_sequences_of_underline_styles_and_colors() {
+    assert_eq!(
+        ["Smulx", "Setulc"].map(capability),
+        [
+            Some(r"\E[4:%p1%dm".to_owned()),
+            Some(r"\E[58:2::%p1%{65536}%/%d:%p1%{256}%/%{255}%&%d:%p1%{255}%&%dm".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn capability_query_reports_the_sequence_that_scrolls_up() {
+    assert_eq!(capability("indn"), Some(r"\E[%p1%dS".to_owned()));
+}
+
+#[test]
+fn capability_query_answers_each_name_past_an_unknown_one() {
+    let mut term = fed(1, 5, "\x1bP+q5463;7a7a;5375\x1b\\");
+    assert_eq!(
+        reply(&mut term),
+        "\x1bP1+r5463\x1b\\\x1bP0+r7a7a\x1b\\\x1bP1+r5375\x1b\\"
+    );
+}
+
+#[test]
+fn capability_query_takes_uppercase_digits_and_repeats_them() {
+    let mut term = fed(1, 5, "\x1bP+q436F\x1b\\");
+    assert_eq!(reply(&mut term), "\x1bP1+r436F=323536\x1b\\");
+}
+
+#[test]
+fn capability_query_repeats_no_name_that_is_not_hexadecimal() {
+    for name in ["546", "5g", "54\n3", "\u{e9}\u{e9}"] {
+        let mut term = fed(1, 5, &format!("\x1bP+q{name}\x1b\\"));
+        assert_eq!(reply(&mut term), "\x1bP0+r\x1b\\");
+    }
+}
+
+#[test]
+fn capability_query_without_a_name_is_refused() {
+    let mut term = fed(1, 5, "\x1bP+q\x1b\\");
+    assert_eq!(reply(&mut term), "\x1bP0+r\x1b\\");
+}
+
+#[test]
+fn capability_query_of_4096_bytes_is_answered() {
+    let mut term = fed(
+        1,
+        5,
+        &format!("\x1bP+q{}00\x1b\\", "5463;".repeat(818) + "5463"),
+    );
+    assert_eq!(
+        reply(&mut term),
+        "\x1bP1+r5463\x1b\\".repeat(818) + "\x1bP0+r546300\x1b\\"
+    );
+}
+
+#[test]
+fn capability_query_longer_than_4096_bytes_is_refused_once() {
+    let mut term = fed(1, 5, &format!("\x1bP+q{}\x1b\\", "5463;".repeat(4000)));
+    assert_eq!(reply(&mut term), "\x1bP0+r\x1b\\");
+}
+
+#[test]
+fn capability_query_split_across_reads_is_answered_once() {
+    let mut term = term(1, 5);
+    let mut parser = Parser::new();
+    for byte in b"\x1bP+q5463\x1b\\" {
+        parser.advance(&mut term, &[*byte]);
+    }
+    assert_eq!(reply(&mut term), "\x1bP1+r5463\x1b\\");
+}
+
+#[test]
+fn capability_query_prints_nothing_and_text_after_it_is_printed() {
+    let term = fed(1, 5, "a\x1bP+q5463\x1b\\b");
+    assert_eq!(screen(&term), ["ab"]);
+}
+
+#[test]
+fn setting_query_reports_a_plain_rendition_as_zero() {
+    assert_eq!(setting("", "m"), "\x1bP1$r0m\x1b\\");
+}
+
+#[test]
+fn setting_query_reports_direct_colors_with_colons() {
+    assert_eq!(
+        setting("\x1b[38;2;4;5;6;48;2;1;2;3m\x1b[58:2::7:8:9m", "m"),
+        "\x1bP1$r0;38:2::4:5:6;48:2::1:2:3;58:2::7:8:9m\x1b\\"
+    );
+}
+
+#[test]
+fn setting_query_reports_palette_colors_by_index() {
+    assert_eq!(
+        setting("\x1b[31;102;58:5:200m", "m"),
+        "\x1bP1$r0;38:5:1;48:5:10;58:5:200m\x1b\\"
+    );
+}
+
+#[test]
+fn setting_query_reports_every_attribute() {
+    assert_eq!(
+        setting("\x1b[1;2;3;4;5;7;8;9m", "m"),
+        "\x1bP1$r0;1;2;3;4;5;7;8;9m\x1b\\"
+    );
+}
+
+#[test]
+fn setting_query_reports_each_underline_style() {
+    for style in ["4:2", "4:3", "4:4", "4:5"] {
+        assert_eq!(
+            setting(&format!("\x1b[{style}m"), "m"),
+            format!("\x1bP1$r0;{style}m\x1b\\")
+        );
+    }
+}
+
+#[test]
+fn setting_query_reports_the_scroll_region() {
+    assert_eq!(setting("", "r"), "\x1bP1$r1;5r\x1b\\");
+    assert_eq!(setting("\x1b[2;4r", "r"), "\x1bP1$r2;4r\x1b\\");
+}
+
+#[test]
+fn setting_query_reports_each_cursor_style() {
+    for style in 1..=6 {
+        assert_eq!(
+            setting(&format!("\x1b[{style} q"), " q"),
+            format!("\x1bP1$r{style} q\x1b\\")
+        );
+    }
+}
+
+#[test]
+fn setting_query_of_an_unknown_setting_is_refused() {
+    for name in ["", "s", "\"p", "mm"] {
+        assert_eq!(setting("", name), "\x1bP0$r\x1b\\");
+    }
+}
+
+#[test]
+fn setting_query_longer_than_4096_bytes_is_refused() {
+    assert_eq!(setting("", &"m".repeat(5000)), "\x1bP0$r\x1b\\");
+}
+
+#[test]
+fn unknown_device_control_strings_are_not_answered() {
+    for body in ["$t1", "+p5463", "$$qm"] {
+        let mut term = fed(1, 5, &format!("\x1bP{body}\x1b\\"));
+        assert_eq!(reply(&mut term), "");
+    }
 }
 
 #[test]

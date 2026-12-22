@@ -304,6 +304,7 @@ Dartel/
 │   │   │   │   ├── osc.rs        # OSC title, palette, clipboard write and query, directory, link, notification, progress, shell mark, and iTerm2 image sequences
 │   │   │   │   ├── perform.rs    # Perform implementation, CSI, ESC, DCS, and APC dispatch
 │   │   │   │   ├── placeholder.rs # Unicode placeholder character, row and column diacritics, cell resolution
+│   │   │   │   ├── request.rs    # Answers to XTGETTCAP and DECRQSS, the table of capabilities
 │   │   │   │   ├── row/          # One row of cells
 │   │   │   │   │   ├── mod.rs    # Row, Extras, flags, cells, shell marks
 │   │   │   │   │   ├── edit.rs   # Row edits, wide characters, release of a range
@@ -314,7 +315,7 @@ Dartel/
 │   │   │   │   │   ├── edit.rs   # Scrolling, insert, delete, erase, scroll region
 │   │   │   │   │   ├── reset.rs  # Alternate screen, soft reset, reset
 │   │   │   │   │   └── write.rs  # Writing of ASCII runs and characters, wrap, repeat
-│   │   │   │   ├── sgr.rs        # SGR attributes and colors
+│   │   │   │   ├── sgr.rs        # SGR attributes and colors, the SGR code of each attribute
 │   │   │   │   ├── snapshot.rs   # Term::snapshot, the bytes that rebuild the state in a new Term
 │   │   │   │   └── style.rs      # Style interning
 │   │   │   └── tests/

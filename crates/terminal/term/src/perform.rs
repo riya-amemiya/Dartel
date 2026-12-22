@@ -3,6 +3,7 @@ use std::io::Write;
 use dartel_vt::{Params, Perform};
 
 use super::charset::Charset;
+use super::request::Subject;
 use super::{CursorShape, Graphemes, KEYBOARD_FLAGS, MAX_KEYBOARD_STACK, Modes, Term};
 
 fn raw(params: &Params, index: usize) -> u16 {
@@ -158,17 +159,25 @@ impl Perform for Term {
 
     fn hook(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: u8) {
         self.cluster = None;
-        if !ignore && intermediates.is_empty() && action == b'q' {
-            self.sixel_begin(raw(params, 1) == 1);
+        if ignore {
+            return;
+        }
+        match (intermediates, action) {
+            ([], b'q') => self.sixel_begin(raw(params, 1) == 1),
+            ([b'$'], b'q') => self.request_begin(Subject::Setting),
+            ([b'+'], b'q') => self.request_begin(Subject::Capabilities),
+            _ => {}
         }
     }
 
     fn put(&mut self, bytes: &[u8]) {
         self.sixel_feed(bytes);
+        self.request_feed(bytes);
     }
 
     fn unhook(&mut self) {
         self.sixel_end();
+        self.request_end();
     }
 
     fn apc_dispatch(&mut self, payload: &[u8]) {
@@ -329,5 +338,14 @@ impl Term {
         };
         self.cursor_shape = shape;
         self.modes.set(Modes::CURSOR_BLINK, blinking);
+    }
+
+    pub(super) fn cursor_style(&self) -> u8 {
+        let blinking = match self.cursor_shape {
+            CursorShape::Block => 1,
+            CursorShape::Underline => 3,
+            CursorShape::Bar => 5,
+        };
+        blinking + u8::from(!self.modes.contains(Modes::CURSOR_BLINK))
     }
 }

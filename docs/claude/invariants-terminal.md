@@ -100,6 +100,11 @@
   `Term::write_ascii` leaves it as it is, because the cursor stays after the
   copied text. `Term::reset` carries `Term::graphemes` over the new `Term` it
   builds, and the panes of `dartel-mux` refuse the mode.
+- An answer to XTGETTCAP or DECRQSS never repeats bytes of the query except a
+  name that consists of hexadecimal digits, because the reply is typed into
+  the shell. `TN` and `name` in `CAPABILITIES` of `request.rs` are the `TERM`
+  that `dartel-pty` sets, and an entry is added only for a sequence that
+  `Term` implements.
 - `Term::base_shape` and `Term::base_blink` hold the cursor of the settings.
   DECSCUSR 0 and `Term::reset` return to them, and `Term::reset` carries them
   over the new `Term` it builds. `Term::set_default_cursor` moves the cursor

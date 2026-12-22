@@ -226,6 +226,43 @@ and one store of `Term::cluster` in `write_one`.
 changes nothing and DECRQM reports the mode as unknown, and a reset keeps the
 refusal.
 
+`request.rs` answers the two queries that arrive as device control strings.
+`Perform::hook` tells them apart by the intermediate, `$` for DECRQSS and `+`
+for XTGETTCAP, and stores a `Request` in `Outbox`, apart from
+`Graphics::pending`, so a query between two chunks of a kitty transmission
+leaves the transmission alone. `Perform::put` adds the bytes and
+`Perform::unhook` writes the answer into the reply buffer that the other
+queries use.
+
+```mermaid
+flowchart LR
+    hook["Perform::hook"] -- "DCS q" --> sixel["Term::sixel_begin"]
+    hook -- "DCS $ q" --> setting["Request of a setting"]
+    hook -- "DCS + q" --> names["Request of capabilities"]
+    setting --> unhook["Perform::unhook, Term::request_end"]
+    names --> unhook
+    unhook -- "m, r, or SP q" --> state["pen.style, scroll region, or cursor style"]
+    unhook -- "each name" --> table["CAPABILITIES"]
+    state --> reply["Outbox::reply"]
+    table --> reply
+```
+
+- XTGETTCAP gets one answer per name, as in kitty, and an unknown name does
+  not end the list. xterm puts every name into one answer and stops at the
+  first unknown one, which would hide the names after it.
+- An answer repeats a name only when it consists of hexadecimal digits, and
+  the answer to an unknown setting repeats nothing, so output cannot make the
+  terminal type text of its choice into the shell.
+- A string value is the terminfo source with `\E` for the escape character, as
+  kitty writes strings that take parameters.
+- `Ms`, the capability of OSC 52, is unknown on purpose. A program that finds
+  it can also paste through an OSC 52 query, which stays unanswered while
+  `clipboard.read` is `false`.
+- DECRQSS writes colors with colons, `38:2::r:g:b` and `38:5:n`, because
+  Neovim looks for that form. The snapshot keeps the shorter form with
+  semicolons, and both take the attribute codes from `ATTRS` in `sgr.rs` and
+  the cursor style from `Term::cursor_style`.
+
 Resizing rewraps the primary screen when the column count changes. Rows joined
 by `wrapped` are merged into logical lines and split again at the new width,
 and the cursor follows its cell. The alternate screen is truncated or padded

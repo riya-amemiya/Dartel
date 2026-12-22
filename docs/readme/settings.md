@@ -270,3 +270,30 @@ A character that the font family does not have is drawn from the first font in `
 | `TERM` | `xterm-256color` |
 | `COLORTERM` | `truecolor` |
 | `LANG` | `ja_JP.UTF-8` while `interface.language` is `"ja"`. Otherwise `en_US.UTF-8` on macOS when Dartel itself has none of `LC_ALL`, `LC_CTYPE`, and `LANG`, so `pbcopy`, `pbpaste`, and other programs in the shell read and write UTF-8. Otherwise the shell keeps the variables Dartel has |
+
+## Queries about the terminal
+
+ssh hands `TERM` to the other machine, and `COLORTERM` only when the client and the server are both set up to pass it. A program that asks the terminal itself needs neither. Neovim, for example, turns on true color when one of the two queries below is answered.
+
+`DCS + q names ST`, known as XTGETTCAP, asks for terminfo capabilities. The names are in hexadecimal, separated by `;`. Dartel answers each name on its own, in order, with `DCS 1 + r name = value ST` and the value in hexadecimal, with `DCS 1 + r name ST` for a flag, and with `DCS 0 + r name ST` for any other name. A name that is not hexadecimal is answered with `DCS 0 + r ST`.
+
+| Name | Value |
+| --- | --- |
+| `TN`, `name` | `xterm-256color` |
+| `Co`, `colors` | `256` |
+| `Tc` | A flag, true color |
+| `RGB` | `8/8/8`, the bits of red, green, and blue |
+| `setrgbf`, `setrgbb` | The sequences that set a true color as the text color and as the background |
+| `Su` | A flag, styled underlines |
+| `Smulx`, `Setulc` | The sequences that set the style and the color of the underline |
+| `indn` | The sequence that scrolls the screen up by a number of lines |
+
+`DCS $ q setting ST`, known as DECRQSS, asks for the current value of a setting. Dartel answers with `DCS 1 $ r value ST` for the settings in the table, and with `DCS 0 $ r ST` for any other.
+
+| Setting | Value |
+| --- | --- |
+| `m` | The text attributes and colors, such as `0;1;38:2::255:128:0m` |
+| `r` | The first and the last line of the scroll region, such as `1;30r` |
+| `SP q` | The cursor, such as `2 q` for a steady block |
+
+A query longer than 4096 bytes is refused as a whole.

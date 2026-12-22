@@ -4,27 +4,10 @@ use std::ops::Range;
 use super::charset::Charset;
 use super::grid::Grid;
 use super::row::Row;
-use super::{
-    Attrs, Color, CursorShape, Modes, Progress, ProgressState, Rgb, Saved, Style, Term,
-    default_tabs,
-};
+use super::sgr::ATTRS;
+use super::{Color, Modes, Progress, ProgressState, Rgb, Saved, Style, Term, default_tabs};
 
 const FILLER: char = '\u{4E00}';
-
-const ATTRS: [(Attrs, &str); 12] = [
-    (Attrs::BOLD, "1"),
-    (Attrs::DIM, "2"),
-    (Attrs::ITALIC, "3"),
-    (Attrs::UNDERLINE, "4"),
-    (Attrs::DOUBLE_UNDERLINE, "4:2"),
-    (Attrs::CURLY_UNDERLINE, "4:3"),
-    (Attrs::DOTTED_UNDERLINE, "4:4"),
-    (Attrs::DASHED_UNDERLINE, "4:5"),
-    (Attrs::BLINK, "5"),
-    (Attrs::INVERSE, "7"),
-    (Attrs::HIDDEN, "8"),
-    (Attrs::STRIKETHROUGH, "9"),
-];
 
 const PRIVATE: [(Modes, u16); 13] = [
     (Modes::APP_CURSOR, 1),
@@ -558,12 +541,7 @@ impl Snapshot<'_> {
         }
         let blinking = term.modes.contains(Modes::CURSOR_BLINK);
         if (term.cursor_shape, blinking) != (term.base_shape, term.base_blink) {
-            let shape = match term.cursor_shape {
-                CursorShape::Block => 1,
-                CursorShape::Underline => 3,
-                CursorShape::Bar => 5,
-            };
-            let _ = write!(self.out, "\x1b[{} q", shape + u8::from(!blinking));
+            let _ = write!(self.out, "\x1b[{} q", term.cursor_style());
         }
     }
 

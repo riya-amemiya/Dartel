@@ -23,6 +23,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - Scrollback with literal and regex search, and a bar on the right edge that shows the position while the view is scrolled back
 - Lines rewrap when the window width changes
 - True color and 256 colors, bold, dim, italic, straight, double, curly, dotted, and dashed underlines, strikethrough, and inverse
+- Answers to XTGETTCAP and DECRQSS queries, so a program such as Neovim finds true color and styled underlines over ssh, where `COLORTERM` does not arrive
 - Wide characters, combining marks, and emoji through font fallback
 - Symbols whose East Asian Width is ambiguous, such as `○` and `★`, in one cell or, with a setting, in two, with box drawing characters kept in one
 - Emoji sequences such as families, skin tones, and flags drawn as one emoji when the font joins them, each covering the cells of its characters
@@ -85,7 +86,7 @@ On Linux, Dartel needs an x86-64-v3 CPU, one with AVX2, and a Vulkan or OpenGL E
 - [Clipboard](docs/readme/clipboard.md) explains `dartel clipboard copy` and `dartel clipboard paste`, their limits, messages, and exit status, and the setting that `paste` needs in Dartel.
 - [Terminal multiplexer](docs/readme/mux.md) explains `dartel mux`, its sessions, windows, and panes, the keys after Ctrl+B, the mouse, the status line, what reaches the terminal that shows a session, the environment of its shells, and its exit status.
 - [Remote mode](docs/readme/remote.md) explains `dartel key`, the key pair it prints the public key of, hosting shells with `dartel serve`, letting a guest in with `dartel serve allow`, the start at login, and their exit status.
-- [Settings](docs/readme/settings.md) explains saving and loading the settings, the settings window and its button that exports the Claude Code skill, every key with its range and default, the cursor, the selection colors, the program, arguments, and start directory of new tabs, hiding the pointer while typing, fonts, the size of the cell, ligatures, OpenType features, the width of ambiguous characters, emoji sequences, fallback, the port and the address of `dartel serve`, and the defaults outside the settings file.
+- [Settings](docs/readme/settings.md) explains saving and loading the settings, the settings window and its button that exports the Claude Code skill, every key with its range and default, the cursor, the selection colors, the program, arguments, and start directory of new tabs, hiding the pointer while typing, fonts, the size of the cell, ligatures, OpenType features, the width of ambiguous characters, emoji sequences, fallback, the port and the address of `dartel serve`, the defaults outside the settings file, and the queries that tell a program what Dartel supports.
 - [Crash log](docs/readme/crash-log.md) says where panic reports are written.
 - [Architecture](docs/architecture.md) lists the crates and links to the design notes, one file per topic, which explain the threads, the data structures, and the rendering path with diagrams.
 - [Contributing](CONTRIBUTING.md)
