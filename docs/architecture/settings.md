@@ -82,6 +82,17 @@ flowchart LR
   adjustment and ligatures on, the cell and the ligatures of earlier
   versions. `edit::literal` writes a number with a leading minus sign as a
   TOML number, so `Config::with` reads a negative adjustment.
+- `Config::font_features` is `[font] features`, an array of at most 32
+  strings, each a tag of four ASCII letters or digits for a feature that is
+  on, `-` and a tag for one that is off, or a tag, `=`, and a value.
+  `FontFeature` keeps the tag and a `u16` value, 1 for on and 0 for off, and
+  its `Display` writes the shortest of the three forms. The record has id 34
+  after the records of the remote mode, six bytes for each feature, the tag
+  and the value. `from_toml` rejects a tag that comes twice, and
+  `Config::decode` keeps its first place and keeps the upgrade value for a
+  record that has another length, more than 32 features, or another byte in a
+  tag. The default and the upgrade value are an empty list, the features of
+  earlier versions. `scene` in `app/view.rs` passes the list to `Scene::new`.
 - `Config::ambiguous` is `[font] ambiguous-wide`, a boolean in TOML that maps
   to `Ambiguous::Wide` and `Ambiguous::Narrow`, and a record of one byte with
   id 28 after the record of the paste confirmation, the index in
@@ -92,9 +103,10 @@ flowchart LR
   `session::ambiguous`, which maps it to the `Ambiguous` of `dartel-term`, so
   a load or a change applies to the characters that every open tab writes
   after it, as [Terminal state](terminal-state.md) describes.
-- `View::apply` builds a new `Scene` when `font.ligatures` changes, as for
-  `font.family` and `font.fallback`, because `Fonts::new` decides
-  `Fonts::ligatures`. A change of an adjustment goes through `Scene::rescale`,
+- `View::apply` builds a new `Scene` when `font.ligatures` or
+  `font.features` changes, as for `font.family` and `font.fallback`, because
+  `Fonts::new` decides `Fonts::ligatures` and the lookups of each face depend
+  on the features. A change of an adjustment goes through `Scene::rescale`,
   and then the window asks for the size that `Scene::window_size` gives for
   the columns and lines of the active tab, unless it is full screen or
   maximized.
@@ -241,8 +253,8 @@ flowchart LR
   corpus is not a dependency of this repository.
 - `Config::from_toml` starts from the defaults and reads every entry of the
   file. An unknown key, a wrong type, a value outside its range, an empty
-  font family, a font named twice in the fallback fonts, and a shortcut that
-  would take a key from typing each add a `toml::Error` with the line number
+  font family, a font named twice in the fallback fonts, a feature named
+  twice, and a shortcut that would take a key from typing each add a `toml::Error` with the line number
   to a `Report`, and the reading goes on with the next entry. The section
   functions take the `Report` and record through `Report::set` and
   `Report::fail` instead of returning early. The errors come back sorted by
@@ -275,14 +287,19 @@ flowchart LR
   installed family with the highest score of at least 0.6, the first of
   equal scores, where the score is 1 minus the `edits` without swaps of the
   two lowercased names divided by the length of the longer name.
-  `Library::names` and `Scene::names` list every family name of every face in
-  every language, because `Database::query` of `dartel-font` finds a family
-  by any of its names, with the same case.
+  `Library::names` lists every family name of every face in every language,
+  because `Database::query` of `dartel-font` finds a family by any of its
+  names, with the same case. Every feature of `font.features` is looked up
+  among the tags the caller passes, which `Library::features` gives for the
+  font family, or for the font that Dartel uses in its place when it is not
+  installed. `warnings` in `app/mod.rs` reads both lists from a `Library` for
+  `dartel config load` and the load prompt.
 - A `Warning` is a line, for a warning found in the text, and an `Issue`,
   which holds what its text names: the key of a color with an alpha channel,
   the key of a contrast with the ratio rounded down to two decimals and its
-  minimum, or the key and the name of a font that is not installed with the
-  closest installed family. The `Display` of `Warning` writes the English
+  minimum, the key and the name of a font that is not installed with the
+  closest installed family, or the key and the tag of a feature that the font
+  lacks. The `Display` of `Warning` writes the English
   line that `dartel config load` prints, with `line N: ` before a warning
   that has a line. `dartel-config` holds no other language and does not
   depend on the `dartel` crate, so `Words::warning` and `Words::issue` in the
@@ -323,9 +340,9 @@ flowchart LR
   16 to 19 of the shell settings, the records 25 to 27 of the cell and the
   ligatures, the record 20 of the paste confirmation, the record 28 of the
   width of ambiguous characters, the records 31 to 33 of the remote port,
-  address, and hosts, and then a record 64 for each change of the settings window. A
-  record
-  is a `u16` id and a `u32` length, both little-endian, and the value. Numbers
+  address, and hosts, the record 34 of the font features, and then a record
+  64 for each change of the settings window. A record is a `u16` id and a
+  `u32` length, both little-endian, and the value. Numbers
   are little-endian, a color is three bytes, the fallback fonts are one byte
   for the count and then a length byte and the UTF-8 bytes of each name, and
   the font family is its UTF-8 bytes. The record of an action holds the
@@ -347,7 +364,8 @@ flowchart LR
     ambiguous --> port["id 31, length 2, remote port"]
     port --> bind["id 32, length 4 or 16, remote address"]
     bind --> hosts["id 33, the saved remote hosts"]
-    hosts --> change["id 64 for each change of the settings window"]
+    hosts --> features["id 34, the font features"]
+    features --> change["id 64 for each change of the settings window"]
 ```
 
 - `Config::decode` starts from `Config::upgraded`, the values that a kept
@@ -384,7 +402,7 @@ flowchart LR
   and the load prompt calls `read` and `keep`, the two halves of `load`, so
   that it can ask between them.
 - A load in a window is applied to every window. Each one rebuilds its
-  `Scene` for the font, the fallback fonts, and the padding, sets the
+  `Scene` for the font, the fallback fonts, the features, and the padding, sets the
   selection colors of the `Scene` through `Scene::set_selection`, sets the
   palette, clipboard reading, and the cursor of every `Term` through
   `Term::set_palette`, `Term::set_clipboard_read`, and

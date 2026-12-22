@@ -25,6 +25,10 @@ pub enum Issue {
         name: String,
         closest: Option<String>,
     },
+    Lacking {
+        key: &'static str,
+        name: String,
+    },
 }
 
 impl fmt::Display for Issue {
@@ -52,6 +56,11 @@ impl fmt::Display for Issue {
                 name,
                 closest: None,
             } => write!(formatter, "`{key}` {} is not installed", quoted(name)),
+            Issue::Lacking { key, name } => write!(
+                formatter,
+                "`{key}` {} is not a feature of the font",
+                quoted(name)
+            ),
         }
     }
 }
@@ -120,7 +129,7 @@ fn missing(key: &'static str, name: &str, installed: &[String]) -> Option<Warnin
 
 impl Config {
     #[must_use]
-    pub fn warnings(&self, installed: &[String]) -> Vec<Warning> {
+    pub fn warnings(&self, installed: &[String], features: &[[u8; 4]]) -> Vec<Warning> {
         [
             contrast(
                 "colors.foreground",
@@ -143,6 +152,18 @@ impl Config {
                 .map(|name| missing("font.fallback", name, installed)),
         )
         .flatten()
+        .chain(
+            self.font_features
+                .iter()
+                .filter(|feature| !features.contains(&feature.tag))
+                .map(|feature| Warning {
+                    line: None,
+                    issue: Issue::Lacking {
+                        key: "font.features",
+                        name: feature.name(),
+                    },
+                }),
+        )
         .collect()
     }
 }

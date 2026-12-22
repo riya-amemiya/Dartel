@@ -2,10 +2,11 @@ use std::ops::RangeInclusive;
 
 use dartel_config::toml::Error;
 use dartel_config::{
-    ARGUMENTS, Action, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FONT_SIZE,
-    HOSTS, Hold, Host, LINES, Language, Ligatures, PADDING, PORT, Parsed, SCROLLBACK, SHADES,
-    Warning,
+    ARGUMENTS, Action, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FEATURES,
+    FONT_SIZE, FontFeature, HOSTS, Hold, Host, LINES, Language, Ligatures, PADDING, PORT, Parsed,
+    SCROLLBACK, SHADES, Warning,
 };
+use dartel_render::Feature;
 use dartel_term::Rgb;
 
 use super::ui::{Id, Ui};
@@ -40,6 +41,25 @@ fn color(ui: &mut Ui, index: usize, label: &str, rgb: &mut Rgb, text: &mut Strin
             ui.field(Id("hex", index), text, true, HEX_WIDTH, "")
         })
     })
+}
+
+fn titled(chosen: FontFeature, features: &[Feature]) -> String {
+    match features
+        .iter()
+        .find(|feature| feature.tag == chosen.tag)
+        .and_then(|feature| feature.name.as_ref())
+    {
+        Some(name) => format!("{chosen}  {name}"),
+        None => chosen.to_string(),
+    }
+}
+
+fn offered(features: &[Feature], chosen: &[FontFeature]) -> Vec<FontFeature> {
+    features
+        .iter()
+        .filter(|feature| chosen.iter().all(|kept| kept.tag != feature.tag))
+        .filter_map(|feature| FontFeature::new(feature.tag, u16::from(!feature.standard)))
+        .collect()
 }
 
 fn settle(
@@ -235,6 +255,7 @@ impl Model {
                     self.draft.ligatures = Ligatures::ALL[usize::from(on)];
                 }
             });
+            ui.row(words.features, |ui| self.features(ui, words));
             ui.row(words.ambiguous, |ui| {
                 let mut wide = self.draft.ambiguous == Ambiguous::Wide;
                 if ui.checkbox(&mut wide, words.enabled) {
@@ -245,6 +266,39 @@ impl Model {
             ui.row(words.fallback, |ui| self.fallback(ui, words));
         });
         ui.space(SECTION);
+    }
+
+    fn features(&mut self, ui: &mut Ui, words: &Words) {
+        let mut removed = None;
+        for (index, feature) in self.draft.font_features.iter().enumerate() {
+            ui.horizontal(|ui| {
+                if ui.small_button(words.remove) {
+                    removed = Some(index);
+                }
+                ui.label(&titled(*feature, &self.features));
+            });
+        }
+        if let Some(index) = removed {
+            self.draft.font_features.remove(index);
+        }
+        let offered = offered(&self.features, &self.draft.font_features);
+        let texts: Vec<String> = offered
+            .iter()
+            .map(|feature| titled(*feature, &self.features))
+            .collect();
+        let items: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let open = !items.is_empty() && self.draft.font_features.len() < FEATURES;
+        let added = ui.enabled(open, |ui| {
+            ui.combo(
+                words.add_feature,
+                &items,
+                None,
+                Some([FIELD_WIDTH, LIST_HEIGHT]),
+            )
+        });
+        if let Some(index) = added {
+            self.draft.font_features.push(offered[index]);
+        }
     }
 
     fn fallback(&mut self, ui: &mut Ui, words: &Words) {
@@ -605,15 +659,70 @@ impl Model {
 
 #[cfg(test)]
 mod tests {
-    use dartel_config::Host;
+    use dartel_config::{FontFeature, Host};
+    use dartel_render::Feature;
 
-    use super::filled;
+    use super::{filled, offered, titled};
+
+    fn chosen(text: &str) -> FontFeature {
+        FontFeature::parse(text).unwrap()
+    }
+
+    fn features() -> Vec<Feature> {
+        vec![
+            Feature {
+                tag: *b"calt",
+                name: None,
+                standard: true,
+            },
+            Feature {
+                tag: *b"ss01",
+                name: Some("Classic construction".to_owned()),
+                standard: false,
+            },
+            Feature {
+                tag: *b"zero",
+                name: None,
+                standard: false,
+            },
+        ]
+    }
 
     fn host(name: &str, address: &str) -> Host {
         Host {
             name: name.to_owned(),
             address: address.to_owned(),
         }
+    }
+
+    #[test]
+    fn feature_with_a_name_in_the_font_shows_it() {
+        assert_eq!(
+            titled(chosen("ss01"), &features()),
+            "ss01  Classic construction"
+        );
+    }
+
+    #[test]
+    fn feature_without_a_name_in_the_font_shows_its_tag() {
+        assert_eq!(titled(chosen("-calt"), &features()), "-calt");
+        assert_eq!(titled(chosen("cv01=2"), &features()), "cv01=2");
+    }
+
+    #[test]
+    fn features_that_are_not_chosen_are_offered() {
+        assert_eq!(
+            offered(&features(), &[chosen("zero")]),
+            [chosen("-calt"), chosen("ss01")]
+        );
+    }
+
+    #[test]
+    fn feature_chosen_with_another_value_is_not_offered() {
+        assert_eq!(
+            offered(&features(), &[chosen("calt"), chosen("-zero")]),
+            [chosen("ss01")]
+        );
     }
 
     #[test]

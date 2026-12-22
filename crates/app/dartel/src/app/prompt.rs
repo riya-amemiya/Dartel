@@ -235,7 +235,7 @@ impl View {
         .chain(
             warnings
                 .iter()
-                .chain(&config.warnings(&self.scene.names()))
+                .chain(&super::warnings(&config, &self.scene.library()))
                 .map(|warning| words.warning(warning)),
         )
         .collect();

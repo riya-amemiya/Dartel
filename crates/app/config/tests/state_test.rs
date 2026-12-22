@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use dartel_color::Rgb;
 use dartel_config::{
-    Action, Ambiguous, Change, Config, CursorShape, Hold, Host, Key, Keys, Language, Ligatures,
-    Meta, Modifiers, Mouse, Named, Paste, Remote, Shortcut, active, keep,
+    Action, Ambiguous, Change, Config, CursorShape, FontFeature, Hold, Host, Key, Keys, Language,
+    Ligatures, Meta, Modifiers, Mouse, Named, Paste, Remote, Shortcut, active, keep,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -41,6 +41,7 @@ const HIDE_WHILE_TYPING: u16 = 30;
 const REMOTE_PORT: u16 = 31;
 const REMOTE_BIND: u16 = 32;
 const REMOTE_HOSTS: u16 = 33;
+const FONT_FEATURES: u16 = 34;
 const CHANGE: u16 = 64;
 const TAILNET: [u8; 16] = [
     0xFD, 0x7A, 0x11, 0x5C, 0xA1, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
@@ -195,6 +196,10 @@ fn hosts_record(hosts: &[(&[u8], &[u8])]) -> Vec<u8> {
     value
 }
 
+fn feature(tag: [u8; 4], value: u16) -> FontFeature {
+    FontFeature { tag, value }
+}
+
 fn custom() -> Config {
     Config {
         language: Language::Japanese,
@@ -208,6 +213,7 @@ fn custom() -> Config {
         cell_height: -3,
         cell_width: 2,
         ligatures: Ligatures::Off,
+        font_features: vec![feature(*b"zero", 1), feature(*b"cv01", 258)],
         ambiguous: Ambiguous::Wide,
         columns: 132,
         lines: 43,
@@ -298,6 +304,7 @@ fn released(config: Config) -> Config {
         option_as_meta: Config::upgraded().option_as_meta,
         ambiguous: Config::upgraded().ambiguous,
         remote: Config::upgraded().remote,
+        font_features: Config::upgraded().font_features,
         keys,
         ..steady(unselected(natural(shown(config))))
     }
@@ -1080,14 +1087,71 @@ fn decode_takes_the_upgrade_remote_settings_from_a_released_layout() {
 #[test]
 fn encode_writes_the_remote_hosts_after_the_bind() {
     assert_eq!(
-        records(&custom().encode())[31 + Action::ALL.len()..],
-        [(
+        records(&custom().encode())[31 + Action::ALL.len()],
+        (
             REMOTE_HOSTS,
             hosts_record(&[
                 ("\u{4ed5}\u{4e8b}".as_bytes(), b"box.local:2200"),
                 (b"v6", b"[fd7a:115c:a1e0::1]"),
             ])
-        )]
+        )
+    );
+}
+
+#[test]
+fn encode_writes_the_font_features_after_the_remote_hosts() {
+    assert_eq!(
+        records(&custom().encode())[32 + Action::ALL.len()..],
+        [(FONT_FEATURES, b"zero\x01\x00cv01\x02\x01".to_vec())]
+    );
+}
+
+#[test]
+fn encode_writes_no_font_features_as_an_empty_record() {
+    let config = Config {
+        font_features: Vec::new(),
+        ..custom()
+    };
+    assert_eq!(
+        records(&config.encode())[32 + Action::ALL.len()],
+        (FONT_FEATURES, Vec::new())
+    );
+}
+
+#[test]
+fn upgrade_value_has_no_font_features() {
+    assert_eq!(Config::upgraded().font_features, []);
+}
+
+#[test]
+fn decode_takes_the_upgrade_font_features_from_a_file_of_the_previous_records() {
+    assert_eq!(
+        edited(|records| records.retain(|record| record.0 != FONT_FEATURES)),
+        Config {
+            font_features: Config::upgraded().font_features,
+            ..custom()
+        }
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_font_features_for_a_list_it_cannot_read() {
+    let most: Vec<u8> = (10..43u8)
+        .flat_map(|index| [b'c', b'v', b'0' + index / 10, b'0' + index % 10, 1, 0])
+        .collect();
+    for value in [&most[..], b"zero\x01", b"zero\x01\x00c", b"ze o\x01\x00"] {
+        assert_eq!(
+            replaced(FONT_FEATURES, value).font_features,
+            Config::upgraded().font_features
+        );
+    }
+}
+
+#[test]
+fn decode_keeps_the_first_of_two_font_features_with_one_name() {
+    assert_eq!(
+        replaced(FONT_FEATURES, b"cv01\x02\x00zero\x01\x00cv01\x03\x00").font_features,
+        [feature(*b"cv01", 2), feature(*b"zero", 1)]
     );
 }
 
@@ -2091,18 +2155,12 @@ fn encode_writes_no_change_record_without_changes() {
 }
 
 #[test]
-fn encode_writes_one_change_record_for_each_change_after_the_remote_hosts() {
+fn encode_writes_one_change_record_for_each_change_after_the_font_features() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[31 + Action::ALL.len()..],
+        records[32 + Action::ALL.len()..],
         [
-            (
-                REMOTE_HOSTS,
-                hosts_record(&[
-                    ("\u{4ed5}\u{4e8b}".as_bytes(), b"box.local:2200"),
-                    (b"v6", b"[fd7a:115c:a1e0::1]"),
-                ])
-            ),
+            (FONT_FEATURES, b"zero\x01\x00cv01\x02\x01".to_vec()),
             change_record("font.size", "13"),
             change_record("font.family", "\u{30e1}\u{30a4}\u{30ea}\u{30aa}"),
         ]
@@ -2113,7 +2171,7 @@ fn encode_writes_one_change_record_for_each_change_after_the_remote_hosts() {
 fn encode_writes_a_change_as_the_length_of_its_key_its_key_and_its_value_before() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[32 + Action::ALL.len()],
+        records[33 + Action::ALL.len()],
         (CHANGE, b"\x09font.size13".to_vec())
     );
 }

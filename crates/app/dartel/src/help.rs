@@ -49,17 +49,19 @@ start of Dartel uses the kept settings without reading FILE again.
 
 A file may leave out any key, and a missing key keeps its default. An unknown
 key, a wrong type, a value outside its range, an empty font family, a font
-named twice in font.fallback, or a shortcut that would take a key from typing
-stops the load, and the kept settings stay as they were. Every such error of
-the file is printed with its line number, and a name close to a known one
-comes with the closest name. A TOML syntax error is printed alone.
+named twice in font.fallback, a feature named twice in font.features, or a
+shortcut that would take a key from typing stops the load, and the kept
+settings stay as they were. Every such error of the file is printed with its
+line number, and a name close to a known one comes with the closest name. A
+TOML syntax error is printed alone.
 
 Warnings never stop the load. load prints one line after "warning:" for a
 color with an alpha channel other than FF, which is ignored, for
 colors.foreground below a contrast ratio of 4.5:1 or colors.cursor below 3:1
 on colors.background, the thresholds of WCAG 2.2 success criteria 1.4.3 and
-1.4.11, and for a font that is not installed, with the closest installed
-family. load scans the installed fonts for that check.
+1.4.11, for a font that is not installed, with the closest installed family,
+and for a feature in font.features that the font does not have. load scans
+the installed fonts for the last two checks.
 
 Dartel keeps a record of the keys that the settings window changed since the
 last load or save, and both commands clear it. load also prints a warning for

@@ -278,14 +278,18 @@ flowchart TD
   does, and `Mask` sweeps cells of 1/256 of a pixel, so each glyph has the
   same placement and the same pixels that the `swash` crate gave before
   `dartel-font` replaced it.
-- `Fonts::new` takes `font.ligatures`, and while it is on, reads the writing
-  systems of the regular face once and sets `Fonts::ligatures` when the
-  default or Latin script has the `calt`, `liga`, or `clig` feature.
+- `Fonts::new` takes a `Setup`, the font family, the fallback fonts,
+  `font.features`, and `font.ligatures`. While `font.ligatures` is on, it
+  reads the writing systems of the regular face once and sets
+  `Fonts::ligatures` when the default or Latin script has the `calt`, `liga`,
+  or `clig` feature and `font.features` does not turn it off, or when a
+  chosen feature has a lookup that looks at more than one glyph.
   `shape::ligates` reads the scripts and languages of `GSUB` and `GPOS` when
   the face has either table, and otherwise the default settings of the
   ligature features in the chains of `morx`. Without
   it, `Scene::compose` does no ligature work, and `Scene::compose_row` is the
-  same code for every font. A change of `font.ligatures` builds a new `Scene`.
+  same code for every font. A change of `font.ligatures` or `font.features`
+  builds a new `Scene`.
 - `Fonts::measure` adds the cell adjustments, `font.cell-width` and
   `font.cell-height` times the scale factor of the window, to the advance of
   `M` and the line height of the regular face, with at least one pixel left.
@@ -323,6 +327,27 @@ flowchart TD
   the buffer, and then tries its subtables only on a glyph in its bitset, so
   JetBrains Mono, whose `calt` holds 154 lookups, shapes a run in less time
   than `swash` did.
+- `Store::build` takes `font.features` for the four faces of the font family
+  and an empty list for a fallback face. It adds the lookups of a chosen
+  feature to those of the standard features above, leaves out the lookups of
+  a feature whose value is 0, and keeps with each lookup the value of its
+  feature, the number of the alternate that an alternate substitution takes.
+  A lookup that two chosen features share runs once. `Store::vary` applies the
+  lookups of chosen features that replace one glyph with one glyph, single
+  and alternate substitutions, to one glyph. `Fonts::resolve` calls it through
+  `Fonts::vary` for the glyph of a character from a face of the font family,
+  when `Scene::rasterize` draws the character for the first time, so `zero`
+  or `cv01` also works with `font.ligatures` off. The other lookups run in
+  `Fonts::shape` with the ligatures. `Fonts::substitute` compares the shaped
+  run with the glyphs that `Store::vary` gives, so a character that only
+  changed its form there stays the glyph that `Scene::compose_row` drew.
+- `Library::features` lists the `GSUB` features of the regular face of a
+  family for the settings window and the warnings: the features of the
+  language that shaping uses, without the forms of joining scripts such as
+  `init`, sorted by tag. Each has the name that the `name` table gives it
+  through the parameters of `ss01` to `ss20` and `cv01` to `cv99`, in English
+  when the font has it in English, and whether Dartel applies it without
+  being asked. A face without `GSUB` lists none.
 - `Scene::join_glyphs` edits the glyph quads that `Scene::compose_row` built.
   For each cell of a ligature it rebuilds the quad of the cell's own glyph,
   finds it after the previous edit, and replaces it with the ligature glyph

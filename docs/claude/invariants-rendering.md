@@ -118,9 +118,9 @@
   `Apply` skips a lookup whose
   signature misses the signature of the buffer, so every substitution that
   writes a glyph id adds it to that signature through `Apply::note`.
-- `Fonts::ligatures` is decided once in `Fonts::new`, from `font.ligatures`
-  and the features of the regular face, so a change of `font.ligatures`
-  builds a new `Scene`. Ligatures are applied by
+- `Fonts::ligatures` is decided once in `Fonts::new`, from `font.ligatures`,
+  `font.features`, and the features of the regular face, so a change of
+  `font.ligatures` or `font.features` builds a new `Scene`. Ligatures are applied by
   `Scene::ligate_rows` after `Scene::compose_rows`, on the same rebuilt lines,
   by swapping glyph quads that `Scene::compose_row` built, so
   `Scene::compose_row` carries no ligature code. Keep it that way, and compare
@@ -129,6 +129,16 @@
   instruction count. A ligature covers the cells of its characters and never
   crosses a style change, a wide character, a cell with combining marks, or a
   character that `Scene` draws itself.
+- `Fonts::resolve` gives the glyph of a character with the chosen features
+  of `font.features` that replace a single glyph applied, through
+  `Fonts::vary`. It runs only in the `#[cold]` `Scene::rasterize`, so a cached
+  glyph never reads `GSUB`, and `Fonts::vary` returns at once while no feature
+  is chosen. `Fonts::substitute` compares a shaped run with the same varied
+  glyphs, so a run gives a `Ligature` only where it differs from what
+  `Scene::compose_row` drew. Keep both on `Face::vary`. With an empty
+  `font.features`, `Store::build` keeps the lookups it kept before the
+  setting existed. The features belong to the four faces of the font family,
+  and a fallback face is prepared without them.
 - Emoji sequences are joined by `Scene::unite_rows` after
   `Scene::ligate_rows`, on the same rebuilt lines, by swapping glyph quads
   that `Scene::compose_row` built, and only while a flag of `Scene::seen` is

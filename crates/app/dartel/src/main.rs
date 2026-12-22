@@ -137,11 +137,10 @@ fn load(file: Option<&OsString>) -> Result<(), Box<dyn Error>> {
     if let Some(directory) = locations.state.parent() {
         reload::notify(directory);
     }
-    let installed = library
+    let library = library
         .join()
-        .map_err(|_| "the system fonts could not be read")?
-        .names();
-    for warning in warnings.iter().chain(&config.warnings(&installed)) {
+        .map_err(|_| "the system fonts could not be read")?;
+    for warning in warnings.iter().chain(&app::warnings(&config, &library)) {
         eprintln!("dartel: warning: {warning}");
     }
     for dropped in current.dropped(&config) {

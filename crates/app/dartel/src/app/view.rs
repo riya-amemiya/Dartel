@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use dartel_config::{Config, Ligatures, Locations, Meta};
-use dartel_render::{Atlas, Gpu, Graphics, Library, Scene};
+use dartel_render::{Atlas, Chosen, Gpu, Graphics, Library, Scene, Setup};
 use dartel_term::Modes;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::Modifiers;
@@ -50,14 +50,22 @@ fn cell(config: &Config, scale: f64) -> [i32; 2] {
 }
 
 fn scene(atlas: Atlas, library: Library, config: &Config, size: f64, scale: f64) -> Option<Scene> {
+    let features: Vec<Chosen> = config
+        .font_features
+        .iter()
+        .map(|feature| (feature.tag, feature.value))
+        .collect();
     let mut scene = Scene::new(
         library,
-        &config.font_family,
-        &config.font_fallback,
+        Setup {
+            family: &config.font_family,
+            fallback: &config.font_fallback,
+            features: &features,
+            ligatures: config.ligatures == Ligatures::On,
+        },
         (size * scale) as f32,
         (config.padding * scale).round() as i32,
         cell(config, scale),
-        config.ligatures == Ligatures::On,
     )?;
     scene.set_atlas(atlas);
     Some(scene)
@@ -248,6 +256,7 @@ impl View {
         let refit = cell(&config, scale) != cell(&self.config, scale);
         if config.font_family != self.config.font_family
             || config.font_fallback != self.config.font_fallback
+            || config.font_features != self.config.font_features
             || config.ligatures != self.config.ligatures
         {
             if let Some(scene) = scene(

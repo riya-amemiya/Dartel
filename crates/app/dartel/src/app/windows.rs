@@ -159,7 +159,7 @@ impl App {
             view.gpu.graphics(),
             self.config.clone(),
             view.scene.families(),
-            view.scene.names(),
+            view.scene.library(),
             view.scene.interface_fonts(),
             view.home.clone(),
         ) {
