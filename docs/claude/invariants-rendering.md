@@ -1,7 +1,9 @@
 # Invariants of Rendering and Fonts
 
-- The counts in `Scene::layers` add up to the number of quads in
-  `Scene::bytes`. The texture rectangle of a `Quad` has a size, and a size of
+- The ranges in `Scene::layers` cover each quad in `Scene::bytes` exactly
+  once, in the order in which the frame draws them, which is not the order of
+  the buffer when a picture has a negative depth. `stack` in `gpu.rs` adds
+  every range. The texture rectangle of a `Quad` has a size, and a size of
   zero means a solid quad. A quad of zero bytes fills the spare room of a
   slot and draws no pixel. A frame can have no quad, such as a scene without
   lines, and `Gpu::draw` then only clears the surface, because wgpu panics

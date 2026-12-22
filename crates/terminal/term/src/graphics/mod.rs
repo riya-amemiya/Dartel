@@ -5,6 +5,7 @@ mod delete;
 mod frames;
 mod inline;
 mod place;
+mod relative;
 mod store;
 mod transmit;
 
@@ -45,7 +46,8 @@ pub struct Tile {
     pub width: u32,
     pub height: u32,
     pub cell: [u16; 2],
-    pub(super) image: u32,
+    pub depth: i32,
+    pub image: u32,
     pub(super) placement: u32,
     pub(super) fragile: bool,
 }
@@ -70,14 +72,6 @@ impl Tile {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Anchor {
-    #[default]
-    Cursor,
-    Placeholder,
-    Relative,
-}
-
 #[derive(Clone, Copy, Debug, Default)]
 struct Command {
     action: u8,
@@ -99,13 +93,17 @@ struct Command {
     columns: u32,
     rows: u32,
     stay: bool,
-    anchor: Anchor,
+    unicode: bool,
+    parent: u32,
+    parent_placement: u32,
+    shift: [i32; 2],
     delete: u8,
-    depth: i64,
+    depth: i32,
     size: u32,
     start: u32,
 }
 
+#[derive(Clone, Debug)]
 struct Spot {
     picture: Arc<Picture>,
     left: u32,
@@ -114,6 +112,7 @@ struct Spot {
     image: u32,
     placement: u32,
     fragile: bool,
+    depth: i32,
     cell: [u16; 2],
 }
 
@@ -122,7 +121,16 @@ struct Virtual {
     image: u32,
     placement: u32,
     picture: Arc<Picture>,
+    depth: i32,
     cell: [u16; 2],
+}
+
+#[derive(Clone, Debug)]
+struct Relative {
+    spot: Spot,
+    parent: u64,
+    shift: [i32; 2],
+    alternate: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -189,6 +197,7 @@ pub(super) struct Graphics {
     animations: HashMap<u32, Animation>,
     showings: HashMap<u32, Vec<Showing>>,
     virtuals: Vec<Virtual>,
+    relatives: Vec<Relative>,
     upload: Option<(Command, Option<Vec<u8>>)>,
     pending: Option<(Gather, Vec<u8>)>,
     decode: Option<Decode>,

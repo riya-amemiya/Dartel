@@ -39,7 +39,32 @@ const ATTRIBUTES: [wgpu::VertexAttribute; 3] =
 #[derive(Clone, Debug)]
 pub struct Layer {
     pub picture: Option<Arc<Picture>>,
-    pub count: u32,
+    pub quads: Range<u32>,
+}
+
+impl Layer {
+    fn continues(&self, picture: Option<&Arc<Picture>>, start: u32) -> bool {
+        self.quads.end == start
+            && match (&self.picture, picture) {
+                (None, None) => true,
+                (Some(own), Some(picture)) => Arc::ptr_eq(own, picture),
+                _ => false,
+            }
+    }
+}
+
+pub(crate) fn stack(layers: &mut Vec<Layer>, picture: Option<&Arc<Picture>>, quads: Range<usize>) {
+    let quads = quads.start as u32..quads.end as u32;
+    if quads.is_empty() {
+        return;
+    }
+    match layers.last_mut() {
+        Some(last) if last.continues(picture, quads.start) => last.quads.end = quads.end,
+        _ => layers.push(Layer {
+            picture: picture.cloned(),
+            quads,
+        }),
+    }
 }
 
 struct Canvas {
@@ -737,7 +762,6 @@ impl Gpu {
             if count > 0 {
                 pass.set_pipeline(&self.pipeline);
                 pass.set_vertex_buffer(0, self.instances.slice(..bytes.len() as u64));
-                let mut first = 0;
                 for layer in layers {
                     let bindings = match &layer.picture {
                         Some(picture) => self
@@ -748,9 +772,8 @@ impl Gpu {
                     };
                     if let Some(bindings) = bindings {
                         pass.set_bind_group(0, bindings, &[]);
-                        pass.draw(0..4, first..first + layer.count);
+                        pass.draw(0..4, layer.quads.clone());
                     }
-                    first += layer.count;
                 }
             }
         }
