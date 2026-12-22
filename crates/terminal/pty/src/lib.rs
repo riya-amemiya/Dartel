@@ -19,8 +19,8 @@ use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::stdio::stdin;
 use rustix::system::uname;
 use rustix::termios::{
-    InputModes, OptionalActions, Winsize, tcgetattr, tcgetpgrp, tcgetwinsize, tcsetattr,
-    tcsetwinsize,
+    InputModes, LocalModes, OptionalActions, Winsize, tcgetattr, tcgetpgrp, tcgetwinsize,
+    tcsetattr, tcsetwinsize,
 };
 
 #[cfg(target_os = "macos")]
@@ -314,6 +314,12 @@ impl Pty {
     #[must_use]
     pub fn busy(&self) -> bool {
         self.job().is_some()
+    }
+
+    #[must_use]
+    pub fn noncanonical(&self) -> bool {
+        tcgetattr(&self.master)
+            .is_ok_and(|attributes| !attributes.local_modes.contains(LocalModes::ICANON))
     }
 
     pub fn kill_job(&self) -> io::Result<()> {

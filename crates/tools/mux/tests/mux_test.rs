@@ -14,7 +14,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use dartel_mux::server::{Server, Settings};
-use dartel_mux::{Error, HELP, NAME, Place, Request, SCROLLBACK, alone, directory};
+use dartel_mux::wire::Take;
+use dartel_mux::{Error, HELP, NAME, Outcome, Place, Request, SCROLLBACK, alone, directory, help};
 use dartel_tty::Tty;
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 
@@ -85,8 +86,42 @@ fn run(
     Ok(output)
 }
 
+fn told(words: &[&str], directory: &Path) -> String {
+    String::from_utf8(run(words, directory, no_terminal).unwrap()).unwrap()
+}
+
+fn reads(directory: &Path, text: &str) {
+    let end = Instant::now() + WAIT;
+    while !told(&["read", "work"], directory).contains(text) {
+        assert!(Instant::now() < end, "{text} never came");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn refused(words: &[&str]) -> Error {
     dartel_mux::parse(words).unwrap_err()
+}
+
+fn argument(words: &[&str]) -> String {
+    match refused(words) {
+        Error::Argument(reason) => reason,
+        error => panic!("{words:?} gave {error:?}"),
+    }
+}
+
+fn opened(name: &str, directory: Option<&str>, input: &[u8]) -> Request {
+    Request::Open {
+        name: name.to_owned(),
+        directory: directory.map(PathBuf::from),
+        input: input.to_vec(),
+    }
+}
+
+fn sent(bytes: &[u8]) -> Request {
+    Request::Send {
+        name: "work".to_owned(),
+        bytes: bytes.to_vec(),
+    }
 }
 
 #[test]
@@ -123,6 +158,173 @@ fn parse_refuses_a_long_name_or_a_control_character() {
         dartel_mux::parse(&["attach", &"a".repeat(NAME)]).unwrap(),
         Request::Attach("a".repeat(NAME))
     );
+}
+
+#[test]
+fn parse_reads_the_options_of_open_before_its_command() {
+    let requests: [(&[&str], Request); 5] = [
+        (&["open"], opened("", None, b"")),
+        (
+            &["open", "--name", "work", "--cwd", "src"],
+            opened("work", Some("src"), b""),
+        ),
+        (
+            &["open", "make", "--name", "x"],
+            opened("", None, b"make --name x\r"),
+        ),
+        (
+            &["open", "--name", "work", "--", "--help"],
+            opened("work", None, b"--help\r"),
+        ),
+        (
+            &["open", "--name", "a", "--name", "b"],
+            opened("b", None, b""),
+        ),
+    ];
+    for (words, request) in requests {
+        assert_eq!(dartel_mux::parse(words).unwrap(), request, "{words:?}");
+    }
+}
+
+#[test]
+fn parse_reads_what_read_prints() {
+    let requests: [(&[&str], Take); 4] = [
+        (&["read", "work"], Take::Screen),
+        (&["read", "work", "--lines", "40"], Take::Lines(40)),
+        (&["read", "--lines", "40", "work"], Take::Lines(40)),
+        (&["read", "work", "--output"], Take::Output),
+    ];
+    for (words, take) in requests {
+        assert_eq!(
+            dartel_mux::parse(words).unwrap(),
+            Request::Read {
+                name: "work".to_owned(),
+                take
+            },
+            "{words:?}"
+        );
+    }
+}
+
+#[test]
+fn parse_joins_the_text_of_send_with_single_spaces() {
+    let requests: [(&[&str], Request); 5] = [
+        (&["send", "work", "echo", "a  b", "c"], sent(b"echo a  b c")),
+        (&["send", "work", "--enter", "ls"], sent(b"ls\r")),
+        (&["send", "work", "--enter"], sent(b"\r")),
+        (&["send", "work", "ls", "--enter"], sent(b"ls --enter")),
+        (&["send", "work", "--", "--help"], sent(b"--help")),
+    ];
+    for (words, request) in requests {
+        assert_eq!(dartel_mux::parse(words).unwrap(), request, "{words:?}");
+    }
+}
+
+#[test]
+fn parse_keeps_text_of_send_that_is_not_utf8() {
+    let words = [
+        OsStr::new("send"),
+        OsStr::new("work"),
+        OsStr::from_bytes(b"\xff"),
+    ];
+    assert_eq!(dartel_mux::parse(&words).unwrap(), sent(b"\xff"));
+}
+
+#[test]
+fn parse_reads_the_timeout_of_wait_with_a_fraction() {
+    let wait = |timeout| Request::Wait {
+        name: "work".to_owned(),
+        timeout,
+    };
+    assert_eq!(dartel_mux::parse(&["wait", "work"]).unwrap(), wait(None));
+    assert_eq!(
+        dartel_mux::parse(&["wait", "work", "--timeout", "0.5"]).unwrap(),
+        wait(Some(Duration::from_millis(500)))
+    );
+}
+
+#[test]
+fn parse_says_which_argument_is_wrong() {
+    let wrong: [(&[&str], &str); 11] = [
+        (&["read"], "read takes one session name"),
+        (&["wait", "a", "b"], "wait takes one session name"),
+        (
+            &["send", "work"],
+            "send takes a session name and the text to type",
+        ),
+        (
+            &["read", "work", "--output", "--lines", "2"],
+            "read takes --lines or --output, not both",
+        ),
+        (
+            &["read", "work", "--lines", "x"],
+            "`x` is not a number of lines",
+        ),
+        (
+            &["wait", "work", "--timeout", "-1"],
+            "`-1` is not a number of seconds",
+        ),
+        (&["read", "work", "--lines"], "`--lines` needs a value"),
+        (
+            &["read", "work", "--enter"],
+            "`--enter` is not an option of read",
+        ),
+        (
+            &["read", "work", "--lines=4"],
+            "`--lines=4` is not an option of read",
+        ),
+        (
+            &["send", "work", "--enter=1", "ls"],
+            "`--enter=1` is not an option of send",
+        ),
+        (
+            &["open", "--size", "80"],
+            "`--size` is not an option of open",
+        ),
+    ];
+    for (words, reason) in wrong {
+        assert_eq!(argument(words), reason);
+    }
+}
+
+#[test]
+fn parse_refuses_a_text_over_a_million_bytes() {
+    let text = "a".repeat(1_000_000);
+    assert_eq!(
+        dartel_mux::parse(&["send", "work", &text]).unwrap(),
+        sent(text.as_bytes())
+    );
+    assert_eq!(
+        argument(&["send", "work", "--enter", &text]),
+        "the text is longer than 1000000 bytes"
+    );
+}
+
+#[test]
+fn parse_refuses_a_control_character_in_the_name_of_a_session_to_open() {
+    assert!(matches!(
+        refused(&["open", "--name", "a\u{7}"]),
+        Error::Name
+    ));
+    assert!(matches!(refused(&["read", "a\u{7}"]), Error::Name));
+}
+
+#[test]
+fn help_belongs_to_the_command_that_takes_it_as_an_option() {
+    for command in ["open", "read", "send", "wait"] {
+        let text = help(&[command, "--help"]).unwrap();
+        assert!(text.starts_with(&format!("Usage: dartel mux {command} ")));
+    }
+    assert_eq!(help(&["--help"]), Some(HELP));
+    assert_eq!(help(&["attach", "work", "--help"]), Some(HELP));
+}
+
+#[test]
+fn help_in_a_text_or_a_command_is_no_option() {
+    assert_eq!(help(&["send", "work", "git", "--help"]), None);
+    assert_eq!(help(&["open", "git", "--help"]), None);
+    assert_eq!(help(&["list"]), None);
+    assert_eq!(help(&[""; 0]), None);
 }
 
 #[test]
@@ -227,6 +429,104 @@ fn a_session_shows_in_a_pseudo_terminal_until_its_shell_exits() {
 }
 
 #[test]
+fn open_prints_the_name_of_the_session() {
+    let directory = scratch();
+    let _serving = serve(&directory);
+    assert_eq!(told(&["open", "--name", "work"], &directory), "work\n");
+    assert_eq!(told(&["open"], &directory), "0\n");
+    assert_eq!(told(&["list"], &directory), "work: 1 window\n0: 1 window\n");
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn open_works_in_a_shell_of_a_session() {
+    let directory = scratch();
+    let _serving = serve(&directory);
+    let nested = Place {
+        nested: true,
+        ..place(&directory)
+    };
+    let mut output = Vec::new();
+    dartel_mux::run(&["open"], &nested, no_server, no_terminal, &mut output).unwrap();
+    assert_eq!(output, b"0\n");
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn open_starts_the_shell_in_a_directory_under_the_current_one() {
+    let directory = scratch();
+    let _serving = serve(&directory);
+    fs::create_dir(directory.join("inner")).unwrap();
+    let words = [
+        "open",
+        "--name",
+        "work",
+        "--cwd",
+        "inner",
+        "echo",
+        "${PWD##*/}$((1+1))",
+    ];
+    told(&words, &directory);
+    reads(&directory, "inner2");
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn open_refuses_a_directory_that_does_not_exist() {
+    let directory = scratch();
+    let error = run(&["open", "--cwd", "missing"], &directory, no_terminal).unwrap_err();
+    assert_eq!(error.to_string(), "`missing` is not a directory");
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn read_prints_what_a_command_that_send_typed_wrote() {
+    let directory = scratch();
+    let _serving = serve(&directory);
+    told(&["open", "--name", "work"], &directory);
+    reads(&directory, "$");
+    let typed = ["send", "work", "--enter", "echo", "mux$((1+1))"];
+    assert_eq!(told(&typed, &directory), "");
+    reads(&directory, "mux2");
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn wait_ends_with_an_outcome_of_its_own_at_the_timeout() {
+    let directory = scratch();
+    let _serving = serve(&directory);
+    told(&["open", "--name", "work"], &directory);
+    reads(&directory, "$");
+    told(&["send", "work", "--enter", "sleep 30"], &directory);
+    let mut output = Vec::new();
+    let outcome = dartel_mux::run(
+        &["wait", "work", "--timeout", "0.2"],
+        &place(&directory),
+        no_server,
+        no_terminal,
+        &mut output,
+    );
+    assert_eq!(outcome.unwrap(), Outcome::Expired);
+    assert_eq!(output, b"");
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn a_session_is_missing_without_a_server() {
+    let directory = scratch();
+    let commands: [&[&str]; 3] = [
+        &["read", "work"],
+        &["send", "work", "ls"],
+        &["wait", "work"],
+    ];
+    for words in commands {
+        let error = run(words, &directory, no_terminal).unwrap_err();
+        assert_eq!(error.to_string(), "no session is named work");
+    }
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
 fn errors_say_what_failed() {
     assert_eq!(
         Error::Timeout(WAIT).to_string(),
@@ -268,6 +568,15 @@ fn relative_state_home_falls_back_to_the_home_directory() {
 fn directory_is_unknown_without_a_home_directory() {
     assert_eq!(directory(Some(OsString::new()), None), None);
     assert_eq!(directory(None, None), None);
+}
+
+#[test]
+fn alone_names_the_command_in_the_help_of_every_command() {
+    for command in ["open", "read", "send", "wait"] {
+        let text = alone(help(&[command, "--help"]).unwrap());
+        assert!(text.starts_with(&format!("Usage: dartel-mux {command} ")));
+        assert!(!text.contains("dartel mux"));
+    }
 }
 
 #[test]

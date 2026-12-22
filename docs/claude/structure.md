@@ -366,15 +366,17 @@ Dartel/
 │       │       └── grep_test.rs
 │       ├── mux/                  # dartel-mux, the mux subcommand, depends on dartel-pty, dartel-term, dartel-tty, dartel-vt, dartel-width, and hc-internal, Unix only
 │       │   ├── src/
-│       │   │   ├── lib.rs        # Help, arguments, errors, the socket in the directory of the state file, the probe and the start of the server, list and kill, and the session that a terminal shows
+│       │   │   ├── lib.rs        # Arguments, errors, the socket in the directory of the state file, the probe and the start of the server, the commands that ask the server once, and the session that a terminal shows
 │       │   │   ├── main.rs       # The dartel-mux command of cargo install dartel-mux, with the state directory from the environment, a fixed scrollback, and its own name in the help and the errors
 │       │   │   ├── client.rs     # Raw mode and the alternate screen of the terminal that shows a session, the thread that sends keys and size changes, the screen writes, and the end
+│       │   │   ├── control.rs    # Options of open, read, send, and wait, and the choice of the help text
+│       │   │   ├── help.rs       # Help texts of the mux subcommand and of open, read, send, and wait
 │       │   │   ├── keys.rs       # Ctrl+B and the next key as a command, kitty Ctrl+B, the border keys that repeat, bracketed paste, mouse reports between keys, and the keys of scroll mode
 │       │   │   ├── layout.rs     # Tree of panes split side by side or top and bottom with a share for each split, their areas and borders, the move of a border, and the pane across a border or at a position
 │       │   │   ├── mouse.rs      # SGR mouse reports of the terminal, what each one does, and the report for a program in a pane
-│       │   │   ├── pane.rs       # Shell in a pseudo terminal with its Term, Parser, and reader and writer threads
+│       │   │   ├── pane.rs       # Shell in a pseudo terminal with its Term, Parser, and reader and writer threads, its text, and the rule that ends a wait
 │       │   │   ├── screen.rs     # Frame of glyphs, links, and the cursor, the copy of a Term into an area, and the painter that sends the changed cells with synchronized output
-│       │   │   ├── server.rs     # Socket, accept and connection threads, the event loop with sessions, windows, panes, and terminals, the status line, the borders, the mouse, and the end with the last session
+│       │   │   ├── server.rs     # Socket, accept and connection threads, the event loop with sessions, windows, panes, and terminals, the status line, the borders, the mouse, the commands without a terminal, the waits, and the end with the last session
 │       │   │   └── wire.rs       # Messages between a terminal and the server, their encoding and limit
 │       │   └── tests/
 │       │       ├── keys_test.rs
