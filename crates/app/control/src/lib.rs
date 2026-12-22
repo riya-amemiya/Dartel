@@ -6,6 +6,8 @@ pub mod wire;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use dartel_config::Shortcut;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Opening {
     pub directory: Option<PathBuf>,
@@ -28,6 +30,8 @@ pub enum Request {
     Output { id: u64 },
     Screen { id: u64 },
     Send { id: u64, text: Vec<u8> },
+    Keys { id: u64, keys: Vec<Shortcut> },
+    Paste { id: u64, text: String, enter: bool },
     Open(Opening),
     Wait { id: u64, timeout: Option<Duration> },
     Focus { id: u64 },

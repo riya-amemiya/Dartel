@@ -122,7 +122,9 @@ __dartel_complete() {
             '(--lines --output)--json[Print the screen as JSON]' '1:tab:__dartel_tabs'
           ;;
         send)
-          _arguments -S $socket '--enter[Add a carriage return after the text]' \
+          _arguments -S $socket '--enter[Press Enter after the text]' \
+            '(--paste)--keys[Press the keys that the words name]' \
+            '(--keys)--paste[Paste the text instead of typing it]' \
             '1:tab:__dartel_tabs' '*:text: '
           ;;
         open)
