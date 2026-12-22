@@ -4,6 +4,7 @@ mod reset;
 mod write;
 
 use super::charset::Charset;
+use super::style::Reclaim;
 use super::{Cell, Modes, Style, StyleId, Term};
 
 impl Term {
@@ -49,23 +50,13 @@ impl Term {
     }
 
     fn compact_styles(&mut self) {
-        let mut used = vec![false; self.styles.len()];
-        used[self.pen.id.index()] = true;
-        used[self.pen.blank.index()] = true;
-        for row in self.grid.rows().chain(self.inactive.rows()) {
-            for cell in row.cells() {
-                used[cell.style().index()] = true;
-            }
-        }
-        let (styles, remap) = self.styles.compacted(&used);
+        let mut reclaim = Reclaim::new(&mut self.styles);
+        self.pen.id = reclaim.keep(self.pen.id);
+        self.pen.blank = reclaim.keep(self.pen.blank);
         for row in self.grid.rows_mut().chain(self.inactive.rows_mut()) {
-            for cell in row.cells_mut() {
-                cell.set_style(remap[cell.style().index()]);
-            }
+            reclaim.visit(row.cells_mut());
         }
-        self.pen.id = remap[self.pen.id.index()];
-        self.pen.blank = remap[self.pen.blank.index()];
-        self.styles = styles;
+        self.styles = reclaim.finish();
     }
 
     #[inline]
