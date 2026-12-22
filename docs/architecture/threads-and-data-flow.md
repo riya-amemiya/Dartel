@@ -163,6 +163,7 @@ sequenceDiagram
     participant Device as dartel-gpu thread
     participant Fonts as dartel-fonts thread
     participant Helpers as par helper threads
+    participant Coverage as dartel-coverage thread
 
     Main->>Device: app prepare
     Main->>Fonts: app scan
@@ -177,6 +178,9 @@ sequenceDiagram
     Main->>Main: Graphics from the Hardware, Gpu new with the surface of the window
     Fonts-->>Main: Library on join
     Main->>Main: Scene new, first frame
+    Main->>Coverage: Library index after the first frame
+    Coverage->>Coverage: character maps of every font file
+    Coverage-->>Main: Coverage in the OnceLock of the Database
 ```
 
 The `dartel-gpu` thread asks for the adapter without a surface, because the
@@ -195,6 +199,18 @@ thread again. A settings load that changes `font.family`, `font.fallback`, or
 the old one, so it scans nothing either. Any other change keeps the `Scene`,
 and a new font size, padding, or cell adjustment goes through
 `Scene::rescale`.
+
+A `dartel-coverage` thread starts once per process, right after the first
+frame of the first window. `app::Fonts` keeps a second clone of the `Library`
+in `unindexed` when the join returns it, and the first `RedrawRequested` takes
+that clone and moves it into the thread. The thread calls `Library::index`,
+which maps every font file, reads its character map, and puts the finished
+`Coverage` into a `OnceLock` of the shared `Database`, and then ends. Every
+window reads the table through its own clone of the `Library`, so a character
+that no loaded face has costs a frame one lookup instead of a map of every
+font file. Until the table is there, and when the thread failed or panicked,
+the UI thread checks the font files one by one as it needs them, which finds
+the same faces, so nothing waits for the thread and nothing is drawn twice.
 
 One `dartel-reload` thread per process blocks in accept on the reload socket,
 `reload-PID.sock` in the directory of the state file, which `App::new` opens

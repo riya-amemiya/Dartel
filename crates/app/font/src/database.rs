@@ -5,13 +5,14 @@ use std::ffi::OsStr;
 use std::fs::{self, DirEntry, FileType};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use hc_internal::par;
 
+use super::coverage::Coverage;
 #[cfg(not(target_os = "macos"))]
 use super::fontconfig::{Fontconfig, Vars};
-use super::sfnt;
+use super::{FALLBACKS, sfnt};
 
 pub(crate) const NORMAL: u16 = 400;
 pub(crate) const BOLD: u16 = 700;
@@ -39,6 +40,7 @@ pub(crate) struct Info {
 pub(crate) struct Database {
     faces: Vec<Info>,
     monospace: String,
+    coverage: OnceLock<Coverage>,
 }
 
 #[cfg(target_os = "macos")]
@@ -208,6 +210,7 @@ impl Database {
         Database {
             faces: faces.into_iter().flat_map(|(_, faces)| faces).collect(),
             monospace,
+            coverage: OnceLock::new(),
         }
     }
 
@@ -217,6 +220,28 @@ impl Database {
 
     pub(crate) fn monospace(&self) -> &str {
         &self.monospace
+    }
+
+    pub(crate) fn order(&self) -> impl Iterator<Item = usize> + '_ {
+        FALLBACKS
+            .iter()
+            .filter_map(|name| self.family(name))
+            .chain(
+                self.faces
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, face)| face.monospaced)
+                    .map(|(id, _)| id),
+            )
+            .chain(0..self.faces.len())
+    }
+
+    pub(crate) fn index(&self) {
+        self.coverage.get_or_init(|| Coverage::read(self));
+    }
+
+    pub(crate) fn coverage(&self) -> Option<&Coverage> {
+        self.coverage.get()
     }
 
     pub(crate) fn query(&self, family: &str, weight: u16, style: Style) -> Option<usize> {

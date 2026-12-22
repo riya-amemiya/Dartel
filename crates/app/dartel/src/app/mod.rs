@@ -75,6 +75,7 @@ pub struct App {
 struct Fonts {
     scan: Option<JoinHandle<Library>>,
     library: Option<Library>,
+    unindexed: Option<Library>,
 }
 
 struct Common {
@@ -303,6 +304,15 @@ impl Fonts {
             .join()
             .map_err(|_| "the system fonts could not be read")?;
         self.library = Some(library.clone());
+        self.unindexed = Some(library.clone());
         Ok(library)
+    }
+
+    fn index(&mut self) {
+        if let Some(library) = self.unindexed.take() {
+            let _ = thread::Builder::new()
+                .name("dartel-coverage".into())
+                .spawn(move || library.index());
+        }
     }
 }

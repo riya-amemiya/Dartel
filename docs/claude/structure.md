@@ -86,6 +86,7 @@ Dartel/
 │   │   │       ├── sfnt.rs       # Names, weight, width, style, and pitch from the tables of a font file
 │   │   │       ├── fontconfig.rs # Font directories and the monospace family from the fontconfig files of Linux
 │   │   │       ├── xml.rs        # XML reader of the fontconfig files
+│   │   │       ├── coverage.rs   # Table of the first text face and the first color face that hold each character
 │   │   │       ├── fallback.rs   # Face that holds a character, text faces and color faces
 │   │   │       ├── families.rs   # Font list, installed family names, and the fonts of the settings window
 │   │   │       ├── be.rs         # Big-endian reads of font tables
