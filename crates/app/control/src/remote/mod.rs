@@ -3,7 +3,7 @@ mod help;
 mod parse;
 
 use std::ffi::{OsStr, OsString};
-use std::io::{self, Write};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::{env, fs};
@@ -62,11 +62,11 @@ impl Options<'_> {
 
 fn print(payload: &[u8], code: ExitCode, failure: ExitCode) -> ExitCode {
     match io::stdout().write_all(payload) {
-        Ok(()) => code,
-        Err(error) => {
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => {
             eprintln!("dartel: {error}");
             failure
         }
+        _ => code,
     }
 }
 

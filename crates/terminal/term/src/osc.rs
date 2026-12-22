@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use super::commands::parsed;
 use super::links::Kept;
-use super::row::{FAILED, INPUT, OUTPUT, PROMPT, Started};
+use super::replay::Mark;
+use super::row::{CUT, FAILED, INPUT, OUTPUT, PROMPT, Started};
 use super::{
     Click, ClipboardQuery, ClipboardReads, MAX_COMMAND_BYTES, MAX_LINK_BYTES, Modes, Point,
     Progress, ProgressState, Rgb, Span, Term,
@@ -180,6 +181,7 @@ impl Term {
                     self.outbox.progress_changed = true;
                 }
                 self.grid.row_mut(line).tag(PROMPT);
+                self.outbox.marks.note(Mark::End);
             }
             Some(b'B') => {
                 self.input = (self.cursor.column + usize::from(self.cursor.pending_wrap)) as u16;
@@ -203,6 +205,7 @@ impl Term {
                     number,
                     line: command,
                 });
+                self.outbox.marks.note(Mark::Start);
             }
             Some(b'D') => {
                 self.running = false;
@@ -231,7 +234,7 @@ impl Term {
         let command = self.grid.history() + self.cursor.line;
         let input = (0..command)
             .rev()
-            .find(|&index| self.grid.absolute(index).tags() != 0)
+            .find(|&index| self.grid.absolute(index).tags() & !CUT != 0)
             .filter(|&index| self.grid.absolute(index).is_input())?;
         let text = self.text(Span {
             start: Point {

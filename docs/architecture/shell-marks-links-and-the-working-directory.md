@@ -70,7 +70,9 @@
   state without one, caps the value at 100, and ignores an unknown state. `A`
   clears the progress.
 - `Term::prompt_before`, `Term::prompt_after`, and `Term::last_output` read
-  the tags for the prompt shortcuts and the copy of the last output. `Scene`
+  the tags for the prompt shortcuts and the copy of the last output.
+  `Term::take_mark` tells the start and the end of an output to the code that
+  keeps its bytes. `Scene`
   draws a bar in palette color 9 in the left padding of a failed prompt row.
 - `C` keeps the number of the command in the `Extras` of the output row,
   beside the marks and the tiles, and with a `cmdline_url` parameter of at

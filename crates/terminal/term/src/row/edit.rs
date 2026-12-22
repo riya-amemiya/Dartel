@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use super::{MAX_MARKS, Row, reach};
+use super::{CUT, MAX_MARKS, Row, reach};
 use crate::cell::Cell;
 use crate::placeholder::PLACEHOLDER;
 use crate::style::StyleId;
@@ -25,7 +25,9 @@ impl Row {
     }
 
     pub(crate) fn clear(&mut self, cols: usize, blank: Cell) {
+        let kept = self.tags & CUT;
         self.wipe(cols, blank);
+        self.tags = kept;
         if let Some(extras) = &mut self.extras {
             extras.marks.clear();
             extras.tiles.retain(|tile| !tile.fragile);

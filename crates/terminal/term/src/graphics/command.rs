@@ -73,7 +73,7 @@ impl Term {
             .iter()
             .position(|&byte| byte == b';')
             .unwrap_or(payload.len());
-        let command = Command::parse(&payload[..split]);
+        let command = self.graphics.admit(Command::parse(&payload[..split]));
         let data = payload.get(split + 1..).unwrap_or(&[]);
         if let Some((first, buffer)) = self.graphics.upload.take()
             && command.action != b'd'

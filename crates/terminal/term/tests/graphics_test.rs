@@ -820,6 +820,14 @@ fn temporary_file_is_shown() {
 }
 
 #[test]
+fn replayed_output_leaves_the_temporary_file_alone() {
+    let path = scratch("replayed", "tty-graphics-protocol.png", PNG);
+    let mut replay = Term::new(6, 8, 0).replay(&Parser::new(), false);
+    replay.advance(&named("a=T,f=100,t=t", &path), &mut Vec::new());
+    assert!(path.exists());
+}
+
+#[test]
 fn temporary_file_without_the_protocol_name_is_kept() {
     let path = scratch("unnamed", "image.png", PNG);
     fed(6, 8, &[&named("a=T,f=100,t=t", &path)]);

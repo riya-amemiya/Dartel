@@ -13,6 +13,7 @@ pub(super) const OUTPUT: u8 = 1 << 1;
 pub(super) const FAILED: u8 = 1 << 2;
 pub(super) const INPUT: u8 = 1 << 3;
 pub(super) const WRAPPED: u8 = 1 << 4;
+pub(super) const CUT: u8 = 1 << 5;
 
 #[derive(Clone, Debug)]
 pub(super) struct Started {
@@ -117,6 +118,24 @@ impl Row {
             row.cells.resize(cols, blank);
         }
         row
+    }
+
+    pub(super) fn replica(&self, tags: u8) -> Row {
+        Row {
+            cells: self.cells.iter().map(|cell| cell.unstyled()).collect(),
+            extras: self
+                .extras
+                .as_ref()
+                .filter(|extras| !extras.marks.is_empty())
+                .map(|extras| {
+                    Box::new(Extras {
+                        marks: extras.marks.clone(),
+                        ..Extras::default()
+                    })
+                }),
+            tags,
+            ..*self
+        }
     }
 
     #[inline]
@@ -248,6 +267,11 @@ impl Row {
     #[inline]
     pub(super) fn set_epoch(&mut self, epoch: u32) {
         self.epoch = epoch;
+    }
+
+    #[inline]
+    pub(super) fn untag(&mut self, tags: u8) {
+        self.tags &= !tags;
     }
 
     #[inline]

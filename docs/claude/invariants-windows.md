@@ -11,6 +11,16 @@
   `Pty::foreground` made when the session started, so a request asks the
   foreground process group without the UI thread and without the `Pty` that
   `Session` owns.
+- The output of a command can hold secrets, so the file of `output.rs` is
+  created with mode 0600 and loses its name before the first byte is written.
+  No other code writes the text of a tab to a file on its own.
+  `Session::close` and a load that turns the control socket off call
+  `Keeper::keep` with `false`, which closes the file.
+- `Keeper::collect` gets exactly the bytes that `advance_until_paused` parsed
+  since the last call, in the same lock, and before the next call parses more,
+  so a mark of the `Term` belongs to the end of those bytes. It copies them and
+  does nothing else on the reader thread: turning them into text, and every
+  write to the file, stay on other threads.
 - The UI thread never waits on the control socket. A request thread reaches
   `App` only by sending a `Call` on the channel and `Signal::Control`
   through the event loop proxy, and the `Call` carries the sender of its
