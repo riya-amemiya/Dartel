@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use std::process;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dartel_mux::server::{Server, Settings};
-use dartel_mux::wire::{self, Ending, Message};
+use dartel_mux::wire::{self, Ending, Message, Take};
 use dartel_term::{Modes, Term};
 use dartel_vt::Parser;
 
@@ -67,6 +67,13 @@ fn border(rows: &[String]) -> bool {
     rows[0].chars().nth(19) == Some(BORDER)
 }
 
+fn answered(code: &str) -> Message {
+    Message::End {
+        ending: Ending::Answered,
+        text: code.to_owned(),
+    }
+}
+
 impl Host {
     fn connect(&self, hello: &Message) -> Guest {
         let stream = UnixStream::connect(&self.socket).unwrap();
@@ -114,6 +121,72 @@ impl Host {
 
     fn ask(&self, message: &Message) -> (Ending, String) {
         self.connect(message).ending()
+    }
+
+    fn start(&self, name: &str, input: &str) -> (Ending, String) {
+        self.ask(&Message::Open {
+            cols: COLS,
+            rows: ROWS,
+            name: name.to_owned(),
+            directory: self.directory.clone(),
+            input: input.as_bytes().to_vec(),
+        })
+    }
+
+    fn prompted(&self) {
+        assert_eq!(
+            self.start("work", ""),
+            (Ending::Answered, "work".to_owned())
+        );
+        self.reads("$");
+    }
+
+    fn type_line(&self, line: &str) {
+        let send = Message::Send {
+            name: "work".to_owned(),
+            bytes: format!("{line}\r").into_bytes(),
+        };
+        assert_eq!(self.ask(&send), (Ending::Answered, String::new()));
+    }
+
+    fn read(&self, take: Take) -> Result<String, String> {
+        let guest = self.connect(&Message::Read {
+            name: "work".to_owned(),
+            take,
+        });
+        let mut text = Vec::new();
+        loop {
+            match wire::read(&guest.stream).unwrap() {
+                Message::Output(bytes) => text.extend(bytes),
+                Message::End {
+                    ending: Ending::Answered,
+                    ..
+                } => return Ok(String::from_utf8(text).unwrap()),
+                Message::End { text, .. } => return Err(text),
+                message => panic!("{message:?} came instead of the text"),
+            }
+        }
+    }
+
+    fn reads(&self, text: &str) {
+        let end = Instant::now() + WAIT;
+        while !self.read(Take::Screen).unwrap().contains(text) {
+            assert!(Instant::now() < end, "{text} never came");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn wait(&self, timeout: Option<u64>) -> Message {
+        let guest = self.connect(&Message::Wait {
+            name: "work".to_owned(),
+            timeout,
+        });
+        wire::read(&guest.stream).unwrap()
+    }
+
+    fn leave(self) {
+        self.type_line("exit");
+        self.ended();
     }
 
     fn ended(mut self) {
@@ -622,6 +695,182 @@ fn a_link_of_a_pane_reaches_the_terminal() {
         Some("https://a.example/")
     );
     guest.exit("work");
+    host.ended();
+}
+
+#[test]
+fn open_starts_a_session_that_no_terminal_shows() {
+    let host = host();
+    host.prompted();
+    assert_eq!(
+        host.ask(&Message::List),
+        (Ending::Answered, "work: 1 window\n".to_owned())
+    );
+    host.leave();
+}
+
+#[test]
+fn open_without_a_name_answers_the_lowest_free_number() {
+    let host = host();
+    assert_eq!(host.start("", ""), (Ending::Answered, "0".to_owned()));
+    assert_eq!(host.start("", ""), (Ending::Answered, "1".to_owned()));
+}
+
+#[test]
+fn open_refuses_a_taken_name() {
+    let host = host();
+    host.prompted();
+    assert_eq!(
+        host.start("work", ""),
+        (
+            Ending::Refused,
+            "a session is already named work".to_owned()
+        )
+    );
+    host.leave();
+}
+
+#[test]
+fn open_types_its_command() {
+    let host = host();
+    host.start("work", "echo mux$((1+1))\r");
+    host.reads("mux2");
+    host.leave();
+}
+
+#[test]
+fn attach_shows_a_session_that_open_started() {
+    let host = host();
+    host.prompted();
+    host.type_line("echo mux$((1+1))");
+    let mut guest = host.attach("work");
+    guest.until(|rows| showing(rows, "mux2"));
+    guest.exit("work");
+    host.ended();
+}
+
+#[test]
+fn read_reaches_into_the_history() {
+    let host = host();
+    host.prompted();
+    host.type_line("seq 1 30; echo end$((1+1))");
+    host.reads("end2");
+    let lines = |text: String| text.lines().any(|line| line == "2");
+    assert!(!lines(host.read(Take::Screen).unwrap()));
+    assert!(lines(host.read(Take::Lines(40)).unwrap()));
+    host.leave();
+}
+
+#[test]
+fn read_of_no_lines_answers_nothing() {
+    let host = host();
+    host.prompted();
+    assert_eq!(host.read(Take::Lines(0)), Ok(String::new()));
+    host.leave();
+}
+
+#[test]
+fn read_answers_the_output_between_the_marks_of_a_command() {
+    let host = host();
+    host.prompted();
+    host.type_line(
+        r"printf '\033]133;C\007one\ntwo\n\033]133;D;0\007\033]133;A\007'; echo end$((1+1))",
+    );
+    host.reads("end2");
+    assert_eq!(host.read(Take::Output), Ok("one\ntwo\n".to_owned()));
+    host.leave();
+}
+
+#[test]
+fn read_refuses_the_output_of_a_shell_without_marks() {
+    let host = host();
+    host.prompted();
+    assert_eq!(
+        host.read(Take::Output),
+        Err("session work has no command output".to_owned())
+    );
+    host.leave();
+}
+
+#[test]
+fn a_missing_session_is_neither_read_nor_typed_into_nor_waited_for() {
+    let host = host();
+    let name = || "nothing".to_owned();
+    for message in [
+        Message::Read {
+            name: name(),
+            take: Take::Screen,
+        },
+        Message::Send {
+            name: name(),
+            bytes: b"ls\r".to_vec(),
+        },
+        Message::Wait {
+            name: name(),
+            timeout: None,
+        },
+    ] {
+        assert_eq!(
+            host.ask(&message),
+            (Ending::Refused, "no session is named nothing".to_owned())
+        );
+    }
+}
+
+#[test]
+fn wait_after_a_send_ends_with_the_command() {
+    let host = host();
+    host.prompted();
+    host.type_line("sleep 2; : > finished");
+    assert_eq!(host.wait(None), answered(""));
+    assert!(host.directory.join("finished").exists());
+    host.leave();
+}
+
+#[test]
+fn wait_answers_the_status_that_the_shell_reported() {
+    let host = host();
+    host.prompted();
+    host.type_line(r"printf '\033]133;C\007'; sleep 2; printf '\033]133;D;7\007'");
+    assert_eq!(host.wait(None), answered("7\n"));
+    host.leave();
+}
+
+#[test]
+fn wait_that_reaches_its_timeout_expires() {
+    let host = host();
+    host.prompted();
+    host.type_line("sleep 30");
+    assert_eq!(host.wait(Some(200)), Message::Expired);
+}
+
+#[test]
+fn wait_answers_the_exit_status_of_a_shell_that_ends() {
+    let host = host();
+    host.prompted();
+    host.type_line("sleep 2; exit 3");
+    assert_eq!(host.wait(None), answered("3\n"));
+    host.ended();
+}
+
+#[test]
+fn kill_refuses_a_wait_for_the_session() {
+    let host = host();
+    host.prompted();
+    host.type_line("sleep 30");
+    let mut waiting = host.connect(&Message::Wait {
+        name: "work".to_owned(),
+        timeout: None,
+    });
+    thread::sleep(Duration::from_millis(500));
+    let kill = Message::Kill {
+        name: "work".to_owned(),
+    };
+    assert_eq!(host.ask(&kill), (Ending::Answered, String::new()));
+    assert_eq!(
+        waiting.ending(),
+        (Ending::Refused, "session work was killed".to_owned())
+    );
     host.ended();
 }
 

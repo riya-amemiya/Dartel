@@ -20,6 +20,10 @@ dartel-mux [new [NAME]]
 dartel-mux attach [NAME]
 dartel-mux list
 dartel-mux kill NAME
+dartel-mux open [--name NAME] [--cwd DIR] [COMMAND...]
+dartel-mux read NAME [--lines N | --output]
+dartel-mux send NAME [--enter] TEXT...
+dartel-mux wait NAME [--timeout SECONDS]
 ```
 
 `dartel-mux` and `dartel-mux new` start a session and show it in this
@@ -27,6 +31,23 @@ terminal. The first session starts the server, which holds every session of
 the user and ends with the last one. `attach` shows a session again, `list`
 prints every session, and `kill` ends a session and hangs up every shell in
 it. A session shows in one terminal at a time.
+
+`open`, `read`, `send`, and `wait` work without a terminal, such as in a
+script, over ssh, or on a machine without a screen. `open` starts a session
+that no terminal shows and prints its name, `read` prints its text, `send`
+types into it, and `wait` waits until its command ends:
+
+```sh
+name=$(dartel-mux open --cwd ~/src/app -- make test)
+dartel-mux wait "$name" --timeout 600
+dartel-mux read "$name" --lines 100
+dartel-mux kill "$name"
+```
+
+With a shell that marks its commands with OSC 133, `wait` prints the exit code
+of the command and `read --output` prints its output alone. `wait` ends with
+exit status 2 when its timeout passes first. `dartel-mux wait --help` and the
+same option of the other three print the details.
 
 Every key goes to the shell in the active pane, except Ctrl+B, which runs a
 command with the next key:

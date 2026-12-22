@@ -3,14 +3,29 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use dartel_pty::{Pty, Size};
 use dartel_term::Term;
 use dartel_vt::Parser;
 
 use crate::server::Event;
+use crate::wire::Take;
 
 const READ: usize = 1 << 16;
+const EDITORS: [&str; 3] = ["bash", "fish", "zsh"];
+const ANSWERED: Duration = Duration::from_millis(300);
+const SILENT: Duration = Duration::from_secs(1);
+
+struct Typed {
+    finished: u32,
+    at: Instant,
+}
+
+pub(crate) struct Watch {
+    sent: bool,
+    rested: Option<Instant>,
+}
 
 pub(crate) struct Pane {
     pty: Pty,
@@ -18,6 +33,10 @@ pub(crate) struct Pane {
     parser: Parser,
     input: Sender<Vec<u8>>,
     program: String,
+    typed: Option<Typed>,
+    heard: Option<Instant>,
+    marked: bool,
+    edits: bool,
 }
 
 fn size(cols: u16, lines: u16) -> Size {
@@ -70,8 +89,7 @@ impl Pane {
                 .name("dartel-mux-pane".into())
                 .spawn(move || {
                     read(id, reader, &events);
-                    let _ = leader.wait();
-                    let _ = events.send(Event::Exited(id));
+                    let _ = events.send(Event::Exited(id, leader.wait()));
                 })?;
             thread::Builder::new()
                 .name("dartel-mux-input".into())
@@ -90,12 +108,17 @@ impl Pane {
         let mut term = Term::new(usize::from(lines), usize::from(cols), scrollback);
         term.set_clipboard_read(false);
         term.set_grapheme_clusters(false);
+        let edits = EDITORS.contains(&program.as_str());
         Ok(Pane {
             pty,
             term,
             parser: Parser::new(),
             input,
             program,
+            typed: None,
+            heard: None,
+            marked: false,
+            edits,
         })
     }
 
@@ -109,6 +132,7 @@ impl Pane {
 
     pub(crate) fn feed(&mut self, bytes: &[u8]) {
         self.parser.advance(&mut self.term, bytes);
+        self.heard = Some(Instant::now());
         let reply = self.term.take_reply();
         if !reply.is_empty() {
             self.send(reply);
@@ -117,6 +141,70 @@ impl Pane {
 
     pub(crate) fn send(&self, bytes: Vec<u8>) {
         let _ = self.input.send(bytes);
+    }
+
+    pub(crate) fn enter(&mut self, bytes: Vec<u8>) {
+        self.typed = Some(Typed {
+            finished: self.term.finished(),
+            at: Instant::now(),
+        });
+        self.send(bytes);
+    }
+
+    pub(crate) fn text(&self, take: Take) -> Option<String> {
+        let tail = |lines| {
+            self.term
+                .tail(lines)
+                .map_or_default(|span| self.term.text(span))
+        };
+        match take {
+            Take::Screen => Some(tail(self.term.lines())),
+            Take::Lines(lines) => Some(tail(lines as usize)),
+            Take::Output => self
+                .term
+                .last_output()
+                .map(|span| self.term.text(span).trim_end().to_owned()),
+        }
+    }
+
+    pub(crate) fn watch(&self) -> Watch {
+        Watch {
+            sent: !self.settled(),
+            rested: None,
+        }
+    }
+
+    fn settled(&self) -> bool {
+        self.typed
+            .as_ref()
+            .is_none_or(|typed| typed.finished != self.term.finished())
+    }
+
+    pub(crate) fn rests(&mut self, watch: &mut Watch, now: Instant) -> bool {
+        self.marked = self.marked
+            || self.term.running()
+            || self.term.finished() > 0
+            || self.term.prompt_before(usize::MAX).is_some();
+        let busy = self.pty.busy();
+        if self.marked {
+            return self.settled() && !self.term.running() && (watch.sent || !busy);
+        }
+        let editing = !busy && self.pty.noncanonical();
+        self.edits |= editing;
+        if busy || self.edits && !editing {
+            watch.rested = None;
+            return false;
+        }
+        let rested = *watch.rested.get_or_insert(now);
+        let Some(typed) = &self.typed else {
+            return true;
+        };
+        let (since, quiet) = match self.heard {
+            Some(heard) if editing && heard > typed.at => (rested, ANSWERED),
+            Some(heard) if !editing => (rested.max(heard), SILENT),
+            _ => (rested, SILENT),
+        };
+        now.saturating_duration_since(since.max(typed.at)) >= quiet
     }
 
     pub(crate) fn resize(&mut self, cols: u16, lines: u16) {

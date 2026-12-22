@@ -7,7 +7,13 @@ dartel mux [new [NAME]]
 dartel mux attach [NAME]
 dartel mux list
 dartel mux kill NAME
+dartel mux open [--name NAME] [--cwd DIR] [COMMAND...]
+dartel mux read NAME [--lines N | --output]
+dartel mux send NAME [--enter] TEXT...
+dartel mux wait NAME [--timeout SECONDS]
 ```
+
+`open`, `read`, `send`, and `wait` need no terminal, as [Without a terminal](#without-a-terminal) explains.
 
 ## Without Dartel
 
@@ -21,6 +27,10 @@ dartel-mux [new [NAME]]
 dartel-mux attach [NAME]
 dartel-mux list
 dartel-mux kill NAME
+dartel-mux open [--name NAME] [--cwd DIR] [COMMAND...]
+dartel-mux read NAME [--lines N | --output]
+dartel-mux send NAME [--enter] TEXT...
+dartel-mux wait NAME [--timeout SECONDS]
 ```
 
 `dartel-mux` takes the same arguments as `dartel mux`, and everything below
@@ -45,6 +55,36 @@ shows in the other.
 - `dartel mux kill work` ends the session `work` and hangs up every shell in it.
 - The session takes the size of the terminal that shows it, and follows that terminal when it changes size.
 - When the terminal stops showing the session, the command prints why in brackets, such as `[detached from session work]`, `[session work exited]`, or `[session work was killed]`.
+
+## Without a terminal
+
+`open`, `read`, `send`, and `wait` start a session, read it, type into it, and wait for its commands from a script, an ssh command, or a machine without a screen. They also work inside a shell of a session, and `dartel mux attach` shows the same session in a terminal at any time.
+
+```sh
+name=$(dartel mux open --cwd ~/src/app -- make test)
+dartel mux wait "$name" --timeout 600
+dartel mux read "$name" --lines 100
+dartel mux send "$name" --enter 'git status --short'
+dartel mux kill "$name"
+```
+
+- `open` starts a session that no terminal shows and prints its name. The session has 80 columns and 23 lines until a terminal shows it. `--name NAME` names it, `--cwd DIR` starts its shell in `DIR` instead of the current directory, and `COMMAND` is typed into the shell with a carriage return as soon as the shell starts. The shell keeps running after `COMMAND` ends, so `dartel mux kill` ends the session.
+- `read` prints the last lines of the pane, as many as its screen has, without blank lines at the bottom. `--lines N` prints the last `N` rows, reaching into the history, and a line that wraps is printed without a break. `--output` prints the output of the last command, which needs [shell integration](shell-integration.md).
+- `send` types `TEXT` byte for byte, with the words joined by single spaces, and `--enter` adds a carriage return, which runs the command line. Control characters go in as they are, so `dartel mux send build $'\x03'` in zsh or bash sends Ctrl+C, and Ctrl+B goes to the shell. The text has at most 1000000 bytes.
+- `wait` waits until no command runs in the pane and prints the exit code that the shell reported for the last command, or nothing when it reported none. `--timeout SECONDS` stops it after that time with exit status 2.
+
+All of them act on the active pane of the window shown. Options come before the text and the command, and `--` ends the options. `dartel mux open --help` and the same option of the other three print the help of that command.
+
+A command runs while the foreground process group of the pane is not the shell, so a program that keeps the terminal, such as vim or ssh, holds a wait until it exits. After a `send` or an `open` with a command, the shell decides when a wait ends.
+
+| Shell | The wait ends |
+| --- | --- |
+| Any shell with shell integration | When a command ended after that input |
+| bash, fish, or zsh without shell integration | When the shell has read its command line again for 0.3 seconds, or for 1 second when it printed nothing after the input |
+| A shell without line editing, such as dash | When no command has run and nothing was printed for 1 second |
+
+- With shell integration, input that ends no command, such as an empty line or text without `--enter`, holds a wait until its timeout.
+- When the shell exits during a wait, `wait` prints the exit status of the shell, or 128 plus the number of the signal that ended it. `dartel mux kill` ends a wait with exit status 1.
 
 ## Keys
 
@@ -108,6 +148,6 @@ The socket is `mux.sock`, next to the kept settings in `$XDG_STATE_HOME/dartel`,
 
 | Status | Meaning |
 | --- | --- |
-| 0 | The session was detached or ended, the list was printed, or the session was killed |
-| 1 | The terminal cannot be opened, the server cannot start, no session has the name, or a session already has it, with one line on standard error |
-| 2 | The arguments are wrong, with the usage on standard error |
+| 0 | The session was detached or ended, the list was printed, the session was killed or started, the text was printed or typed, or the command ended |
+| 1 | The terminal cannot be opened, the server cannot start, no session has the name, a session already has it, the pane has no output, the session was killed during a `wait`, or an argument of `open`, `read`, `send`, or `wait` is wrong, with one line on standard error |
+| 2 | The timeout of `wait` passed first, or the arguments of another command are wrong, with the usage on standard error |

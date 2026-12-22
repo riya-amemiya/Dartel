@@ -545,6 +545,18 @@ fn interactive_shell_is_not_busy_after_its_job_ends() {
 }
 
 #[test]
+fn terminal_that_hands_over_lines_is_canonical() {
+    let pty = Pty::spawn(shell("read line"), SIZE).unwrap();
+    assert!(!pty.noncanonical());
+}
+
+#[test]
+fn terminal_that_hands_over_characters_is_noncanonical() {
+    let pty = Pty::spawn(shell("stty -icanon; sleep 30"), SIZE).unwrap();
+    assert!(becomes(true, || pty.noncanonical()));
+}
+
+#[test]
 fn foreground_of_a_shell_without_a_job_is_not_busy() {
     let pty = Pty::spawn(shell("read line"), SIZE).unwrap();
     assert!(!pty.foreground().unwrap().busy());
