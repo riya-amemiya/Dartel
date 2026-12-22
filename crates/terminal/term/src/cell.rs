@@ -1,10 +1,10 @@
 use super::style::StyleId;
 
 const CODE: u64 = 0xFFFF_FFFF;
-const STYLE: u32 = 32;
-const WIDE: u64 = 1 << 48;
-const SPACER: u64 = 1 << 49;
-const MARKED: u64 = 1 << 50;
+const WIDE: u64 = 1 << 32;
+const SPACER: u64 = 1 << 33;
+const MARKED: u64 = 1 << 34;
+const STYLE: u32 = 35;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(transparent)]
@@ -75,12 +75,12 @@ impl Cell {
     #[inline]
     #[must_use]
     pub const fn style(self) -> StyleId {
-        StyleId::from_raw((self.0 >> STYLE) as u16)
+        StyleId::from_raw((self.0 >> STYLE) as u32)
     }
 
     #[inline]
     pub(crate) fn set_style(&mut self, style: StyleId) {
-        self.0 = self.0 & !(0xFFFF << STYLE) | u64::from(style.raw()) << STYLE;
+        self.0 = self.0 & ((1 << STYLE) - 1) | u64::from(style.raw()) << STYLE;
     }
 
     #[inline]
