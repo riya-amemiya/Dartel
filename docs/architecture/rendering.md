@@ -250,6 +250,15 @@ flowchart TD
   face that `Fonts::covers` checks without loading it is mapped for that
   check only, because reading a whole file of several megabytes costs more
   than the map.
+- `Coverage` in `coverage.rs` lists for each character the first text face and
+  the first color face that hold it, in the order of `Database::order`:
+  `FALLBACKS`, the monospaced faces, and every face. A color face is one with
+  a `COLR`, `sbix`, or `CBDT` table. `Coverage::read` maps each font file once,
+  walks the characters of its map with `Tables::chars`, and records a face only
+  when `Tables::glyph` finds a glyph for the character. Neighboring
+  characters with the same two faces share one `Run`, so the table takes 12
+  bytes for each run and a lookup is one binary search. The order depends on
+  no setting, so one table in the `Database` serves every window.
 - `Fonts::render` tries three sources of a glyph in order. A face with
   `COLR` and `CPAL` tables draws the layers of a `COLR` version 0 glyph, each
   in the color of the first palette or in gray when the layer names no
@@ -381,8 +390,12 @@ flowchart TD
   dropped once. `Fonts::discover` runs only for a character that is missing
   from the face of its style and from the regular face and that
   `Fonts::fallbacks` has not seen. It tries the preferred faces in order, then
-  `FALLBACKS`, the monospaced faces, and every face, and caches the result for
-  the character. For a character that takes one cell, it skips a face with a
+  the faces of `Database::order`, and caches the result for
+  the character. `Fonts::holders` gives it these faces: it checks the
+  preferred faces with `Fonts::covers`, and takes the rest from the
+  `Coverage`, or checks them one by one with `Fonts::covers` until the
+  `dartel-coverage` thread has built it. `Fonts::colorful` reads the same list
+  for the color face of an emoji sequence. For a character that takes one cell, it skips a face with a
   `COLR`, `sbix`, or `CBDT` table while a later face without them has the
   character, and takes the first color face only when none does, so a symbol
   with a text default such as U+23FA keeps its text form beside Apple Color
