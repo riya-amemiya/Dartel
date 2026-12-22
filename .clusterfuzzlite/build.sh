@@ -2,7 +2,7 @@
 
 cd "$SRC/dartel"
 
-export RUSTFLAGS="${RUSTFLAGS:-} -Zcrate-attr=feature(cold_path)"
+export RUSTFLAGS="${RUSTFLAGS:-} -Zcrate-attr=feature(cold_path) -Zcrate-attr=feature(result_option_map_or_default)"
 
 cargo fuzz build -O --debug-assertions
 

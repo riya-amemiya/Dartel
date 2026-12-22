@@ -12,6 +12,7 @@ classDiagram
         Modes modes
         Graphics graphics
         Damage damage
+        Commands commands
         usize display_offset
     }
     class Grid {
@@ -34,6 +35,7 @@ classDiagram
     class Extras {
         Vec marks
         Vec~Tile~ tiles
+        Started command
     }
     class Cell {
         u64 bits
@@ -70,14 +72,15 @@ classDiagram
   attached combining marks, and the 29 bits above them hold the `StyleId`.
   The default cell is zero.
 - `Row` stores combining marks outside the cells, as `(column, char)` pairs,
-  with at most 8 marks per cell, and `tiles` holds the parts of images that
-  the row shows. Both live in `Extras`. A row allocates it for its first mark
-  or tile and frees it when both are empty, so `Row::extras` is `None` for a
-  row of plain text and a `Row` is 40 bytes. `Row::marks` gives the marks of
-  one cell, and `Row::mark_entries` gives all pairs of the row in the order
-  they were added. `tags` holds the shell marks of the row and the bit
-  `WRAPPED`, which records that the row continues on the next row, and
-  `epoch` tells when the row was last written.
+  with at most 8 marks per cell, `tiles` holds the parts of images that the
+  row shows, and `command` holds the number and the command line of the
+  command whose output starts on the row. All of them live in `Extras`. A row
+  allocates it for the first of them and frees it when none is left, so
+  `Row::extras` is `None` for a row of plain text and a `Row` is 40 bytes.
+  `Row::marks` gives the marks of one cell, and `Row::mark_entries` gives all
+  pairs of the row in the order they were added. `tags` holds the shell marks
+  of the row and the bit `WRAPPED`, which records that the row continues on
+  the next row, and `epoch` tells when the row was last written.
 - `Row::used` counts the leading cells that may differ from the default cell,
   so clearing a row and erasing to the end of a line write only those cells.
   `Row::wide` records that the row may hold a wide character. A write looks
@@ -351,10 +354,17 @@ their text, wide characters, combining marks, styles, links, wrap flags, and
 OSC 133 tags, the primary screen and the alternate screen, the cursor with
 its pending wrap, the pen, the saved cursor of each screen, the modes, the
 scroll region, the tab stops, the character sets, the kitty keyboard stacks,
-the palette changes, the title, the OSC 7 directory, the progress, and the
-running command and the last status. The bytes sit between `?2026h` and
-`?2026l`, so synchronized update ends off, and they hold no query and no
+the palette changes, the title, the OSC 7 directory, the progress, the
+running command, the last status, and the list of commands, which
+`OSC 133 ; H` carries. The bytes sit between `?2026h` and `?2026l`, so
+synchronized update ends off, and they hold no query and no
 OSC 52, so the receiver sends no reply and the clipboard stays untouched.
+
+Each output row goes out with `C` and the number of its command. One
+`OSC 133 ; H` per command follows after the last of these marks, because a
+number of `C` does not count while a command runs. So the receiver lists every
+command once, also those whose output is gone, under the number that the
+output rows carry.
 
 A wrap flag comes only from a write that wraps, so each wrapped row is
 written, wrapped by one more character, and the next row is written again.
@@ -373,6 +383,8 @@ The snapshot leaves out what no sequence sets or what belongs to the window.
   state of the window, not of the screen.
 - The last printed character that `REP` repeats is not kept.
 - The count of finished commands grows with each `D` mark the snapshot sends.
+- The duration of a command that still runs goes on from the time of the
+  snapshot, so the time it spent on the way to the receiver is missing.
 - Link ids and style ids are numbered again, and the URIs and styles stay.
 - The receiver keeps its own ambiguous width, base palette, base cursor,
   and clipboard setting, and measures each character by its own width rules.

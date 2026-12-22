@@ -1,5 +1,6 @@
 mod cell;
 mod charset;
+mod commands;
 mod find;
 mod graphics;
 mod grid;
@@ -18,6 +19,7 @@ mod style;
 mod trace;
 
 pub use cell::Cell;
+pub use commands::Command;
 pub use dartel_color::{Color, Palette, Rgb, SELECTION};
 pub use find::{Finder, Fresh, Point, PromptClick, Seen, Selection, Span, Target, path_candidate};
 pub use graphics::{Decode, Decoded, Picture, Tile};
@@ -29,6 +31,7 @@ pub use style::{Attrs, Style, StyleId};
 pub use trace::{Captured, InputLine, Stage};
 
 use charset::Charset;
+use commands::Commands;
 use graphics::Graphics;
 use links::Links;
 use request::Request;
@@ -267,6 +270,7 @@ pub struct Term {
     status: Option<i32>,
     finished: u32,
     links: Links,
+    commands: Commands,
     keyboard: Vec<u8>,
     inactive_keyboard: Vec<u8>,
     graphics: Graphics,
@@ -322,6 +326,7 @@ impl Term {
             status: None,
             finished: 0,
             links: Links::default(),
+            commands: Commands::default(),
             keyboard: Vec::new(),
             inactive_keyboard: Vec::new(),
             graphics: Graphics::default(),

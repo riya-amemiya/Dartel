@@ -69,6 +69,7 @@ impl Term {
             graphics: Graphics::new(self.graphics.cell()),
             ambiguous: self.ambiguous,
             graphemes: self.graphemes,
+            commands: std::mem::take(&mut self.commands),
             ..Term::with_palette(
                 self.lines(),
                 self.cols(),

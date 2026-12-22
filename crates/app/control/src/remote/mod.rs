@@ -17,8 +17,8 @@ use parse::parse;
 const FAILED: u8 = 125;
 const UNFINISHED: u8 = 124;
 
-pub const COMMANDS: [&str; 10] = [
-    "list", "read", "send", "open", "run", "wait", "focus", "close", "title", "connect",
+pub const COMMANDS: [&str; 11] = [
+    "list", "read", "history", "send", "open", "run", "wait", "focus", "close", "title", "connect",
 ];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -32,6 +32,7 @@ struct Options<'a> {
     socket: Option<&'a OsStr>,
     lines: Option<&'a OsStr>,
     since: Option<&'a OsStr>,
+    command: Option<&'a OsStr>,
     cwd: Option<&'a OsStr>,
     timeout: Option<&'a OsStr>,
     text: Option<&'a OsStr>,

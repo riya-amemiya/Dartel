@@ -1,6 +1,6 @@
 ---
 name: dartel
-description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, read the text the user selected or the rows the user is looking at, type into them, press keys in them, open new tabs, run a command in a tab and get its output and exit status, wait for their commands, for a text, or for a password prompt, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Use it also when the user points at something in the terminal without quoting it, such as "fix this" or "what does this error mean" after selecting text there. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
+description: Drive the tabs of the Dartel terminal with the dartel subcommands, to list tabs, read what they show, read the text the user selected or the rows the user is looking at, type into them, press keys in them, open new tabs, run a command in a tab and get its output and exit status, wait for their commands, for a text, or for a password prompt, list the commands that ran in them with their exit codes and durations and read the output of any of them, and focus, close, or name them, and to start, read, type into, and wait for shells in dartel mux sessions, which need no window, no terminal, and no control socket. Use it also when the user points at something in the terminal without quoting it, such as "fix this" or "what does this error mean" after selecting text there. Also covers showing images, copying to the clipboard, searching files, listing files by name, recording a shell, and the settings and shell integration commands.
 ---
 
 # Dartel
@@ -25,8 +25,9 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 "$DARTEL_BIN" list [--socket PATH]
 "$DARTEL_BIN" read ID [--lines N] [--position] [--socket PATH]
 "$DARTEL_BIN" read ID --since POSITION [--socket PATH]
-"$DARTEL_BIN" read ID [--output | --json | --visible] [--socket PATH]
+"$DARTEL_BIN" read ID [--output | --command N | --json | --visible] [--socket PATH]
 "$DARTEL_BIN" read [ID] --selection [--socket PATH]
+"$DARTEL_BIN" history ID [--socket PATH]
 "$DARTEL_BIN" send ID [--keys | --paste] [--enter] [--socket PATH] TEXT...
 "$DARTEL_BIN" open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
 "$DARTEL_BIN" run ID [--timeout SECONDS] [--socket PATH] COMMAND...
@@ -42,7 +43,7 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 The user chooses in `control.scope`, Socket access in the settings window, what these commands can do:
 
 - `"all"`, the default, allows every command on every tab.
-- `"read"` allows `list`, `read`, and `wait` on every tab. `send`, `open`, `run`, `connect`, `focus`, `close`, and `title` fail with `the setting control.scope is "read", which refuses commands that open or change a tab`.
+- `"read"` allows `list`, `read`, `history`, and `wait` on every tab. `send`, `open`, `run`, `connect`, `focus`, `close`, and `title` fail with `the setting control.scope is "read", which refuses commands that open or change a tab`.
 - `"opened"` allows every command, but only on the tabs that `open` and `connect` opened. `list` prints only those tabs, and `read --selection` without an id finds text selected in those tabs alone. For another tab, a command fails with `the setting control.scope is "opened", and tab 3 was not opened through the control socket`. Open a tab with `open --background` and work in that one.
 
 The setting is the limit that the user has set for you. When it refuses a command, do the work within it or tell the user what you need, and never change it with `config set`, `config load`, or an edit of the settings file unless the user asks for that change.
@@ -62,6 +63,10 @@ The setting is the limit that the user has set for you. When it refuses a comman
 - `--since 0` prints everything the tab still holds.
 - When new lines left the scrollback before this read, `dartel: warning: lines written after that position left the scrollback before this read` appears on standard error, the lines that are left are printed, and the exit status is 0.
 - A position holds for its tab alone, and a number that the tab has not printed yet exits with status 1.
+
+`history ID` prints one line per command that ran in the tab, the oldest first, with fields separated by tabs: the number of the command, the time when it started in UTC, such as `2026-12-22T01:20:30Z`, how long it ran in seconds, such as `12.345`, or how long it has run so far, its exit code or nothing while it runs and when the shell reported none, `1` while it runs or `0`, and the command line or nothing when it is unknown. Use it to see what the user ran before, which command failed, and how long a build took. Numbers count from 1 in each tab and never change, and the tab keeps the last 1000 commands. The list needs shell integration and is empty without it. In bash, the command line is the text on the screen after the prompt, so a command of several lines holds the `>` of the later prompts.
+
+`read ID --command N` prints the output of the command with the number `N` in `history`, up to now while it runs, and nothing when the command printed nothing. It fails with status 1 when the first line of that output has left the scrollback or was cleared from the screen, as with `clear`, and when `history` has no such number.
 
 `read ID --visible` prints the rows the tab shows at its scroll position, without blank rows at the bottom, so it prints what the user sees also while the user has scrolled back.
 
@@ -218,7 +223,7 @@ Prints the bytes that the terminal sends for each key press, one line per read, 
 "$DARTEL_BIN" shell fish
 ```
 
-Prints the shell integration script for zsh, bash, or fish. The script marks prompts, commands, and their exit codes with OSC 133 and reports the working directory with OSC 7. `run` and `read --output` need it, and `wait` needs it for exit codes and for the end of a command after `send` or `open`. The user adds one line to the startup file of the shell, such as `[[ -n $DARTEL_BIN ]] && eval "$("$DARTEL_BIN" shell zsh)"` in `~/.zshrc`.
+Prints the shell integration script for zsh, bash, or fish. The script marks prompts, commands, and their exit codes with OSC 133 and reports the working directory with OSC 7. `run`, `read --output`, `history`, and `read --command` need it, and `wait` needs it for exit codes and for the end of a command after `send` or `open`. The user adds one line to the startup file of the shell, such as `[[ -n $DARTEL_BIN ]] && eval "$("$DARTEL_BIN" shell zsh)"` in `~/.zshrc`.
 
 ## Recipes
 
@@ -237,6 +242,13 @@ Read what a tab shows:
 ```sh
 "$DARTEL_BIN" list
 "$DARTEL_BIN" read 3 --lines 50
+```
+
+List the last ten commands of a tab, then read the output of the last one that failed:
+
+```sh
+"$DARTEL_BIN" history 3 | tail -n 10
+"$DARTEL_BIN" read 3 --command "$("$DARTEL_BIN" history 3 | awk -F '\t' '$4 != "" && $4 != 0 { n = $1 } END { print n }')"
 ```
 
 Read what the user means by "this": the selected text, then the tab it is in and the rows that tab shows. The `awk` line prints the id of the tab whose text was selected last:

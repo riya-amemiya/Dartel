@@ -72,11 +72,39 @@
 - `Term::prompt_before`, `Term::prompt_after`, and `Term::last_output` read
   the tags for the prompt shortcuts and the copy of the last output. `Scene`
   draws a bar in palette color 9 in the left padding of a failed prompt row.
-- `C` with a `cmdline_url` parameter of at most 4096 decoded bytes keeps the
-  command line in the `Extras` of the output row, beside the marks and the
-  tiles. A reflow moves it with the tags to the first row of the logical
-  line, `Row::clear` and `Row::reset` drop it with the tags, and
-  `Row::prune` keeps `Extras` while it is set.
+- `C` keeps the number of the command in the `Extras` of the output row,
+  beside the marks and the tiles, and with a `cmdline_url` parameter of at
+  most 4096 decoded bytes also the command line. A reflow moves both with the
+  tags to the first row of the logical line, `Row::clear` and `Row::reset`
+  drop them with the tags, and `Row::prune` keeps `Extras` while the number is
+  set.
+- `Term::commands` lists the last 1,000 commands for `dartel history`, the
+  oldest first. `C` adds a `Command` with the next number, the command line,
+  and the time, and `D` ends it with its duration and exit code. `A` and
+  another `C` end a command that still runs without an exit code. A session
+  that ends calls `Term::end_command` with the exit code of the shell, or with
+  none when it knows none. Numbers count from 1 and never change, and
+  `Term::reset` and a cleared scrollback leave the list as it is. The duration
+  comes from an `Instant`, so a clock that is set while a command runs does
+  not change it.
+- Without `cmdline_url`, as in bash, the command line of the record is the
+  text between `Term::input` on the nearest tagged row above the output row
+  and that output row, when that row carries `B`. `Term::typed` reads it only
+  for the record, so the output row and Run Command Again still know no
+  command line.
+- `Term::command_output` finds the row with the number of a command, from the
+  newest row up, and copies the text from there to the row before the next
+  prompt or output row. It reads the primary screen also while the alternate
+  screen shows. It gives nothing when that row left the scrollback or was
+  cleared, and an empty text when a prompt was written on the same row,
+  because the command printed nothing.
+- `OSC 133 ; H` with a number, the start in milliseconds since 1970, the
+  duration so far in milliseconds, the exit code or nothing, `1` while it
+  runs, and the percent-encoded command line adds a record to the list, and
+  `C` with `number=N` tags a row with a number and adds none. `Snapshot` writes
+  both, and no shell does. `H` is ignored while a command runs and for a
+  number that is not above the last one, and `C` takes the next number while
+  a command runs, whatever `number` says.
 - `Term::focused_command` names the output row of the command that the
   command actions work on: the last one at or above the cursor while the view
   is at the bottom, and otherwise the first output row after the prompt at or

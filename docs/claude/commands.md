@@ -208,8 +208,9 @@ only while `control.enabled` is on. A shell that Dartel starts has
 cargo run -p dartel -- list
 cargo run -p dartel -- read ID [--lines N] [--position]
 cargo run -p dartel -- read ID --since POSITION
-cargo run -p dartel -- read ID [--output | --json | --visible]
+cargo run -p dartel -- read ID [--output | --command N | --json | --visible]
 cargo run -p dartel -- read [ID] --selection
+cargo run -p dartel -- history ID
 cargo run -p dartel -- send ID [--keys | --paste] [--enter] TEXT...
 cargo run -p dartel -- open [--background] [--cwd DIR] [COMMAND...]
 cargo run -p dartel -- run ID [--timeout SECONDS] COMMAND...

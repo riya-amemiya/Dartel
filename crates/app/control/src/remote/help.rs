@@ -9,11 +9,11 @@ starts has while the socket is open, and otherwise as the only control-*.sock
 in $XDG_STATE_HOME/dartel or ~/.local/state/dartel.
 
 control.scope in the settings says what the socket allows. "all", the default,
-allows every command on every tab. "read" allows only list, read, and wait, on
-every tab. "opened" allows every command, but only on tabs that dartel open or
-dartel connect opened, and list and a read --selection without ID know only
-those tabs. A command that it does not allow fails with a message that names
-the setting.
+allows every command on every tab. "read" allows only list, read, history, and
+wait, on every tab. "opened" allows every command, but only on tabs that dartel
+open or dartel connect opened, and list and a read --selection without ID know
+only those tabs. A command that it does not allow fails with a message that
+names the setting.
 "#
     };
 }
@@ -33,7 +33,8 @@ const LIST: &str = concat!(
 Print one line for each tab of every window of the running Dartel, with these
 fields separated by tabs:
 
-  1. The id of the tab, which read, send, run, wait, focus, close, and title take
+  1. The id of the tab, which read, history, send, run, wait, focus, close, and
+     title take
   2. The number of its window, counted from 1 in the order the windows opened
   3. The number of the tab, counted from 1 in its window
   4. 1 for the active tab of its window, and 0 otherwise
@@ -73,7 +74,8 @@ Exit status:
 const READ: &str = concat!(
     r##"Usage: dartel read ID [--lines N] [--position] [--socket PATH]
        dartel read ID --since POSITION [--socket PATH]
-       dartel read ID [--output | --json | --visible] [--socket PATH]
+       dartel read ID [--output | --command N | --json | --visible]
+                      [--socket PATH]
        dartel read [ID] --selection [--socket PATH]
 
 Print the text of the tab ID. Without an option, the last lines of the tab are
@@ -88,6 +90,10 @@ Options:
                  copies it while the view is at the bottom. It needs shell
                  integration, which dartel shell --help explains, and fails
                  when the tab has no output.
+  --command N    Print the output of the command with the number N in
+                 dartel history instead, up to now while it runs. It fails
+                 when the first line of the output has left the scrollback or
+                 was cleared from the screen.
   --json         Print the screen of the tab instead, as one line of JSON with
                  its size, its cursor, and the colors and attributes of its
                  text
@@ -105,8 +111,8 @@ Options:
   --socket PATH  Talk to the control socket at PATH
   --help         Print this help
 
-Only one of --lines, --since, --output, --json, --visible, and --selection can
-be given, and --position goes with --lines alone.
+Only one of --lines, --since, --output, --command, --json, --visible, and
+--selection can be given, and --position goes with --lines alone.
 
 The selected text is copied when the selection ends and while the control
 socket is open, so later output, typing, and scrolling do not change it. It
@@ -153,6 +159,42 @@ Examples:
     r"
 Exit status:
   0  The text was printed
+",
+    failure!()
+);
+
+const HISTORY: &str = concat!(
+    r"Usage: dartel history ID [--socket PATH]
+
+Print one line for each command that ran in the tab ID, the oldest first, with
+these fields separated by tabs:
+
+  1. The number of the command, counted from 1 in its tab, which
+     dartel read ID --command N takes
+  2. The time when it started, in UTC, such as 2026-12-22T01:20:30Z
+  3. How long it ran in seconds, such as 12.345, or how long it has run so far
+  4. Its exit code, or nothing while it runs and when the shell reported none
+  5. 1 while it runs, and 0 otherwise
+  6. The command line, or nothing when it is unknown
+
+Control characters in the command line, such as the line breaks of a command
+of several lines, become spaces. The tab keeps the last 1000 commands, and a
+command keeps its number when older ones are dropped. The commands come from
+shell integration, which dartel shell --help explains, so nothing is printed
+for a tab without it. In bash, the command line is the text on the screen after
+the prompt.
+
+Options:
+  --socket PATH  Talk to the control socket at PATH
+  --help         Print this help
+
+Example:
+  dartel history 3 | tail -n 5
+",
+    socket!(),
+    r"
+Exit status:
+  0  The commands were printed, also when there are none
 ",
     failure!()
 );
@@ -448,6 +490,7 @@ pub(super) fn text(command: &str) -> Option<&'static str> {
     match command {
         "list" => Some(LIST),
         "read" => Some(READ),
+        "history" => Some(HISTORY),
         "send" => Some(SEND),
         "open" => Some(OPEN),
         "run" => Some(RUN),
