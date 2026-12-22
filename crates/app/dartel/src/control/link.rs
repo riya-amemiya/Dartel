@@ -101,6 +101,15 @@ fn lined(text: &str) -> Vec<u8> {
     }
 }
 
+fn tail(term: &Term, lines: Option<usize>) -> String {
+    term.tail(lines.unwrap_or_else(|| term.lines()))
+        .map_or_default(|span| term.text(span))
+}
+
+fn placed(position: u32, text: &str) -> Vec<u8> {
+    [format!("{position}\n").into_bytes(), lined(text)].concat()
+}
+
 fn absent(id: u64, next: u64) -> String {
     if id < next {
         format!("tab {id} is closed")
@@ -281,12 +290,31 @@ impl Link {
             Request::List => self.list(),
             Request::Read { id, lines } => {
                 let handle = self.tab(id)?;
-                let text = {
-                    let term = handle.term();
-                    term.tail(lines.unwrap_or_else(|| term.lines()))
-                        .map(|span| term.text(span))
+                let text = tail(&handle.term(), lines);
+                Ok(Reply::Success(lined(&text)))
+            }
+            Request::Position { id, lines } => {
+                let handle = self.tab(id)?;
+                let (text, position) = {
+                    let mut term = handle.term();
+                    (tail(&term, lines), term.position())
                 };
-                Ok(Reply::Success(lined(&text.unwrap_or_default())))
+                Ok(Reply::Success(placed(position, &text)))
+            }
+            Request::Since { id, position } => {
+                let handle = self.tab(id)?;
+                let (fresh, next) = {
+                    let mut term = handle.term();
+                    (term.since(position), term.position())
+                };
+                let fresh =
+                    fresh.ok_or_else(|| format!("{position} is not a position of tab {id}"))?;
+                let payload = placed(next, &fresh.text);
+                Ok(if fresh.lost {
+                    Reply::Lost(payload)
+                } else {
+                    Reply::Success(payload)
+                })
             }
             Request::Output { id } => {
                 let handle = self.tab(id)?;
@@ -549,6 +577,20 @@ mod tests {
     #[test]
     fn exit_code_of_a_process_ended_by_a_signal_is_128_plus_the_signal() {
         assert_eq!(exit_code(Exit::Signal(9)), 137);
+    }
+
+    #[test]
+    fn placed_text_follows_the_line_of_its_position() {
+        assert_eq!(placed(12, "a\nb"), b"12\na\nb\n");
+        assert_eq!(placed(12, ""), b"12\n");
+    }
+
+    #[test]
+    fn tail_without_a_line_count_reads_as_many_lines_as_the_screen_has() {
+        let mut term = Term::new(2, 10, 10);
+        Parser::new().advance(&mut term, b"a\r\nb\r\nc");
+        assert_eq!(tail(&term, None), "b\nc");
+        assert_eq!(tail(&term, Some(3)), "a\nb\nc");
     }
 
     #[test]

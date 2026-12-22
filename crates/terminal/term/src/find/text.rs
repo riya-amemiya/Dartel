@@ -1,24 +1,50 @@
 use dartel_search::Query;
 
 use super::{Finder, Point, Selection, Span, push_cells};
-use crate::Term;
+use crate::{Grid, Term};
+
+pub(super) fn copy(grid: &Grid, span: Span) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for line in span.start.line..=span.end.line.min(grid.total() - 1) {
+        let row = grid.absolute(line);
+        let first = if line == span.start.line {
+            span.start.column
+        } else {
+            0
+        };
+        let last = if line == span.end.line {
+            (span.end.column + 1).min(row.occupied())
+        } else {
+            row.occupied()
+        };
+        if first < last {
+            push_cells(&mut bytes, row, first..last);
+        }
+        if line != span.end.line && !row.is_wrapped() {
+            bytes.push(b'\n');
+        }
+    }
+    bytes
+}
+
+pub(super) fn rows(grid: &Grid, first: usize, last: usize) -> Span {
+    Span {
+        start: Point {
+            line: first,
+            column: 0,
+        },
+        end: Point {
+            line: last,
+            column: grid.cols() - 1,
+        },
+    }
+}
 
 impl Term {
     #[must_use]
     pub fn tail(&self, lines: usize) -> Option<Span> {
-        let last = (0..self.grid.total())
-            .rev()
-            .find(|&index| self.grid.absolute(index).occupied() > 0)?;
-        (lines > 0).then(|| Span {
-            start: Point {
-                line: (last + 1).saturating_sub(lines),
-                column: 0,
-            },
-            end: Point {
-                line: last,
-                column: self.cols() - 1,
-            },
-        })
+        let last = self.grid.last_text()?;
+        (lines > 0).then(|| rows(&self.grid, (last + 1).saturating_sub(lines), last))
     }
 
     #[must_use]
@@ -32,27 +58,7 @@ impl Term {
 
     #[must_use]
     pub fn text(&self, span: Span) -> String {
-        let mut bytes = Vec::new();
-        for line in span.start.line..=span.end.line.min(self.grid.total() - 1) {
-            let row = self.grid.absolute(line);
-            let first = if line == span.start.line {
-                span.start.column
-            } else {
-                0
-            };
-            let last = if line == span.end.line {
-                (span.end.column + 1).min(row.occupied())
-            } else {
-                row.occupied()
-            };
-            if first < last {
-                push_cells(&mut bytes, row, first..last);
-            }
-            if line != span.end.line && !row.is_wrapped() {
-                bytes.push(b'\n');
-            }
-        }
-        String::from_utf8_lossy(&bytes).into_owned()
+        String::from_utf8_lossy(&copy(&self.grid, span)).into_owned()
     }
 
     #[must_use]

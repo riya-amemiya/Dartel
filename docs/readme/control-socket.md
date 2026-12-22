@@ -19,7 +19,9 @@ While the socket is open, any program that runs as your user can read every tab 
 
 ```sh
 dartel list
-dartel read ID [--lines N | --output | --json | --visible]
+dartel read ID [--lines N] [--position]
+dartel read ID --since POSITION
+dartel read ID [--output | --json | --visible]
 dartel read [ID] --selection
 dartel send ID [--keys | --paste] [--enter] TEXT...
 dartel open [--background] [--cwd DIR] [COMMAND...]
@@ -62,6 +64,27 @@ $ dartel read 3 --lines 2
 ok 41 tests
 /Users/me/src/app %
 ```
+
+`dartel read ID --position` prints the position of the tab, a number, on a line of its own before the text, and `--lines N` can go with it. `dartel read ID --since POSITION` prints the next position on the first line, and then only the text from the first line that was written or changed after `POSITION` to the last line with text. A program that watches a log or a server passes each position to the next read, and reads no finished line twice.
+
+```console
+$ dartel read 3 --lines 2 --position
+41
+GET /index.html 200
+GET /app.js 200
+$ dartel read 3 --since 41
+42
+GET /missing.png 404
+$ dartel read 3 --since 42
+43
+```
+
+- A line that was not finished at `POSITION`, such as a prompt or a progress bar, is printed again as a whole once it has changed.
+- Position 0 stands before all output of the tab, so `--since 0` prints everything that the tab still holds.
+- When lines written after `POSITION` left the scrollback before the read, `dartel` prints the lines that are left, warns on standard error, and exits with status 0. `scrollback.lines` of the [settings](settings.md) is the number of lines that the scrollback keeps.
+- Several programs can read the same tab, each with its own position. Positions stay valid through a resize of the window, a cleared screen, and a reset of the terminal.
+- While a full-screen program such as `vim` shows its own screen, the changed lines of that screen follow the new lines of the shell.
+- A position holds for its tab alone, and a number that the tab has not printed yet fails with status 1.
 
 `dartel read ID --visible` prints the rows that the tab shows, which are rows of the scrollback while the tab is scrolled back, and leaves out blank rows at the bottom. `dartel read ID --selection` prints only the text selected in the tab, and `dartel read --selection` the text selected last in any tab of any window. So after you select an error, Claude Code with the exported skill can read what "fix this" means.
 
