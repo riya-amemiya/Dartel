@@ -89,10 +89,10 @@ const UNSEEN: StyleId = StyleId(u32::MAX);
 
 #[inline]
 fn spread(key: u128) -> usize {
-    const FACTOR: u64 = 0x9E37_79B9_7F4A_7C15;
-    let low = (key as u64).wrapping_mul(FACTOR);
-    let hash = (low.rotate_left(26) ^ (key >> 64) as u64).wrapping_mul(FACTOR);
-    (hash ^ hash >> 32) as usize
+    let low = key as u64 ^ 0x9E37_79B9_7F4A_7C15;
+    let high = (key >> 64) as u64 ^ 0xD1B5_4A32_D192_ED03;
+    let product = u128::from(low) * u128::from(high);
+    (product ^ product >> 64) as usize
 }
 
 #[derive(Clone, Debug)]
@@ -214,5 +214,47 @@ impl Reclaim {
             .max(self.cells / CELLS_PER_STYLE)
             .clamp(MIN_LIMIT, MAX_LIMIT);
         StyleTable::with(self.kept, (limit * 2).next_power_of_two(), limit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dartel_color::{Color, Rgb};
+
+    use super::{Style, spread};
+
+    fn slots(style: impl Fn(u16) -> Style) -> usize {
+        let mut taken = vec![false; 1 << 17];
+        for value in 0..=u16::MAX {
+            taken[spread(style(value).key()) % (1 << 17)] = true;
+        }
+        taken.iter().filter(|&&slot| slot).count()
+    }
+
+    fn color(value: u16) -> Color {
+        let [red, green] = value.to_be_bytes();
+        Color::rgb(Rgb::new(red, green, 0))
+    }
+
+    #[test]
+    fn styles_that_differ_in_one_field_start_at_different_slots() {
+        let plain = Style::default();
+        for count in [
+            slots(|link| Style { link, ..plain }),
+            slots(|value| Style {
+                foreground: color(value),
+                ..plain
+            }),
+            slots(|value| Style {
+                background: color(value),
+                ..plain
+            }),
+            slots(|value| Style {
+                underline: color(value),
+                ..plain
+            }),
+        ] {
+            assert!(count > 40_000, "{count}");
+        }
     }
 }
