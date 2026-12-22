@@ -15,7 +15,6 @@ impl Row {
         }
         self.used = reach(cols, blank);
         self.wide = false;
-        self.wrapped = false;
         self.tags = 0;
     }
 

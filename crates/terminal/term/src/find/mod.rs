@@ -1,4 +1,5 @@
 mod finder;
+mod fresh;
 mod link;
 mod prompt;
 mod text;
@@ -18,6 +19,12 @@ pub struct Point {
 pub struct Span {
     pub start: Point,
     pub end: Point,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fresh {
+    pub text: String,
+    pub lost: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

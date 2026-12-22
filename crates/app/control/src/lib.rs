@@ -31,6 +31,8 @@ pub enum Request {
     Screen { id: u64 },
     Visible { id: u64 },
     Selection { id: Option<u64> },
+    Position { id: u64, lines: Option<usize> },
+    Since { id: u64, position: u32 },
     Send { id: u64, text: Vec<u8> },
     Keys { id: u64, keys: Vec<Shortcut> },
     Paste { id: u64, text: String, enter: bool },
@@ -45,6 +47,7 @@ pub enum Request {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
     Success(Vec<u8>),
+    Lost(Vec<u8>),
     Timeout(Vec<u8>),
     Failure(String),
 }
