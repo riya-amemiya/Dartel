@@ -37,8 +37,9 @@ classDiagram
     }
     class StyleTable {
         Vec~Style~ styles
-        HashMap ids
+        Vec~u32~ slots
         Array recent
+        usize limit
     }
     class Damage {
         Vec~bool~ lines
@@ -54,10 +55,10 @@ classDiagram
     Cell ..> StyleTable : StyleId is an index
 ```
 
-- `Cell` is one `u64`. The low 32 bits hold the code point, the next 16 hold
-  the `StyleId`, and the bits above them are the flags for wide characters,
-  the spacer cell after a wide character, and attached combining marks. The
-  default cell is zero.
+- `Cell` is one `u64`. The low 32 bits hold the code point, the next 3 are
+  the flags for wide characters, the spacer cell after a wide character, and
+  attached combining marks, and the 29 bits above them hold the `StyleId`.
+  The default cell is zero.
 - `Row` stores combining marks outside the cells, as `(column, char)` pairs,
   with at most 8 marks per cell, and `tiles` holds the parts of images that
   the row shows. Both live in `Extras`. A row allocates it for its first mark
@@ -107,9 +108,19 @@ classDiagram
   three channels.
 - `StyleTable` interns each distinct `Style`. The key joins the three colors,
   the attributes, and the link id into a `u128` without converting them. A
-  `StyleId` is a `u16`, and when the table is full, `Term` rebuilds it from
-  the styles that cells still reference. A direct-mapped array of 16 recent
-  keys answers a repeated lookup before the hash map.
+  `StyleId` is an index into `styles`, and `slots` is an open-addressing hash
+  table of those indexes that is at most half full, so a style is stored
+  once. A direct-mapped array of 16 recent keys answers a repeated lookup
+  before `slots`.
+- When `styles` reaches `limit`, `Term::compact_styles` visits every cell of
+  both grids once. `Reclaim` numbers the styles anew in the order in which
+  the cells name them and leaves out the rest. The next limit is the largest
+  of 65,536 styles, twice the styles that stayed, and one style for each 16
+  cells visited. So at least half of the limit is new styles before the next
+  visit, and at least one new style comes for each 32 cells that a visit
+  reads, also with a long scrollback. The limit is at most 2^29, the number
+  of styles that a `Cell` can name, and a new style past that number becomes
+  the default one.
 - `Pen` defers interning. SGR sequences only change `pen.style` and mark the
   pen as stale, and the style is interned when the next character is written.
 - `Damage` marks the lines a frame has to rebuild. Scrolling the view or

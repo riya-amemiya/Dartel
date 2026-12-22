@@ -1,6 +1,8 @@
+use std::ops::Range;
+
 use dartel_term::{
     Ambiguous, Attrs, Cell, Color, CursorShape, Modes, Palette, Point, Progress, ProgressState,
-    Rgb, Row, Scrolled, Span, Style, Term,
+    Rgb, Row, Scrolled, Span, Style, StyleId, Term,
 };
 use dartel_vt::Parser;
 
@@ -632,7 +634,7 @@ fn sgr_zero_and_empty_reset_the_pen() {
 }
 
 #[test]
-fn style_table_survives_more_styles_than_it_can_index() {
+fn style_table_drops_the_styles_that_no_cell_uses() {
     let mut term = term(1, 2);
     let mut parser = Parser::new();
     for value in 0..70_000u32 {
@@ -650,6 +652,98 @@ fn style_table_survives_more_styles_than_it_can_index() {
     assert_eq!(
         style_at(&term, 0, 0).foreground,
         Color::rgb(Rgb::new(1, 17, 111))
+    );
+}
+
+fn color_of(value: u32) -> Color {
+    Color::rgb(Rgb::new(
+        (value >> 16) as u8,
+        (value >> 8) as u8,
+        value as u8,
+    ))
+}
+
+fn colored(value: u32) -> String {
+    format!(
+        "\x1b[38;2;{};{};{}m",
+        value >> 16,
+        (value >> 8) & 255,
+        value & 255
+    )
+}
+
+fn feed_colors(term: &mut Term, values: Range<u32>, text: &str) {
+    let mut parser = Parser::new();
+    for value in values {
+        parser.advance(term, format!("{}{text}", colored(value)).as_bytes());
+    }
+}
+
+#[test]
+fn every_cell_keeps_its_color_among_more_than_65_536_styles() {
+    let mut term = Term::new(10, 100, 1000);
+    feed_colors(&mut term, 0..70_000, "x");
+    let shown: Vec<Color> = term
+        .grid()
+        .rows()
+        .flat_map(|row| row.cells().iter().map(|cell| term.style(cell.style())))
+        .map(|style| style.foreground)
+        .collect();
+    let written: Vec<Color> = (0..70_000).map(color_of).collect();
+    assert_eq!(shown, written);
+}
+
+#[test]
+fn a_color_written_again_among_many_styles_gets_the_same_style_id() {
+    let mut term = Term::new(10, 100, 1000);
+    feed_colors(&mut term, 0..70_000, "x");
+    feed_colors(&mut term, 0..100, "x");
+    let rows = term.grid().total();
+    let ids = |index: usize| -> Vec<StyleId> {
+        term.grid()
+            .absolute(index)
+            .cells()
+            .iter()
+            .map(|cell| cell.style())
+            .collect()
+    };
+    assert_eq!(ids(rows - 1), ids(0));
+}
+
+#[test]
+fn colors_of_the_primary_screen_survive_many_styles_on_the_alternate_screen() {
+    let mut term = term(1, 4);
+    feed(&mut term, &format!("{}a\x1b[?1049h", colored(1)));
+    feed_colors(&mut term, 0..70_000, "x\r");
+    feed(&mut term, "\x1b[?1049l");
+    assert_eq!(style_at(&term, 0, 0).foreground, color_of(1));
+}
+
+#[test]
+fn wide_characters_and_marks_survive_the_drop_of_unused_styles() {
+    let mut term = term(2, 4);
+    feed(&mut term, &format!("{}\u{3042}e\u{301}\r\n", colored(1)));
+    feed_colors(&mut term, 0..70_000, "x\r");
+    let row = term.grid().row(0);
+    assert!(row.cells()[0].is_wide());
+    assert!(row.cells()[1].is_spacer());
+    assert!(row.cells()[2].is_marked());
+    assert_eq!(row.cells()[2].ch(), Some('e'));
+    assert_eq!(
+        [0, 1, 2].map(|column| style_at(&term, 0, column).foreground),
+        [color_of(1); 3]
+    );
+}
+
+#[test]
+fn erased_cells_keep_the_background_after_the_drop_of_unused_styles() {
+    let mut term = term(2, 4);
+    feed(&mut term, "\x1b[44m\x1b[K\r\n");
+    feed_colors(&mut term, 0..70_000, "x\r");
+    feed(&mut term, "\x1b[K");
+    assert_eq!(
+        [0, 1].map(|line| style_at(&term, line, 3).background),
+        [Color::indexed(4); 2]
     );
 }
 
