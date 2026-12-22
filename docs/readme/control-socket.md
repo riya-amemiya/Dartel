@@ -20,7 +20,7 @@ While the socket is open, any program that runs as your user can read every tab 
 ```sh
 dartel list
 dartel read ID [--lines N | --output | --json]
-dartel send ID [--enter] TEXT...
+dartel send ID [--keys | --paste] [--enter] TEXT...
 dartel open [--background] [--cwd DIR] [COMMAND...]
 dartel wait ID [--timeout SECONDS]
 dartel focus ID
@@ -89,10 +89,23 @@ Lines and columns are counted from 1, and a wide character takes two columns. Co
 dartel read 3 --json | jq '.rows[].runs[] | select(.reverse).text'
 ```
 
-`dartel send ID TEXT...` types the words, joined by single spaces, into the tab as if they were typed on the keyboard, byte for byte. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are, so `dartel send 3 $'\x03'` in zsh or bash sends Ctrl+C. `send` is not a paste, so it never waits for the question of `paste.confirm` and never wraps the text in bracketed paste markers. A tab whose shell has exited, or whose output is no longer read after a [panic](crash-log.md), takes no text, and `send` fails for it with status 1.
+`dartel send ID TEXT...` types the words, joined by single spaces, into the tab as if they were typed on the keyboard, byte for byte. `--enter` adds a carriage return, which runs the command line in a shell. Control characters go in as they are. A tab whose shell has exited, or whose output is no longer read after a [panic](crash-log.md), takes no text, and `send` fails for it with status 1.
 
 ```sh
 dartel send 3 --enter 'git status --short'
+```
+
+`dartel send ID --keys KEY...` presses keys instead, one for each word. The bytes of a key depend on what the program in the tab has turned on, such as application cursor keys or the kitty keyboard protocol, and Dartel sends the ones that its keyboard would send at that moment. The names are those of the `[keys]` table of the [settings](settings.md): one character of a US keyboard, or `up`, `down`, `left`, `right`, `pageup`, `pagedown`, `home`, `end`, `enter`, `tab`, `escape`, `space`, `backspace`, `delete`, `insert`, or `f1` to `f12`, after any of `cmd+`, `ctrl+`, `shift+`, and `alt+`. Case makes no difference, except that a capital letter alone, such as `G`, is `shift+g`. `--enter` presses Enter after the keys. The keys go to the program and never run a shortcut of Dartel. When a name is unknown, or a key such as `cmd+k` or `ctrl+1` needs the kitty keyboard protocol and the program has not turned it on, `send` fails with status 1 and presses no key at all. Many programs read an escape right before another key as that key with Alt, so press `escape` in a `send` of its own.
+
+```sh
+dartel send 3 --keys ctrl+c
+dartel send 3 --keys down down enter
+```
+
+`dartel send ID --paste TEXT...` pastes the text. A program that has turned on bracketed paste gets it as one paste between the markers, without the escape characters in it, and any other program gets each line break as a carriage return, as with the Paste shortcut. `--enter` presses Enter after the paste. The question of `paste.confirm` is never asked, so a shell without bracketed paste, such as `sh`, runs every line of the text that ends in a line break.
+
+```sh
+dartel send 3 --paste --enter "$(cat prompt.txt)"
 ```
 
 `dartel open` opens a tab and prints its id. The tab opens in the window that holds the tab named by `DARTEL_SESSION`, and otherwise in the window that had the focus last, right of the active tab of that window, and becomes the active tab, as a new tab of the shortcut does. With `--background`, the tab opens after the last tab of that window instead, and the active tab stays active, so the keys that you type still go to it, and its selection and search stay as they were. When the window had one tab, the tab bar appears and takes a line from the text, which clears the selection and moves an open search to its last match, as a resize of the window does. The tab starts in `DIR` with `--cwd DIR`, and otherwise where a new tab of that window would start. A `COMMAND` is typed into the new tab with a carriage return as soon as it starts.

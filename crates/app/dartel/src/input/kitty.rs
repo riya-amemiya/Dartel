@@ -138,6 +138,37 @@ fn function(key: NamedKey) -> Option<u8> {
     .map(|index| index as u8 + 1)
 }
 
+pub(super) fn identity(key: NamedKey, location: KeyLocation) -> Option<keys::Key> {
+    Some(match key {
+        NamedKey::Escape => keys::Key::Escape,
+        NamedKey::Enter => keys::Key::Enter,
+        NamedKey::Tab => keys::Key::Tab,
+        NamedKey::Backspace => keys::Key::Backspace,
+        NamedKey::Space => keys::Key::Text(' '),
+        NamedKey::Insert => keys::Key::Insert,
+        NamedKey::Delete => keys::Key::Delete,
+        NamedKey::ArrowLeft => keys::Key::Left,
+        NamedKey::ArrowRight => keys::Key::Right,
+        NamedKey::ArrowUp => keys::Key::Up,
+        NamedKey::ArrowDown => keys::Key::Down,
+        NamedKey::PageUp => keys::Key::PageUp,
+        NamedKey::PageDown => keys::Key::PageDown,
+        NamedKey::Home => keys::Key::Home,
+        NamedKey::End => keys::Key::End,
+        NamedKey::CapsLock => keys::Key::CapsLock,
+        NamedKey::ScrollLock => keys::Key::ScrollLock,
+        NamedKey::NumLock => keys::Key::NumLock,
+        NamedKey::PrintScreen => keys::Key::PrintScreen,
+        NamedKey::Pause => keys::Key::Pause,
+        NamedKey::ContextMenu => keys::Key::Menu,
+        NamedKey::Shift => keys::Key::Shift(side(location)),
+        NamedKey::Control => keys::Key::Control(side(location)),
+        NamedKey::Alt => keys::Key::Alt(side(location)),
+        NamedKey::Super => keys::Key::Super(side(location)),
+        key => keys::Key::F(function(key)?),
+    })
+}
+
 fn identified(event: &KeyEvent) -> Option<keys::Key> {
     if event.location == KeyLocation::Numpad
         && let Some(key) = keypad(&event.logical_key)
@@ -145,32 +176,7 @@ fn identified(event: &KeyEvent) -> Option<keys::Key> {
         return Some(keys::Key::Keypad(key));
     }
     Some(match &event.logical_key {
-        Key::Named(NamedKey::Escape) => keys::Key::Escape,
-        Key::Named(NamedKey::Enter) => keys::Key::Enter,
-        Key::Named(NamedKey::Tab) => keys::Key::Tab,
-        Key::Named(NamedKey::Backspace) => keys::Key::Backspace,
-        Key::Named(NamedKey::Space) => keys::Key::Text(' '),
-        Key::Named(NamedKey::Insert) => keys::Key::Insert,
-        Key::Named(NamedKey::Delete) => keys::Key::Delete,
-        Key::Named(NamedKey::ArrowLeft) => keys::Key::Left,
-        Key::Named(NamedKey::ArrowRight) => keys::Key::Right,
-        Key::Named(NamedKey::ArrowUp) => keys::Key::Up,
-        Key::Named(NamedKey::ArrowDown) => keys::Key::Down,
-        Key::Named(NamedKey::PageUp) => keys::Key::PageUp,
-        Key::Named(NamedKey::PageDown) => keys::Key::PageDown,
-        Key::Named(NamedKey::Home) => keys::Key::Home,
-        Key::Named(NamedKey::End) => keys::Key::End,
-        Key::Named(NamedKey::CapsLock) => keys::Key::CapsLock,
-        Key::Named(NamedKey::ScrollLock) => keys::Key::ScrollLock,
-        Key::Named(NamedKey::NumLock) => keys::Key::NumLock,
-        Key::Named(NamedKey::PrintScreen) => keys::Key::PrintScreen,
-        Key::Named(NamedKey::Pause) => keys::Key::Pause,
-        Key::Named(NamedKey::ContextMenu) => keys::Key::Menu,
-        Key::Named(NamedKey::Shift) => keys::Key::Shift(side(event.location)),
-        Key::Named(NamedKey::Control) => keys::Key::Control(side(event.location)),
-        Key::Named(NamedKey::Alt) => keys::Key::Alt(side(event.location)),
-        Key::Named(NamedKey::Super) => keys::Key::Super(side(event.location)),
-        Key::Named(key) => keys::Key::F(function(*key)?),
+        Key::Named(key) => identity(*key, event.location)?,
         Key::Character(_) => match event.key_without_modifiers() {
             Key::Character(text) => {
                 keys::Key::Text(single(&text)?.to_lowercase().next().unwrap_or_default())

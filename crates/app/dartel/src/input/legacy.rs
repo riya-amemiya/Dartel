@@ -9,18 +9,15 @@ fn is_control(text: &str) -> bool {
         .is_some_and(|byte| byte.is_ascii_control())
 }
 
-fn control_code(key: &Key) -> Option<u8> {
-    match key {
-        Key::Character(text) => match text.chars().next()? {
-            c @ ('@'..='_' | 'a'..='z') => Some(c as u8 & 0x1F),
-            '?' => Some(0x7F),
-            _ => None,
-        },
+pub(super) fn control_code(character: char) -> Option<u8> {
+    match character {
+        '@'..='_' | 'a'..='z' => Some(character as u8 & 0x1F),
+        '?' => Some(0x7F),
         _ => None,
     }
 }
 
-fn prefixed(alt: bool, bytes: &[u8]) -> Vec<u8> {
+pub(super) fn prefixed(alt: bool, bytes: &[u8]) -> Vec<u8> {
     if alt {
         [b"\x1b", bytes].concat()
     } else {
@@ -96,7 +93,8 @@ pub(super) fn character(event: &KeyEvent, modifiers: Modifiers, alt: bool) -> Op
         .unwrap_or_default();
     if modifiers.state().control_key()
         && !is_control(text)
-        && let Some(code) = control_code(&event.key_without_modifiers())
+        && let Key::Character(key) = event.key_without_modifiers()
+        && let Some(code) = key.chars().next().and_then(control_code)
     {
         return Some(prefixed(alt, &[code]));
     }

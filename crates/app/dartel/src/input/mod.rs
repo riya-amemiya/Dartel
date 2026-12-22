@@ -1,16 +1,18 @@
 mod kitty;
 mod legacy;
+mod press;
 
 use std::path::Path;
 
-use dartel_config::Meta;
+use dartel_config::{Meta, Named};
 use dartel_keys::{self as keys, Encoded};
 use dartel_term::Modes;
 use winit::event::{ElementState, KeyEvent, Modifiers};
-use winit::keyboard::{Key, NamedKey};
+use winit::keyboard::Key;
 
 use kitty::stroke;
 use legacy::{character, named};
+pub use press::{named_key, press};
 
 const SHELL_SPECIAL: &str = " \t\\'\"`$&|;<>()[]{}*?!#~^";
 
@@ -59,28 +61,19 @@ pub fn encode(
 }
 
 pub fn arrows(steps: isize, modes: Modes, keyboard: u8) -> Vec<u8> {
-    let (key, named_key) = if steps < 0 {
-        (keys::Key::Left, NamedKey::ArrowLeft)
+    let key = if steps < 0 { Named::Left } else { Named::Right };
+    press(key.into(), modes, keyboard)
+        .unwrap_or_default()
+        .repeat(steps.unsigned_abs())
+}
+
+pub fn pasted(text: &str, modes: Modes) -> Vec<u8> {
+    if modes.contains(Modes::BRACKETED_PASTE) {
+        format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', ""))
     } else {
-        (keys::Key::Right, NamedKey::ArrowRight)
-    };
-    let stroke = |action| keys::Stroke {
-        key,
-        shifted: None,
-        base: None,
-        text: "",
-        modifiers: 0,
-        action,
-    };
-    let press = match keys::encode(&stroke(keys::Action::Press), keyboard) {
-        Encoded::Bytes(bytes) if keyboard != 0 => bytes,
-        _ => named(named_key, Modifiers::default(), false, modes).unwrap_or_default(),
-    };
-    let release = match keys::encode(&stroke(keys::Action::Release), keyboard) {
-        Encoded::Bytes(bytes) if keyboard != 0 => bytes,
-        _ => Vec::new(),
-    };
-    [press, release].concat().repeat(steps.unsigned_abs())
+        text.replace("\r\n", "\r").replace('\n', "\r")
+    }
+    .into_bytes()
 }
 
 pub fn dropped(path: &Path) -> String {
@@ -104,7 +97,7 @@ mod tests {
     use dartel_keys::{ALL_KEYS, DISAMBIGUATE, EVENT_TYPES};
     use dartel_term::Modes;
 
-    use super::{arrows, dropped};
+    use super::{arrows, dropped, pasted};
 
     #[test]
     fn arrows_to_the_right_repeat_the_right_arrow() {
@@ -132,6 +125,19 @@ mod tests {
         assert_eq!(
             arrows(1, Modes::default(), DISAMBIGUATE | EVENT_TYPES),
             b"\x1b[C\x1b[1;1:3C"
+        );
+    }
+
+    #[test]
+    fn paste_without_bracketed_paste_ends_lines_with_carriage_returns() {
+        assert_eq!(pasted("a\r\nb\nc", Modes::default()), b"a\rb\rc");
+    }
+
+    #[test]
+    fn bracketed_paste_wraps_the_text_without_its_escapes() {
+        assert_eq!(
+            pasted("a\nb\x1b[201~", Modes::BRACKETED_PASTE),
+            b"\x1b[200~a\nb[201~\x1b[201~"
         );
     }
 

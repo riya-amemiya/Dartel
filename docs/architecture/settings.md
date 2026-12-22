@@ -327,7 +327,11 @@ flowchart LR
   lowercase ASCII character or a `Named` key. `dartel-config` has no window
   dependency, so these types are its own, and the binary maps them to winit
   keys. The defaults differ only in the primary modifier, `PRIMARY`, which is
-  `cmd` on macOS and `ctrl+shift` on Linux.
+  `cmd` on macOS and `ctrl+shift` on Linux. The `FromStr` of `Shortcut` reads
+  a name such as `ctrl+c` for the `[keys]` table and for `dartel send --keys`,
+  and `Display` writes it. Only the table refuses a key that types text, such
+  as `a` or `shift+enter`, because `Shortcut::typing` is checked in
+  `from_toml`.
 - The `[keys]` table is applied entry by entry, and then every entry of the
   table is checked against the shortcuts of all actions, so two actions can
   swap shortcuts in one file. A clash is reported at the later entry with the

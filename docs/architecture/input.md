@@ -4,6 +4,15 @@
   set it asks `dartel_keys::encode` first, and otherwise it uses the terminal
   modes for application cursor keys. A key release is encoded only for that
   protocol.
+- `input::press` turns a `Shortcut` of `dartel-config` into the bytes of that
+  key press, without a key event, for `dartel send --keys` and for
+  `input::arrows`. It takes the same two paths as `input::encode`, and adds the
+  release of every key that `dartel_keys::encode` reports one for. A character
+  is a key of a US keyboard, so `?` is the key `/` with Shift for the kitty
+  keyboard protocol.
+  Without the protocol, a character with Ctrl becomes the control character
+  that a keyboard makes of it, so `ctrl+/` is `0x1F`. A key with Cmd, and a
+  character with Ctrl that has no control character, return `None` there.
 - Meta is decided once per key by `input::held`, from the modifiers and
   `Config::option_as_meta`. On macOS, `Meta::Left` and `Meta::Right` read
   `Modifiers::lalt_state` and `Modifiers::ralt_state`, which winit fills from
@@ -137,8 +146,9 @@
   pointer is hidden and puts it back when the pointer is shown.
 - When the application enabled bracketed paste, paste removes `ESC` from the
   text and wraps it in the markers. Otherwise it converts line breaks to
-  carriage returns. `typed` does both for one session, and
-  `View::type_text` sends its bytes to the active tab. A paste goes through
+  carriage returns. `input::pasted` does both, `typed` calls it with the
+  modes of one session, and `View::type_text` sends the bytes of `typed` to
+  the active tab. A paste goes through
   `View::pour`, which runs `View::settle_tab` for the tab, puts the id of its
   session in `View::echo` so the echo of the paste is drawn without the wait
   of a `Settle`, returns its view to the bottom with `Term::reset_display`,
@@ -173,8 +183,8 @@
   Escape drops both, so a tab switch in between never pastes into another
   tab. Text whose only control characters are tab characters, text without
   control characters, a tab with bracketed paste, and the setting off go to
-  `View::pour` at once. `dartel send`, Run Command Again, and a dropped file
-  do not pass `View::fetch` and never ask.
+  `View::pour` at once. `dartel send`, with `--paste` too, Run Command Again,
+  and a dropped file do not pass `View::fetch` and never ask.
 - While the search prompt is open and neither the command palette nor a
   settings prompt covers it, `View::fetch` marks the prompt, and
   `Search::fill` puts the text without its control characters at the place

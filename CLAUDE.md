@@ -175,10 +175,13 @@ it, so open the one whose work matches the change.
   write there, and `xml.rs` the tree that its reader builds and the
   documents that it refuses. In the `dartel` crate,
   `control/link.rs` unit-tests the lines
-  of `list`, the message for an id that names no open tab, and the reason
-  that `send` to an ended tab fails with, `app/calls.rs`
+  of `list`, the message for an id that names no open tab, the reason
+  that `send` to an ended tab fails with, and the joined bytes of the keys of
+  `send`, `app/calls.rs`
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
-  paths and the arrow keys that a click on a prompt sends, `app/selection.rs` the rows that a selecting drag past the text
+  paths, the bytes of a paste, and the arrow keys that a click on a prompt
+  sends, `input/press.rs` the bytes of a named key with and without the kitty
+  keyboard protocol, `app/selection.rs` the rows that a selecting drag past the text
   scrolls, `app/mouse.rs` the shape of the pointer over a link, the text,
   and the parts of the tab bar, `app/draw.rs` the wait of a frame for output to
   pause, which a pause without output and the limit end, `app/tabs.rs` the
