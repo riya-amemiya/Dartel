@@ -244,9 +244,9 @@ on the UI thread with the surface, as every window did before.
 window joins it, and then keeps the `Library` that the join returned. A later
 window takes a clone of that `Library`, which shares the list of faces, so it
 scans nothing. When the scan thread panicked, the next window starts the
-thread again. A settings load that changes `font.family`, `font.fallback`, or
-`font.ligatures` builds the new `Scene` in `View::apply` from the `Library` of
-the old one, so it scans nothing either. Any other change keeps the `Scene`,
+thread again. A settings load that changes `font.family`, `font.fallback`,
+`font.ligatures`, or `font.features` builds the new `Scene` in `View::apply`
+from the `Library` of the old one, so it scans nothing either. Any other change keeps the `Scene`,
 and a new font size, padding, or cell adjustment goes through
 `Scene::rescale`.
 

@@ -8,8 +8,9 @@ use crate::to_toml::quoted;
 use crate::toml::{self, Entry, Table, Value};
 use crate::{
     ARGUMENT_BYTES, ARGUMENTS, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES,
-    FONT_SIZE, HOST_BYTES, HOSTS, Hold, Host, Issue, LANGUAGE_CODES, LINES, Language, Ligatures,
-    Meta, NAME_BYTES, PADDING, PORT, Parsed, SCROLLBACK, SHADES, Warning, split_host,
+    FEATURES, FONT_SIZE, FontFeature, HOST_BYTES, HOSTS, Hold, Host, Issue, LANGUAGE_CODES, LINES,
+    Language, Ligatures, Meta, NAME_BYTES, PADDING, PORT, Parsed, SCROLLBACK, SHADES, Warning,
+    split_host,
 };
 
 #[derive(Default)]
@@ -361,6 +362,42 @@ fn names(section: &str, entry: &Entry<'_>) -> Result<Vec<String>, toml::Error> {
     }
 }
 
+fn features(section: &str, entry: &Entry<'_>) -> Result<Vec<FontFeature>, toml::Error> {
+    let shape = || {
+        invalid(
+            section,
+            entry,
+            &format!(
+                "an array of at most {FEATURES} OpenType features such as \"zero\", \"-calt\", or \"cv01=2\""
+            ),
+        )
+    };
+    let items = match &entry.value {
+        Value::Array(items) if items.len() <= FEATURES => items,
+        _ => return Err(shape()),
+    };
+    let mut features: Vec<FontFeature> = Vec::with_capacity(items.len());
+    for item in items {
+        let feature = match item {
+            Value::String(text) => FontFeature::parse(text),
+            _ => None,
+        }
+        .ok_or_else(shape)?;
+        if features.iter().any(|kept| kept.tag == feature.tag) {
+            return Err(invalid(
+                section,
+                entry,
+                &format!(
+                    "an array that names each feature once, not {} more than once",
+                    quoted(&feature.name())
+                ),
+            ));
+        }
+        features.push(feature);
+    }
+    Ok(features)
+}
+
 pub(crate) fn host(item: &Value<'_>) -> Option<Host> {
     let Value::Table(table) = item else {
         return None;
@@ -521,6 +558,7 @@ impl Config {
                     &mut self.ligatures,
                     boolean("font.", entry).map(|on| Ligatures::ALL[usize::from(on)]),
                 ),
+                "features" => report.set(&mut self.font_features, features("font.", entry)),
                 "ambiguous-wide" => report.set(
                     &mut self.ambiguous,
                     boolean("font.", entry).map(|on| Ambiguous::ALL[usize::from(on)]),

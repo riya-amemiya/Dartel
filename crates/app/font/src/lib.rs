@@ -8,6 +8,7 @@ mod database;
 mod face;
 mod fallback;
 mod families;
+mod features;
 mod fixed;
 #[cfg(not(target_os = "macos"))]
 mod fontconfig;
@@ -34,8 +35,9 @@ use memmap2::Mmap;
 use database::{BOLD, Database, NORMAL, Style};
 use face::Tables;
 use raster::Canvas;
-use shape::{Shaper, Substitution, ligates};
+use shape::{Shaper, Substitution};
 
+pub use features::Feature;
 pub use typeset::{Line, MONOSPACE, PROPORTIONAL, Typesetter};
 
 #[cfg(target_os = "macos")]
@@ -57,6 +59,8 @@ const FALLBACKS: &[&str] = &[
 pub const REGULAR: usize = 0;
 
 type Data = Arc<dyn AsRef<[u8]> + Send + Sync>;
+
+pub type Chosen = ([u8; 4], u16);
 
 fn map(path: &Path) -> Option<Mmap> {
     let file = File::open(path).ok()?;
@@ -116,6 +120,14 @@ pub struct Typeface {
     pub index: u32,
 }
 
+#[derive(Clone, Copy)]
+pub struct Setup<'a> {
+    pub family: &'a str,
+    pub fallback: &'a [String],
+    pub features: &'a [Chosen],
+    pub ligatures: bool,
+}
+
 #[derive(Clone)]
 pub struct Library(Arc<Database>);
 
@@ -141,33 +153,36 @@ pub struct Fonts {
     shaper: Shaper,
     shapes: [HashMap<String, Box<[Ligature]>>; 4],
     sequences: [HashMap<String, Option<(usize, u16)>>; 4],
+    features: Box<[Chosen]>,
     ligatures: bool,
     size: f32,
     cell: [i32; 2],
     metrics: Metrics,
 }
 
+fn regular(database: &Database, family: &str) -> Option<usize> {
+    database
+        .family(family)
+        .or_else(|| {
+            FAMILIES
+                .iter()
+                .copied()
+                .chain([database.monospace()])
+                .find_map(|name| database.family(name))
+        })
+        .or_else(|| database.faces().iter().position(|face| face.monospaced))
+        .or_else(|| (!database.faces().is_empty()).then_some(0))
+}
+
 impl Fonts {
     #[must_use]
     pub fn new(
         Library(database): Library,
-        family: &str,
-        fallback: &[String],
+        setup: Setup,
         size: f32,
         cell: [i32; 2],
-        ligatures: bool,
     ) -> Option<Fonts> {
-        let regular = database
-            .family(family)
-            .or_else(|| {
-                FAMILIES
-                    .iter()
-                    .copied()
-                    .chain([database.monospace()])
-                    .find_map(|name| database.family(name))
-            })
-            .or_else(|| database.faces().iter().position(|face| face.monospaced))
-            .or_else(|| (!database.faces().is_empty()).then_some(0))?;
+        let regular = regular(&database, setup.family)?;
         let family = database.faces()[regular].families.first()?.clone();
         let variant = |weight, style| database.query(&family, weight, style).unwrap_or(regular);
         let ids = [
@@ -176,7 +191,8 @@ impl Fonts {
             variant(NORMAL, Style::Italic),
             variant(BOLD, Style::Italic),
         ];
-        let preferred = fallback
+        let preferred = setup
+            .fallback
             .iter()
             .filter_map(|name| database.family(name))
             .collect();
@@ -191,6 +207,7 @@ impl Fonts {
             shaper: Shaper::new(),
             shapes: Default::default(),
             sequences: Default::default(),
+            features: setup.features.into(),
             ligatures: false,
             size,
             cell,
@@ -210,8 +227,7 @@ impl Fonts {
             fonts.load(ids[3])?,
         ];
         fonts.metrics = fonts.measure();
-        let face = &fonts.faces[fonts.styles[REGULAR]];
-        fonts.ligatures = ligatures && ligates(face.bytes(), &face.tables);
+        fonts.ligatures = setup.ligatures && fonts.ligates();
         Some(fonts)
     }
 

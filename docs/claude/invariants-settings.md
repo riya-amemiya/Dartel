@@ -51,8 +51,10 @@
 - Warnings never stop a load, and they travel one way. Warnings found in the
   text, which carry a line, come in `Parsed::warnings` from
   `Config::from_toml`, `Config::with`, and `dartel_config::load`. Warnings
-  about values, the contrast and the fonts, come from
-  `Config::warnings(installed)` without a line. `dartel config load`, the
+  about values, the contrast, the fonts, and the features, come from
+  `Config::warnings(installed, features)` without a line, with the family
+  names and the feature tags that `app::warnings` and `Model::check` read
+  from the `Library`. `dartel config load`, the
   load prompt of a window, and the settings window each show
   `Parsed::warnings` and then `Config::warnings`, so a new warning goes in
   one of the two and reaches all three. A `Warning` holds a line and an
@@ -142,8 +144,13 @@
   because the state file stores the count and each length in one byte.
   `from_toml` rejects anything else, and `Config::decode` drops a repeated
   name and keeps the upgrade value for a record that holds anything else.
-- `Config::arguments` holds at most 32 arguments of 0 to 255 bytes, for the
-  same reason, with the same checks in `from_toml` and `Config::decode`. The
+- `Config::font_features` holds at most 32 features with different tags of
+  four ASCII letters or digits, which `FontFeature::new` checks. `from_toml`
+  rejects anything else, and `Config::decode` drops a repeated tag and keeps
+  the upgrade value for a record that holds anything else.
+- `Config::arguments` holds at most 32 arguments of 0 to 255 bytes, because
+  the state file stores the count and each length in one byte, with the same
+  checks as the fallback names in `from_toml` and `Config::decode`. The
   settings window applies the list through `Config::with_items`, never
   through `Config::with`, which splits a list at commas and drops empty
   names. `Session::spawn` never fails for a program that cannot start: it

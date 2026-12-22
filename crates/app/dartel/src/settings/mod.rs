@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use dartel_config::{Action, Config, Host, Warning};
-use dartel_render::{Form, Graphics, Typeface};
+use dartel_render::{Feature, Form, Graphics, Library, Typeface};
 use dartel_term::Rgb;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{MouseButton, WindowEvent};
@@ -33,6 +33,8 @@ struct Model {
     families: Vec<String>,
     fonts: Vec<String>,
     installed: Vec<String>,
+    library: Library,
+    features: Vec<Feature>,
     message: Option<String>,
     typed: Vec<Warning>,
     warnings: Vec<Warning>,
@@ -57,6 +59,14 @@ pub struct Settings {
     deadline: Option<Instant>,
     cursor: CursorIcon,
     ime: Option<[f32; 4]>,
+}
+
+impl Model {
+    fn check(&mut self) {
+        self.features = self.library.features(&self.config.font_family);
+        let tags: Vec<[u8; 4]> = self.features.iter().map(|feature| feature.tag).collect();
+        self.warnings = self.config.warnings(&self.installed, &tags);
+    }
 }
 
 fn shortcut_texts(config: &Config) -> Vec<String> {
@@ -93,7 +103,7 @@ impl Settings {
         graphics: &Rc<Graphics>,
         config: Config,
         families: Vec<(String, bool)>,
-        installed: Vec<String>,
+        library: Library,
         fonts: [Vec<Typeface>; 2],
         home: Option<PathBuf>,
     ) -> Result<Settings, Box<dyn Error>> {
@@ -106,34 +116,38 @@ impl Settings {
         );
         let form = Form::new(Arc::clone(&window), graphics, fonts)?;
         window.request_redraw();
+        let mut model = Model {
+            keys: shortcut_texts(&config),
+            colors: color_texts(&config),
+            program: config.program.clone(),
+            arguments: config.arguments.clone(),
+            directory: config.directory.clone(),
+            bind: config.remote.bind.to_string(),
+            hosts: config.remote.hosts.clone(),
+            draft: config.clone(),
+            config,
+            families: families
+                .iter()
+                .filter(|(_, monospaced)| *monospaced)
+                .map(|(name, _)| name.clone())
+                .collect(),
+            fonts: families.into_iter().map(|(name, _)| name).collect(),
+            installed: library.names(),
+            library,
+            features: Vec::new(),
+            message: None,
+            typed: Vec::new(),
+            warnings: Vec::new(),
+            home,
+            exported: None,
+        };
+        model.check();
         Ok(Settings {
             window,
             form,
             board: Board::default(),
             input: Input::default(),
-            model: Model {
-                keys: shortcut_texts(&config),
-                colors: color_texts(&config),
-                warnings: config.warnings(&installed),
-                program: config.program.clone(),
-                arguments: config.arguments.clone(),
-                directory: config.directory.clone(),
-                bind: config.remote.bind.to_string(),
-                hosts: config.remote.hosts.clone(),
-                draft: config.clone(),
-                config,
-                families: families
-                    .iter()
-                    .filter(|(_, monospaced)| *monospaced)
-                    .map(|(name, _)| name.clone())
-                    .collect(),
-                fonts: families.into_iter().map(|(name, _)| name).collect(),
-                installed,
-                message: None,
-                typed: Vec::new(),
-                home,
-                exported: None,
-            },
+            model,
             modifiers: ModifiersState::empty(),
             #[cfg(target_os = "macos")]
             focused: true,
@@ -172,12 +186,12 @@ impl Settings {
         model.draft = config.clone();
         model.keys = shortcut_texts(config);
         model.colors = color_texts(config);
-        model.warnings = config.warnings(&model.installed);
         model.program.clone_from(&config.program);
         model.arguments.clone_from(&config.arguments);
         model.directory.clone_from(&config.directory);
         model.bind = config.remote.bind.to_string();
         model.hosts.clone_from(&config.remote.hosts);
+        model.check();
         self.window.request_redraw();
     }
 
@@ -300,7 +314,7 @@ impl Settings {
         let model = &mut self.model;
         (model.draft != model.config && !self.board.dragging()).then(|| {
             model.config = model.draft.clone();
-            model.warnings = model.config.warnings(&model.installed);
+            model.check();
             model.draft.clone()
         })
     }

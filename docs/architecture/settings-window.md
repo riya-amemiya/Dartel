@@ -73,6 +73,16 @@
   by `CELL`, Ligatures is a checkbox that sets `Ligatures::On` or
   `Ligatures::Off` in the draft, and Wide ambiguous characters is a checkbox
   that sets `Ambiguous::Wide` or `Ambiguous::Narrow`.
+- The OpenType features under Font are a row for each entry of
+  `Config::font_features` in the draft, with a Remove button and the name
+  that the font gives the feature after its text, and a menu, Add a feature,
+  of the features in `Model::features` whose tag the draft does not hold. A
+  feature that Dartel applies without being asked is offered turned off, such
+  as `-calt`, and every other one turned on. The menu is disabled at 32
+  features and for a font without any. `Model::check` reads `Model::features`
+  from the `Library` for the font family of the applied `Config`, in
+  `Settings::new`, in `Settings::adopt`, and when `Settings::redraw` hands
+  the draft over.
 - The port under Remote is a number field bounded by `PORT`. The listen
   address is a text field held in `Model::bind` and checked on focus loss
   through `Config::with` like the program, and a refused text goes back to
@@ -105,10 +115,9 @@
   the error color of the theme, and under it the warnings of the last check
   in `Model::typed` and the warnings of the applied `Config` in
   `Model::warnings`, in the warning color. `Settings::new` takes the
-  installed family names from `Scene::names` of the window that asked, and
-  `Model::warnings` is computed from them again whenever the applied
-  `Config` changes, in `Settings::adopt` and when `Settings::redraw` hands
-  the draft over. Each frame draws the warnings through `Words::issue` in
+  `Library` of the window that asked and reads the installed family names
+  from it, and `Model::check` computes `Model::warnings` from them and from
+  `Model::features` whenever it reads the features. Each frame draws the warnings through `Words::issue` in
   the language of the applied `Config`, so they follow a change of the
   language at once, and the error message stays in English. `Form::wrap`
   breaks the lines of the bottom panel at the width of the window, after a
