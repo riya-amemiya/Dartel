@@ -19,7 +19,8 @@ While the socket is open, any program that runs as your user can read every tab 
 
 ```sh
 dartel list
-dartel read ID [--lines N | --output | --json]
+dartel read ID [--lines N | --output | --json | --visible]
+dartel read [ID] --selection
 dartel send ID [--keys | --paste] [--enter] TEXT...
 dartel open [--background] [--cwd DIR] [COMMAND...]
 dartel wait ID [--timeout SECONDS]
@@ -46,12 +47,12 @@ interactiveShellInit = ''
 '';
 ```
 
-`dartel list` prints one line per tab of every window. The fields are separated by tabs: the id of the tab, the number of its window counted from 1 in the order the windows opened, the number of the tab counted from 1 in its window, `1` for the active tab of its window and `0` otherwise, `1` while a command runs in the tab and `0` otherwise, the working directory that the shell reported with OSC 7 or nothing, and the title, which is the one set with `dartel title` while there is one and the one the shell set otherwise. Control characters in the directory and the title become spaces. A command runs by the rule of the blue dot of a tab in [Tabs and windows](tabs-and-windows.md): while the foreground process group of the terminal is not the shell, so a program such as `vim` counts without shell integration, and with [shell integration](shell-integration.md) also from `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`. A tab whose shell has exited and that stays open, as `shell.hold` in the [settings](settings.md) decides, is listed with `0` in the fifth field.
+`dartel list` prints one line per tab of every window. The fields are separated by tabs: the id of the tab, the number of its window counted from 1 in the order the windows opened, the number of the tab counted from 1 in its window, `1` for the active tab of its window and `0` otherwise, `1` while a command runs in the tab and `0` otherwise, the working directory that the shell reported with OSC 7 or nothing, the title, which is the one set with `dartel title` while there is one and the one the shell set otherwise, `1` for every tab of the window that has the focus, or that had it last while another program has it, and `0` otherwise, the rows that the tab shows, and the whole seconds since text was selected in the tab, or nothing. The rows are written as `FIRST-LAST/TOTAL` and counted from 1 at the oldest row of the scrollback, so `LAST` is less than `TOTAL` while the tab is scrolled back. The tab with `1` in the fourth and the eighth field is the one in use. Control characters in the directory and the title become spaces. A command runs by the rule of the blue dot of a tab in [Tabs and windows](tabs-and-windows.md): while the foreground process group of the terminal is not the shell, so a program such as `vim` counts without shell integration, and with [shell integration](shell-integration.md) also from `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`. A tab whose shell has exited and that stays open, as `shell.hold` in the [settings](settings.md) decides, is listed with `0` in the fifth field.
 
 ```console
 $ dartel list
-0	1	1	0	0	/Users/me/src/app	
-3	1	2	1	1	/Users/me/src/app	make test
+0	1	1	0	0	/Users/me/src/app		1	1-50/50	
+3	1	2	1	1	/Users/me/src/app	make test	1	101-150/900	4
 ```
 
 `dartel read ID` prints the last lines of the tab, as many as the screen has, and `--lines N` prints the last `N` lines, reaching into the scrollback. Blank lines at the bottom of the screen are left out. `N` counts rows, and a line that wraps onto the next row is printed without a break. `--output` prints the output of the last command instead, as the copy output shortcut copies it while the view is at the bottom, and fails when the tab has none. It needs [shell integration](shell-integration.md).
@@ -61,6 +62,15 @@ $ dartel read 3 --lines 2
 ok 41 tests
 /Users/me/src/app %
 ```
+
+`dartel read ID --visible` prints the rows that the tab shows, which are rows of the scrollback while the tab is scrolled back, and leaves out blank rows at the bottom. `dartel read ID --selection` prints only the text selected in the tab, and `dartel read --selection` the text selected last in any tab of any window. So after you select an error, Claude Code with the exported skill can read what "fix this" means.
+
+```console
+$ dartel read --selection
+error[E0425]: cannot find value `cout` in this scope
+```
+
+Dartel copies the text when the selection ends, whether by the mouse, by y or Enter in [copy mode](selection.md), or by a line picked in the command palette, and only while the control socket is open. Output that arrives later, typing, scrolling, and a change of the window size do not change the copy, even when they remove the highlight. It stays until you select other text in that tab or click in its text without selecting any. While text is marked in copy mode, `--selection` prints the marked text, and the last field of `dartel list` is `0`. Without any selected text, `--selection` prints one line on standard error and exits with status 1.
 
 `dartel read ID --json` prints the screen of the tab as one line of JSON, so a program can tell where the cursor is and which item of a menu is selected. It prints the screen that the program in the tab writes to, also while the window shows the scrollback. The output is broken into lines here:
 

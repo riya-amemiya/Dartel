@@ -1,9 +1,11 @@
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use dartel_term::{Point, Selection, Span};
 
-use super::{MULTI_CLICK, View};
+use super::{MULTI_CLICK, Mode, View};
 use crate::clipboard;
+use crate::control::Picked;
 
 const DRIFT: Duration = Duration::from_millis(50);
 
@@ -30,6 +32,7 @@ impl View {
         self.clicks = Some((Instant::now(), point, count));
         let block = self.blocking();
         let tab = &mut self.tabs[self.active];
+        tab.kept = None;
         tab.selection = match count {
             2 => tab.session.term().word_at(point).map(Selection::Stream),
             3 => Some(Selection::Stream(tab.session.term().line_at(point))),
@@ -88,10 +91,31 @@ impl View {
     fn selected(&self) -> Option<String> {
         self.tabs[self.active]
             .selection
-            .map(|selection| match selection {
-                Selection::Stream(span) => self.session().term().text(span),
-                Selection::Block(span) => self.session().term().block_text(span),
-            })
+            .map(|selection| self.session().term().selected(selection))
+    }
+
+    pub(super) fn keep(&mut self) {
+        if self.common.socket.borrow().is_none() {
+            return;
+        }
+        if let Some(text) = self.selected() {
+            self.tabs[self.active].kept =
+                (!text.trim().is_empty()).then(|| (text.into(), Instant::now()));
+        }
+    }
+
+    pub(super) fn picked(&mut self, index: usize) -> Option<Picked> {
+        self.settle_tab(index);
+        let tab = &self.tabs[index];
+        if let Some(Mode::Copy(copy)) = &tab.mode
+            && copy.marks()
+        {
+            tab.selection.map(Picked::Marked)
+        } else {
+            tab.kept
+                .as_ref()
+                .map(|(text, at)| Picked::Kept(Arc::clone(text), *at))
+        }
     }
 
     pub(super) fn copy(&self) {

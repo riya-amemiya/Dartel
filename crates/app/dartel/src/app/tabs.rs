@@ -201,6 +201,7 @@ impl View {
                     named: None,
                     anchor: None,
                     selection: None,
+                    kept: None,
                     mode: None,
                     held: None,
                     mouse: true,

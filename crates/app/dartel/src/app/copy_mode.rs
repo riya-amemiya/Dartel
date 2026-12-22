@@ -257,6 +257,10 @@ impl CopyMode {
         self.mark = None;
     }
 
+    pub(super) fn marks(&self) -> bool {
+        self.mark.is_some()
+    }
+
     fn travel(&mut self, motion: Motion, term: &Term) {
         let row = term.grid().absolute(self.caret.line);
         let target = moved(
@@ -341,6 +345,7 @@ impl View {
                 self.copy();
                 #[cfg(not(target_os = "macos"))]
                 self.offer();
+                self.keep();
                 self.leave_copy_mode();
             }
             Command::Leave => self.leave_copy_mode(),

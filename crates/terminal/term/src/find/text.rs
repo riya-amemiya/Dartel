@@ -1,6 +1,6 @@
 use dartel_search::Query;
 
-use super::{Finder, Point, Span, push_cells};
+use super::{Finder, Point, Selection, Span, push_cells};
 use crate::Term;
 
 impl Term {
@@ -53,6 +53,14 @@ impl Term {
             }
         }
         String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    #[must_use]
+    pub fn selected(&self, selection: Selection) -> String {
+        match selection {
+            Selection::Stream(span) => self.text(span),
+            Selection::Block(span) => self.block_text(span),
+        }
     }
 
     #[must_use]

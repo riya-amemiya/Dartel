@@ -60,7 +60,8 @@ const USAGE: &str = "usage: dartel
        dartel serve stop | install
        dartel serve allow KEY [NAME]
        dartel list [--socket PATH]
-       dartel read ID [--lines N | --output | --json] [--socket PATH]
+       dartel read ID [--lines N | --output | --json | --visible] [--socket PATH]
+       dartel read [ID] --selection [--socket PATH]
        dartel send ID [--keys | --paste] [--enter] [--socket PATH] TEXT...
        dartel open [--background] [--cwd DIR] [--socket PATH] [COMMAND...]
        dartel wait ID [--timeout SECONDS] [--socket PATH]
