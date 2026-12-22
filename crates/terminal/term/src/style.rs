@@ -1,10 +1,9 @@
-use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
-
 use dartel_color::Color;
 
+use super::cell::Cell;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct StyleId(u16);
+pub struct StyleId(u32);
 
 impl StyleId {
     pub const DEFAULT: StyleId = StyleId(0);
@@ -16,12 +15,12 @@ impl StyleId {
     }
 
     #[inline]
-    pub(super) const fn raw(self) -> u16 {
+    pub(super) const fn raw(self) -> u32 {
         self.0
     }
 
     #[inline]
-    pub(super) const fn from_raw(raw: u16) -> StyleId {
+    pub(super) const fn from_raw(raw: u32) -> StyleId {
         StyleId(raw)
     }
 }
@@ -80,48 +79,55 @@ impl Style {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct Mixer(u64);
-
-impl Hasher for Mixer {
-    #[inline]
-    fn finish(&self) -> u64 {
-        self.0 ^ (self.0 >> 32)
-    }
-
-    fn write(&mut self, bytes: &[u8]) {
-        for &byte in bytes {
-            self.write_u64(u64::from(byte));
-        }
-    }
-
-    #[inline]
-    fn write_u64(&mut self, value: u64) {
-        self.0 = (self.0.rotate_left(26) ^ value).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    }
-
-    #[inline]
-    fn write_u128(&mut self, value: u128) {
-        self.write_u64(value as u64);
-        self.write_u64((value >> 64) as u64);
-    }
-}
-
 const RECENT: usize = 16;
+const MIN_SLOTS: usize = 64;
+const MIN_LIMIT: usize = 1 << 16;
+const MAX_LIMIT: usize = 1 << 29;
+const CELLS_PER_STYLE: usize = 16;
+const EMPTY: u32 = 0;
+const UNSEEN: StyleId = StyleId(u32::MAX);
+
+#[inline]
+fn spread(key: u128) -> usize {
+    let low = key as u64 ^ 0x9E37_79B9_7F4A_7C15;
+    let high = (key >> 64) as u64 ^ 0xD1B5_4A32_D192_ED03;
+    let product = u128::from(low) * u128::from(high);
+    (product ^ product >> 64) as usize
+}
 
 #[derive(Clone, Debug)]
 pub(super) struct StyleTable {
     styles: Vec<Style>,
-    ids: HashMap<u128, StyleId, BuildHasherDefault<Mixer>>,
+    slots: Vec<u32>,
     recent: [(u128, StyleId); RECENT],
+    limit: usize,
 }
 
 impl StyleTable {
     pub(super) fn new() -> StyleTable {
-        StyleTable {
-            styles: vec![Style::default()],
-            ids: HashMap::from_iter([(Style::default().key(), StyleId::DEFAULT)]),
+        StyleTable::with(vec![Style::default()], MIN_SLOTS, MIN_LIMIT)
+    }
+
+    fn with(styles: Vec<Style>, slots: usize, limit: usize) -> StyleTable {
+        let mut table = StyleTable {
+            styles,
+            slots: Vec::new(),
             recent: [(Style::default().key(), StyleId::DEFAULT); RECENT],
+            limit,
+        };
+        table.index(slots);
+        table
+    }
+
+    fn index(&mut self, slots: usize) {
+        self.slots = vec![EMPTY; slots];
+        let mask = slots - 1;
+        for (id, style) in self.styles.iter().enumerate().skip(1) {
+            let mut slot = spread(style.key()) & mask;
+            while self.slots[slot] != EMPTY {
+                slot = (slot + 1) & mask;
+            }
+            self.slots[slot] = id as u32;
         }
     }
 
@@ -130,42 +136,125 @@ impl StyleTable {
         self.styles[id.index()]
     }
 
-    pub(super) fn len(&self) -> usize {
-        self.styles.len()
-    }
-
     pub(super) fn intern(&mut self, style: Style) -> Option<StyleId> {
         let key = style.key();
-        let slot = (key ^ key >> 29 ^ key >> 61 ^ key >> 93) as usize % RECENT;
-        if self.recent[slot].0 == key {
-            return Some(self.recent[slot].1);
+        let recent = (key ^ key >> 29 ^ key >> 61 ^ key >> 93) as usize % RECENT;
+        if self.recent[recent].0 == key {
+            return Some(self.recent[recent].1);
         }
-        let id = if let Some(&id) = self.ids.get(&key) {
-            id
-        } else {
-            let id = StyleId(u16::try_from(self.styles.len()).ok()?);
-            self.styles.push(style);
-            self.ids.insert(key, id);
-            id
-        };
-        self.recent[slot] = (key, id);
+        let id = self.find(style, key)?;
+        self.recent[recent] = (key, id);
         Some(id)
     }
 
-    pub(super) fn compacted(&self, used: &[bool]) -> (StyleTable, Vec<StyleId>) {
-        let mut table = StyleTable::new();
-        let remap = self
-            .styles
-            .iter()
-            .zip(used)
-            .map(|(&style, &keep)| {
-                if keep {
-                    table.intern(style).unwrap_or(StyleId::DEFAULT)
-                } else {
-                    StyleId::DEFAULT
-                }
-            })
-            .collect();
-        (table, remap)
+    fn find(&mut self, style: Style, key: u128) -> Option<StyleId> {
+        if style == Style::default() {
+            return Some(StyleId::DEFAULT);
+        }
+        let mask = self.slots.len() - 1;
+        let mut slot = spread(key) & mask;
+        while self.slots[slot] != EMPTY {
+            if self.styles[self.slots[slot] as usize] == style {
+                return Some(StyleId(self.slots[slot]));
+            }
+            slot = (slot + 1) & mask;
+        }
+        if self.styles.len() >= self.limit {
+            return None;
+        }
+        let id = self.styles.len() as u32;
+        self.styles.push(style);
+        self.slots[slot] = id;
+        if self.styles.len() * 2 > self.slots.len() {
+            self.index(self.slots.len() * 2);
+        }
+        Some(StyleId(id))
+    }
+}
+
+pub(super) struct Reclaim {
+    old: Vec<Style>,
+    kept: Vec<Style>,
+    ids: Vec<StyleId>,
+    cells: usize,
+}
+
+impl Reclaim {
+    pub(super) fn new(table: &mut StyleTable) -> Reclaim {
+        let old = std::mem::take(&mut table.styles);
+        let mut ids = vec![UNSEEN; old.len()];
+        ids[0] = StyleId::DEFAULT;
+        Reclaim {
+            old,
+            kept: vec![Style::default()],
+            ids,
+            cells: 0,
+        }
+    }
+
+    #[inline]
+    pub(super) fn keep(&mut self, id: StyleId) -> StyleId {
+        let index = id.index();
+        if self.ids[index] == UNSEEN {
+            self.ids[index] = StyleId(self.kept.len() as u32);
+            self.kept.push(self.old[index]);
+        }
+        self.ids[index]
+    }
+
+    pub(super) fn visit(&mut self, cells: &mut [Cell]) {
+        self.cells += cells.len();
+        for cell in cells {
+            cell.set_style(self.keep(cell.style()));
+        }
+    }
+
+    pub(super) fn finish(self) -> StyleTable {
+        let limit = (self.kept.len() * 2)
+            .max(self.cells / CELLS_PER_STYLE)
+            .clamp(MIN_LIMIT, MAX_LIMIT);
+        StyleTable::with(self.kept, (limit * 2).next_power_of_two(), limit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dartel_color::{Color, Rgb};
+
+    use super::{Style, spread};
+
+    fn slots(style: impl Fn(u16) -> Style) -> usize {
+        let mut taken = vec![false; 1 << 17];
+        for value in 0..=u16::MAX {
+            taken[spread(style(value).key()) % (1 << 17)] = true;
+        }
+        taken.iter().filter(|&&slot| slot).count()
+    }
+
+    fn color(value: u16) -> Color {
+        let [red, green] = value.to_be_bytes();
+        Color::rgb(Rgb::new(red, green, 0))
+    }
+
+    #[test]
+    fn styles_that_differ_in_one_field_start_at_different_slots() {
+        let plain = Style::default();
+        for count in [
+            slots(|link| Style { link, ..plain }),
+            slots(|value| Style {
+                foreground: color(value),
+                ..plain
+            }),
+            slots(|value| Style {
+                background: color(value),
+                ..plain
+            }),
+            slots(|value| Style {
+                underline: color(value),
+                ..plain
+            }),
+        ] {
+            assert!(count > 40_000, "{count}");
+        }
     }
 }
