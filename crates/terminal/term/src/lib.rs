@@ -3,6 +3,7 @@ mod charset;
 mod find;
 mod graphics;
 mod grid;
+mod json;
 mod modes;
 mod osc;
 mod perform;

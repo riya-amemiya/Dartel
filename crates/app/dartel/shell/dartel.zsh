@@ -99,8 +99,9 @@ __dartel_complete() {
         find) _arguments $help '1:pattern: ' '*:path:_files' ;;
         list) _arguments $socket ;;
         read)
-          _arguments $socket '(--output)--lines[Print the last N rows]:N: ' \
-            '(--lines)--output[Print the output of the last command]' '1:tab:__dartel_tabs'
+          _arguments $socket '(--output --json)--lines[Print the last N rows]:N: ' \
+            '(--lines --json)--output[Print the output of the last command]' \
+            '(--lines --output)--json[Print the screen as JSON]' '1:tab:__dartel_tabs'
           ;;
         send)
           _arguments -S $socket '--enter[Add a carriage return after the text]' \

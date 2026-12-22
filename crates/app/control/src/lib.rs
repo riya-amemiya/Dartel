@@ -26,6 +26,7 @@ pub enum Request {
     List,
     Read { id: u64, lines: Option<usize> },
     Output { id: u64 },
+    Screen { id: u64 },
     Send { id: u64, text: Vec<u8> },
     Open(Opening),
     Wait { id: u64, timeout: Option<Duration> },

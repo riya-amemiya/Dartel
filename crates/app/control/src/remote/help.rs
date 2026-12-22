@@ -55,7 +55,7 @@ Exit status:
 );
 
 const READ: &str = concat!(
-    r"Usage: dartel read ID [--lines N | --output] [--socket PATH]
+    r##"Usage: dartel read ID [--lines N | --output | --json] [--socket PATH]
 
 Print the text of the tab ID. Without an option, the last lines of the tab are
 printed, as many as its screen has, and blank lines at the bottom of the screen
@@ -69,11 +69,36 @@ Options:
                  copies it while the view is at the bottom. It needs shell
                  integration, which dartel shell --help explains, and fails
                  when the tab has no output.
+  --json         Print the screen of the tab instead, as one line of JSON with
+                 its size, its cursor, and the colors and attributes of its
+                 text
   --socket PATH  Talk to the control socket at PATH
   --help         Print this help
 
---lines and --output cannot be given together.
-",
+Only one of --lines, --output, and --json can be given.
+
+--json prints the screen that the program in the tab writes to, also while the
+window shows the scrollback. Lines and columns are counted from 1, and a wide
+character takes two columns. The object has these fields:
+
+  lines, columns    The size of the screen
+  alternate_screen  true while a full-screen program such as vim shows its own
+                    screen
+  cursor            The line and the column of the cursor, and visible, which is
+                    false while the program hides it
+  rows              The rows that hold text, each with its line, its text, and
+                    its runs
+
+runs lists the parts of a row that have a color or an attribute, each with the
+column where it starts, its text, foreground and background when they are not
+the default colors, and each of bold, dim, italic, underline, blink, reverse,
+hidden, and strikethrough that is on, as true. A color is the number of a
+palette color from 0 to 255, or a string such as "#ff8700". A menu usually
+marks its selected item with reverse or a background of its own.
+
+Example:
+  dartel read 3 --json | jq '.rows[].runs[] | select(.reverse).text'
+"##,
     socket!(),
     r"
 Exit status:
