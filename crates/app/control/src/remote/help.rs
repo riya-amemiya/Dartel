@@ -9,11 +9,11 @@ starts has while the socket is open, and otherwise as the only control-*.sock
 in $XDG_STATE_HOME/dartel or ~/.local/state/dartel.
 
 control.scope in the settings says what the socket allows. "all", the default,
-allows every command on every tab. "read" allows only list, read, history, and
-wait, on every tab. "opened" allows every command, but only on tabs that dartel
-open or dartel connect opened, and list and a read --selection without ID know
-only those tabs. A command that it does not allow fails with a message that
-names the setting.
+allows every command on every tab. "read" allows only list, read, history,
+screenshot, and wait, on every tab. "opened" allows every command, but only on
+tabs that dartel open or dartel connect opened, and list and a read --selection
+without ID know only those tabs. A command that it does not allow fails with a
+message that names the setting.
 "#
     };
 }
@@ -33,8 +33,8 @@ const LIST: &str = concat!(
 Print one line for each tab of every window of the running Dartel, with these
 fields separated by tabs:
 
-  1. The id of the tab, which read, history, send, run, wait, focus, close, and
-     title take
+  1. The id of the tab, which read, history, screenshot, send, run, wait,
+     focus, close, and title take
   2. The number of its window, counted from 1 in the order the windows opened
   3. The number of the tab, counted from 1 in its window
   4. 1 for the active tab of its window, and 0 otherwise
@@ -197,6 +197,42 @@ Exit status:
   0  The commands were printed, also when there are none
 ",
     failure!()
+);
+
+const SCREENSHOT: &str = concat!(
+    r"Usage: dartel screenshot ID FILE [--socket PATH]
+
+Save the tab ID to FILE as a PNG image, drawn as its window draws it, with the
+same font, size, and colors. A file that exists is replaced. Nothing is
+printed.
+
+The image holds the text area of the tab with the padding around it, at one
+pixel of the image for one pixel of the display. It shows the text, the images,
+the selection, and the cursor, at the place that the tab is scrolled to. The
+cursor is a filled shape in the active tab of the window that has the focus,
+and an outline otherwise, as in the window, and it never blinks out. The tab
+bar, the line of a tab that got input through the socket, a prompt, the marks
+of a search, the command palette, and menus are left out.
+
+The tab can be in the background, and its window can be covered by another
+window or be on another desktop. No tab comes to the front, and nothing changes
+on the screen.
+
+Options:
+  --socket PATH  Talk to the control socket at PATH
+  --help         Print this help
+
+Example:
+  dartel screenshot 3 tab.png
+",
+    socket!(),
+    r"
+Exit status:
+  0  The image was saved
+",
+    failure!(),
+    r"     FILE could not be written, or the GPU could not draw the image
+"
 );
 
 const SEND: &str = concat!(
@@ -491,6 +527,7 @@ pub(super) fn text(command: &str) -> Option<&'static str> {
         "list" => Some(LIST),
         "read" => Some(READ),
         "history" => Some(HISTORY),
+        "screenshot" => Some(SCREENSHOT),
         "send" => Some(SEND),
         "open" => Some(OPEN),
         "run" => Some(RUN),

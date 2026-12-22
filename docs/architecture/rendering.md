@@ -138,6 +138,19 @@ flowchart TD
   layer, with the mask atlas beside it, and draws its range of instances. A
   frame without quads, such as a scene without lines, only clears the
   surface, because wgpu panics on an empty vertex buffer slice.
+- `dartel screenshot` draws a tab with the `Scene` and the `Gpu` of its window,
+  so the image has the glyphs, the colors, and the rounding of the window.
+  `Scene::portray` composes the tab alone at the size that its grid takes,
+  without the tab bar, without the leftover height above the grid, and with no
+  overlay except the selection, the scroll position bar, and the cursor. It
+  puts back the fields that the window reads between two frames and marks
+  every line stale. `Gpu::shoot` writes the instance buffer, draws the layers
+  through `Gpu::paint`, the pass of `Gpu::draw`, into an `Rgba8Unorm` texture
+  of the size of the image, and copies the texture into a buffer. The next
+  frame of the window composes every line and writes the whole instance
+  buffer again. `Shot::read` polls the device until the buffer is mapped, on
+  the thread that calls it and without a wait inside wgpu, because wgpu holds
+  a lock during such a wait that a present on the UI thread needs.
 - `Gpu` gives a `Picture` a texture when a frame first uses it. The key
   is the address of the `Arc<Picture>`, because serial numbers repeat across
   tabs. A texture is dropped when its `Picture` is gone and no new `Picture`

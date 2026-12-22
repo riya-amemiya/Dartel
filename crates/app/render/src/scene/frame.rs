@@ -246,6 +246,49 @@ impl Scene {
         }
     }
 
+    #[cold]
+    pub fn portray(
+        &mut self,
+        term: &Term,
+        focused: bool,
+        selection: Option<Selection>,
+    ) -> [u32; 2] {
+        let (bar, lift) = (
+            std::mem::take(&mut self.bar),
+            std::mem::take(&mut self.lift),
+        );
+        let (thumb, banner, popup) = (self.thumb, self.banner, self.popup);
+        let size = self.window_size(term.cols(), term.lines());
+        self.stale = true;
+        self.compose(
+            term,
+            &Overlay {
+                focused,
+                caret: true,
+                preedit: "",
+                selection,
+                matches: &[],
+                current: None,
+                link: None,
+                banner: None,
+                tabs: &[],
+                states: &[],
+                progress: &[],
+                typed: &[],
+                active: 0,
+                hover: None,
+                width: size[0],
+                picker: None,
+                sticky: None,
+                popup: None,
+            },
+        );
+        (self.bar, self.lift) = (bar, lift);
+        (self.thumb, self.banner, self.popup) = (thumb, banner, popup);
+        self.stale = true;
+        size
+    }
+
     fn highlight(&mut self, term: &Term, span: Span, color: Rgb, alpha: u8) {
         let height = self.fonts.metrics().height as i32;
         self.shade(term, span, color, alpha, [0, height]);

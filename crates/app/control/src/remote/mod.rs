@@ -2,11 +2,11 @@ mod connection;
 mod help;
 mod parse;
 
-use std::env;
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::{env, fs};
 
 use dartel_config::Locations;
 
@@ -17,14 +17,26 @@ use parse::parse;
 const FAILED: u8 = 125;
 const UNFINISHED: u8 = 124;
 
-pub const COMMANDS: [&str; 11] = [
-    "list", "read", "history", "send", "open", "run", "wait", "focus", "close", "title", "connect",
+pub const COMMANDS: [&str; 12] = [
+    "list",
+    "read",
+    "history",
+    "screenshot",
+    "send",
+    "open",
+    "run",
+    "wait",
+    "focus",
+    "close",
+    "title",
+    "connect",
 ];
 
 #[derive(Debug, PartialEq, Eq)]
 struct Command {
     socket: Option<PathBuf>,
     request: Request,
+    file: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -85,38 +97,50 @@ fn failure(arguments: &[OsString]) -> ExitCode {
     }
 }
 
+fn save(path: &Path, payload: &[u8]) -> ExitCode {
+    match fs::write(path, payload) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("dartel: `{}` could not be written: {error}", path.display());
+            ExitCode::FAILURE
+        }
+    }
+}
+
 pub fn run(arguments: &[OsString]) -> ExitCode {
     if let Some(text) = parse::help(arguments) {
         return print(text.as_bytes(), ExitCode::SUCCESS, ExitCode::FAILURE);
     }
     let failure = failure(arguments);
     let reply = parse(arguments, env::var_os("DARTEL_SESSION").as_deref()).and_then(|command| {
-        exchange(
+        let reply = exchange(
             &socket(
                 command.socket,
                 env::var_os("DARTEL_SOCKET"),
                 Locations::from_env().as_ref(),
             )?,
             &command.request,
-        )
+        )?;
+        Ok((reply, command.file))
     });
     match reply {
-        Ok(Reply::Success(payload)) => print(&payload, ExitCode::SUCCESS, failure),
-        Ok(Reply::Lost(payload)) => {
+        Ok((Reply::Success(payload), Some(file))) => save(&file, &payload),
+        Ok((Reply::Success(payload), None)) => print(&payload, ExitCode::SUCCESS, failure),
+        Ok((Reply::Lost(payload), _)) => {
             eprintln!(
                 "dartel: warning: lines written after that position left the scrollback before this read"
             );
             print(&payload, ExitCode::SUCCESS, failure)
         }
-        Ok(Reply::Timeout(payload)) => print(&payload, ExitCode::from(2), failure),
-        Ok(Reply::Ended(payload)) => print(&payload, ExitCode::from(3), failure),
-        Ok(Reply::Report(report)) => {
+        Ok((Reply::Timeout(payload), _)) => print(&payload, ExitCode::from(2), failure),
+        Ok((Reply::Ended(payload), _)) => print(&payload, ExitCode::from(3), failure),
+        Ok((Reply::Report(report), _)) => {
             let (line, code) = summary(&report);
             let code = print(&report.output, ExitCode::from(code), failure);
             eprintln!("dartel: {line}");
             code
         }
-        Ok(Reply::Failure(message)) | Err(message) => {
+        Ok((Reply::Failure(message), _)) | Err(message) => {
             eprintln!("dartel: {message}");
             failure
         }

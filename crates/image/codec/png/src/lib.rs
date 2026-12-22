@@ -1,5 +1,5 @@
 use dartel_image::{Image, MAX_SIDE};
-use hc_internal::inflate::zlib;
+use hc_internal::inflate::{zlib, zlib_deflate};
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 const WHOLE: [[usize; 4]; 1] = [[0, 0, 1, 1]];
@@ -233,6 +233,44 @@ fn unfilter(kind: u8, step: usize, previous: &[u8], line: &mut [u8]) -> Option<(
         _ => return None,
     }
     Some(())
+}
+
+fn chunk(file: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
+    file.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    file.extend_from_slice(&kind);
+    file.extend_from_slice(data);
+    file.extend_from_slice(&crc(kind, data).to_be_bytes());
+}
+
+fn scanlines<const CHANNELS: usize>(pixels: &[[u8; 4]], width: usize) -> Vec<u8> {
+    let stride = 1 + width * CHANNELS;
+    let mut raw = vec![0; pixels.len() / width * stride];
+    for (line, row) in raw.chunks_exact_mut(stride).zip(pixels.chunks_exact(width)) {
+        for (sample, pixel) in line[1..].as_chunks_mut::<CHANNELS>().0.iter_mut().zip(row) {
+            sample.copy_from_slice(&pixel[..CHANNELS]);
+        }
+    }
+    raw
+}
+
+#[must_use]
+pub fn encode(image: &Image) -> Vec<u8> {
+    let pixels = image.pixels.as_chunks::<4>().0;
+    let width = image.width.max(1) as usize;
+    let (color, raw) = if pixels.iter().fold(u8::MAX, |all, pixel| all & pixel[3]) == u8::MAX {
+        (2, scanlines::<3>(pixels, width))
+    } else {
+        (6, scanlines::<4>(pixels, width))
+    };
+    let mut header = Vec::with_capacity(13);
+    header.extend_from_slice(&image.width.to_be_bytes());
+    header.extend_from_slice(&image.height.to_be_bytes());
+    header.extend_from_slice(&[8, color, 0, 0, 0]);
+    let mut file = SIGNATURE.to_vec();
+    chunk(&mut file, *b"IHDR", &header);
+    chunk(&mut file, *b"IDAT", &zlib_deflate(&raw));
+    chunk(&mut file, *b"IEND", &[]);
+    file
 }
 
 #[must_use]

@@ -61,6 +61,7 @@ __dartel_complete() {
     'list:Print the tabs of every window'
     'read:Print the text of a tab'
     'history:Print the commands that ran in a tab'
+    'screenshot:Save a tab to a PNG file'
     'send:Type text into a tab'
     'open:Open a tab'
     'run:Run a command in a tab and print its output'
@@ -129,6 +130,7 @@ __dartel_complete() {
             '(--lines --position --since --output --json --visible --selection)--command[Print the output of command N of history]:N: ' \
             '1:tab:__dartel_tabs'
           ;;
+        screenshot) _arguments $socket '1:tab:__dartel_tabs' '2:image:_files' ;;
         send)
           _arguments -S $socket '--enter[Press Enter after the text]' \
             '(--paste)--keys[Press the keys that the words name]' \

@@ -40,6 +40,7 @@ use winit::window::WindowId;
 use winit::window::{CursorIcon, Window};
 
 use self::copy_mode::CopyMode;
+pub use self::draw::SYNC_TIMEOUT;
 use self::draw::Settle;
 use crate::control::{Call, Control};
 use crate::hosting::Job;

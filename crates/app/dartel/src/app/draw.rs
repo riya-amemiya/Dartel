@@ -1,15 +1,16 @@
 use std::time::{Duration, Instant};
 
 use dartel_render::{Banner, Overlay, Picker, Popup, picker_caret};
-use dartel_term::{Modes, Point, Span};
+use dartel_term::{Modes, Point, Rgb, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 
 use super::search::SEARCH_LIMIT;
 use super::tabs::{caption, label, take_progress};
 use super::{Ask, BLINK, Grip, Mode, PROGRESS_TIMEOUT, View};
+use crate::control::Snapshot;
 use crate::words::words;
 
-const SYNC_TIMEOUT: Duration = Duration::from_millis(150);
+pub const SYNC_TIMEOUT: Duration = Duration::from_millis(150);
 const NOTICE: Duration = Duration::from_secs(4);
 const SETTLE: Duration = Duration::from_millis(1);
 const SETTLE_LIMIT: Duration = Duration::from_millis(8);
@@ -46,7 +47,30 @@ impl Settle {
     }
 }
 
+fn filling(color: Rgb) -> [f64; 3] {
+    [color.r, color.g, color.b].map(|value| f64::from(value) / 255.0)
+}
+
 impl View {
+    pub(super) fn shoot(&mut self, index: usize, late: bool) -> Snapshot {
+        let tab = &self.tabs[index];
+        let (size, clear) = {
+            let term = tab.session.term();
+            if !late && term.modes().contains(Modes::SYNC_UPDATE) {
+                return Snapshot::Updating;
+            }
+            (
+                self.scene
+                    .portray(&term, self.focused && index == self.active, tab.selection),
+                filling(term.palette().background),
+            )
+        };
+        self.scene.flush(&self.gpu);
+        self.gpu
+            .shoot(self.scene.bytes(), self.scene.layers(), clear, size)
+            .map_or(Snapshot::TooLarge, Snapshot::Drawn)
+    }
+
     pub(super) fn rest(&mut self) {
         let fed = self.tabs[self.active].session.fed();
         if let Some(settle) = &mut self.quiet
@@ -264,11 +288,7 @@ impl View {
             self.scene.bytes(),
             self.scene.writes(),
             self.scene.layers(),
-            [
-                f64::from(clear.r) / 255.0,
-                f64::from(clear.g) / 255.0,
-                f64::from(clear.b) / 255.0,
-            ],
+            filling(clear),
         ) {
             self.window.request_redraw();
         }

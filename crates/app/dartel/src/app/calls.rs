@@ -73,6 +73,12 @@ impl App {
                 Call::Tabs(reply) => {
                     let _ = reply.send(self.tabs());
                 }
+                Call::Screenshot(id, late, reply) => {
+                    let _ = reply.send(
+                        self.find(id)
+                            .map(|(window, index)| self.views[window].shoot(index, late)),
+                    );
+                }
                 Call::Open(opening, reply) => {
                     let _ = reply.send(self.open_tab(opening));
                 }
