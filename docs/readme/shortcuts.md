@@ -24,7 +24,7 @@
 | Save the settings to a file | Command+S | Ctrl+Shift+S | `save-settings` |
 | Load the settings from a file | Command+L | Ctrl+Shift+L | `load-settings` |
 | Scroll one page | Shift+PageUp, Shift+PageDown | Shift+PageUp, Shift+PageDown | `page-up`, `page-down` |
-| Stop or resume passing the mouse to the application of the tab | Command+R | Ctrl+Shift+R | `mouse-reporting` |
+| Stop or resume passing the mouse to the application of the tab, or of the pane with the focus in a split tab | Command+R | Ctrl+Shift+R | `mouse-reporting` |
 | Open the settings window | Command+, | Ctrl+Shift+, | `settings` |
 | Open or close the command palette | Command+Shift+P | Ctrl+Shift+P | `command-palette` |
 | Turn Secure Keyboard Entry on or off, on macOS only | None | None | `secure-input` |

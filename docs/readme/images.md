@@ -4,7 +4,7 @@ Dartel draws images sent with Sixel, with the kitty graphics protocol, or with t
 
 An application can read the cell size from the pixel fields of the window size, from `CSI 14 t`, and from `CSI 16 t`. The answer to the primary device attributes request lists Sixel.
 
-An image is at most 4096 pixels on each side. Each tab keeps up to 256 MiB of images sent for later display, animation frames included, and up to 256 MiB of displayed images, and drops the oldest ones beyond that.
+An image is at most 4096 pixels on each side. Each tab, or each pane of a split tab, keeps up to 256 MiB of images sent for later display, animation frames included, and up to 256 MiB of displayed images, and drops the oldest ones beyond that.
 
 ## Sixel
 

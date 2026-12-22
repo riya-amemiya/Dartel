@@ -50,8 +50,8 @@ flowchart TD
   the menu item. It gives the window `Fullscreen::Borderless` on the monitor
   that `Window::current_monitor` reports, or `None` while the window already
   has a fullscreen state. The resize that follows reaches the window as
-  `WindowEvent::Resized`, which resizes every tab, so the action keeps no
-  state and touches no `Term`.
+  `WindowEvent::Resized`, which keeps the size until the next frame resizes
+  the shown panes, so the action keeps no state and touches no `Term`.
 - The new-window shortcut requests a window that starts in the directory
   `View::directory` gives for the pane with the focus, the rule a new tab uses. `App`
   builds the `View` from its own `Config`, so the window has the size in cells
@@ -101,7 +101,7 @@ flowchart TD
 - Quit Dartel is a `MenuItem` with the id `quit` and Command+Q, not the
   predefined item of `muda`, which sends `terminate:` to the application and
   so never reaches `App`. Its handler sends `Signal::Quit`, and `App::quit`
-  calls `Session::running` for every tab of every window. When one is busy,
+  calls `Session::running` for every pane of every window. When one is busy,
   the focused window, or the last one when none has focus, comes to the front
   with `Ask::Quit` on its banner, and Enter sets `Request::Quit`. Otherwise
   `App::exit` runs at once. It closes every tab, drops the windows, the

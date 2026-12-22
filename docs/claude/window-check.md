@@ -138,11 +138,11 @@ import -window root shot.png
 `control.scope` was checked in the same window by loading a file with each
 value and running every subcommand on tab 0, which the window opened itself,
 and on a tab of `dartel open`. With `"opened"`, `list` left out tab 0 and
-every command that names it failed, and with `"read"` only `list`, `read`,
-`screenshot`, and `wait` worked. A tab that got text from `send` or `open` had a magenta line of
-2 pixels along its top edge, a tab typed into with `xdotool` had none, and
-with one tab the line ran along the top of the window with the progress line
-right below it:
+every command that names it failed, and with `"read"` only the commands that
+change no tab worked, such as `list`, `read`, `screenshot`, and `wait`. A tab
+that got text from `send` or `open` had a magenta line of 2 pixels along its
+top edge, a tab typed into with `xdotool` had none, and with one tab the line
+ran along the top of the window with the progress line right below it:
 
 ```sh
 printf '[control]\nenabled = true\nscope = "opened"\n' > opened.toml

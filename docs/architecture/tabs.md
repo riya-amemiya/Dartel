@@ -116,9 +116,9 @@ flowchart TD
   Run Command Again ask the same function, and the control socket asks the
   same check through `Handle::running`, so the blue dot, the question, the
   refusal, `dartel list`, and `dartel wait` agree, apart from a `wait` for the
-  command of a `send` or an `open`, which the control socket explains, and a
-  held tab never asks. `Pane::attention` is set by a bell that rings while the
-  pane is not shown or its window has no focus. Showing the pane in a focused
+  command of a `send`, an `open`, or a `split`, which the control socket
+  explains, and a held tab never asks. `Pane::attention` is set by a bell
+  that rings while the pane is not shown or its window has no focus. Showing the pane in a focused
   window, or focusing the window that shows it, clears it.
   `View::states` holds one `TabState` per tab
   for the `Overlay`, with `Attention` ahead of `Running`, and a tab with

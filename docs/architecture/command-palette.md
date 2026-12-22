@@ -5,7 +5,7 @@ flowchart LR
     open["command-palette action"] --> load["Usage::load reads palette.txt"]
     load --> filter["Usage::choices filters and ranks Action::ALL"]
     type["Typed text or IME commit"] --> filter
-    filter --> picker["Overlay::picker"]
+    filter --> picker["Chrome::picker"]
     enter["Enter"] --> record["Usage::record, Usage::save"]
     record --> perform["View::perform"]
 ```

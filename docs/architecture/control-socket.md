@@ -131,7 +131,8 @@ sequenceDiagram
   `ended` is set and otherwise `Term::running` or `Foreground::busy`, so the
   running field of `list`, the blue dot of a
   tab, the question before closing, Run Command Again, and every `wait`
-  except one for the command of a `send` or an `open` use one check.
+  except one for the command of a `send`, an `open`, or a `split` use one
+  check.
   A request thread calls it with the `Term` it has locked, and
   `Foreground::busy` calls `tcgetpgrp` only when `Term::running` is clear, so
   a request reads the foreground process group without the UI thread, and
@@ -151,7 +152,7 @@ sequenceDiagram
   the first key that has no sequence in that mode and sends nothing. `send
   --paste` arrives as `Request::Paste` and becomes the bytes of
   `input::pasted`, with `input::press` of Enter after them for `--enter`.
-  `open` writes the command line to the new session right after
+  `open` and `split` write the command line to the new session right after
   `Session::spawn`, and the PTY keeps it until the shell reads it.
 - `read --position` arrives as `Request::Position` and answers with
   `Term::position` on a line before the text. `read --since` arrives as
@@ -222,15 +223,15 @@ sequenceDiagram
   panicked, `wait` answers 1 and `send` fails with
   `the thread that reads the output of tab ID panicked`. `Handle::send` keeps the count at the time of
   the input, and `Handle::settled` holds a `wait` until the count has moved
-  past it, so a `wait` right after `send` or `open` does not end before the
-  shell starts the command. A `wait` that finds the count still at the input
-  when it starts reads `Term::running` alone, so the command of that input
-  ends it even while a shell started inside the tab holds the foreground and
-  `Foreground::busy` stays set. Any other `wait` reads `Handle::running`, so
+  past it, so a `wait` right after `send`, `open`, or `split` does not end
+  before the shell starts the command. A `wait` that finds the count still at
+  the input when it starts reads `Term::running` alone, so the command of that
+  input ends it even while a shell started inside the tab holds the foreground
+  and `Foreground::busy` stays set. Any other `wait` reads `Handle::running`, so
   it waits for a program that holds the foreground without shell integration,
   and a shell started inside the tab holds it until that shell exits. Without
-  shell integration the count never moves, so a `wait` after `send` or `open`
-  lasts until its timeout.
+  shell integration the count never moves, so a `wait` after `send`, or after
+  `open` or `split` with a command, lasts until its timeout.
 - `Until` holds the conditions of `wait`, `--text`, `--idle`, and
   `--password`. A met condition answers `Reply::Success` with its name. The
   end of the command answers `Reply::Success` without a condition and

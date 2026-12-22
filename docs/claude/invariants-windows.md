@@ -303,8 +303,8 @@
   and Quit Dartel is a menu item of its own that sends `Signal::Quit` to
   `App::quit`, never the predefined item of `muda`, whose `terminate:` ends
   the process without reaching `App`. Both call `Session::running` for every
-  tab they would close, the inactive tabs included. `App::exit` empties
-  `App::views`, so `App::finish` looks the window up with `get`.
+  pane they would close, those of the inactive tabs included. `App::exit`
+  empties `App::views`, so `App::finish` looks the window up with `get`.
 - The blue dot of a tab, the question before closing a tab, a window, or
   Dartel, Run Command Again, the running field of `dartel list`, and
   `dartel wait` use one predicate, `Shared::running`, which is false once
@@ -316,9 +316,9 @@
   paths and Run Command Again call it at the moment they act, and a request
   thread of the control socket calls it with the `Term` it locked for `list`
   and for each look of `wait`. The one exception is a `wait` that starts
-  while `Handle::settled` is false, the wait for the command of a `send` or
-  an `open`, which reads `Term::running` alone, so that command ends it even
-  while a shell started inside the tab holds the foreground.
+  while `Handle::settled` is false, the wait for the command of a `send`, an
+  `open`, or a `split`, which reads `Term::running` alone, so that command
+  ends it even while a shell started inside the tab holds the foreground.
   A `wait` with a condition also ends when it is met, `--text` through
   `Term::watch`, `--idle` through `Shared::fed`, and `--password` through
   `Foreground::hides_input`, which calls `tcgetattr` on the request thread
