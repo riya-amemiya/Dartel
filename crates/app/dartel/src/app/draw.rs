@@ -180,6 +180,7 @@ impl View {
                 take_progress(&mut tab.progress, &mut term);
                 self.states[self.active] = tab.state();
                 self.progress[self.active] = tab.shown();
+                self.typed[self.active] = tab.session.typed();
                 let sticky = term.sticky_line().map(|line| {
                     term.text(Span {
                         start: Point { line, column: 0 },
@@ -210,6 +211,7 @@ impl View {
                         tabs: &self.labels,
                         states: &self.states,
                         progress: &self.progress,
+                        typed: &self.typed,
                         active: self.active,
                         hover: self.hover,
                         width: self.size.width,

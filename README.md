@@ -74,11 +74,11 @@ On Linux, Dartel needs an x86-64-v3 CPU, one with AVX2, and a Vulkan or OpenGL E
 - [Shortcuts](docs/readme/shortcuts.md) lists the keyboard shortcuts and how the `[keys]` table changes them, and describes the command palette, the search prompt, the keys of copy mode, and the font size shortcuts.
 - [Menu bar](docs/readme/menu-bar.md) lists the menus and items on macOS.
 - [Context menu](docs/readme/context-menu.md) lists the items of the menu that a right click opens, and explains how Shift opens it while the application gets the mouse.
-- [Tabs and windows](docs/readme/tabs-and-windows.md) explains where new tabs and windows start, how a long press moves a tab, the state dots and the progress line of a tab, and what each window keeps.
+- [Tabs and windows](docs/readme/tabs-and-windows.md) explains where new tabs and windows start, how a long press moves a tab, the state dots and the progress line of a tab, the line on a tab that a program typed into, and what each window keeps.
 - [Selection](docs/readme/selection.md) explains selecting text and rectangles with the mouse or in copy mode, and stopping mouse reporting for a tab.
 - [Shell integration](docs/readme/shell-integration.md) lists the OSC 133 and OSC 7 sequences and the startup lines for zsh, bash, and fish, and explains the completion of the `dartel` subcommands.
 - [Commands](docs/readme/commands.md) explains Copy Output, Filter Output, and Run Command Again.
-- [Control socket](docs/readme/control-socket.md) explains the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, `title`, and `connect` subcommands and the socket they use, and how `connect` opens a tab on a shell of another machine.
+- [Control socket](docs/readme/control-socket.md) explains the `list`, `read`, `send`, `open`, `wait`, `focus`, `close`, `title`, and `connect` subcommands and the socket they use, how `control.scope` limits it to reading or to the tabs opened through it, and how `connect` opens a tab on a shell of another machine.
 - [Links](docs/readme/links.md) explains what a click on a link, a URL, or a path opens, and `dartel grep` and `dartel find`, their options, output, and exit status.
 - [Keyboard](docs/readme/keyboard.md) covers the kitty keyboard protocol, the Option key, and Secure Keyboard Entry on macOS.
 - [Images](docs/readme/images.md) covers Sixel, the kitty graphics protocol, its Unicode placeholders and animation, the iTerm2 inline image protocol, and `dartel icat`.

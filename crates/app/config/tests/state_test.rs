@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use dartel_color::Rgb;
 use dartel_config::{
     Action, Ambiguous, Change, Config, CursorShape, FontFeature, Hold, Host, Key, Keys, Language,
-    Ligatures, Meta, Modifiers, Mouse, Named, Paste, Remote, Shortcut, active, keep,
+    Ligatures, Meta, Modifiers, Mouse, Named, Paste, Remote, Scope, Shortcut, active, keep,
 };
 
 const HEADER: &[u8; 7] = b"DARTEL\x01";
@@ -42,6 +42,7 @@ const REMOTE_PORT: u16 = 31;
 const REMOTE_BIND: u16 = 32;
 const REMOTE_HOSTS: u16 = 33;
 const FONT_FEATURES: u16 = 34;
+const CONTROL_SCOPE: u16 = 35;
 const CHANGE: u16 = 64;
 const TAILNET: [u8; 16] = [
     0xFD, 0x7A, 0x11, 0x5C, 0xA1, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
@@ -204,6 +205,7 @@ fn custom() -> Config {
     Config {
         language: Language::Japanese,
         control: true,
+        control_scope: Scope::Read,
         clipboard_read: true,
         paste: Paste { confirm: false },
         option_as_meta: Meta::Right,
@@ -301,6 +303,7 @@ fn released(config: Config) -> Config {
         Config::upgraded().keys.get(Action::StopHost),
     );
     Config {
+        control_scope: Config::upgraded().control_scope,
         option_as_meta: Config::upgraded().option_as_meta,
         ambiguous: Config::upgraded().ambiguous,
         remote: Config::upgraded().remote,
@@ -1101,8 +1104,8 @@ fn encode_writes_the_remote_hosts_after_the_bind() {
 #[test]
 fn encode_writes_the_font_features_after_the_remote_hosts() {
     assert_eq!(
-        records(&custom().encode())[32 + Action::ALL.len()..],
-        [(FONT_FEATURES, b"zero\x01\x00cv01\x02\x01".to_vec())]
+        records(&custom().encode())[32 + Action::ALL.len()],
+        (FONT_FEATURES, b"zero\x01\x00cv01\x02\x01".to_vec())
     );
 }
 
@@ -1152,6 +1155,65 @@ fn decode_keeps_the_first_of_two_font_features_with_one_name() {
     assert_eq!(
         replaced(FONT_FEATURES, b"cv01\x02\x00zero\x01\x00cv01\x03\x00").font_features,
         [feature(*b"cv01", 2), feature(*b"zero", 1)]
+    );
+}
+
+#[test]
+fn encode_writes_the_control_scope_after_the_font_features_as_the_index_of_its_value() {
+    for (index, scope) in Scope::ALL.into_iter().enumerate() {
+        let config = Config {
+            control_scope: scope,
+            ..custom()
+        };
+        assert_eq!(
+            records(&config.encode())[33 + Action::ALL.len()..],
+            [(CONTROL_SCOPE, vec![index as u8])]
+        );
+    }
+}
+
+#[test]
+fn encoded_control_scope_decodes_to_the_same_scope() {
+    for scope in Scope::ALL {
+        let config = Config {
+            control_scope: scope,
+            ..custom()
+        };
+        assert_eq!(Config::decode(&config.encode()), Some(config));
+    }
+}
+
+#[test]
+fn upgrade_value_lets_the_control_socket_reach_every_tab() {
+    assert_eq!(Config::upgraded().control_scope, Scope::Every);
+}
+
+#[test]
+fn decode_takes_the_upgrade_control_scope_from_a_file_of_the_previous_records() {
+    assert_eq!(
+        edited(|records| records.retain(|record| record.0 != CONTROL_SCOPE)),
+        Config {
+            control_scope: Config::upgraded().control_scope,
+            ..custom()
+        }
+    );
+}
+
+#[test]
+fn decode_takes_the_upgrade_control_scope_for_a_value_it_cannot_read() {
+    for value in [&[][..], &[3], &[255], &[0, 0]] {
+        assert_eq!(
+            replaced(CONTROL_SCOPE, value).control_scope,
+            Config::upgraded().control_scope
+        );
+    }
+}
+
+#[test]
+fn decode_takes_the_upgrade_control_scope_from_a_released_layout() {
+    assert_eq!(
+        Config::decode(&layout_of_0_7_2(&custom())).map(|config| config.control_scope),
+        Some(Config::upgraded().control_scope)
     );
 }
 
@@ -2155,12 +2217,13 @@ fn encode_writes_no_change_record_without_changes() {
 }
 
 #[test]
-fn encode_writes_one_change_record_for_each_change_after_the_font_features() {
+fn encode_writes_one_change_record_for_each_change_after_the_control_scope() {
     let records = records(&tracking().encode());
     assert_eq!(
         records[32 + Action::ALL.len()..],
         [
             (FONT_FEATURES, b"zero\x01\x00cv01\x02\x01".to_vec()),
+            (CONTROL_SCOPE, vec![0]),
             change_record("font.size", "13"),
             change_record("font.family", "\u{30e1}\u{30a4}\u{30ea}\u{30aa}"),
         ]
@@ -2171,7 +2234,7 @@ fn encode_writes_one_change_record_for_each_change_after_the_font_features() {
 fn encode_writes_a_change_as_the_length_of_its_key_its_key_and_its_value_before() {
     let records = records(&tracking().encode());
     assert_eq!(
-        records[33 + Action::ALL.len()],
+        records[34 + Action::ALL.len()],
         (CHANGE, b"\x09font.size13".to_vec())
     );
 }

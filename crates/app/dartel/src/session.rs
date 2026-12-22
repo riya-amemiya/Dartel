@@ -89,6 +89,8 @@ struct Shared {
     held: OnceLock<Ending>,
     baseline: AtomicU64,
     viewed: Mutex<Option<Viewed>>,
+    opened: AtomicBool,
+    typed: AtomicBool,
 }
 
 enum Out {
@@ -226,6 +228,8 @@ impl Shared {
             held: OnceLock::new(),
             baseline: AtomicU64::new(UNSENT),
             viewed: Mutex::new(None),
+            opened: AtomicBool::new(false),
+            typed: AtomicBool::new(false),
         }
     }
 
@@ -664,6 +668,10 @@ impl Session {
         self.shared.held.get().copied()
     }
 
+    pub fn typed(&self) -> bool {
+        self.shared.typed.load(Ordering::Acquire)
+    }
+
     pub fn set_hold(&self, hold: Hold) {
         self.shared.hold.store(hold as u8, Ordering::Release);
     }
@@ -758,6 +766,9 @@ impl Handle {
                 .store(u64::from(term.finished()), Ordering::Release);
             *lock(&self.shared.viewed) = Some(self.shared.view(&term));
         }
+        self.shared
+            .typed
+            .fetch_or(!bytes.is_empty(), Ordering::AcqRel);
         self.input.send(bytes).is_ok()
     }
 
@@ -777,6 +788,18 @@ impl Handle {
 
     pub fn hides_input(&self) -> Option<bool> {
         self.shared.foreground.as_ref().map(Foreground::hides_input)
+    }
+
+    pub fn typed(&self) -> bool {
+        self.shared.typed.load(Ordering::Acquire)
+    }
+
+    pub fn claim(&self) {
+        self.shared.opened.store(true, Ordering::Release);
+    }
+
+    pub fn opened(&self) -> bool {
+        self.shared.opened.load(Ordering::Acquire)
     }
 
     pub fn settled(&self, finished: u32) -> bool {
@@ -948,6 +971,46 @@ mod tests {
     fn shell_that_reads_a_line_with_echo_hides_no_input() {
         let (_pty, shared) = shell(&["-c", "read line"]);
         assert_eq!(handle(shared).0.hides_input(), Some(false));
+    }
+
+    #[test]
+    fn text_sent_through_a_handle_marks_the_tab_as_typed_into() {
+        let (handle, pending) = handle(remote());
+        assert!(!handle.typed());
+        assert!(handle.send(b"ls\r".to_vec()));
+        assert!(handle.typed());
+        assert_eq!(pending.recv(), Ok(b"ls\r".to_vec()));
+    }
+
+    #[test]
+    fn empty_text_marks_no_tab() {
+        let (handle, _pending) = handle(remote());
+        assert!(handle.send(Vec::new()));
+        assert!(!handle.typed());
+    }
+
+    #[test]
+    fn empty_text_keeps_an_earlier_mark() {
+        let (handle, _pending) = handle(remote());
+        handle.send(b"ls".to_vec());
+        handle.send(Vec::new());
+        assert!(handle.typed());
+    }
+
+    #[test]
+    fn text_for_an_ended_session_marks_no_tab() {
+        let (handle, _pending) = handle(remote());
+        handle.shared.ended.store(true, Ordering::Release);
+        assert!(!handle.send(b"ls\r".to_vec()));
+        assert!(!handle.typed());
+    }
+
+    #[test]
+    fn claimed_tab_counts_as_opened_through_the_socket() {
+        let (handle, _pending) = handle(remote());
+        assert!(!handle.opened());
+        handle.claim();
+        assert!(handle.opened());
     }
 
     #[test]
