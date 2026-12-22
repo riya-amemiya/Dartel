@@ -68,6 +68,16 @@ fn style_at(term: &Term, line: usize, column: usize) -> Style {
     term.style(term.grid().row(line).cells()[column].style())
 }
 
+fn link_at(term: &Term, line: usize, column: usize) -> Option<&str> {
+    term.link(style_at(term, line, column).link)
+}
+
+fn exhaust_links(term: &mut Term) {
+    for index in 0..=u16::MAX {
+        feed(term, &format!("\x1b]8;;spare{index}\x07"));
+    }
+}
+
 fn reply(term: &mut Term) -> String {
     String::from_utf8(term.take_reply()).unwrap()
 }
@@ -2416,14 +2426,71 @@ fn osc_8_ignores_a_uri_over_the_size_limit() {
 }
 
 #[test]
-fn osc_8_stops_adding_links_when_the_table_is_full() {
-    let mut term = term(1, 10);
+fn osc_8_links_new_uris_after_every_id_was_used() {
+    let mut term = fed(1, 10, "\x1b]8;;old\x07a\r");
+    exhaust_links(&mut term);
+    feed(&mut term, "\x1b]8;;new\x07b\x1b]8;;old\x07c");
+    assert_eq!(link_at(&term, 0, 0), Some("new"));
+    assert_eq!(link_at(&term, 0, 1), Some("old"));
+}
+
+#[test]
+fn osc_8_keeps_the_links_of_the_screen_when_the_ids_run_out() {
+    let mut term = fed(1, 10, "\x1b]8;;a\x07a\x1b[1mb\x1b[m\x1b]8;;c\x07c");
+    exhaust_links(&mut term);
+    assert_eq!(
+        [0, 1, 2].map(|column| link_at(&term, 0, column)),
+        [Some("a"), Some("a"), Some("c")]
+    );
+}
+
+#[test]
+fn osc_8_keeps_the_links_of_the_other_screen_when_the_ids_run_out() {
+    let mut term = fed(1, 10, "\x1b]8;;u\x07a\x1b[?1049h");
+    exhaust_links(&mut term);
+    feed(&mut term, "\x1b[?1049l");
+    assert_eq!(link_at(&term, 0, 0), Some("u"));
+}
+
+#[test]
+fn osc_8_keeps_the_link_of_the_saved_cursor_when_the_ids_run_out() {
+    let mut term = fed(1, 10, "\x1b]8;;u\x07\x1b7");
+    exhaust_links(&mut term);
+    feed(&mut term, "\x1b8a");
+    assert_eq!(link_at(&term, 0, 0), Some("u"));
+}
+
+#[test]
+fn osc_8_drops_the_links_of_the_oldest_rows_when_cells_use_every_id() {
+    let mut term = Term::new(1, 2, usize::from(u16::MAX));
     for index in 0..=u16::MAX {
-        feed(&mut term, &format!("\x1b]8;;u{index}\x07"));
+        feed(&mut term, &format!("\r\n\x1b]8;;u{index}\x07x"));
     }
-    feed(&mut term, "a\x1b]8;;u0\x07b");
-    assert_eq!(style_at(&term, 0, 0).link, 0);
-    assert_eq!(style_at(&term, 0, 1).link, 1);
+    let links: Vec<_> = term
+        .grid()
+        .rows()
+        .map(|row| term.link(term.style(row.cell(0).style()).link))
+        .collect();
+    let first = links.iter().position(Option::is_some).unwrap();
+    assert!((1..links.len() / 2).contains(&first));
+    assert!(
+        links[first..]
+            .iter()
+            .enumerate()
+            .all(|(index, link)| *link == Some(format!("u{}", first + index).as_str()))
+    );
+    assert!(term.grid().rows().all(|row| shown(row) == "x"));
+}
+
+#[test]
+fn osc_8_damages_every_line_when_cells_lose_their_links() {
+    let mut term = Term::new(1, 2, usize::from(u16::MAX));
+    for index in 0..u16::MAX {
+        feed(&mut term, &format!("\r\n\x1b]8;;u{index}\x07x"));
+    }
+    term.reset_damage();
+    feed(&mut term, "\x1b]8;;new\x07");
+    assert!(term.damage().is_full());
 }
 
 #[test]

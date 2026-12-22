@@ -1,6 +1,6 @@
 use std::io::Write;
-use std::sync::Arc;
 
+use super::links::Kept;
 use super::row::{FAILED, INPUT, OUTPUT, PROMPT};
 use super::{
     Click, ClipboardQuery, ClipboardReads, MAX_COMMAND_BYTES, MAX_LINK_BYTES, Modes, Progress,
@@ -129,17 +129,39 @@ impl Term {
     }
 
     fn link_id(&mut self, uri: &str) -> u16 {
-        if let Some(&id) = self.link_ids.get(uri) {
-            return id;
-        }
-        if uri.is_empty() || uri.len() > MAX_LINK_BYTES || self.links.len() == usize::from(u16::MAX)
-        {
+        if uri.is_empty() || uri.len() > MAX_LINK_BYTES {
             return 0;
         }
-        let link: Arc<str> = Arc::from(uri);
-        self.links.push(Arc::clone(&link));
-        self.link_ids.insert(link, self.links.len() as u16);
-        self.links.len() as u16
+        if let Some(id) = self.links.id(uri) {
+            return id;
+        }
+        if self.links.is_full() {
+            self.release_links();
+        }
+        self.links.insert(uri)
+    }
+
+    fn release_links(&mut self) {
+        let mut kept = Kept::new();
+        for pen in [self.pen.interned, self.saved.pen, self.inactive_saved.pen] {
+            kept.keep(pen.link);
+        }
+        for row in self.grid.rows().rev().chain(self.inactive.rows().rev()) {
+            if kept.is_full() {
+                break;
+            }
+            for run in row
+                .cells()
+                .chunk_by(|cell, next| cell.style() == next.style())
+            {
+                kept.keep(self.styles.get(run[0].style()).link);
+            }
+        }
+        self.links.retain(&kept);
+        if kept.is_full() {
+            self.styles.unlink(&kept);
+            self.damage.full = true;
+        }
     }
 
     fn shell_mark(&mut self, kind: &[u8], rest: &[&[u8]]) {

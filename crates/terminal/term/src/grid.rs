@@ -128,7 +128,7 @@ impl Grid {
         &self.rows[self.slot(index)]
     }
 
-    pub fn rows(&self) -> impl Iterator<Item = &Row> {
+    pub fn rows(&self) -> impl DoubleEndedIterator<Item = &Row> {
         self.rows[self.head..].iter().chain(&self.rows[..self.head])
     }
 
