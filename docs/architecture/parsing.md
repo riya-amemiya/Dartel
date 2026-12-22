@@ -69,4 +69,5 @@ buffer comes back as `Decoded::Incomplete`, and it is kept in a four-byte
 
 Limits keep hostile input bounded. A CSI sequence keeps 32 parameters and 2
 intermediates. An OSC string keeps 16 parameters, and an OSC or APC string
-keeps 16 MiB of payload.
+keeps 16 MiB of payload. `Term` keeps 4096 bytes of a DECRQSS or XTGETTCAP
+query and refuses a longer one.
