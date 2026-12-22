@@ -117,11 +117,13 @@ __dartel_complete() {
         list) _arguments $socket ;;
         read)
           _arguments $socket \
-            '(--output --json --visible --selection)--lines[Print the last N rows]:N: ' \
-            '(--lines --json --visible --selection)--output[Print the output of the last command]' \
-            '(--lines --output --visible --selection)--json[Print the screen as JSON]' \
-            '(--lines --output --json --selection)--visible[Print the rows that the tab shows]' \
-            '(--lines --output --json --visible)--selection[Print the selected text]' \
+            '(--since --output --json --visible --selection)--lines[Print the last N rows]:N: ' \
+            '(--since --output --json --visible --selection)--position[Print the position of the tab before the text]' \
+            '(--lines --position --output --json --visible --selection)--since[Print only the lines written after POSITION]:position: ' \
+            '(--lines --position --since --json --visible --selection)--output[Print the output of the last command]' \
+            '(--lines --position --since --output --visible --selection)--json[Print the screen as JSON]' \
+            '(--lines --position --since --output --json --selection)--visible[Print the rows that the tab shows]' \
+            '(--lines --position --since --output --json --visible)--selection[Print the selected text]' \
             '1:tab:__dartel_tabs'
           ;;
         send)
