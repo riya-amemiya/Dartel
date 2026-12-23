@@ -230,6 +230,10 @@
   the banner, the borders, and the rows of the menu. A change to where the bar draws a
   control changes `Scene::controls` or `part_at` with it, and a change to the
   rows of the menu changes `Scene::popup_rows` with it.
+- A pointer becomes a cell only through `View::cell`, which adds
+  `Session::slide`, because the text sits between two rows of the grid after a
+  trackpad moved it. `View::cell` locks the `Term` of the pane, so it runs
+  before a caller locks the same `Term`.
 - An item of the context menu runs its action through `View::perform`, the
   path of its shortcut, the command palette, and the menu bar, and the menu
   reads its labels from `Words` and its hints from `Config::keys` each time it

@@ -26,17 +26,14 @@ impl View {
     fn jump(&mut self, forward: bool) {
         self.settle();
         let mut term = self.session().term();
-        let first = term.grid().history() - term.display_offset();
         let prompt = if forward {
-            term.prompt_after(first)
+            term.prompt_after(term.grid().history() - term.display_offset())
         } else {
-            term.prompt_before(first)
+            term.prompt_before(term.first_whole_line())
         };
         if forward || prompt.is_some() {
-            let delta = prompt.map_or(0, |line| term.grid().history().saturating_sub(line))
-                as isize
-                - term.display_offset() as isize;
-            term.scroll_display(delta);
+            let offset = prompt.map_or(0, |line| term.grid().history().saturating_sub(line));
+            term.scroll_to(offset);
         }
         self.window.request_redraw();
     }

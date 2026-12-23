@@ -1036,6 +1036,14 @@ fn focused_command_moves_to_the_next_block_at_its_prompt() {
 }
 
 #[test]
+fn focused_command_moves_to_the_next_block_while_the_top_cuts_the_output() {
+    let mut term = scrolled(2, 2);
+    assert_eq!(term.focused_command(), Some(1));
+    term.scroll_pixels(-1);
+    assert_eq!(term.focused_command(), Some(5));
+}
+
+#[test]
 fn output_of_spans_the_rows_until_the_next_prompt() {
     let term = fed(9, 10, TWO_COMMANDS);
     assert_eq!(term.output_of(1), Some(span((1, 0), (3, 9))));
@@ -1044,6 +1052,13 @@ fn output_of_spans_the_rows_until_the_next_prompt() {
 #[test]
 fn sticky_line_is_the_command_line_while_its_output_fills_the_top() {
     assert_eq!(scrolled(3, 2).sticky_line(), Some(0));
+}
+
+#[test]
+fn sticky_line_is_the_command_line_while_the_top_cuts_it() {
+    let mut term = scrolled(3, 4);
+    term.scroll_pixels(-1);
+    assert_eq!(term.sticky_line(), Some(0));
 }
 
 #[test]

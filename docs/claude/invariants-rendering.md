@@ -18,6 +18,14 @@
   frame that gets no surface would otherwise lose it. Every frame of
   `Scene::compose` must reach `Gpu::draw`, because the next frame clears
   `Sheet::writes`.
+- `Scene::row_top` gives the y of a line and of everything that sits on one,
+  such as a picture, a search match, or the cursor, because it takes
+  `Sheet::slide` off `Scene::top`. An overlay with a place of its own, such as
+  the banner, starts from `Scene::top`. While `Sheet::slide` is above 0, the
+  first and the last line reach out of the grid, so `Scene::compose` pushes
+  what sits on a line before `Scene::cover_margins`, and the tab bar and the
+  other overlays after it. The lines of a frame are `Term::visible_lines`,
+  one more than `Term::lines` while the view rests between two rows.
 - `Scene::portray` and `Gpu::shoot` draw a pane for `dartel screenshot` with
   the `Scene` and the `Gpu` of its window, and the next frame of that window
   looks as if they never ran. `Scene::portray` composes into a `Sheet` of its

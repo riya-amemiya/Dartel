@@ -2123,6 +2123,162 @@ fn cursor_view_follows_the_display_offset() {
     assert!(!term.cursor().visible);
 }
 
+fn rolled(pixels: isize) -> Term {
+    let mut term = fed(2, 5, "1\r\n2\r\n3\r\n4\r\n5\r\n6");
+    term.set_cell_size(10, 20);
+    term.scroll_pixels(pixels);
+    term
+}
+
+fn view(term: &Term) -> (usize, u32) {
+    (term.display_offset(), term.slide())
+}
+
+#[test]
+fn scroll_pixels_by_less_than_a_row_shows_one_row_more() {
+    let term = rolled(7);
+    assert_eq!(view(&term), (1, 13));
+    assert_eq!(term.visible_lines(), 3);
+    assert_eq!(
+        [0, 1, 2].map(|line| shown(term.visible_row(line))),
+        ["4", "5", "6"]
+    );
+}
+
+#[test]
+fn scroll_pixels_by_a_whole_row_shows_whole_rows() {
+    let term = rolled(20);
+    assert_eq!(view(&term), (1, 0));
+    assert_eq!(term.visible_lines(), 2);
+}
+
+#[test]
+fn scroll_pixels_adds_up_over_several_calls() {
+    let mut term = rolled(7);
+    term.scroll_pixels(15);
+    assert_eq!(view(&term), (2, 18));
+    term.scroll_pixels(-4);
+    assert_eq!(view(&term), (1, 2));
+}
+
+#[test]
+fn scroll_pixels_stops_at_the_oldest_and_at_the_newest_row() {
+    let mut term = rolled(1000);
+    assert_eq!(view(&term), (4, 0));
+    term.scroll_pixels(-1000);
+    assert_eq!(view(&term), (0, 0));
+}
+
+#[test]
+fn scroll_pixels_tells_whether_the_view_moved() {
+    let mut term = rolled(0);
+    assert!(!term.scroll_pixels(-3));
+    assert!(term.scroll_pixels(3));
+    assert!(term.scroll_pixels(1000));
+    assert!(!term.scroll_pixels(3));
+}
+
+#[test]
+fn scroll_pixels_leaves_the_alternate_screen_in_place() {
+    let mut term = rolled(0);
+    feed(&mut term, "\x1b[?1049h");
+    assert!(!term.scroll_pixels(30));
+    assert_eq!(view(&term), (0, 0));
+}
+
+#[test]
+fn scroll_display_keeps_the_pixels_of_a_cut_row() {
+    let mut term = rolled(7);
+    term.scroll_display(2);
+    assert_eq!(view(&term), (3, 13));
+    term.scroll_display(-1);
+    assert_eq!(view(&term), (2, 13));
+}
+
+#[test]
+fn scroll_to_shows_whole_rows() {
+    let mut term = rolled(7);
+    assert!(term.scroll_to(1));
+    assert_eq!(view(&term), (1, 0));
+    assert!(!term.scroll_to(1));
+    term.scroll_to(100);
+    assert_eq!(view(&term), (4, 0));
+}
+
+#[test]
+fn reset_display_shows_whole_rows() {
+    let mut term = rolled(7);
+    term.reset_display();
+    assert_eq!(view(&term), (0, 0));
+}
+
+#[test]
+fn output_keeps_the_pixels_of_a_cut_row() {
+    let mut term = rolled(7);
+    feed(&mut term, "\r\n7");
+    assert_eq!(view(&term), (2, 13));
+    assert_eq!(shown(term.visible_row(0)), "4");
+}
+
+#[test]
+fn view_shows_whole_rows_after_the_saved_lines_are_erased() {
+    let mut term = rolled(7);
+    feed(&mut term, "\x1b[3J");
+    assert_eq!(view(&term), (0, 0));
+    assert_eq!(term.visible_lines(), 2);
+}
+
+#[test]
+fn view_shows_whole_rows_after_a_resize() {
+    let mut term = rolled(7);
+    term.resize_view(2, 6);
+    assert_eq!(term.slide(), 0);
+}
+
+#[test]
+fn view_shows_whole_rows_after_the_cell_height_changes() {
+    let mut term = rolled(7);
+    term.set_cell_size(12, 20);
+    assert_eq!(view(&term), (1, 13));
+    term.set_cell_size(12, 10);
+    assert_eq!(view(&term), (1, 0));
+}
+
+#[test]
+fn first_whole_line_is_below_a_cut_row() {
+    assert_eq!(rolled(20).first_whole_line(), 3);
+    assert_eq!(rolled(7).first_whole_line(), 4);
+}
+
+#[test]
+fn moving_inside_a_row_damages_only_the_row_below_the_screen() {
+    let mut term = rolled(7);
+    term.reset_damage();
+    term.scroll_pixels(5);
+    assert!(!term.damage().is_full());
+    assert_eq!(
+        [0, 1, 2].map(|line| term.damage().line(line)),
+        [false, false, true]
+    );
+}
+
+#[test]
+fn moving_past_a_row_damages_every_row() {
+    let mut term = rolled(7);
+    term.reset_damage();
+    term.scroll_pixels(15);
+    assert!(term.damage().is_full());
+}
+
+#[test]
+fn cursor_is_visible_on_the_row_that_the_bottom_cuts() {
+    let mut term = rolled(7);
+    assert_eq!(cursor(&term), (2, 1));
+    assert!(term.cursor().visible);
+    term.scroll_pixels(13);
+    assert!(!term.cursor().visible);
+}
+
 #[test]
 fn damage_tracks_touched_lines_and_full_redraws() {
     let mut term = term(3, 5);

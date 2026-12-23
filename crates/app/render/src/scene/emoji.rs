@@ -80,7 +80,7 @@ impl Scene {
         if !(self.seen.joiner || self.seen.linker) {
             return true;
         }
-        let Some(held) = (0..term.lines()).try_fold(false, |held, line| {
+        let Some(held) = (0..self.sheet.rows.len()).try_fold(false, |held, line| {
             if self.sheet.stale || term.damage().line(line) {
                 self.unite(term, line).map(|found| held | found)
             } else {
@@ -131,7 +131,7 @@ impl Scene {
     ) -> Option<()> {
         let metrics = self.fonts.metrics();
         let width = metrics.width as i32;
-        let top = self.top() + line as i32 * metrics.height as i32;
+        let top = self.row_top(line);
         let reverse = term.modes().contains(Modes::REVERSE_VIDEO);
         let marks = term.visible_row(line).mark_entries();
         let mut index = 0;

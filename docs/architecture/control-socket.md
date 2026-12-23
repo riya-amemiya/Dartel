@@ -116,9 +116,9 @@ sequenceDiagram
   characters with spaces and keeps the text in `Tab::named`, and an empty
   text clears it. `list` prints `Entry::title` when it is set and
   `Term::title` otherwise, and `Handle::running` in its running field. The
-  rows that a tab shows start `Term::display_offset` rows above the first row
-  after the scrollback, and `list` reads them, the count of all rows, and the
-  other fields of a tab under one lock.
+  `Term::visible_lines` rows that a tab shows start `Term::display_offset`
+  rows above the first row after the scrollback, and `list` reads them, the
+  count of all rows, and the other fields of a tab under one lock.
 - A `Handle` is a clone of the `Arc` that the threads of a session share and
   of the sender of its writer thread. A request thread locks the `Term`
   through it, copies what it needs, and unlocks before it writes to the

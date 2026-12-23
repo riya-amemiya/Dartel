@@ -67,7 +67,7 @@ impl Record<'_> {
 
 fn shown(term: &Term) -> Range<usize> {
     let first = term.grid().history() - term.display_offset();
-    first..first + term.lines()
+    first..first + term.visible_lines()
 }
 
 fn visible(term: &Term) -> String {
@@ -575,6 +575,13 @@ mod tests {
         let mut term = fed("1\r\n2\r\n3\r\n4\r\n5");
         term.scroll_display(2);
         assert_eq!(shown(&term), 0..3);
+    }
+
+    #[test]
+    fn shown_rows_hold_the_rows_that_the_top_and_the_bottom_cut() {
+        let mut term = fed("1\r\n2\r\n3\r\n4\r\n5");
+        term.scroll_pixels(1);
+        assert_eq!(shown(&term), 1..5);
     }
 
     #[test]

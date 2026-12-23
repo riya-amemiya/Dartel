@@ -1096,8 +1096,8 @@ impl State {
                         Scroll::Lines(lines) => term.scroll_display(lines),
                         Scroll::Pages(pages) => term.scroll_display(pages.saturating_mul(page)),
                         Scroll::Top => term.scroll_display(isize::MAX),
-                        Scroll::Bottom | Scroll::Leave => term.reset_display(),
-                    }
+                        Scroll::Bottom | Scroll::Leave => term.scroll_to(0),
+                    };
                 }
             }
         }
