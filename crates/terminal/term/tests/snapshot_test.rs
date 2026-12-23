@@ -57,9 +57,10 @@ fn cells(term: &Term, row: &Row) -> Vec<CellView> {
 fn rows(term: &Term) -> Vec<RowView> {
     term.grid()
         .rows()
-        .map(|row| {
+        .map(|line| {
+            let row = line.row();
             (
-                cells(term, row),
+                cells(term, &row),
                 row.mark_entries().to_vec(),
                 row.is_wrapped(),
                 [row.is_prompt(), row.is_output(), row.is_failed()],
@@ -72,7 +73,13 @@ fn rows(term: &Term) -> Vec<RowView> {
 fn text(term: &Term) -> Vec<String> {
     term.grid()
         .rows()
-        .map(|row| row.cells().iter().filter_map(|cell| cell.ch()).collect())
+        .map(|line| {
+            line.row()
+                .cells()
+                .iter()
+                .filter_map(|cell| cell.ch())
+                .collect()
+        })
         .collect()
 }
 

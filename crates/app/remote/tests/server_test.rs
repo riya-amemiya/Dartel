@@ -134,8 +134,9 @@ impl Screen {
         self.term
             .grid()
             .rows()
-            .map(|row| {
-                row.cells()
+            .map(|line| {
+                line.row()
+                    .cells()
                     .iter()
                     .filter_map(|cell| cell.ch())
                     .collect::<String>()

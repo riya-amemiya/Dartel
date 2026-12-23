@@ -2,6 +2,7 @@ mod finder;
 mod fresh;
 mod link;
 mod prompt;
+mod stream;
 mod text;
 mod watch;
 
@@ -9,7 +10,10 @@ pub use finder::Finder;
 pub use link::path_candidate;
 pub use watch::Seen;
 
-use super::Row;
+use std::borrow::Cow;
+use std::ops::Range;
+
+use super::{Cell, Grid, Row};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Point {
@@ -72,24 +76,49 @@ fn push_char(bytes: &mut Vec<u8>, c: char) {
     }
 }
 
-pub(super) fn push_cells(bytes: &mut Vec<u8>, row: &Row, columns: std::ops::Range<usize>) {
-    for (column, cell) in row.cells()[columns.clone()].iter().enumerate() {
+pub(super) fn push_cells(
+    bytes: &mut Vec<u8>,
+    cells: &[Cell],
+    marks: &[(u16, char)],
+    columns: Range<usize>,
+) {
+    for (column, cell) in columns.clone().zip(&cells[columns]) {
         if cell.is_spacer() {
             continue;
         }
         push_char(bytes, cell.ch().unwrap_or(' '));
         if cell.is_marked() {
-            for mark in row.marks(columns.start + column) {
+            for &(_, mark) in marks.iter().filter(|(at, _)| usize::from(*at) == column) {
                 push_char(bytes, mark);
             }
         }
     }
 }
 
-fn push_row(bytes: &mut Vec<u8>, row: &Row) {
-    push_cells(bytes, row, 0..row.occupied());
-    if !row.is_wrapped() {
-        bytes.push(b'\n');
+fn push_columns(bytes: &mut Vec<u8>, row: &Row, columns: Range<usize>) {
+    push_cells(bytes, row.cells(), row.mark_entries(), columns);
+}
+
+struct Cells<'a> {
+    grid: &'a Grid,
+    line: usize,
+    row: Cow<'a, Row>,
+}
+
+impl<'a> Cells<'a> {
+    fn new(grid: &'a Grid, line: usize) -> Cells<'a> {
+        Cells {
+            grid,
+            line,
+            row: grid.absolute(line).row(),
+        }
+    }
+
+    fn at(&mut self, line: usize, column: usize) -> Cell {
+        if line != self.line {
+            *self = Cells::new(self.grid, line);
+        }
+        self.row.cell(column)
     }
 }
 

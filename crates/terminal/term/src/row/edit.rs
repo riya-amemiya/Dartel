@@ -18,6 +18,8 @@ impl Row {
         self.tags = 0;
     }
 
+    #[cold]
+    #[inline(never)]
     fn refill(&mut self, cols: usize, blank: Cell) {
         self.cells.truncate(cols);
         self.cells.fill(blank);
@@ -77,6 +79,42 @@ impl Row {
             self.cells[column] = Cell::narrow(c, style);
         }
         self.used = self.used.max((column + width) as u16);
+    }
+
+    #[inline]
+    pub(crate) fn write_span(
+        &mut self,
+        column: usize,
+        cols: usize,
+        spans: impl Iterator<Item = (char, usize)>,
+        style: StyleId,
+    ) -> (usize, usize) {
+        let fresh = self.extras.is_none() && column >= usize::from(self.used);
+        let mut end = column;
+        let mut taken = 0;
+        let mut wide = false;
+        for (c, width) in spans {
+            if width == 0 || end + width >= cols {
+                break;
+            }
+            if !fresh {
+                self.release(end..end + width);
+            }
+            if width == 2 {
+                self.cells[end..end + 2]
+                    .copy_from_slice(&[Cell::wide(c, style), Cell::spacer(style)]);
+                wide = true;
+            } else {
+                self.cells[end] = Cell::narrow(c, style);
+            }
+            end += width;
+            taken += 1;
+        }
+        if taken > 0 {
+            self.wide |= wide;
+            self.used = self.used.max(end as u16);
+        }
+        (end, taken)
     }
 
     pub(crate) fn reshape(&mut self, column: usize, width: usize) {

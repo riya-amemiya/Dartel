@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use super::{Point, PromptClick, Span};
+use super::{Cells, Point, PromptClick, Span};
 use crate::{Click, Modes, Term};
 
 impl Term {
@@ -61,12 +61,15 @@ impl Term {
             .find(|&(_, used)| used > 0)
             .map_or(0, |(line, used)| offset(line, used))
             .max(here);
-        let cell = |at: usize| self.grid.absolute(first + at / cols).cell(at % cols);
+        let mut cells = Cells::new(&self.grid, cursor);
         let clicked = offset(point.line, point.column);
-        let target = (clicked - usize::from(cell(clicked).is_spacer())).clamp(start, end);
-        let characters = |range: Range<usize>| {
+        let spacer = cells.at(point.line, point.column).is_spacer();
+        let target = (clicked - usize::from(spacer)).clamp(start, end);
+        let mut characters = |range: Range<usize>| {
             range
-                .filter(|&at| !cell(at).is_spacer() && !self.padding(first, at))
+                .filter(|&at| {
+                    !cells.at(first + at / cols, at % cols).is_spacer() && !self.padding(first, at)
+                })
                 .count() as isize
         };
         let steps = if target > here {
@@ -82,20 +85,32 @@ impl Term {
         let line = first + at / cols;
         at % cols == cols - 1
             && self.grid.absolute(line).is_wrapped()
-            && self.grid.absolute(line).cell(cols - 1).is_blank()
-            && self.grid.absolute(line + 1).cell(0).is_wide()
+            && self.grid.absolute(line).row().cell(cols - 1).is_blank()
+            && self.grid.absolute(line + 1).row().cell(0).is_wide()
     }
 
     #[must_use]
     pub fn prompt_before(&self, line: usize) -> Option<usize> {
-        (0..line.min(self.grid.total()))
-            .rev()
-            .find(|&index| self.grid.absolute(index).is_prompt())
+        self.prompts(0..line.min(self.grid.total())).next_back()
     }
 
     #[must_use]
     pub fn prompt_after(&self, line: usize) -> Option<usize> {
-        (line + 1..self.grid.total()).find(|&index| self.grid.absolute(index).is_prompt())
+        self.prompts(line + 1..self.grid.total()).next()
+    }
+
+    fn prompts(&self, lines: Range<usize>) -> impl DoubleEndedIterator<Item = usize> {
+        self.grid
+            .span(lines)
+            .filter(|(_, line)| line.is_prompt())
+            .map(|(index, _)| index)
+    }
+
+    fn outputs(&self, lines: Range<usize>) -> impl DoubleEndedIterator<Item = usize> {
+        self.grid
+            .span(lines)
+            .filter(|(_, line)| line.is_output())
+            .map(|(index, _)| index)
     }
 
     #[must_use]
@@ -105,10 +120,8 @@ impl Term {
     }
 
     fn latest_command(&self) -> Option<usize> {
-        let cursor = self.grid.history() + self.cursor.line;
-        (0..=cursor)
-            .rev()
-            .find(|&index| self.grid.absolute(index).is_output())
+        self.outputs(0..self.grid.history() + self.cursor.line + 1)
+            .next_back()
     }
 
     #[must_use]
@@ -121,14 +134,15 @@ impl Term {
             .prompt_before(first + 1)
             .or_else(|| self.prompt_after(first))?;
         let end = self.prompt_after(prompt).unwrap_or(self.grid.total() - 1);
-        (prompt + 1..=end).find(|&index| self.grid.absolute(index).is_output())
+        self.outputs(prompt + 1..end + 1).next()
     }
 
     #[must_use]
     pub fn output_of(&self, command: usize) -> Option<Span> {
         let cursor = self.grid.history() + self.cursor.line;
-        let end = (command + 1..=cursor)
-            .find(|&index| self.grid.absolute(index).is_prompt())
+        let end = self
+            .prompts(command + 1..cursor + 1)
+            .next()
             .map_or(cursor, |prompt| prompt - 1);
         (!self.grid.absolute(command).is_prompt()).then_some(Span {
             start: Point {

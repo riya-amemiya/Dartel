@@ -1,24 +1,27 @@
 use dartel_search::Query;
 
-use super::{Finder, Point, Selection, Span, push_cells};
-use crate::{Grid, Modes, Term};
+use super::{Finder, Point, Selection, Span, push_columns};
+use crate::{Grid, Modes, Row, Term};
 
 pub(super) fn copy(grid: &Grid, span: Span) -> Vec<u8> {
     let mut bytes = Vec::new();
     for line in span.start.line..=span.end.line.min(grid.total() - 1) {
         let row = grid.absolute(line);
+        let occupied = row.occupied();
         let first = if line == span.start.line {
             span.start.column
         } else {
             0
         };
         let last = if line == span.end.line {
-            (span.end.column + 1).min(row.occupied())
+            (span.end.column + 1).min(occupied)
         } else {
-            row.occupied()
+            occupied
         };
-        if first < last {
-            push_cells(&mut bytes, row, first..last);
+        if (first, last) == (0, occupied) {
+            row.push_shown(&mut bytes);
+        } else if first < last {
+            push_columns(&mut bytes, &row.row(), first..last);
         }
         if line != span.end.line && !row.is_wrapped() {
             bytes.push(b'\n');
@@ -93,7 +96,12 @@ impl Term {
 
     #[must_use]
     pub fn block_columns(&self, line: usize, span: Span) -> std::ops::Range<usize> {
-        let cells = self.grid.absolute(line.min(self.grid.total() - 1)).cells();
+        let row = self.grid.absolute(line.min(self.grid.total() - 1)).row();
+        self.columns_in(&row, span)
+    }
+
+    fn columns_in(&self, row: &Row, span: Span) -> std::ops::Range<usize> {
+        let cells = row.cells();
         let start = span.start.column
             - usize::from(
                 span.start.column > 0
@@ -119,11 +127,11 @@ impl Term {
             if line != span.start.line {
                 bytes.push(b'\n');
             }
-            let row = self.grid.absolute(line);
-            let columns = self.block_columns(line, span);
+            let row = self.grid.absolute(line).row();
+            let columns = self.columns_in(&row, span);
             let last = columns.end.min(row.occupied());
             if columns.start < last {
-                push_cells(&mut bytes, row, columns.start..last);
+                push_columns(&mut bytes, &row, columns.start..last);
             }
         }
         String::from_utf8_lossy(&bytes).into_owned()

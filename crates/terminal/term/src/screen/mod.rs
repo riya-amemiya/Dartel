@@ -53,9 +53,8 @@ impl Term {
         let mut reclaim = Reclaim::new(&mut self.styles);
         self.pen.id = reclaim.keep(self.pen.id);
         self.pen.blank = reclaim.keep(self.pen.blank);
-        for row in self.grid.rows_mut().chain(self.inactive.rows_mut()) {
-            reclaim.visit(row.cells_mut());
-        }
+        self.grid.restyle(&mut reclaim);
+        self.inactive.restyle(&mut reclaim);
         self.styles = reclaim.finish();
     }
 

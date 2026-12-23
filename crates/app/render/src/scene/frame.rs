@@ -49,6 +49,7 @@ pub(super) fn stream(term: &Term, span: Span, line: usize) -> Range<usize> {
             + usize::from(
                 term.grid()
                     .absolute(line)
+                    .row()
                     .cells()
                     .get(span.end.column)
                     .is_some_and(|cell| cell.is_wide()),
@@ -448,7 +449,8 @@ impl Scene {
             metrics.height as i32,
             metrics.stroke as i32,
         );
-        let cells = term.visible_row(cursor.line).cells();
+        let row = term.visible_row(cursor.line);
+        let cells = row.cells();
         let column = cursor.column
             - usize::from(
                 cells

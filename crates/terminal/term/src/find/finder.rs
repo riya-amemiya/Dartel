@@ -3,15 +3,14 @@ use std::ops::Range;
 
 use dartel_search::{Match, Query, find_before, find_from};
 
-use super::{Point, Span, push_row, width_at};
+use super::stream::Stream;
+use super::{Point, Span, width_at};
 use crate::{Row, Stamp, Term};
 
 #[derive(Clone, Debug, Default)]
 pub struct Finder {
     query: Option<Query>,
-    text: Vec<u8>,
-    origin: usize,
-    starts: VecDeque<usize>,
+    stream: Stream,
     stamp: Option<Stamp>,
     hits: VecDeque<Range<usize>>,
     scanned: Range<usize>,
@@ -34,27 +33,26 @@ fn column_at(row: &Row, offset: usize) -> usize {
     row.occupied().saturating_sub(1)
 }
 
-fn placed(origin: usize, hit: Match) -> Range<usize> {
-    origin + hit.start()..origin + hit.end()
-}
-
 impl Finder {
     pub fn set_query(&mut self, query: Option<Query>) {
         self.query = query;
-        self.restart(self.end());
+        self.restart(self.stream.end());
     }
 
     pub fn scan(&mut self, limit: usize) {
         if self.hits.is_empty() {
             let blank = self.scanned.clone();
-            self.scanned = self.end()..self.end();
+            self.scanned = self.stream.end()..self.stream.end();
             self.scan_older(blank.end, limit);
             if self.scanned.start <= blank.end {
                 self.scanned.start = blank.start;
             }
         }
         self.scan_newer(limit.saturating_sub(self.ahead()));
-        self.scan_older(self.start_of(0), limit.saturating_sub(self.hits.len()));
+        self.scan_older(
+            self.stream.start_of(0),
+            limit.saturating_sub(self.hits.len()),
+        );
         self.select(self.index());
     }
 
@@ -72,14 +70,15 @@ impl Finder {
     #[must_use]
     pub fn pending(&self, limit: usize) -> bool {
         self.query.is_some()
-            && (self.scanned.end < self.end() && self.ahead() < limit
-                || self.scanned.start > self.start_of(0) && self.hits.len() < limit)
+            && (self.scanned.end < self.stream.end() && self.ahead() < limit
+                || self.scanned.start > self.stream.start_of(0) && self.hits.len() < limit)
     }
 
     #[must_use]
     pub fn partial(&self) -> bool {
         self.query.is_some()
-            && (self.scanned.start > self.start_of(0) || self.scanned.end < self.end())
+            && (self.scanned.start > self.stream.start_of(0)
+                || self.scanned.end < self.stream.end())
     }
 
     #[must_use]
@@ -99,12 +98,12 @@ impl Finder {
 
     #[must_use]
     pub fn line(&self) -> Option<usize> {
-        self.current.map(|at| self.line_of(at))
+        self.current.map(|at| self.stream.line_of(at))
     }
 
     #[must_use]
     pub fn spans(&self, term: &Term, lines: Range<usize>) -> Vec<Span> {
-        self.kept(&(self.start_of(lines.start)..self.start_of(lines.end)))
+        self.kept(&(self.stream.start_of(lines.start)..self.stream.start_of(lines.end)))
             .map(|hit| self.span_of(term, hit))
             .collect()
     }
@@ -153,8 +152,8 @@ impl Finder {
         if index + 1 < self.hits.len() {
             return index + 1;
         }
-        if self.scanned.start > self.start_of(0) {
-            self.restart(self.start_of(0));
+        if self.scanned.start > self.stream.start_of(0) {
+            self.restart(self.stream.start_of(0));
             self.scan_newer(limit);
         }
         0
@@ -164,19 +163,19 @@ impl Finder {
         if index > 0 {
             return index - 1;
         }
-        let found = self.scan_older(self.start_of(0), limit);
+        let found = self.scan_older(self.stream.start_of(0), limit);
         if found > 0 {
             return found - 1;
         }
-        if self.scanned.end < self.end() {
-            self.restart(self.end());
-            self.scan_older(self.start_of(0), limit);
+        if self.scanned.end < self.stream.end() {
+            self.restart(self.stream.end());
+            self.scan_older(self.stream.start_of(0), limit);
         }
         self.hits.len().saturating_sub(1)
     }
 
     fn scan_newer(&mut self, limit: usize) {
-        let end = self.end();
+        let end = self.stream.end();
         let Some(query) = self
             .query
             .as_ref()
@@ -184,14 +183,13 @@ impl Finder {
         else {
             return;
         };
-        let found = find_from(query, &self.text, self.scanned.end - self.origin, limit);
+        let from = self.scanned.end;
+        let found = find_from(query, &self.stream.pieces(&(from..end)), from, limit);
         self.scanned.end = match found.last() {
-            Some(last) if found.len() == limit => self.origin + last.end(),
+            Some(last) if found.len() == limit => last.end(),
             _ => end,
         };
-        let origin = self.origin;
-        self.hits
-            .extend(found.into_iter().map(|hit| placed(origin, hit)));
+        self.hits.extend(found.iter().map(Match::range));
     }
 
     fn scan_older(&mut self, floor: usize, limit: usize) -> usize {
@@ -202,21 +200,16 @@ impl Finder {
         else {
             return 0;
         };
-        let found = find_before(
-            query,
-            &self.text,
-            floor - self.origin..self.scanned.start - self.origin,
-            limit,
-        );
+        let bytes = floor..self.scanned.start;
+        let found = find_before(query, &self.stream.pieces(&bytes), bytes, limit);
         self.scanned.start = match found.first() {
-            Some(first) if found.len() == limit => self.origin + first.start(),
+            Some(first) if found.len() == limit => first.start(),
             _ => floor,
         };
-        let count = found.len();
-        for hit in found.into_iter().rev() {
-            self.hits.push_front(placed(self.origin, hit));
+        for hit in found.iter().rev() {
+            self.hits.push_front(hit.range());
         }
-        count
+        found.len()
     }
 
     fn kept(&self, bytes: &Range<usize>) -> impl Iterator<Item = &Range<usize>> {
@@ -229,7 +222,7 @@ impl Finder {
     }
 
     fn shown(&self, lines: Range<usize>) -> Vec<Range<usize>> {
-        let bytes = self.start_of(lines.start)..self.start_of(lines.end);
+        let bytes = self.stream.start_of(lines.start)..self.stream.start_of(lines.end);
         if self.scanned.start <= bytes.start && bytes.end <= self.scanned.end {
             return self.kept(&bytes).cloned().collect();
         }
@@ -237,14 +230,10 @@ impl Finder {
         self.query
             .iter()
             .flat_map(|query| {
-                find_before(
-                    query,
-                    &self.text,
-                    self.start_of(first) - self.origin..bytes.end - self.origin,
-                    usize::MAX,
-                )
+                let bytes = self.stream.start_of(first)..bytes.end;
+                find_before(query, &self.stream.pieces(&bytes), bytes, usize::MAX)
             })
-            .map(|hit| placed(self.origin, hit))
+            .map(|hit| hit.range())
             .filter(|hit| hit.end > bytes.start)
             .collect()
     }
@@ -252,35 +241,17 @@ impl Finder {
     fn line_start(&self, row: usize, floor: usize) -> usize {
         (floor..row)
             .rev()
-            .find(|&index| self.bytes_of(index).last() == Some(&b'\n'))
+            .find(|&index| self.stream.bytes_of(index).last() == Some(&b'\n'))
             .map_or(floor, |index| index + 1)
     }
 
-    fn end(&self) -> usize {
-        self.origin + self.text.len()
-    }
-
-    fn start_of(&self, row: usize) -> usize {
-        self.starts.get(row).copied().unwrap_or_else(|| self.end())
-    }
-
-    fn bytes_of(&self, row: usize) -> &[u8] {
-        &self.text[self.start_of(row) - self.origin..self.start_of(row + 1) - self.origin]
-    }
-
-    fn line_of(&self, offset: usize) -> usize {
-        self.starts
-            .partition_point(|&start| start <= offset)
-            .saturating_sub(1)
-    }
-
     fn locate(&self, term: &Term, offset: usize) -> Point {
-        let line = self.line_of(offset);
+        let line = self.stream.line_of(offset);
         Point {
             line,
             column: column_at(
-                term.grid.absolute(line.min(term.grid.total() - 1)),
-                offset - self.start_of(line),
+                &term.grid.absolute(line.min(term.grid.total() - 1)).row(),
+                offset - self.stream.start_of(line),
             ),
         }
     }
@@ -292,53 +263,47 @@ impl Finder {
         }
     }
 
-    fn drop_rows(&mut self, count: usize) {
-        if count >= self.starts.len() {
-            self.origin = self.end();
-            self.text.clear();
-            self.starts.clear();
-            self.restart(self.origin);
+    fn drop_rows(&mut self, term: &Term, count: usize) {
+        if count >= self.stream.rows() {
+            self.stream.restart(&term.grid);
+            self.restart(self.stream.end());
             return;
         }
-        self.starts.drain(..count);
-        let front = self.start_of(0);
+        self.stream.drop_rows(count);
+        let front = self.stream.start_of(0);
         let removed = self.hits.partition_point(|hit| hit.start < front);
         self.hits.drain(..removed);
         self.scanned = self.scanned.start.max(front)..self.scanned.end.max(front);
         self.current = self.current.map(|at| at.max(front));
-        if (front - self.origin) * 2 > self.text.len() {
-            self.text.drain(..front - self.origin);
-            self.origin = front;
-        }
     }
 
     fn reread(&mut self, term: &Term, settled: usize) {
         let total = term.grid.total();
-        let mut row = settled.min(self.starts.len());
+        let known = self.stream.rows();
+        let mut row = settled.min(known);
         let mut scratch = std::mem::take(&mut self.scratch);
-        while row < total.min(self.starts.len()) {
+        while row < total.min(known) {
             scratch.clear();
-            push_row(&mut scratch, term.grid.absolute(row));
-            if scratch != self.bytes_of(row) {
+            term.grid.absolute(row).push_text(&mut scratch);
+            if scratch != self.stream.bytes_of(row) {
                 break;
             }
             row += 1;
         }
         self.scratch = scratch;
-        if row == total && row == self.starts.len() {
+        if row == total && row == known {
             return;
         }
-        let current = self
-            .current
-            .map(|at| (self.line_of(at), at - self.start_of(self.line_of(at))));
-        self.text.truncate(self.start_of(row) - self.origin);
-        self.starts.truncate(row);
-        for index in row..total {
-            self.starts.push_back(self.end());
-            push_row(&mut self.text, term.grid.absolute(index));
-        }
-        self.current = current.map(|(line, offset)| self.start_of(line) + offset);
-        let from = self.start_of(self.line_start(row, 0));
+        let current = self.current.map(|at| {
+            (
+                self.stream.line_of(at),
+                at - self.stream.start_of(self.stream.line_of(at)),
+            )
+        });
+        self.stream.truncate(row);
+        self.stream.extend(&term.grid);
+        self.current = current.map(|(line, offset)| self.stream.start_of(line) + offset);
+        let from = self.stream.start_of(self.line_start(row, 0));
         let kept = self.hits.partition_point(|hit| hit.start < from);
         self.hits.truncate(kept);
         self.scanned = self.scanned.start.min(from)..self.scanned.end.min(from);
@@ -357,7 +322,7 @@ impl Term {
             ),
             None => (usize::MAX, 0),
         };
-        finder.drop_rows(dropped);
+        finder.drop_rows(self, dropped);
         finder.reread(self, settled);
         finder.stamp = Some(self.grid.stamp());
     }

@@ -72,7 +72,7 @@ impl Term {
         let (column, wrapping) = (self.cursor.column, self.cursor.pending_wrap);
         let reached = (cursor - input) * self.cols() + column + usize::from(wrapping);
         if reached == usize::from(self.input)
-            && (wrapping || self.grid.absolute(cursor).cell(column).is_blank())
+            && (wrapping || self.grid.row(self.cursor.line).cell(column).is_blank())
         {
             InputLine::Empty
         } else {
@@ -190,10 +190,11 @@ impl Term {
             .filter(|&above| {
                 self.cursor.column == 0
                     && row(above).is_wrapped()
-                    && row(last).cells().iter().all(blank)
+                    && row(last).row().cells().iter().all(blank)
             })
             .and_then(|above| {
-                let cells = row(above).cells();
+                let above_row = row(above).row();
+                let cells = above_row.cells();
                 let column = cells.iter().rposition(|cell| !blank(cell))?;
                 self.stands_for_newline(cells[column])
                     .then(|| column.checked_sub(1))

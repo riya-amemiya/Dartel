@@ -18,12 +18,31 @@ classDiagram
     }
     class Grid {
         Vec~Row~ rows
+        History old
         usize head
         usize lines
         usize cols
         usize history_limit
         u32 epoch
         u32 lost
+    }
+    class History {
+        VecDeque~Block~ blocks
+        Open open
+        usize front
+        usize len
+        u32 lost
+    }
+    class Block {
+        usize first
+        Arc~bytes~ text
+        Look look
+    }
+    class Look {
+        Vec~Entry~ entries
+        Vec~u8~ lengths
+        Vec~u32~ ids
+        VecDeque extras
     }
     class Row {
         Vec~Cell~ cells
@@ -62,6 +81,10 @@ classDiagram
     Term *-- Links
     Term *-- Damage
     Grid *-- Row
+    Grid *-- History
+    History *-- Block
+    Block *-- Look
+    Look o-- Extras
     Row *-- Cell
     Row o-- Extras
     Cell ..> StyleTable : StyleId is an index
@@ -88,14 +111,20 @@ classDiagram
   for a wide character to split only when `wide` is set and the write starts
   inside the used cells, and it looks at marks and tiles only when the row has
   `Extras`.
-- `Grid` is a ring of rows, a `Vec<Row>` and the index `head` of its oldest
-  row. The last `lines` rows are the screen and the rows before them are
-  scrollback. When scrollback is full, a line feed at the bottom clears the
-  oldest row and advances `head`, so that row becomes the last row without a
-  move. Scrolling inside a region rotates that part of the `Vec`. A change to
-  the number of rows first rotates the ring until `head` is zero.
-- A row that enters the scrollback stores only its cells up to the last one
-  that differs from the default cell when they fill at most half of its
+- `Grid` holds a ring of rows, a `Vec<Row>` and the index `head` of its oldest
+  row. The last `lines` rows are the screen. A line feed at the bottom clears
+  the oldest row and advances `head`, so that row becomes the last row without
+  a move. Scrolling inside a region rotates that part of the `Vec`. A change
+  to the number of rows first rotates the ring until `head` is zero.
+- With a history limit of at most 10,000 rows, the rows of the ring before the
+  screen are the scrollback. With a higher limit the ring holds the screen
+  alone, and a line feed packs the top row of the screen into `History`, which
+  [Packed scrollback](#packed-scrollback) describes. `Grid::absolute` gives a
+  row of either kind as a `Line`, which answers for its text, tags, tiles, and
+  width, and `Line::row` builds the cells of a packed row when a caller needs
+  them.
+- A row that enters the scrollback of the ring stores only its cells up to the
+  last one that differs from the default cell when they fill at most half of its
   width, and keeps all of its cells otherwise, so a scrollback row holds at
   most twice the cells it uses and an empty one holds none. The line feed
   moves those cells out of the screen row, which leaves it blank, into the
@@ -129,12 +158,13 @@ classDiagram
   once. A direct-mapped array of 16 recent keys answers a repeated lookup
   before `slots`.
 - When `styles` reaches `limit`, `Term::compact_styles` visits every cell of
-  both grids once. `Reclaim` numbers the styles anew in the order in which
-  the cells name them and leaves out the rest. The next limit is the largest
-  of 65,536 styles, twice the styles that stayed, and one style for each 16
-  cells visited. So at least half of the limit is new styles before the next
-  visit, and at least one new style comes for each 32 cells that a visit
-  reads, also with a long scrollback. The limit is at most 2^29, the number
+  the rings of both grids and every style run of their packed rows once.
+  `Reclaim` numbers the styles anew in the order in which they name them and
+  leaves out the rest. The next limit is the largest of 65,536 styles, twice
+  the styles that stayed, and one style for each 16 cells and runs visited. So
+  at least half of the limit is new styles before the next visit, and at least
+  one new style comes for each 32 cells and runs that a visit reads, also with
+  a long scrollback. The limit is at most 2^29, the number
   of styles that a `Cell` can name, and a new style past that number becomes
   the default one.
 - `Pen` defers interning. SGR sequences only change `pen.style` and mark the
@@ -221,9 +251,9 @@ flowchart LR
     setting -- "Wide, cold path" --> wide["write_run with WIDE on, wide_width"]
     ascii["Term::write_ascii slow path"] --> char["Term::write_char"]
     char --> one["write_one with the WIDE of the setting"]
-    narrow --> cells["Row::write with a span of 1 or 2"]
-    wide --> cells
-    one --> cells
+    narrow --> span["Row::write_span with the spans of a run"]
+    wide --> span
+    one --> cells["Row::write with a span of 1 or 2"]
 ```
 
 Mode 2027, which `CSI ? 2027 h` sets, makes a cell hold a whole grapheme
@@ -311,10 +341,66 @@ whole scrollback at every size. `Term::resize` runs one after the other.
 - When the view is scrolled up into those rows, `Grid::refresh_view` rewraps
   the logical lines in view, and the row at the bottom of the view stays
   there. `Grid::refresh_all` keeps it there too.
+- Packed rows are rewrapped without their cells. `Strip` joins the text, the
+  style runs, and the spacer bits of the rows of a logical line and cuts them
+  at the new width into the open block, and copies the text of a run of one
+  style as bytes. A logical line with marks, tiles, or a command is turned into
+  cells and goes the way of the ring rows. A block whose rows all end their
+  logical line and fit the new width stays as it is.
+- `Grid::refresh_all` packs the ring rows of a short scrollback before it
+  rewraps them, and the rows of the ring that follow push them out again.
 - The scrollback is cut to the history limit when no such row is left, so
   between the two calls it can hold a few more rows than the limit. Output in
   that time pushes out the oldest rows at their earlier width.
 - `Term::is_stale` tells whether `Term::rewrap` has rows left to rewrap.
+
+## Packed scrollback
+
+With a history limit above 10,000 rows, a row that leaves the screen becomes
+text at once. A row of 120 cells takes 960 bytes as cells and about its length
+in UTF-8 plus 16 bytes when packed, so 1,000,000 rows of 96 characters take
+111 MiB instead of 969 MiB.
+
+- `History` holds the rows in `Block`s of 256 rows. The block that is being
+  filled, `Open`, goes on past 256 rows until a logical line ends, and is
+  sealed at 512 rows at the latest. A sealed block keeps its text in an
+  `Arc<[u8]>`, which `Finder` shares.
+- The text of a row is its characters and their combining marks in UTF-8, with
+  a space for each blank cell before the last cell in use, and `\n` after a row
+  that is not `wrapped`.
+- `Look` holds the rest. `Entry` has the end of the text of a row, the end of
+  its runs, its epoch, the number of its cells, and its tags. A run is a length
+  of up to 255 cells in `lengths` and a `StyleId` in `ids` with a bit that
+  tells blank cells from written spaces. A row of the default style without
+  blank cells inside has no runs. An entry of `lengths` that is 0 marks a word
+  of `ids` with one bit for each of 32 columns, set for the spacer cells of
+  wide characters, and `extras` holds the `Extras` of the few rows that have
+  them.
+- A row of the default style is packed 8 cells at a time. The code points of
+  the cells are gathered into one word, and a check of that word tells whether
+  all 8 are ASCII. A run of wide characters of 3 bytes in UTF-8 is packed 4
+  characters at a time. Every other cell takes the path of one character at a
+  time.
+- `front` numbers the oldest row, and a full `History` drops a row by adding 1
+  to it. The block leaves when its last row does, and the memory of its text
+  with it, unless a `Finder` still shares it.
+- A taller screen takes rows back with `Grid::pull`, which unpacks them, and
+  the snapshot, the selection, and `Scene` read a packed row through `Line`.
+
+```mermaid
+flowchart LR
+    feed["Line feed at the bottom"] --> limit{"History limit above 10,000"}
+    limit -- no --> stow["Row::stow into the ring"]
+    limit -- yes --> push["History::push"]
+    push --> plain{"Default style and ASCII"}
+    plain -- yes --> group["8 cells at a time into the text"]
+    plain -- no --> runs["Text, style runs, and spacer bits"]
+    group --> open["Open block"]
+    runs --> open
+    open -- "256 rows and the end of a logical line" --> seal["Block with its text in an Arc"]
+    seal --> finder["Stream of Finder"]
+    seal --> line["Line, for the view and the text"]
+```
 
 ## Output since a position
 
@@ -338,11 +424,13 @@ them. A position that the counter has not passed was never returned, and
 `Term::since` answers `None` for it.
 
 `Grid::lost` is the largest epoch of the rows that the history limit dropped,
-which `Grid::recycle` and `Grid::leave_stale`, the cut to the history limit
-after a resize, update. When it is above the position, rows were dropped before
-the reader saw them, and `Fresh::lost` is set. Rows that a program erases, as
-`CSI 3 J` does, are not counted, and neither are those that leave the alternate
-screen.
+which `Grid::turn`, `Grid::feed`, and `Grid::leave_stale`, the cut to the
+history limit after a resize, update. `History::lost` adds the epochs of the
+packed rows that were pushed out, and reads those of the oldest block only
+when it is asked or when the block leaves. When the larger of both is above
+the position, rows were dropped before the reader saw them, and `Fresh::lost`
+is set. Rows that a program erases, as `CSI 3 J` does, are not counted, and
+neither are those that leave the alternate screen.
 
 ## Text that a wait looks for
 

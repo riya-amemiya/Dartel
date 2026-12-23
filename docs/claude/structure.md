@@ -284,7 +284,7 @@ Dartel/
 │   │   │   └── tests/
 │   │   │       ├── scan_test.rs
 │   │   │       └── vt_test.rs
-│   │   ├── search/               # dartel-search, search over a byte buffer, depends on hc-internal
+│   │   ├── search/               # dartel-search, search over the pieces of a text, depends on hc-internal
 │   │   │   ├── src/
 │   │   │   │   └── lib.rs        # Literal and regex queries, parallel scan, URL detection
 │   │   │   └── tests/
@@ -299,10 +299,11 @@ Dartel/
 │   │   │   │   ├── commands.rs   # Command and Term::commands, the list of the commands that ran, Term::end_command
 │   │   │   │   ├── find/         # Reading of the screen and the scrollback
 │   │   │   │   │   ├── mod.rs    # Point, Span, Fresh, Selection, Target
-│   │   │   │   │   ├── finder.rs # Finder, the kept text and matches of a search, Term::follow
+│   │   │   │   │   ├── finder.rs # Finder, the matches of a search and the current one, Term::follow
 │   │   │   │   │   ├── fresh.rs  # Term::position and Term::since, the lines written after a position for dartel read --since
 │   │   │   │   │   ├── link.rs   # Words, lines, link targets, path candidates
 │   │   │   │   │   ├── prompt.rs # Prompt rows, command output, command lines
+│   │   │   │   │   ├── stream.rs # The text that Finder searches, the shared text of packed blocks and a copy of the rows after them
 │   │   │   │   │   ├── text.rs   # Term::search, text extraction, the output of a command by its number
 │   │   │   │   │   └── watch.rs  # Seen, Term::seen and Term::watch, the text that dartel wait --text looks for
 │   │   │   │   ├── graphics/     # Images
@@ -318,6 +319,11 @@ Dartel/
 │   │   │   │   │   ├── store.rs  # Stored images, their ids, and the quota
 │   │   │   │   │   └── transmit.rs # Image data of a transmission
 │   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow of the view and later of the older rows, scrolled rows since a stamp, epochs of the rows
+│   │   │   │   ├── history/      # Packed rows of a scrollback over 10,000 lines
+│   │   │   │   │   ├── mod.rs    # History, its blocks, the rows that leave it, the rewrap of packed rows
+│   │   │   │   │   ├── block.rs  # Block and Open, text and style runs of up to 512 rows, the packing of a row
+│   │   │   │   │   ├── line.rs   # Line, a row of the ring or a packed one, and the cells of a packed row
+│   │   │   │   │   └── strip.rs  # Strip, a logical line that is cut at a new width without cells
 │   │   │   │   ├── json.rs       # Term::screen_json, the screen as JSON for dartel read --json
 │   │   │   │   ├── links.rs      # URIs of OSC 8 links, their ids, and the ids that a release keeps
 │   │   │   │   ├── modes.rs      # Terminal mode flags
@@ -345,6 +351,7 @@ Dartel/
 │   │   │       ├── find_test.rs  # Term::search, Finder, words, link targets, prompt rows
 │   │   │       ├── fresh_test.rs # Term::position and Term::since
 │   │   │       ├── graphics_test.rs
+│   │   │       ├── history_test.rs # Rows, search, rewrap, and snapshot of a scrollback over 10,000 lines
 │   │   │       ├── json_test.rs  # Term::screen_json, its cursor, rows, runs, and colors
 │   │   │       ├── replay_test.rs # Term::take_mark, Replay, Term::output_after_cut
 │   │   │       ├── snapshot_test.rs # Term::snapshot fed into a new Term

@@ -1,26 +1,37 @@
 # Search
 
 `Finder` of `dartel-term` keeps the text of the scrollback and the screen
-between searches, in one byte buffer with the start offset of each row. A row
-that is not `wrapped` ends with `\n`, so a match can cross a soft wrap and
-cannot cross a hard line break. The matches are byte ranges in that buffer,
-and `Finder::marks` maps the matches of the asked lines to line and column,
-which accounts for wide characters and combining marks.
+between searches, in a `Stream`. The rows of a sealed block of `History` are
+text already, so the `Stream` holds the `Arc` of that text and the ends of its
+rows, and the first search of a long scrollback copies none of them. The rows
+after the last sealed block, which are those of the open block and of the
+ring, are copied into one byte buffer behind them. A scrollback of at most
+10,000 rows stays in the ring until `Term::rewrap` packs it, so its text is in
+that buffer. Two blocks whose logical line goes on from one into the other are
+joined into one text, so every text ends at a hard line break.
 
-`Term::follow` brings the buffer up to the grid under the lock of the `Term`.
+An offset counts the bytes from the start of the first text the `Stream` ever
+held, so a text that leaves at the front moves no offset. A row that is not
+`wrapped` ends with `\n`, so a match can cross a soft wrap and cannot cross a
+hard line break. The matches are ranges of offsets, and `Finder::marks` maps
+the matches of the asked lines to line and column, which accounts for wide
+characters and combining marks.
+
+`Term::follow` brings the text up to the grid under the lock of the `Term`.
 It asks `Grid::scrolled_since` how many rows left the scrollback since the
 last `Stamp`, drops their text and their matches from the front, and keeps
 the rows that were already in the scrollback, because the text of a
 scrollback row never changes. It reads the rows after them again, which are
 the screen and the rows that entered the scrollback, and compares each with
-its text in the buffer. From the first row that differs, the text is
+its text in the `Stream`. From the first row that differs, the text is
 replaced, and the matches from the start of its logical line on are dropped
-and scanned again. A resize, an erase of the saved lines, and the switch to
-the other screen make `scrolled_since` return `None`, and the whole buffer is
-read again.
+and scanned again. A block that was sealed since the last call takes the place
+of the bytes that were copied from its rows. A resize, an erase of the saved
+lines, and the switch to the other screen make `scrolled_since` return `None`,
+and the whole text is read again.
 
 `Finder::scan` needs no lock. The matches it keeps are those of one range of
-the text, `scanned`, which is empty and lies at the end of the buffer after
+the text, `scanned`, which is empty and lies at the end of the text after
 `Finder::set_query`. `scan` first takes in the text that arrived after the
 range, and then goes back from its start until it has found the limit of
 10,000 matches or reaches the first row, so a new query finds the newest
@@ -72,8 +83,9 @@ the screen is marked wherever the view is.
 
 ```mermaid
 flowchart LR
-    rows["Rows of scrollback and screen"] --> flat["One byte buffer with row start offsets"]
-    flat --> big{"1 MiB or more and two or more workers"}
+    blocks["Sealed blocks of the scrollback"] -- shared --> pieces["Pieces of the text with their offsets"]
+    rows["Rows of the open block and the ring"] -- copied --> pieces
+    pieces --> big{"1 MiB or more and two or more workers"}
     big -- no --> single["Scan on the calling thread"]
     big -- yes --> split["Split at line terminators"]
     split --> workers["Scoped threads, one per chunk"]
@@ -91,6 +103,8 @@ Smart case folds only when the literal characters of the query have no
 uppercase letter, so an uppercase letter inside an escape such as `\S` does
 not count. `find_from` starts at a byte offset and reads the bytes before it
 as context, so `^` and word boundaries see the text before the offset.
+Both take the text as a list of `Piece`s, each a slice with its offset, and
+search a piece with the bytes around it in the same piece as context.
 `find_before` returns the last matches of a byte range. It searches blocks of
 whole lines, the last block first, and stops at the block that reaches the
 limit. A block has about 64 KiB, and after a block without a match the next one

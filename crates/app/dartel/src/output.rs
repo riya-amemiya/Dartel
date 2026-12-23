@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use dartel_term::{Mark, Modes, Replay, Row, Term};
+use dartel_term::{Line, Mark, Modes, Replay, Term};
 use dartel_vt::Parser;
 
 const CHUNK: usize = 1 << 20;
@@ -352,7 +352,7 @@ impl Keeper {
                 tail: term.text(span),
             });
         }
-        if term.modes().contains(Modes::ALTERNATE) || term.grid().rows().any(Row::is_output) {
+        if term.modes().contains(Modes::ALTERNATE) || term.grid().rows().any(Line::is_output) {
             return None;
         }
         let record = lock(&self.log).as_ref().map(Log::record)?;

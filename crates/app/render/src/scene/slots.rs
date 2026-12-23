@@ -171,7 +171,8 @@ impl Scene {
             Selection::Stream(span) => stream(term, span, line),
             Selection::Block(span) => term.block_columns(line, span),
         };
-        let cells = term.visible_row(index).cells();
+        let row = term.visible_row(index);
+        let cells = row.cells();
         self.spare.clear();
         self.spare.extend_from_slice(&self.sheet.rows[index].glyphs);
         for quad in &mut self.spare {

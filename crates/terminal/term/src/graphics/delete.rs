@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use super::{Command, Tile};
-use crate::{Modes, Row, Term};
+use crate::{Modes, Term};
 
 impl Term {
     pub(super) fn delete(&mut self, command: &Command) {
@@ -41,15 +41,15 @@ impl Term {
             _ => false,
         };
         let (history, alternate) = (self.grid.history(), self.modes.contains(Modes::ALTERNATE));
-        let hit: HashSet<u64> = (if kind == b'z' { 0 } else { history }..self.grid.total())
-            .flat_map(|index| {
-                self.grid
-                    .absolute(index)
-                    .tiles()
-                    .iter()
-                    .filter(move |tile| !tile.fragile && touched(index.wrapping_sub(history), tile))
-                    .map(|tile| tile.picture.serial)
+        let hit: HashSet<u64> = self
+            .grid
+            .tiles()
+            .filter(|&(index, tile)| {
+                (kind == b'z' || index >= history)
+                    && !tile.fragile
+                    && touched(index.wrapping_sub(history), tile)
             })
+            .map(|(_, tile)| tile.picture.serial)
             .chain(
                 self.relatives_in(&(history..self.grid.total()))
                     .iter()
@@ -83,10 +83,7 @@ impl Term {
             .virtuals
             .retain(|held| !chosen(held.image, held.placement));
         let freed: HashSet<u32> = if command.delete.is_ascii_uppercase() {
-            self.grid
-                .rows()
-                .chain(self.inactive.rows())
-                .flat_map(Row::tiles)
+            self.placed_tiles()
                 .filter(|tile| doomed(tile.picture.serial, tile.image, tile.placement))
                 .map(|tile| tile.image)
                 .chain(
@@ -120,15 +117,19 @@ impl Term {
         self.prune();
     }
 
+    pub(super) fn placed_tiles(&self) -> impl Iterator<Item = &Tile> {
+        self.grid
+            .tiles()
+            .chain(self.inactive.tiles())
+            .map(|(_, tile)| tile)
+    }
+
     pub(super) fn free(&mut self, mut freed: HashSet<u32>) {
         if freed.is_empty() {
             return;
         }
         for image in self
-            .grid
-            .rows()
-            .chain(self.inactive.rows())
-            .flat_map(Row::tiles)
+            .placed_tiles()
             .map(|tile| tile.image)
             .chain(self.graphics.virtuals.iter().map(|held| held.image))
             .chain(self.graphics.relatives.iter().map(|held| held.spot.image))
@@ -151,8 +152,8 @@ impl Term {
     }
 
     pub(super) fn strip(&mut self, doomed: impl Fn(&Tile) -> bool) {
-        for row in self.grid.rows_mut().chain(self.inactive.rows_mut()) {
-            row.retain_tiles(|tile| !doomed(tile));
+        for grid in [&mut self.grid, &mut self.inactive] {
+            grid.each_tiles(|_, tiles| tiles.retain(|tile| !doomed(tile)));
         }
         self.damage.full = true;
     }

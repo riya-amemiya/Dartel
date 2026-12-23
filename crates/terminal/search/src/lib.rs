@@ -128,24 +128,77 @@ fn find_back(query: &Query, haystack: &[u8], range: Range<usize>, limit: usize) 
     found
 }
 
-#[must_use]
-pub fn find_all(query: &Query, haystack: &[u8], limit: usize) -> Vec<Match> {
-    find_from(query, haystack, 0, limit)
+#[derive(Clone, Copy, Debug)]
+pub struct Piece<'a> {
+    pub start: usize,
+    pub text: &'a [u8],
 }
 
-#[must_use]
-pub fn find_from(query: &Query, haystack: &[u8], from: usize, limit: usize) -> Vec<Match> {
-    let from = from.min(haystack.len());
-    let rest = haystack.len() - from;
-    if worker_count() < 2 || rest < PARALLEL_THRESHOLD {
-        return find_in(query, haystack, from..haystack.len(), limit);
+struct Part<'a> {
+    piece: Piece<'a>,
+    range: Range<usize>,
+}
+
+fn shares<'a>(pieces: &[Piece<'a>], range: &Range<usize>) -> Vec<Vec<Part<'a>>> {
+    let parts = || {
+        pieces.iter().filter_map(|piece| {
+            let local = |at: usize| at.saturating_sub(piece.start).min(piece.text.len());
+            let range = local(range.start)..local(range.end);
+            (!range.is_empty()).then_some((*piece, range))
+        })
+    };
+    let total: usize = parts().map(|(_, range)| range.len()).sum();
+    let share = if worker_count() < 2 || total < PARALLEL_THRESHOLD {
+        total
+    } else {
+        total.div_ceil(worker_count())
+    };
+    let mut shares: Vec<Vec<Part>> = Vec::new();
+    let mut room = 0;
+    for (piece, range) in parts() {
+        for (start, end) in split_chunks(&piece.text[range.clone()], b'\n', share) {
+            if room == 0 {
+                shares.push(Vec::new());
+                room = share;
+            }
+            room = room.saturating_sub(end - start);
+            if let Some(parts) = shares.last_mut() {
+                parts.push(Part {
+                    piece,
+                    range: range.start + start..range.start + end,
+                });
+            }
+        }
+    }
+    shares
+}
+
+fn gather(
+    shares: Vec<Vec<Part>>,
+    limit: usize,
+    find: impl Fn(&[u8], Range<usize>, usize) -> Vec<Match> + Sync,
+) -> Vec<Match> {
+    let run = |parts: Vec<Part>| {
+        let mut found = Vec::new();
+        for Part { piece, range } in parts {
+            if found.len() == limit {
+                break;
+            }
+            found.extend(
+                find(piece.text, range, limit - found.len())
+                    .into_iter()
+                    .map(|hit| hit.offset(piece.start)),
+            );
+        }
+        found
+    };
+    if shares.len() < 2 {
+        return shares.into_iter().flat_map(run).collect();
     }
     std::thread::scope(|scope| {
-        split_chunks(&haystack[from..], b'\n', rest.div_ceil(worker_count()))
+        shares
             .into_iter()
-            .map(|(start, end)| {
-                scope.spawn(move || find_in(query, haystack, from + start..from + end, limit))
-            })
+            .map(|parts| scope.spawn(|| run(parts)))
             .collect::<Vec<_>>()
             .into_iter()
             .flat_map(|worker| worker.join().unwrap_or_default())
@@ -155,34 +208,42 @@ pub fn find_from(query: &Query, haystack: &[u8], from: usize, limit: usize) -> V
 }
 
 #[must_use]
+pub fn find_all(query: &Query, haystack: &[u8], limit: usize) -> Vec<Match> {
+    find_from(
+        query,
+        &[Piece {
+            start: 0,
+            text: haystack,
+        }],
+        0,
+        limit,
+    )
+}
+
+#[must_use]
+pub fn find_from(query: &Query, pieces: &[Piece], from: usize, limit: usize) -> Vec<Match> {
+    gather(
+        shares(pieces, &(from..usize::MAX)),
+        limit,
+        |text, range, limit| find_in(query, text, range, limit),
+    )
+}
+
+#[must_use]
 pub fn find_before(
     query: &Query,
-    haystack: &[u8],
+    pieces: &[Piece],
     range: Range<usize>,
     limit: usize,
 ) -> Vec<Match> {
-    let from = range.start;
-    let mut found = if worker_count() < 2 || range.len() < PARALLEL_THRESHOLD {
-        find_back(query, haystack, range, limit)
-    } else {
-        std::thread::scope(|scope| {
-            split_chunks(
-                &haystack[range.clone()],
-                b'\n',
-                range.len().div_ceil(worker_count()),
-            )
-            .into_iter()
-            .rev()
-            .map(|(start, end)| {
-                scope.spawn(move || find_back(query, haystack, from + start..from + end, limit))
-            })
-            .collect::<Vec<_>>()
-            .into_iter()
-            .flat_map(|worker| worker.join().unwrap_or_default())
-            .take(limit)
-            .collect()
-        })
-    };
+    let mut shares = shares(pieces, &range);
+    shares.reverse();
+    for parts in &mut shares {
+        parts.reverse();
+    }
+    let mut found = gather(shares, limit, |text, range, limit| {
+        find_back(query, text, range, limit)
+    });
     found.reverse();
     found
 }

@@ -54,7 +54,11 @@ fn screen(term: &Term) -> Vec<String> {
 
 fn rows(term: &Term) -> Vec<String> {
     (0..term.grid().total())
-        .map(|line| shown(term.grid().absolute(line)).trim_end().to_owned())
+        .map(|line| {
+            shown(&term.grid().absolute(line).row())
+                .trim_end()
+                .to_owned()
+        })
         .collect()
 }
 
@@ -728,8 +732,13 @@ fn every_cell_keeps_its_color_among_more_than_65_536_styles() {
     let shown: Vec<Color> = term
         .grid()
         .rows()
-        .flat_map(|row| row.cells().iter().map(|cell| term.style(cell.style())))
-        .map(|style| style.foreground)
+        .flat_map(|line| {
+            line.row()
+                .cells()
+                .iter()
+                .map(|cell| term.style(cell.style()).foreground)
+                .collect::<Vec<_>>()
+        })
         .collect();
     let written: Vec<Color> = (0..70_000).map(color_of).collect();
     assert_eq!(shown, written);
@@ -744,6 +753,7 @@ fn a_color_written_again_among_many_styles_gets_the_same_style_id() {
     let ids = |index: usize| -> Vec<StyleId> {
         term.grid()
             .absolute(index)
+            .row()
             .cells()
             .iter()
             .map(|cell| cell.style())
@@ -2022,8 +2032,8 @@ fn resize_view_rewraps_the_rows_of_a_view_above_the_screen() {
     let mut term = fed(2, 6, "abcdef\r\nuvwxyz\r\n1\r\n2\r\n3\r\n4");
     term.scroll_display(4);
     term.resize_view(2, 3);
-    assert_eq!(shown(term.visible_row(0)), "uvw");
-    assert_eq!(shown(term.visible_row(1)), "xyz");
+    assert_eq!(shown(&term.visible_row(0)), "uvw");
+    assert_eq!(shown(&term.visible_row(1)), "xyz");
     assert_eq!(rows(&term), ["abcdef", "uvw", "xyz", "1", "2", "3", "4"]);
 }
 
@@ -2042,8 +2052,8 @@ fn rewrap_keeps_the_rows_of_a_view_above_the_screen() {
     term.scroll_display(4);
     term.resize_view(2, 3);
     term.rewrap();
-    assert_eq!(shown(term.visible_row(0)), "uvw");
-    assert_eq!(shown(term.visible_row(1)), "xyz");
+    assert_eq!(shown(&term.visible_row(0)), "uvw");
+    assert_eq!(shown(&term.visible_row(1)), "xyz");
 }
 
 #[test]
@@ -2099,18 +2109,18 @@ fn display_offset_shows_history_and_stays_anchored_during_output() {
     let mut term = fed(2, 5, "1\r\n2\r\n3\r\n4");
     term.scroll_display(1);
     assert_eq!(term.display_offset(), 1);
-    assert_eq!(shown(term.visible_row(0)), "2");
-    assert_eq!(shown(term.visible_row(1)), "3");
+    assert_eq!(shown(&term.visible_row(0)), "2");
+    assert_eq!(shown(&term.visible_row(1)), "3");
     feed(&mut term, "\r\n5");
     assert_eq!(term.display_offset(), 2);
-    assert_eq!(shown(term.visible_row(0)), "2");
+    assert_eq!(shown(&term.visible_row(0)), "2");
     term.scroll_display(100);
     assert_eq!(term.display_offset(), 3);
     term.scroll_display(-1);
     assert_eq!(term.display_offset(), 2);
     term.reset_display();
     assert_eq!(term.display_offset(), 0);
-    assert_eq!(shown(term.visible_row(1)), "5");
+    assert_eq!(shown(&term.visible_row(1)), "5");
 }
 
 #[test]
@@ -2140,7 +2150,7 @@ fn scroll_pixels_by_less_than_a_row_shows_one_row_more() {
     assert_eq!(view(&term), (1, 13));
     assert_eq!(term.visible_lines(), 3);
     assert_eq!(
-        [0, 1, 2].map(|line| shown(term.visible_row(line))),
+        [0, 1, 2].map(|line| shown(&term.visible_row(line))),
         ["4", "5", "6"]
     );
 }
@@ -2217,7 +2227,7 @@ fn output_keeps_the_pixels_of_a_cut_row() {
     let mut term = rolled(7);
     feed(&mut term, "\r\n7");
     assert_eq!(view(&term), (2, 13));
-    assert_eq!(shown(term.visible_row(0)), "4");
+    assert_eq!(shown(&term.visible_row(0)), "4");
 }
 
 #[test]
@@ -2755,7 +2765,7 @@ fn osc_8_drops_the_links_of_the_oldest_rows_when_cells_use_every_id() {
     let links: Vec<_> = term
         .grid()
         .rows()
-        .map(|row| term.link(term.style(row.cell(0).style()).link))
+        .map(|line| term.link(term.style(line.row().cell(0).style()).link))
         .collect();
     let first = links.iter().position(Option::is_some).unwrap();
     assert!((1..links.len() / 2).contains(&first));
@@ -2765,7 +2775,7 @@ fn osc_8_drops_the_links_of_the_oldest_rows_when_cells_use_every_id() {
             .enumerate()
             .all(|(index, link)| *link == Some(format!("u{}", first + index).as_str()))
     );
-    assert!(term.grid().rows().all(|row| shown(row) == "x"));
+    assert!(term.grid().rows().all(|line| shown(&line.row()) == "x"));
 }
 
 #[test]
@@ -2880,12 +2890,17 @@ fn recycled_row_keeps_nothing_of_its_earlier_content() {
         &mut term,
         "\x1b[41mab\u{3042}e\u{301}\x1b[K\x1b[m\r\n\r\n\r\n",
     );
+    assert!(term.grid().rows().all(|line| {
+        line.row()
+            .cells()
+            .iter()
+            .all(|&cell| cell == Cell::default())
+    }));
     assert!(
         term.grid()
             .rows()
-            .all(|row| row.cells().iter().all(|&cell| cell == Cell::default()))
+            .all(|line| line.row().marks(4).next().is_none())
     );
-    assert!(term.grid().rows().all(|row| row.marks(4).next().is_none()));
 }
 
 #[test]
@@ -3093,34 +3108,34 @@ fn cells_after_used_are_default_cells() {
 #[test]
 fn a_row_that_enters_the_history_keeps_its_cells_up_to_the_last_written_one() {
     let term = fed(2, 10, "ab\r\n\r\n");
-    assert_eq!(term.grid().absolute(0).cells().len(), 2);
+    assert_eq!(term.grid().absolute(0).row().cells().len(), 2);
 }
 
 #[test]
 fn a_row_that_uses_more_than_half_of_its_width_keeps_every_cell_in_the_history() {
     let term = fed(2, 10, "abcdef\r\n\r\n");
-    assert_eq!(term.grid().absolute(0).cells().len(), 10);
+    assert_eq!(term.grid().absolute(0).row().cells().len(), 10);
 }
 
 #[test]
 fn a_row_that_enters_a_full_history_keeps_its_cells_up_to_the_last_written_one() {
     let mut term = Term::new(2, 10, 1);
     feed(&mut term, "abcd\r\nx\r\n\r\n");
-    assert_eq!(term.grid().absolute(0).cells().len(), 1);
+    assert_eq!(term.grid().absolute(0).row().cells().len(), 1);
 }
 
 #[test]
 fn rows_that_leave_a_shrinking_screen_keep_their_cells_up_to_the_last_written_one() {
     let mut term = fed(4, 10, "a\r\nb\r\nc\r\nd");
     term.resize(2, 10);
-    assert_eq!(term.grid().absolute(0).cells().len(), 1);
+    assert_eq!(term.grid().absolute(0).row().cells().len(), 1);
 }
 
 #[test]
 fn reflowed_rows_in_the_history_keep_their_cells_up_to_the_last_written_one() {
     let mut term = fed(2, 10, "abcdef\r\n\r\n");
     term.resize(2, 20);
-    assert_eq!(term.grid().absolute(0).cells().len(), 6);
+    assert_eq!(term.grid().absolute(0).row().cells().len(), 6);
 }
 
 #[test]
@@ -3133,5 +3148,5 @@ fn a_history_row_that_returns_to_the_screen_holds_a_cell_for_every_column() {
 #[test]
 fn a_cell_past_the_cells_of_a_history_row_is_the_default_cell() {
     let term = fed(2, 10, "ab\r\n\r\n");
-    assert_eq!(term.grid().absolute(0).cell(5), Cell::default());
+    assert_eq!(term.grid().absolute(0).row().cell(5), Cell::default());
 }

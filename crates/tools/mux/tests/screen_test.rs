@@ -174,7 +174,8 @@ fn colors_and_attributes_reach_the_outer_terminal() {
     frame.text(0, 1, "ab", style, 4);
     let mut screen = Screen::new(4, 1);
     screen.feed(&Painter::default().draw(frame, Outer::default()));
-    let cells = screen.term.visible_row(0).cells();
+    let row = screen.term.visible_row(0);
+    let cells = row.cells();
     assert_eq!(screen.term.style(cells[0].style()), Style::default());
     assert_eq!(screen.term.style(cells[1].style()), style);
     assert_eq!(screen.term.style(cells[2].style()), style);

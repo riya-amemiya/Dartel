@@ -2,7 +2,6 @@ use std::ops::Range;
 
 use hc_internal::memchr::memmem::Finder;
 
-use super::push_row;
 use crate::{Grid, Modes, Stamp, Term};
 
 #[derive(Clone, Debug)]
@@ -42,7 +41,7 @@ impl Shown {
             rows: (first..grid.total())
                 .map(|line| {
                     let mut bytes = Vec::new();
-                    push_row(&mut bytes, grid.absolute(line));
+                    grid.absolute(line).push_text(&mut bytes);
                     bytes
                 })
                 .collect(),
@@ -76,7 +75,7 @@ fn after(grid: &Grid, shown: Option<&Shown>, text: &[u8], running: bool) -> Opti
         let row = grid.absolute(line);
         let start = bytes.len();
         starts.push(start);
-        push_row(&mut bytes, row);
+        row.push_text(&mut bytes);
         input = !row.is_output() && (input || row.is_input());
         if input && line < typed {
             continue;

@@ -2,7 +2,12 @@ use std::mem;
 use std::ops::Range;
 
 use super::cell::Cell;
-use super::row::{CUT, Logical, OUTPUT, PROMPT, Row, WRAPPED};
+use super::graphics::Tile;
+use super::history::{History, Line, Sealed};
+use super::row::{CUT, Logical, OUTPUT, Row};
+use super::style::{Reclaim, StyleId};
+
+const RECENT: usize = 10_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stamp {
@@ -32,15 +37,12 @@ pub struct Grid {
     head: usize,
     lines: usize,
     cols: usize,
+    old: History,
     history_limit: usize,
     passed: usize,
     epoch: u32,
     lost: u32,
     stale: Option<Box<(Stamp, usize)>>,
-}
-
-fn latest(rows: &[Row]) -> u32 {
-    rows.iter().map(Row::epoch).max().unwrap_or(0)
 }
 
 impl Grid {
@@ -52,6 +54,7 @@ impl Grid {
             head: 0,
             lines,
             cols,
+            old: History::default(),
             history_limit,
             passed: 0,
             epoch: 1,
@@ -75,7 +78,26 @@ impl Grid {
     #[inline]
     #[must_use]
     pub fn history(&self) -> usize {
+        self.old.len() + self.recent()
+    }
+
+    #[inline]
+    fn recent(&self) -> usize {
         self.rows.len() - self.lines
+    }
+
+    #[inline]
+    fn near(&self) -> usize {
+        if self.history_limit > RECENT {
+            0
+        } else {
+            self.history_limit
+        }
+    }
+
+    #[inline]
+    fn is_full(&self) -> bool {
+        self.recent() >= self.near() && (self.near() == 0 || self.old.len() == 0)
     }
 
     #[must_use]
@@ -124,17 +146,17 @@ impl Grid {
     }
 
     pub(super) fn lost_since(&self, epoch: u32) -> bool {
-        self.lost > epoch
+        self.lost.max(self.old.lost()) > epoch
     }
 
     pub(super) fn last_text(&self) -> Option<usize> {
-        (0..self.total())
-            .rev()
-            .find(|&index| self.absolute(index).occupied() > 0)
+        self.lines_from_last()
+            .find(|(_, line)| line.occupied() > 0)
+            .map(|(index, _)| index)
     }
 
     pub(super) fn first_since(&self, epoch: u32) -> Option<usize> {
-        let changed = self.rows().position(|row| row.epoch() > epoch)?;
+        let changed = self.rows().position(|line| line.epoch() > epoch)?;
         (0..changed)
             .rev()
             .take_while(|&index| self.absolute(index).is_wrapped())
@@ -145,7 +167,7 @@ impl Grid {
     #[inline]
     #[must_use]
     pub fn total(&self) -> usize {
-        self.rows.len()
+        self.old.len() + self.rows.len()
     }
 
     #[inline]
@@ -162,30 +184,100 @@ impl Grid {
     #[inline]
     #[must_use]
     pub fn row(&self, line: usize) -> &Row {
-        &self.rows[self.slot(self.history() + line)]
+        &self.rows[self.slot(self.recent() + line)]
     }
 
-    #[inline]
     #[must_use]
-    pub fn absolute(&self, index: usize) -> &Row {
-        &self.rows[self.slot(index)]
+    pub fn absolute(&self, index: usize) -> Line<'_> {
+        match index.checked_sub(self.old.len()) {
+            Some(index) => (&self.rows[self.slot(index)]).into(),
+            None => self.old.line(index).into(),
+        }
     }
 
-    pub fn rows(&self) -> impl DoubleEndedIterator<Item = &Row> {
+    pub fn rows(&self) -> impl DoubleEndedIterator<Item = Line<'_>> {
+        self.old
+            .lines()
+            .map(Line::from)
+            .chain(self.live().map(Line::from))
+    }
+
+    pub(super) fn span(
+        &self,
+        range: Range<usize>,
+    ) -> impl DoubleEndedIterator<Item = (usize, Line<'_>)> {
+        let old = self.old.len();
+        self.old
+            .range(range.start.min(old)..range.end.min(old))
+            .map(|(index, line)| (index, line.into()))
+            .chain(
+                (range.start.max(old)..range.end)
+                    .map(move |index| (index, (&self.rows[self.slot(index - old)]).into())),
+            )
+    }
+
+    fn lines_from_last(&self) -> impl Iterator<Item = (usize, Line<'_>)> {
+        self.span(0..self.total()).rev()
+    }
+
+    fn live(&self) -> impl DoubleEndedIterator<Item = &Row> {
         self.rows[self.head..].iter().chain(&self.rows[..self.head])
+    }
+
+    fn live_mut(&mut self) -> impl Iterator<Item = &mut Row> {
+        let (wrapped, leading) = self.rows.split_at_mut(self.head);
+        leading.iter_mut().chain(wrapped)
     }
 
     #[inline]
     pub(super) fn row_mut(&mut self, line: usize) -> &mut Row {
-        let slot = self.slot(self.history() + line);
+        let slot = self.slot(self.recent() + line);
         let row = &mut self.rows[slot];
         row.set_epoch(self.epoch);
         row
     }
 
-    pub(super) fn rows_mut(&mut self) -> impl Iterator<Item = &mut Row> {
-        let (wrapped, leading) = self.rows.split_at_mut(self.head);
-        leading.iter_mut().chain(wrapped)
+    pub(super) fn lead(&self) -> (usize, usize) {
+        self.old.lead()
+    }
+
+    pub(super) fn sealed(&self, from: usize) -> impl Iterator<Item = Sealed<'_>> {
+        self.old.sealed(from)
+    }
+
+    pub(super) fn styles_from_last(&self) -> impl Iterator<Item = StyleId> {
+        self.live()
+            .rev()
+            .flat_map(|row| {
+                row.cells()
+                    .chunk_by(|cell, next| cell.style() == next.style())
+                    .map(|run| run[0].style())
+            })
+            .chain(self.old.styles_from_last())
+    }
+
+    pub(super) fn restyle(&mut self, reclaim: &mut Reclaim) {
+        for cell in self.rows.iter_mut().flat_map(Row::cells_mut) {
+            cell.set_style(reclaim.visit(cell.style()));
+        }
+        self.old.restyle(reclaim);
+    }
+
+    pub(super) fn tiles(&self) -> impl Iterator<Item = (usize, &Tile)> {
+        let old = self.old.len();
+        self.old.tiles().chain(
+            self.live().enumerate().flat_map(move |(index, row)| {
+                row.tiles().iter().map(move |tile| (old + index, tile))
+            }),
+        )
+    }
+
+    pub(super) fn each_tiles(&mut self, mut change: impl FnMut(usize, &mut Vec<Tile>)) {
+        let old = self.old.len();
+        self.old.each_tiles(&mut change);
+        for (index, row) in self.live_mut().enumerate() {
+            row.change_tiles(|tiles| change(old + index, tiles));
+        }
     }
 
     fn settle(&mut self) {
@@ -201,12 +293,36 @@ impl Grid {
 
     #[inline]
     fn recycle(&mut self, blank: Cell) {
-        let top = self.slot(self.history());
+        if self.history_limit > RECENT {
+            self.pack_first(blank);
+        } else {
+            self.turn(blank);
+        }
+    }
+
+    #[inline]
+    fn turn(&mut self, blank: Cell) {
+        let top = self.slot(self.recent());
         if let Ok([row, spare]) = self.rows.get_disjoint_mut([top, self.head]) {
             row.stow(spare);
         }
         self.lost = self.lost.max(self.rows[self.head].epoch());
         self.rows[self.head].reset(self.cols, blank);
+        self.advance();
+    }
+
+    #[inline(never)]
+    fn pack_first(&mut self, blank: Cell) {
+        let limit = self.history_limit.saturating_sub(self.recent());
+        let row = &mut self.rows[self.head];
+        self.old.push(row, limit);
+        row.reset(self.cols, blank);
+        row.set_epoch(0);
+        self.advance();
+    }
+
+    #[inline]
+    fn advance(&mut self) {
         self.head = if self.head + 1 == self.rows.len() {
             self.passed += self.rows.len();
             0
@@ -216,23 +332,27 @@ impl Grid {
     }
 
     fn feed(&mut self, blank: Cell) {
-        if self.history() >= self.history_limit {
+        if self.is_full() {
             self.recycle(blank);
-        } else {
-            self.settle();
-            let top = self.history();
-            self.rows.push(Row::new(0, Cell::default()));
-            let last = self.rows.len() - 1;
-            if let Ok([row, spare]) = self.rows.get_disjoint_mut([top, last]) {
-                row.stow(spare);
-                spare.reset(self.cols, blank);
-            }
-            self.passed += 1;
+            return;
+        }
+        self.settle();
+        let top = self.recent();
+        self.rows.push(Row::new(0, Cell::default()));
+        let last = self.rows.len() - 1;
+        if let Ok([row, spare]) = self.rows.get_disjoint_mut([top, last]) {
+            row.stow(spare);
+            spare.reset(self.cols, blank);
+        }
+        self.passed += 1;
+        if self.history() > self.history_limit {
+            self.lose(1);
+            self.old.drop_front(1);
         }
     }
 
     fn roll(&mut self, top: usize, bottom: usize, count: usize, down: bool) {
-        let base = self.history();
+        let base = self.recent();
         let (first, last) = (self.slot(base + top), self.slot(base + bottom));
         if first <= last {
             if down {
@@ -263,7 +383,7 @@ impl Grid {
         if count == 1
             && top == 0
             && bottom + 1 == self.lines
-            && self.history() == self.history_limit
+            && self.is_full()
             && (keep || self.history_limit == 0)
         {
             self.recycle(blank);
@@ -272,6 +392,7 @@ impl Grid {
         self.shift_up(top, bottom, count, blank, keep)
     }
 
+    #[inline(never)]
     fn shift_up(
         &mut self,
         top: usize,
@@ -284,7 +405,7 @@ impl Grid {
         if keep && top == 0 && self.history_limit > 0 {
             for _ in 0..count {
                 self.feed(blank);
-                for index in (self.history() + bottom..self.rows.len() - 1).rev() {
+                for index in (self.recent() + bottom..self.rows.len() - 1).rev() {
                     self.swap(index, index + 1);
                 }
             }
@@ -293,7 +414,7 @@ impl Grid {
         if top == 0 && bottom + 1 == self.lines && self.history() == 0 {
             let lost = self.lost;
             for _ in 0..count {
-                self.recycle(blank);
+                self.turn(blank);
             }
             if !keep {
                 self.lost = lost;
@@ -308,7 +429,7 @@ impl Grid {
     }
 
     fn wipe(&mut self, line: usize, blank: Cell) {
-        let slot = self.slot(self.history() + line);
+        let slot = self.slot(self.recent() + line);
         self.rows[slot].reset(self.cols, blank);
         self.rows[slot].set_epoch(0);
     }
@@ -321,12 +442,17 @@ impl Grid {
         }
     }
 
-    pub(super) fn tag(&mut self, index: usize, tags: u8) {
-        let slot = self.slot(index);
-        self.rows[slot].tag(tags);
+    fn tag(&mut self, index: usize, tags: u8) {
+        if let Some(index) = index.checked_sub(self.old.len()) {
+            let slot = self.slot(index);
+            self.rows[slot].tag(tags);
+        } else {
+            self.old.tag(index, tags);
+        }
     }
 
     pub(super) fn cut(&mut self, index: usize) {
+        self.old.untag(CUT);
         for row in &mut self.rows {
             row.untag(CUT);
         }
@@ -334,9 +460,11 @@ impl Grid {
     }
 
     pub(super) fn tag_prompt(&mut self, line: usize, tags: u8) -> bool {
-        let found = (0..=self.history() + line)
-            .rev()
-            .find(|&index| self.absolute(index).tags() & PROMPT != 0);
+        let found = self
+            .lines_from_last()
+            .skip(self.lines - 1 - line)
+            .find(|(_, line)| line.is_prompt())
+            .map(|(index, _)| index);
         if let Some(index) = found {
             self.tag(index, tags);
         }
@@ -356,23 +484,60 @@ impl Grid {
     }
 
     pub(super) fn trim_history(&mut self, kept: usize) {
+        let dropped = self.history().saturating_sub(kept);
+        let old = dropped.min(self.old.len());
+        self.old.drop_front(old);
         self.settle();
-        self.rows.drain(..self.history().saturating_sub(kept));
+        self.rows.drain(..dropped - old);
     }
 
     pub(super) fn replica(&self, history: bool, scrolls: bool) -> Grid {
         let first = if history { 0 } else { self.history() };
-        let output = (first..self.total())
-            .rev()
-            .find(|&index| self.absolute(index).is_output());
+        let output = self
+            .lines_from_last()
+            .take(self.total() - first)
+            .find(|(_, line)| line.is_output())
+            .map(|(index, _)| index);
+        let old = self.old.len();
         Grid {
-            rows: (first..self.total())
-                .map(|index| {
-                    self.absolute(index)
-                        .replica(if output == Some(index) { OUTPUT } else { 0 })
-                })
+            old: if history {
+                self.old
+                    .replica(output.filter(|&index| index < old), OUTPUT)
+            } else {
+                History::default()
+            },
+            rows: (first.max(old)..)
+                .zip(self.live().skip(first.saturating_sub(old)))
+                .map(|(index, row)| row.replica(if output == Some(index) { OUTPUT } else { 0 }))
                 .collect(),
             ..Grid::new(self.lines, self.cols, if scrolls { usize::MAX } else { 0 })
+        }
+    }
+
+    fn pull(&mut self, count: usize, rows: Vec<Row>) -> Vec<Row> {
+        let near = count.min(self.rows.len());
+        let recent = self.rows.split_off(self.rows.len() - near);
+        self.old
+            .split_off(self.old.len() + near - count)
+            .lines()
+            .map(|line| Line::from(line).row().into_owned())
+            .chain(recent)
+            .chain(rows)
+            .collect()
+    }
+
+    fn pack(&mut self, count: usize) {
+        for mut row in self.rows.drain(..count) {
+            self.old.push(&mut row, usize::MAX);
+        }
+    }
+
+    fn keep(&mut self, mut row: Row) {
+        if self.near() == 0 {
+            self.old.push(&mut row, usize::MAX);
+        } else {
+            row.stow(&mut Row::new(0, Cell::default()));
+            self.rows.push(row);
         }
     }
 
@@ -381,80 +546,86 @@ impl Grid {
         lines: usize,
         cols: usize,
         cursor: (usize, usize),
-        blank: Cell,
         reflow: bool,
     ) -> (usize, usize) {
         self.settle();
         let stale = self.take_stale();
         let needed = lines.max(self.lines);
+        let mut rows = self.rows.split_off(self.recent());
         let (stale, (line, column)) = if reflow && cols != self.cols {
-            self.reflow(needed, cols, cursor, blank)
+            self.reflow(&mut rows, needed, cols, cursor)
         } else {
-            (self.refresh(stale, needed), cursor)
+            let above = needed.saturating_sub(self.total() - stale + rows.len());
+            (self.refresh(stale, above), cursor)
         };
         let line = if lines < self.lines {
             let trimmed = (self.lines - lines).min(self.lines - 1 - line);
-            let first = self.history();
-            self.rows.truncate(self.rows.len() - trimmed);
-            let last = self.rows.len() - lines;
-            for row in &mut self.rows[first..last] {
-                row.compact();
-            }
+            rows.truncate(rows.len() - trimmed);
             line + lines + trimmed - self.lines
         } else {
-            let restored = (lines - self.lines).min(self.history());
-            self.rows
-                .extend((0..lines - self.lines - restored).map(|_| Row::new(cols, blank)));
+            let restored = (lines - self.lines).min(self.total() + rows.len() - self.lines);
+            rows.extend(
+                (0..lines - self.lines - restored).map(|_| Row::new(cols, Cell::default())),
+            );
             line + restored
         };
+        let above = rows.len().saturating_sub(lines);
+        for row in rows.drain(..above) {
+            self.keep(row);
+        }
+        let screen = self.pull(lines - rows.len(), rows);
+        self.rows.extend(screen);
         self.lines = lines;
         self.cols = cols;
         self.leave_stale(stale);
-        let base = self.history();
-        for row in &mut self.rows[base..] {
-            row.resize(cols, blank);
+        let recent = self.recent();
+        for row in &mut self.rows[recent..] {
+            row.resize(cols, Cell::default());
         }
         (line, column.min(cols - 1))
     }
 
     fn reflow(
         &mut self,
+        rows: &mut Vec<Row>,
         needed: usize,
         cols: usize,
         cursor: (usize, usize),
-        blank: Cell,
     ) -> (usize, (usize, usize)) {
-        let top = self.history();
-        let target = top + cursor.0;
-        while self.rows.len() > target + 1
-            && self.rows.last().is_some_and(|row| {
+        while rows.len() > cursor.0 + 1
+            && rows.last().is_some_and(|row| {
                 row.occupied() == 0 && !row.is_wrapped() && row.tiles().is_empty()
             })
         {
-            self.rows.pop();
+            rows.pop();
         }
-        let start = (0..top)
-            .rev()
-            .take_while(|&index| self.rows[index].is_wrapped())
-            .last()
-            .unwrap_or(top);
-        let (rows, placed) = rewrap(
-            self.rows.drain(start..),
+        let above = self
+            .lines_from_last()
+            .take_while(|(_, line)| line.is_wrapped())
+            .count();
+        let start = self.total() - above;
+        let (rewrapped, placed) = rewrap(
+            self.pull(above, mem::take(rows)),
             cols,
-            blank,
-            Some((target - start, cursor.1)),
+            (above + cursor.0, cursor.1),
         );
-        let below = rows.len() - placed.0;
-        self.rows.extend(rows);
+        let below = rewrapped.len() - placed.0;
         self.cols = cols;
-        let stale = self.refresh(start, needed);
-        let line = self.rows.len() - below;
-        self.rows
-            .extend((self.rows.len()..self.lines).map(|_| Row::new(cols, blank)));
-        (stale, (line.saturating_sub(self.history()), placed.1))
+        let stale = self.refresh(start, needed.saturating_sub(rewrapped.len()));
+        let total = self.total() + rewrapped.len();
+        *rows = rewrapped;
+        rows.extend((total..self.lines).map(|_| Row::new(cols, Cell::default())));
+        (
+            stale,
+            (
+                (total - below).saturating_sub(self.total() + rows.len() - self.lines),
+                placed.1,
+            ),
+        )
     }
 
     fn take_stale(&mut self) -> usize {
+        self.lost = self.lost.max(self.old.lost());
         self.stale
             .take()
             .and_then(|left| {
@@ -470,9 +641,17 @@ impl Grid {
             self.stale = Some(Box::new((self.stamp(), rows)));
         } else {
             let dropped = self.history().saturating_sub(self.history_limit);
-            self.lost = self.lost.max(latest(&self.rows[..dropped]));
-            self.rows.drain(..dropped);
+            self.lose(dropped);
+            self.trim_history(self.history_limit);
         }
+    }
+
+    fn lose(&mut self, count: usize) {
+        self.lost = self
+            .rows()
+            .take(count)
+            .map(Line::epoch)
+            .fold(self.lost, u32::max);
     }
 
     fn line_end(&self, start: usize, limit: usize, needed: usize) -> usize {
@@ -481,9 +660,9 @@ impl Grid {
         while end < limit && found < needed {
             let mut cells = 0;
             loop {
-                cells += self.rows[end].occupied();
+                cells += self.absolute(end).occupied();
                 end += 1;
-                if end == limit || !self.rows[end - 1].is_wrapped() {
+                if end == limit || !self.absolute(end - 1).is_wrapped() {
                     break;
                 }
             }
@@ -499,8 +678,8 @@ impl Grid {
             let mut cells = 0;
             loop {
                 start -= 1;
-                cells += self.rows[start].occupied();
-                if start == 0 || !self.rows[start - 1].is_wrapped() {
+                cells += self.absolute(start).occupied();
+                if start == 0 || !self.absolute(start - 1).is_wrapped() {
                     break;
                 }
             }
@@ -509,30 +688,33 @@ impl Grid {
         start
     }
 
-    fn renew(&mut self, range: Range<usize>) -> usize {
-        let (rows, _) = rewrap(
-            self.rows[range.clone()]
-                .iter_mut()
-                .map(|row| mem::replace(row, Row::new(0, Cell::default()))),
-            self.cols,
-            Cell::default(),
-            None,
-        );
-        let count = rows.len();
-        self.rows.splice(range, rows);
-        count
-    }
-
-    fn refresh(&mut self, stale: usize, needed: usize) -> usize {
-        let start = self.line_start(stale, needed.saturating_sub(self.rows.len() - stale));
+    fn refresh(&mut self, stale: usize, above: usize) -> usize {
+        let start = self.line_start(stale, above);
         self.renew(start..stale);
         start
     }
 
+    fn renew(&mut self, range: Range<usize>) -> usize {
+        let old = self.old.len();
+        if range.start < old {
+            self.pack(range.end.saturating_sub(old));
+            return self.old.renew(range, self.cols);
+        }
+        let later = self.rows.split_off(range.end - old);
+        let taken = self.rows.split_off(range.start - old);
+        let (rewrapped, _) = rewrap(taken, self.cols, (usize::MAX, 0));
+        let count = rewrapped.len();
+        self.rows.extend(rewrapped);
+        self.rows.extend(later);
+        count
+    }
+
     pub(super) fn refresh_view(&mut self, last: usize, offset: usize) -> usize {
+        self.settle();
         let stale = self.take_stale();
         if offset == 0 || last >= stale {
-            let stale = self.refresh(stale, self.lines + offset);
+            let above = offset.saturating_sub(self.history() - stale);
+            let stale = self.refresh(stale, above);
             self.leave_stale(stale);
             return offset;
         }
@@ -544,13 +726,16 @@ impl Grid {
         let end = self.line_end(bottom, stale, self.lines.saturating_sub(bottom));
         let filled = bottom + self.renew(bottom..end);
         self.leave_stale(stale - end + filled);
-        self.rows.len() - 1 - bottom.saturating_sub(below + 1)
+        self.total() - 1 - bottom.saturating_sub(below + 1)
     }
 
     pub(super) fn refresh_all(&mut self, offset: usize) -> usize {
+        if self.is_stale() {
+            self.settle();
+            self.pack(self.recent());
+        }
         let stale = self.take_stale();
-        self.settle();
-        let last = self.rows.len() - 1 - offset;
+        let last = self.total() - 1 - offset;
         if last >= stale {
             self.renew(0..stale);
             self.leave_stale(0);
@@ -560,7 +745,7 @@ impl Grid {
         let below = end - 1 - last;
         self.renew(end..stale);
         let count = self.renew(0..end);
-        let offset = self.rows.len() - 1 - count.saturating_sub(below + 1);
+        let offset = self.total() - 1 - count.saturating_sub(below + 1);
         self.leave_stale(0);
         offset
     }
@@ -570,84 +755,36 @@ impl Grid {
     }
 }
 
-fn rewrap(
-    rows: impl Iterator<Item = Row>,
-    cols: usize,
-    blank: Cell,
-    cursor: Option<(usize, usize)>,
-) -> (Vec<Row>, (usize, usize)) {
-    let mut rewrapped = Vec::with_capacity(rows.size_hint().0);
+fn rewrap(rows: Vec<Row>, cols: usize, cursor: (usize, usize)) -> (Vec<Row>, (usize, usize)) {
+    if rows.is_empty() {
+        return (rows, (0, 0));
+    }
+    let mut rewrapped = Vec::with_capacity(rows.len());
     let mut logical = Logical::default();
     let mut offset = None;
     let mut placed = (0, 0);
-    for (index, row) in rows.enumerate() {
+    let last = rows.len() - 1;
+    for (index, row) in rows.into_iter().enumerate() {
         let wrapped = row.is_wrapped();
-        let keep = match cursor {
-            Some((line, column)) if line == index => {
-                offset = Some(logical.cells.len() + column);
-                row.occupied().max(column)
-            }
-            _ => row.occupied(),
+        let keep = if cursor.0 == index {
+            offset = Some(logical.cells.len() + cursor.1);
+            row.occupied().max(cursor.1)
+        } else {
+            row.occupied()
         };
         row.unload(keep, &mut logical);
-        if !wrapped {
-            placed =
-                split(&mut rewrapped, &mut logical, cols, blank, offset.take()).unwrap_or(placed);
+        if !wrapped
+            || index == last
+                && (!logical.cells.is_empty() || !logical.tiles.is_empty() || offset.is_some())
+        {
+            let first = rewrapped.len();
+            placed = logical
+                .split(cols, offset.take(), |cells, extras, epoch, tags| {
+                    rewrapped.push(Row::assemble(cells.to_vec(), extras, epoch, tags));
+                })
+                .map_or(placed, |(line, column)| (first + line, column));
             logical.clear();
         }
     }
-    if !logical.cells.is_empty() || !logical.tiles.is_empty() || offset.is_some() {
-        placed = split(&mut rewrapped, &mut logical, cols, blank, offset).unwrap_or(placed);
-    }
     (rewrapped, placed)
-}
-
-fn split(
-    rows: &mut Vec<Row>,
-    logical: &mut Logical,
-    cols: usize,
-    blank: Cell,
-    cursor: Option<usize>,
-) -> Option<(usize, usize)> {
-    let Logical {
-        cells,
-        marks,
-        tiles,
-        tags,
-        epoch,
-        command,
-    } = logical;
-    let mut start = 0;
-    let mut placed = None;
-    loop {
-        let limit = (start + cols).min(cells.len());
-        let end = limit - usize::from(cells.get(limit).is_some_and(|cell| cell.is_spacer()));
-        if placed.is_none()
-            && let Some(offset) = cursor.filter(|&offset| offset < end || end == cells.len())
-        {
-            placed = Some((rows.len(), (offset - start).min(cols - 1)));
-        }
-        rows.push(
-            Row::assemble(
-                &cells[start..end],
-                marks
-                    .iter()
-                    .filter(|&&(at, _)| (start..end).contains(&at))
-                    .map(|&(at, c)| ((at - start) as u16, c)),
-                tiles
-                    .extract_if(.., |(at, _)| *at < end || end == cells.len())
-                    .map(|(_, tile)| tile)
-                    .collect(),
-                cols,
-                blank,
-                *epoch,
-                if start == 0 { *tags } else { 0 } | if end < cells.len() { WRAPPED } else { 0 },
-            )
-            .with_command(command.take()),
-        );
-        if end == cells.len() {
-            return placed;
-        }
-        start = end;
-    }
 }

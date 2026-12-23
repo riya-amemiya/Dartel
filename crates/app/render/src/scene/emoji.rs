@@ -133,7 +133,8 @@ impl Scene {
         let width = metrics.width as i32;
         let top = self.row_top(line);
         let reverse = term.modes().contains(Modes::REVERSE_VIDEO);
-        let marks = term.visible_row(line).mark_entries();
+        let shown = term.visible_row(line);
+        let marks = shown.mark_entries();
         let mut index = 0;
         for chain in chains {
             self.text.clear();

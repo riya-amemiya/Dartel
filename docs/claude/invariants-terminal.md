@@ -24,15 +24,40 @@
   prints tags its row with the number of the record it starts.
 - `Grid::row_mut` stores `Grid::epoch` in the row, which is how `Term::since`
   finds the rows written after a position, so an edit of the text of a row goes
-  through it and never through `Grid::rows_mut`. A path that drops a row
-  because of the history limit raises `Grid::lost` to the epoch of that row,
-  and one that blanks a row without a write sets its epoch to 0. A path that
-  replaces a grid keeps the epoch of the old one with
-  `Term::count_epochs_from`.
-- `Grid` is a ring. `Grid::slot` maps a row index to its place in the `Vec`,
-  and a method that changes the number of rows calls `Grid::settle` first.
+  through it and never through `Grid::rows`. A path that drops a row because of
+  the history limit raises `Grid::lost` to the epoch of that row, which
+  `Grid::lose` does for a cut after a resize and `History::lost` for the rows
+  that a full `History` pushes out, and one that blanks a row without a write
+  sets its epoch to 0. A path that replaces a grid keeps the epoch of the old
+  one with `Term::count_epochs_from`.
+- `Grid::rows` is a ring of `Row`s. `Grid::slot` maps an index into it to its
+  place in the `Vec`, and a method that changes the number of its rows calls
+  `Grid::settle` first. It holds the screen and, when the history limit is at
+  most `RECENT`, 10,000 rows, the scrollback. With a higher limit it holds the
+  screen alone, and `Grid::pack_first` packs every row that leaves the screen
+  into `Grid::old`, a `History`, whose rows come before those of the ring.
+  `Term::rewrap` packs the rows of a low limit too, so no code takes `old` for
+  empty because the limit is low.
+- `Grid::absolute` and `Grid::span` return a `Line`, which is a `Row` of the
+  ring or a packed one. Take the tags, the text, the tiles, the epoch, and the
+  occupied width from the `Line`, and call `Line::row` only for the cells,
+  because it builds a new `Row` from a packed one. A loop over many rows goes
+  through `Grid::span` or `Grid::rows` and not through `Grid::absolute`, which
+  looks up the block of each row.
+- A packed row gives back the cells up to the last one that differs from the
+  default cell, the marks, the tiles, the command, the tags, and the epoch of
+  the row. A new flag bit of `Cell` or a new field of `Row` or `Extras` needs
+  its place in `Open::append`, `Open::push_plain`, and `Kept::decode`, and
+  `history_test.rs` compares the rows of a long scrollback with those of a
+  short one.
+- The text of a `Block` is the text that `Finder` searches, byte for byte what
+  `push_cells` writes for the row, and a row that is not wrapped ends with
+  `\n` in it. A block ends with the last row of a logical line unless it has
+  512 rows or a resize split it there, and `Stream::share` joins the texts of
+  the blocks that a logical line runs through, so every text that a search
+  reads ends at a hard line break.
 - `Grid::scrolled` is the number of rows that left the top of the screen,
-  computed as `passed + head`. `Grid::recycle` moves `head` and adds the
+  computed as `passed + head`. `Grid::advance` moves `head` and adds the
   number of rows to `passed` only when `head` wraps, `Grid::feed` adds one to
   `passed` for each row it pushes, and `Grid::settle` adds `head` to `passed`
   before it puts `head` back to 0. `Grid::scrolled_since` reads the
@@ -58,17 +83,18 @@
 - The cut tag of a row survives `Row::clear` and `Grid::clear`, unlike the other
   tags, because `Term::output_after_cut` starts at it. A recycled row loses it.
   It can stay on a row of a later command line, so `Term::typed` masks it.
-- A row of the scrollback whose cells up to the last one that differs from
-  the default cell fill at most half of its width stores only those cells,
+- A row of the scrollback in the ring whose cells up to the last one that
+  differs from the default cell fill at most half of its width stores only
+  those cells, and `Line::row` of a packed row holds no cell past that one,
   so `Row::cells` of a scrollback row can be shorter than the grid. Read a
   column of a row that can be in the scrollback through `Row::cell`, which
   gives the default cell past the stored cells, and take the width from the
-  grid. `Row::stow` is how a row enters the scrollback in `Grid::recycle`
-  and `Grid::feed`, `Row::assemble` builds the rows of a reflow at the same
-  widths, and `Row::compact` shortens the rows that leave a screen that
-  loses lines. A scrollback row that returns to the screen is widened by
-  `Row::resize`. `Grid::scroll_up` calls `Row::stow` for each line, so
-  measure throughput after changing it.
+  grid. `Row::stow` is how a row enters the scrollback of the ring in
+  `Grid::turn`, `Grid::feed`, and `Grid::keep`, and `Row::assemble` builds the
+  rows of a reflow at the same widths. A scrollback row that returns to the
+  screen is widened by `Row::resize`. `Grid::scroll_up` calls `Row::stow` or
+  `History::push` for each line, so measure throughput after changing one of
+  them, with a history limit of 10,000 and with one above it.
 - A change to `pen.style` is followed by `Term::restyle`, which makes the next
   character intern the style again.
 - A wide character is a wide cell followed by a spacer cell. Row edits go
