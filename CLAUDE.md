@@ -482,7 +482,8 @@ it, so open the one whose work matches the change.
   input to `Parser::advance` outside the window. Run it on the base commit and
   on the change, and compare the best rates. Compare `Scene::compose_row` the
   same way with `cargo bench -p dartel-render --bench compose`, by the best
-  times.
+  times. The `benchmark` label on a pull request runs both on macOS for its
+  base and its head.
 - `hc-internal`, the search foundation of happy-cracking, is a dependency.
   Use what it exports instead of writing a copy. When Dartel has a faster
   version of something it exports, move that version into happy-cracking and

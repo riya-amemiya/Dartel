@@ -447,13 +447,13 @@ Dartel/
 │   └── project.yaml          # Language and project of ClusterFuzzLite
 └── .github/
     ├── bench/
-    │   ├── remote/           # remote-bench, a program outside the workspace that times the transport of dartel-remote over loopback TCP
-    │   └── remote.py         # Runs the remote-bench of the base and the head in turn and prints the best of each
+    │   ├── compare.py        # Runs a benchmark of the base and of the head in turn and prints the best of each
+    │   └── remote/           # remote-bench, a program outside the workspace that times the transport of dartel-remote over loopback TCP
     ├── dependabot.yml        # Weekly cargo and GitHub Actions updates
     ├── ISSUE_TEMPLATE/       # Bug report and feature request forms
     ├── PULL_REQUEST_TEMPLATE.md
     └── workflows/
-        ├── bench.yml         # Transport timings of dartel-remote on macOS when the benchmark label is put on a pull request
+        ├── bench.yml         # Timings of the parser, the grid, Scene::compose, and the transport of dartel-remote on macOS when the benchmark label is put on a pull request
         ├── cflite_batch.yml  # ClusterFuzzLite batch fuzzing every 6 hours
         ├── cflite_cron.yml   # ClusterFuzzLite pruning and coverage once a day
         ├── cflite_pr.yml     # ClusterFuzzLite fuzzing of the code a pull request changes
