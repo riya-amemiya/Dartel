@@ -3,7 +3,8 @@
 ## Project Overview
 
 Dartel is a terminal emulator written in Rust. Apple Silicon macOS is the
-first target and x86_64 Linux is the second. Windows is out of scope.
+first target, and Linux on x86_64 and aarch64 is the second. Windows is out of
+scope.
 Throughput is the main design goal, and the parser, the grid, and the renderer
 are written for it.
 

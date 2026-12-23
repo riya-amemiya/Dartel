@@ -1,8 +1,8 @@
 # Platform differences
 
-| Concern | Apple Silicon macOS | x86_64 Linux |
+| Concern | Apple Silicon macOS | Linux on x86_64 and aarch64 |
 | --- | --- | --- |
-| Printable ASCII scan | NEON | SSE2 |
+| Printable ASCII scan | NEON | SSE2 on x86_64, NEON on aarch64 |
 | wgpu backend | Metal | Vulkan or GLES |
 | Default font family | Menlo, then Monaco | DejaVu Sans Mono, then Liberation Mono |
 | System font directories | `/Library/Fonts`, `/System/Library/Fonts`, the font assets under `/System/Library/AssetsV2`, `/Network/Library/Fonts`, and `~/Library/Fonts` | The `dir` elements of the fontconfig files, or `/usr/share/fonts`, `/usr/local/share/fonts`, `~/.fonts`, and `~/.local/share/fonts` when they name none |

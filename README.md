@@ -1,6 +1,6 @@
 # Dartel
 
-A fast terminal emulator written in Rust. Apple Silicon macOS is the first target and x86_64 Linux is the second.
+A fast terminal emulator written in Rust. Apple Silicon macOS is the first target, and Linux on x86_64 and aarch64 is the second.
 
 ## Name
 
@@ -68,7 +68,7 @@ cargo build --release -p dartel
 ./target/release/dartel
 ```
 
-On Linux, Dartel needs an x86-64-v3 CPU, one with AVX2, and a Vulkan or OpenGL ES driver, and copy and paste use `wl-copy` and `wl-paste` or `xclip`.
+On Linux, Dartel needs a Vulkan or OpenGL ES driver, and copy and paste use `wl-copy` and `wl-paste` or `xclip`. On x86_64 Linux, it also needs an x86-64-v3 CPU, one with AVX2.
 
 ## Documentation
 
