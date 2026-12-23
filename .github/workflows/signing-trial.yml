@@ -1,0 +1,111 @@
+name: Signing trial
+
+on:
+  push:
+    branches: [apple-signing]
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the scripts of the sign job
+        run: |
+          mkdir "$RUNNER_TEMP/steps"
+          ruby -ryaml -e '
+            steps = YAML.load_file(".github/workflows/release.yml")["jobs"]["sign"]["steps"]
+            { "credentials" => "Look for the Apple credentials", "sign" => "Sign the app with the Developer ID certificate", "notarize" => "Notarize the app and staple the ticket" }.each do |file, name|
+              File.write("#{ENV["RUNNER_TEMP"]}/steps/#{file}.sh", steps.find { |step| step["name"] == name }["run"])
+            end
+          '
+          ls -l "$RUNNER_TEMP/steps"
+
+      - name: Look for credentials with none, some, and all of them
+        run: |
+          export APPLE_CERTIFICATE= APPLE_CERTIFICATE_PASSWORD= APPLE_API_KEY= APPLE_API_KEY_ID= APPLE_API_ISSUER_ID=
+          GITHUB_OUTPUT="$RUNNER_TEMP/none" bash -e "$RUNNER_TEMP/steps/credentials.sh"
+          cat "$RUNNER_TEMP/none"
+          if APPLE_CERTIFICATE=a APPLE_API_KEY=b GITHUB_OUTPUT="$RUNNER_TEMP/some" bash -e "$RUNNER_TEMP/steps/credentials.sh"; then exit 1; fi
+          APPLE_CERTIFICATE=a APPLE_CERTIFICATE_PASSWORD=b APPLE_API_KEY=c APPLE_API_KEY_ID=d APPLE_API_ISSUER_ID=e GITHUB_OUTPUT="$RUNNER_TEMP/all" bash -e "$RUNNER_TEMP/steps/credentials.sh"
+          cat "$RUNNER_TEMP/all"
+
+      - name: Show the intermediate certificates and Gatekeeper of the runner
+        run: |
+          sw_vers
+          security find-certificate -a -c "Developer ID Certification Authority" | awk '/keychain:|"labl"|"subj"/'
+          spctl --status || true
+          spctl --assess --type execute --verbose=2 "/Applications/Google Chrome.app" || true
+
+      - name: Sign the 1.2.0 app with a self-signed certificate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 1.2.0 --repo "$GITHUB_REPOSITORY" --pattern Dartel-aarch64-apple-darwin.zip
+          cat > "$RUNNER_TEMP/openssl.cnf" <<'EOF'
+          [req]
+          distinguished_name = dn
+          x509_extensions = ext
+          prompt = no
+          [dn]
+          CN = Developer ID Application: Trial (ABCDE12345)
+          OU = ABCDE12345
+          [ext]
+          basicConstraints = critical, CA:false
+          keyUsage = critical, digitalSignature
+          extendedKeyUsage = critical, codeSigning
+          EOF
+          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 2 -config "$RUNNER_TEMP/openssl.cnf" -keyout "$RUNNER_TEMP/trial.key" -out "$RUNNER_TEMP/trial.crt"
+          /usr/bin/openssl pkcs12 -export -inkey "$RUNNER_TEMP/trial.key" -in "$RUNNER_TEMP/trial.crt" -passout pass:trial -out "$RUNNER_TEMP/trial.p12"
+          sudo security authorizationdb write com.apple.trust-settings.admin allow
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/trial.crt"
+          APPLE_CERTIFICATE="$(base64 -i "$RUNNER_TEMP/trial.p12")" APPLE_CERTIFICATE_PASSWORD=trial bash -e "$RUNNER_TEMP/steps/sign.sh"
+          codesign --display --verbose=4 --entitlements - Dartel.app
+
+      - name: Start the signed app
+        run: |
+          Dartel.app/Contents/MacOS/dartel --version
+          Dartel.app/Contents/MacOS/dartel > "$RUNNER_TEMP/window.log" 2>&1 &
+          window=$!
+          sleep 15
+          ps -o pid,ppid,stat,command -p "$window"
+          pgrep -P "$window" -l
+          screencapture -x "$RUNNER_TEMP/window.png" || true
+          kill "$window"
+          cat "$RUNNER_TEMP/window.log"
+          if [ -f ~/.local/state/dartel/crash.log ]; then cat ~/.local/state/dartel/crash.log; exit 1; fi
+
+      - name: Keep the screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window
+          path: ${{ runner.temp }}/window.png
+
+      - name: Refuse a key that Apple does not know
+        run: |
+          key="$(/usr/bin/openssl ecparam -name prime256v1 -genkey -noout | /usr/bin/openssl pkcs8 -topk8 -nocrypt)"
+          if APPLE_API_KEY="$key" APPLE_API_KEY_ID=ABCDE12345 APPLE_API_ISSUER_ID=00000000-0000-4000-8000-000000000000 bash -e "$RUNNER_TEMP/steps/notarize.sh"; then exit 1; fi
+          ls -l Dartel-aarch64-apple-darwin.zip
+
+      - name: Follow an accepted and a refused submission
+        run: |
+          mkdir "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/xcrun" <<'EOF'
+          #!/bin/bash
+          echo "xcrun $1 $2" >&2
+          if [ "$2" = submit ]; then echo "{\"id\":\"trial\",\"status\":\"$STATUS\",\"message\":\"Processing complete\"}"; fi
+          EOF
+          printf '#!/bin/bash\necho "spctl $*"\n' > "$RUNNER_TEMP/bin/spctl"
+          chmod +x "$RUNNER_TEMP/bin/xcrun" "$RUNNER_TEMP/bin/spctl"
+          export PATH="$RUNNER_TEMP/bin:$PATH" APPLE_API_KEY=a APPLE_API_KEY_ID=b APPLE_API_ISSUER_ID=c
+          if STATUS=Invalid bash -e "$RUNNER_TEMP/steps/notarize.sh"; then exit 1; fi
+          STATUS=Accepted bash -e "$RUNNER_TEMP/steps/notarize.sh"
+          mkdir "$RUNNER_TEMP/unpacked"
+          ditto -x -k Dartel-aarch64-apple-darwin.zip "$RUNNER_TEMP/unpacked"
+          codesign --verify --strict --verbose=2 "$RUNNER_TEMP/unpacked/Dartel.app"
