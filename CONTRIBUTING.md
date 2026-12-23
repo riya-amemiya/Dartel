@@ -38,8 +38,10 @@ cargo clippy --workspace --all-targets --target <target> -- -D warnings
 Integration tests live in the `tests/` directory of a library crate and are
 named `{module}_test.rs`. When parser or terminal behavior changes, add a test
 that feeds the bytes to the parser and asserts the resulting screen.
-`dartel-render` and `dartel` have no automated tests and are checked on a
-display.
+`dartel-render` compares drawn screens with the pictures in
+`crates/app/render/tests/images/`, as
+[Development Commands](docs/claude/commands.md) describes. `dartel` has no
+integration tests and is checked on a display.
 
 ## Pull requests
 

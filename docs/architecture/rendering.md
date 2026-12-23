@@ -191,12 +191,18 @@ flowchart TD
   above the grid, and with no overlay except the selection, the scroll
   position bar, and the cursor. It composes into a `Sheet` of its own and
   returns the quads as a `Portrait`, so the cached lines of the window stay
-  as they are. `Gpu::shoot` writes them to an instance buffer of its own,
-  draws the layers through `Gpu::paint`, the pass of `Gpu::draw`, into an
-  `Rgba8Unorm` texture of the size of the image, and copies the texture into
-  a buffer. `Shot::read` polls the device until the buffer is mapped, on
+  as they are. `Gpu::shoot` hands them to `Painter::shoot`, which writes them
+  to an instance buffer of its own, draws the layers through `Painter::paint`,
+  the pass of `Gpu::draw`, into an `Rgba8Unorm` texture of the size of the
+  image, and copies the texture into a buffer. `Shot::read` polls the device until the buffer is mapped, on
   the thread that calls it and without a wait inside wgpu, because wgpu holds
   a lock during such a wait that a present on the UI thread needs.
+- A `Gpu` is a `Painter` with the surface of a window. The `Painter` keeps the
+  uniform buffer, the bind group, and the picture textures, and needs only a
+  `Graphics`, which `Graphics::from` builds from the `Hardware` that
+  `Hardware::open` opens without a window. `scene_test.rs` uses it to draw
+  the batches of a `Scene`, with the tab bar, the overlays, and split panes,
+  into a texture and compares the result with a PNG file.
 - `Gpu` gives a `Picture` a texture when a frame first uses it. The key
   is the address of the `Arc<Picture>`, because serial numbers repeat across
   tabs. A texture is dropped when its `Picture` is gone and no new `Picture`
@@ -290,7 +296,8 @@ flowchart TD
   glyphs are cached in the `FnvMap` of `hc_internal::walker::glob`, keyed by
   character and face.
 - `dartel_font::Library` is the list of the installed fonts, and
-  `Library::load` builds it by scanning the system font directories.
+  `Library::load` builds it by scanning the system font directories, and
+  `Library::open` from one directory.
   `Fonts::new` takes a `Library` and keeps it, so the caller chooses the
   thread of the scan. A `Library` is an `Arc` of the list, so the windows of
   a process share one list, and `Scene::library` gives a clone of the one a

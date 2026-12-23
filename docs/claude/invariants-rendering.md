@@ -24,12 +24,16 @@
   own, without the tab bar, the overlays, and the prompts, and then puts back
   the `Sheet` of the window, `Scene::bar`, and `Scene::size`. When it filled
   an atlas, `Scene::forget_glyphs` emptied the caches of every parked
-  `Sheet`, so it empties the one that it puts back too. `Gpu::shoot` writes
-  the quads to an `Instances` of its own and writes the size of the surface
-  back to the globals. A field of `Scene` outside `Sheet` that
+  `Sheet`, so it empties the one that it puts back too. `Gpu::shoot` calls
+  `Painter::shoot`, which writes the quads to an `Instances` of its own, and
+  writes the size of the surface back to the globals. A field of `Scene` outside `Sheet` that
   `Scene::compose` starts to set, or a uniform that depends on the surface, is
-  put back there too. `Gpu::shoot` draws into a texture that is `Rgba8Unorm`
-  on every platform, so the picture needs no swap of its channels.
+  put back there too. `Painter::shoot` draws into a texture that is
+  `Rgba8Unorm` on every platform, so the picture needs no swap of its channels.
+- `Painter` holds what `Gpu` needs apart from the surface, and draws every
+  `Batch` of `Scene::batches` through `Painter::paint`, for a window and for a
+  picture alike. `scene_test.rs` checks the window with it, so a step of a
+  frame that is added to `Gpu` alone is a step that no test draws.
 - `Shot::read` polls the device every millisecond instead of waiting in
   `PollType::Wait`, because that wait holds the lock of wgpu that every window
   needs to present a frame.
@@ -52,7 +56,7 @@
   `Scene::flush` and `Gpu::draw`.
 - `Scene::compose` takes no `Gpu`. The pixels of a new glyph wait in the
   `Atlas` that all windows share, and `Scene::flush` uploads them to the
-  atlas. The window calls it after `Scene::compose` and before `Gpu::draw`,
+  textures of a `Graphics`. The window calls it after `Scene::compose` and before `Gpu::draw`,
   because a glyph that was not uploaded draws as an empty rectangle.
 - A `Scene` or `Form` that finds the shared `Atlas` full clears it, which
   raises its generation. `Scene::compose` compares that generation with its
@@ -127,6 +131,8 @@
   join returned, every later window takes a clone of it, and `View::apply`
   builds the `Scene` of a font setting change from `Scene::library`. A
   `Library` is an `Arc` of the `Database`, so a clone copies no face.
+  `Library::open` reads the fonts of one directory instead, and only
+  `scene_test.rs` calls it.
 - `Hardware::open` opens the wgpu instance, the adapter, the device, the
   shader, the bind group layout, and the atlas textures without a window.
   `main` starts it on the `dartel-gpu` thread before the font scan, and
