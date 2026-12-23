@@ -117,6 +117,17 @@ the label, and the tabs left. Without a window manager the window does not
 take the input focus after `focus`, so only the change of the active tab can
 be checked this way.
 
+The scroll position bar was checked after `seq 1 500` and ten wheel clicks
+with `xdotool click --repeat 10 4`. A screenshot showed the rows of pixels
+that the bar takes at the right edge, `xdotool mousemove`, `mousedown 1`,
+`mousemove`, and `mouseup 1` dragged it, and `dartel read ID --visible` after
+each move printed the rows on the screen. A left press on the bar without a
+move kept them, a drag past the top and past the bottom of the window ended at
+the oldest and the newest row, and a drag that started one pixel left of the
+padding selected text. In a split tab, a drag from the bar of the left pane
+scrolled that pane, and a drag from the border beside the bar moved the
+border.
+
 A split tab was checked in the same window with the shortcuts above and with
 `dartel split`. `list` printed one line per pane with the same tab number and
 `1` in the fourth field for the pane with the focus alone, `xdotool` typed
