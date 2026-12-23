@@ -339,7 +339,7 @@ impl Form {
     }
 
     pub fn present(&mut self, clear: [u8; 3]) -> bool {
-        self.atlas.flush(&self.gpu);
+        self.atlas.flush(self.gpu.graphics());
         let [below, above] = &mut self.lists;
         for layer in &above.layers {
             stack(

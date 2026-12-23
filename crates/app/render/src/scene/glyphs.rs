@@ -4,7 +4,7 @@ use dartel_term::{Attrs, PLACEHOLDER};
 use super::drawn::drawing;
 use super::emoji::linking;
 use super::{Glyph, JOINER, Pattern, SELECTOR, Scene, Seen, Sheet};
-use crate::gpu::{ATLAS_SIZE, Gpu};
+use crate::gpu::{ATLAS_SIZE, Graphics};
 
 pub(super) fn pattern_of(attrs: Attrs) -> Option<Pattern> {
     if attrs.contains(Attrs::CURLY_UNDERLINE) {
@@ -137,8 +137,8 @@ impl Scene {
         self.parked.iter_mut().for_each(Sheet::forget);
     }
 
-    pub fn flush(&mut self, gpu: &Gpu) {
-        self.atlas.flush(gpu);
+    pub fn flush(&mut self, graphics: &Graphics) {
+        self.atlas.flush(graphics);
     }
 
     pub(super) fn glyph(&mut self, c: char, face: usize) -> Option<Glyph> {

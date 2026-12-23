@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::gpu::{ATLAS_SIZE, Gpu, MASK};
+use crate::gpu::{ATLAS_SIZE, Graphics, MASK};
 
 struct Patch {
     origin: [u32; 2],
@@ -93,18 +93,18 @@ impl Atlas {
         self.0.borrow_mut().limit = limit;
     }
 
-    pub(crate) fn flush(&self, gpu: &Gpu) {
+    pub(crate) fn flush(&self, graphics: &Graphics) {
         let sheets = &mut *self.0.borrow_mut();
-        gpu.reserve(
+        graphics.reserve(
             [sheets.masks.height, sheets.colors.height],
             !sheets.colors.patches.is_empty(),
             std::mem::take(&mut sheets.cleared),
         );
         for patch in sheets.masks.patches.drain(..) {
-            gpu.upload_mask(patch.origin, patch.size, &patch.pixels);
+            graphics.upload_mask(patch.origin, patch.size, &patch.pixels);
         }
         for patch in sheets.colors.patches.drain(..) {
-            gpu.upload_color(patch.origin, patch.size, &patch.pixels);
+            graphics.upload_color(patch.origin, patch.size, &patch.pixels);
         }
     }
 

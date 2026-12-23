@@ -7,6 +7,26 @@ cargo build
 cargo test
 ```
 
+`scene_test.rs` of `dartel-render` draws scenes on the GPU without a window
+and compares each with a PNG file in `crates/app/render/tests/images/`. It
+fails without a GPU driver, so install the software Vulkan driver on Linux
+without a GPU:
+
+```sh
+apt-get install -y mesa-vulkan-drivers
+cargo test -p dartel-render --test scene_test
+```
+
+A test that fails tells how many pixels differ and between which columns and
+rows, writes the picture it drew to `target/tmp/`, and prints both paths. When
+the change of the picture is the intended one, look at the new picture and copy
+it over the old one. A failed `test` job of `static-check.yml` uploads the
+pictures it drew as the artifact `pictures-<target>`:
+
+```sh
+cp target/tmp/tabs.png crates/app/render/tests/images/tabs.png
+```
+
 Format and lint. Clippy must pass with no warnings:
 
 ```sh
