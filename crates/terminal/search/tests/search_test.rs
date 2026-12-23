@@ -1,4 +1,4 @@
-use dartel_search::{Case, Query, find_all, url_at};
+use dartel_search::{Case, Match, Query, find_all, find_before, url_at};
 
 fn ranges(query: &Query, haystack: &str) -> Vec<(usize, usize)> {
     find_all(query, haystack.as_bytes(), usize::MAX)
@@ -199,6 +199,76 @@ fn large_haystacks_respect_the_limit() {
     let query = Query::literal("needle", Case::Sensitive).unwrap();
     assert_eq!(ranges(&query, &haystack)[..3], [(0, 6), (21, 27), (42, 48)]);
     assert_eq!(find_all(&query, haystack.as_bytes(), 5).len(), 5);
+}
+
+fn before(query: &Query, haystack: &str, end: usize, limit: usize) -> Vec<(usize, usize)> {
+    find_before(query, haystack.as_bytes(), 0..end, limit)
+        .iter()
+        .map(|found| (found.start(), found.end()))
+        .collect()
+}
+
+#[test]
+fn find_before_keeps_the_last_matches_in_order() {
+    let query = Query::literal("a", Case::Sensitive).unwrap();
+    assert_eq!(before(&query, "a\naa\na", 6, 2), [(3, 4), (5, 6)]);
+    assert_eq!(before(&query, "a\naa\na", 6, 9).len(), 4);
+}
+
+#[test]
+fn find_before_stops_at_the_start_of_the_range() {
+    let query = Query::literal("a", Case::Sensitive).unwrap();
+    assert_eq!(
+        find_before(&query, b"a\na\na", 2..5, 9)
+            .iter()
+            .map(Match::start)
+            .collect::<Vec<_>>(),
+        [2, 4]
+    );
+}
+
+#[test]
+fn find_before_reads_the_rest_of_the_line_after_the_range() {
+    let query = Query::regex("ab|a$", Case::Sensitive).unwrap();
+    assert_eq!(before(&query, "a ab\n", 3, 9), [(2, 4)]);
+    assert_eq!(before(&query, "a ab\n", 1, 9), []);
+}
+
+#[test]
+fn find_before_reads_a_line_longer_than_a_block_as_a_whole() {
+    let haystack = format!("{}\n{}b\n", "a".repeat(9), "a".repeat(200_001));
+    let query = Query::regex("aa|b", Case::Sensitive).unwrap();
+    let found = before(&query, &haystack, haystack.len(), 2);
+    assert_eq!(found, [(200_008, 200_010), (200_011, 200_012)]);
+    assert_eq!(
+        before(&query, &haystack, haystack.len(), usize::MAX),
+        ranges(&query, &haystack)
+    );
+}
+
+#[test]
+fn find_before_finds_matches_on_both_sides_of_text_without_one() {
+    let haystack = format!(
+        "needle\nneedle\n{}needle\n",
+        "a plain line\n".repeat(60_000)
+    );
+    let query = Query::literal("needle", Case::Sensitive).unwrap();
+    assert_eq!(
+        before(&query, &haystack, haystack.len(), 2),
+        [(7, 13), (780_014, 780_020)]
+    );
+}
+
+#[test]
+fn find_before_matches_a_forward_scan_of_a_large_haystack() {
+    let haystack = "needle in every line\n".repeat(80_000);
+    let query = Query::literal("needle", Case::Sensitive).unwrap();
+    let every = ranges(&query, &haystack);
+    assert_eq!(before(&query, &haystack, haystack.len(), usize::MAX), every);
+    assert_eq!(
+        before(&query, &haystack, haystack.len(), 30_000),
+        every[50_000..]
+    );
 }
 
 #[test]

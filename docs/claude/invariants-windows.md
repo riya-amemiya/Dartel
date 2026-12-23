@@ -405,10 +405,12 @@
   stamps are counted in full. The search prompt keeps a `Finder` and runs
   `Term::follow` on every frame and before every key, under the same lock as
   the frame, so the matches it draws belong to the rows of that frame, and
-  `Finder::scan` runs outside the lock. A path that moves the
-  view, the wheel, a page or prompt jump, a selecting drag, and Run Command
-  Again, calls `View::settle_pane` or `View::settle` first, so rows that arrived before the move are
-  never counted against the view after it.
+  `Finder::scan` runs outside the lock. A scan starts at the last row and goes
+  back, and the `Finder` keeps the current match as an offset in its text and
+  not as an index, because matches are added before and after it. A path that
+  moves the view, the wheel, a page or prompt jump, a selecting drag, and Run
+  Command Again, calls `View::settle_pane` or `View::settle` first, so rows that
+  arrived before the move are never counted against the view after it.
 - `crash::install` runs before `run` starts any thread, so a panic on any
   thread of the window appends its message, location, thread name, and
   backtrace to `crash.log` next to the state file, and then the previous hook
