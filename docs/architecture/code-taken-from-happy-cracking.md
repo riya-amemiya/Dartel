@@ -10,7 +10,7 @@ crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-png`,
 | --- | --- |
 | `grep::bytes::decode` | UTF-8 decoding in `dartel-vt` |
 | `grep::regex::RegexMatcher` | `dartel_search::Query` |
-| `grep::searcher::split_chunks` | Line-aligned chunks of `dartel_search::find_all` and `dartel_search::find_from` |
+| `grep::searcher::split_chunks` | Line-aligned chunks of `dartel_search::find_all`, `dartel_search::find_from`, and `dartel_search::find_before` |
 | `re::Regex` | URL detection of `dartel_search::url_at` |
 | `inflate::zlib` | zlib payloads of kitty graphics in `dartel-term` and the image data of `dartel-png`, each up to an output limit |
 | `inflate::zlib_deflate` | The image data of the PNG that `dartel_png::encode` writes for `dartel screenshot` |
@@ -32,6 +32,7 @@ crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-png`,
 | `json::to_string` and `json::ToJson` | The screen of a tab for `dartel read --json`, which `json.rs` of `dartel-term` writes |
 | `walker::glob::FnvMap` | The glyph cache of `Scene` in `dartel-render` for the characters outside ASCII, keyed by character and face |
 | `memchr::memmem::Finder` | The text that `dartel wait --text` looks for, in `find/watch.rs` of `dartel-term` |
+| `memchr::memchr` and `memchr::memrchr` | The line ends around the blocks of `dartel_search::find_before` |
 
 `decode` and the `memmem` path that `RegexMatcher` takes under smart case with
 an uppercase letter came from Dartel. Both were faster than what `hc-internal`

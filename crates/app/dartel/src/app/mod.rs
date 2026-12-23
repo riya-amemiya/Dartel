@@ -109,7 +109,6 @@ enum Request {
 struct Search {
     query: String,
     finder: Finder,
-    current: usize,
     pastes: VecDeque<(u64, usize)>,
 }
 

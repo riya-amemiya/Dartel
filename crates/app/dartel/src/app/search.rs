@@ -36,21 +36,10 @@ impl Search {
         }
     }
 
-    pub(super) fn follow(&mut self, term: &Term) {
-        let dropped = term.follow(&mut self.finder);
-        self.current = self
-            .current
-            .saturating_sub(dropped)
-            .min(self.finder.len().saturating_sub(1));
-    }
-
     pub(super) fn frame(&mut self, term: &Term) -> (Option<Span>, Vec<Span>) {
-        self.follow(term);
+        term.follow(&mut self.finder);
         let first = term.grid().history() - term.display_offset();
-        (
-            self.finder.span(term, self.current),
-            self.finder.spans(term, first..first + term.lines()),
-        )
+        self.finder.marks(term, first..first + term.lines())
     }
 }
 
@@ -73,17 +62,16 @@ impl View {
                     .flatten(),
             );
             search.finder.scan(SEARCH_LIMIT);
-            search.current = search.finder.len().saturating_sub(1);
         }
         self.reveal((index, pane));
     }
 
     fn step(&mut self, forward: bool) {
-        if let Some(Mode::Search(search)) = &mut self.pane_mut().mode
-            && !search.finder.is_empty()
-        {
-            search.current = (search.current + if forward { 1 } else { search.finder.len() - 1 })
-                % search.finder.len();
+        let pane = self.pane_mut();
+        if let Some(Mode::Search(search)) = &mut pane.mode {
+            pane.session.term().follow(&mut search.finder);
+            search.finder.scan(SEARCH_LIMIT);
+            search.finder.step(forward, SEARCH_LIMIT);
         }
         self.reveal(self.here());
     }
@@ -92,8 +80,8 @@ impl View {
         let pane = &mut self.tabs[index].panes[pane];
         if let Some(Mode::Search(search)) = &mut pane.mode {
             let mut term = pane.session.term();
-            search.follow(&term);
-            if let Some(line) = search.finder.line(search.current) {
+            term.follow(&mut search.finder);
+            if let Some(line) = search.finder.line() {
                 let first = term.grid().history() - term.display_offset();
                 if !(first..first + term.lines() - 1).contains(&line) {
                     let delta = term
