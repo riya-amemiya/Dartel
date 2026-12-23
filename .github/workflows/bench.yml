@@ -74,7 +74,7 @@ jobs:
           done
 
       - name: Compare output processing
-        run: python3 head/.github/bench/compare.py ./base-throughput ./head-throughput 9 runs=1 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 head/.github/bench/compare.py ./base-throughput ./head-throughput 60 size=16 runs=1 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Compare screen composition
-        run: python3 head/.github/bench/compare.py ./base-compose ./head-compose 9 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 head/.github/bench/compare.py ./base-compose ./head-compose 60 runs=2 | tee -a "$GITHUB_STEP_SUMMARY"
