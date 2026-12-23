@@ -20,11 +20,70 @@ fn overshoot(y: f64, top: i32, bottom: i32, height: u32) -> isize {
     }
 }
 
+fn spanned(anchor: Point, head: Point, block: bool) -> Selection {
+    if block {
+        Selection::Block(Span::block(anchor, head))
+    } else {
+        Selection::Stream(Span {
+            start: anchor.min(head),
+            end: anchor.max(head),
+        })
+    }
+}
+
+fn nearer(at: usize, start: usize, end: usize) -> bool {
+    at.abs_diff(start) < at.abs_diff(end)
+}
+
+fn opposite(selection: Selection, point: Point, columns: usize) -> (Point, bool) {
+    match selection {
+        Selection::Stream(Span { start, end }) => {
+            let index = |point: Point| point.line * columns + point.column;
+            (
+                if nearer(index(point), index(start), index(end)) {
+                    end
+                } else {
+                    start
+                },
+                false,
+            )
+        }
+        Selection::Block(Span { start, end }) => (
+            Point {
+                line: if nearer(point.line, start.line, end.line) {
+                    end.line
+                } else {
+                    start.line
+                },
+                column: if nearer(point.column, start.column, end.column) {
+                    end.column
+                } else {
+                    start.column
+                },
+            },
+            true,
+        ),
+    }
+}
+
 impl View {
     pub(super) fn click(&mut self) {
-        let point = self.pointed(self.here().1);
+        let index = self.here().1;
+        let point = self.pointed(index);
+        let earlier = self
+            .pane()
+            .selection
+            .filter(|_| self.modifiers.state().shift_key());
+        let extended = earlier
+            .filter(|_| !self.captured(index, self.session().modes()))
+            .map(|selection| opposite(selection, point, self.session().term().cols()));
         let count = match self.clicks {
-            Some((at, last, count)) if at.elapsed() < MULTI_CLICK && last == point && count < 3 => {
+            Some((at, last, count))
+                if extended.is_none()
+                    && at.elapsed() < MULTI_CLICK
+                    && last == point
+                    && count < 3 =>
+            {
                 count + 1
             }
             _ => 1,
@@ -36,24 +95,26 @@ impl View {
         pane.selection = match count {
             2 => pane.session.term().word_at(point).map(Selection::Stream),
             3 => Some(Selection::Stream(pane.session.term().line_at(point))),
-            _ => None,
+            _ => extended
+                .map(|(anchor, block)| spanned(anchor, point, block))
+                .or(earlier),
         };
-        pane.anchor = (count == 1).then_some((point, block));
+        pane.anchor = (count == 1).then(|| extended.unwrap_or((point, block)));
         self.window.request_redraw();
+    }
+
+    pub(super) fn reach(&mut self, point: Point) {
+        let pane = self.pane_mut();
+        if let Some(selection) = pane.selection {
+            let (anchor, block) = opposite(selection, point, pane.session.term().cols());
+            pane.selection = Some(spanned(anchor, point, block));
+            self.window.request_redraw();
+        }
     }
 
     pub(super) fn extend(&mut self, anchor: Point, block: bool) {
         let head = self.pointed(self.here().1);
-        let selection = (anchor != head).then(|| {
-            if block {
-                Selection::Block(Span::block(anchor, head))
-            } else {
-                Selection::Stream(Span {
-                    start: anchor.min(head),
-                    end: anchor.max(head),
-                })
-            }
-        });
+        let selection = (anchor != head).then(|| spanned(anchor, head, block));
         if selection != self.pane().selection {
             self.pane_mut().selection = selection;
             self.window.request_redraw();
@@ -134,7 +195,73 @@ impl View {
 
 #[cfg(test)]
 mod tests {
-    use super::overshoot;
+    use dartel_term::{Point, Selection, Span};
+
+    use super::{opposite, overshoot, spanned};
+
+    fn at(line: usize, column: usize) -> Point {
+        Point { line, column }
+    }
+
+    fn stream(start: Point, end: Point) -> Selection {
+        Selection::Stream(Span { start, end })
+    }
+
+    fn reached(selection: Selection, point: Point) -> Selection {
+        let (anchor, block) = opposite(selection, point, 80);
+        spanned(anchor, point, block)
+    }
+
+    #[test]
+    fn point_after_a_selection_moves_its_end() {
+        assert_eq!(
+            reached(stream(at(2, 10), at(3, 5)), at(7, 1)),
+            stream(at(2, 10), at(7, 1))
+        );
+    }
+
+    #[test]
+    fn point_before_a_selection_moves_its_start() {
+        assert_eq!(
+            reached(stream(at(2, 10), at(3, 5)), at(1, 70)),
+            stream(at(1, 70), at(3, 5))
+        );
+    }
+
+    #[test]
+    fn point_inside_a_selection_moves_the_nearer_end() {
+        let selection = stream(at(2, 0), at(4, 79));
+        assert_eq!(reached(selection, at(2, 20)), stream(at(2, 20), at(4, 79)));
+        assert_eq!(reached(selection, at(4, 20)), stream(at(2, 0), at(4, 20)));
+    }
+
+    #[test]
+    fn point_on_an_end_of_a_selection_keeps_it() {
+        let selection = stream(at(2, 10), at(3, 5));
+        assert_eq!(reached(selection, at(2, 10)), selection);
+        assert_eq!(reached(selection, at(3, 5)), selection);
+    }
+
+    #[test]
+    fn point_on_a_selection_of_one_cell_keeps_it() {
+        let selection = stream(at(2, 10), at(2, 10));
+        assert_eq!(reached(selection, at(2, 10)), selection);
+    }
+
+    #[test]
+    fn point_outside_a_rectangle_moves_the_nearer_corner() {
+        let selection = Selection::Block(Span {
+            start: at(2, 10),
+            end: at(5, 20),
+        });
+        assert_eq!(
+            reached(selection, at(8, 4)),
+            Selection::Block(Span {
+                start: at(2, 4),
+                end: at(8, 20),
+            })
+        );
+    }
 
     #[test]
     fn pointer_inside_the_text_scrolls_nothing() {

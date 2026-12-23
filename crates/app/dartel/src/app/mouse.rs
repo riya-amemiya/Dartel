@@ -196,10 +196,12 @@ impl View {
         }
     }
 
+    pub(super) fn captured(&self, pane: usize, modes: Modes) -> bool {
+        self.tabs[self.active].panes[pane].mouse && modes.contains(Modes::ANY_MOUSE)
+    }
+
     pub(super) fn reports(&self, pane: usize, modes: Modes) -> bool {
-        self.tabs[self.active].panes[pane].mouse
-            && modes.contains(Modes::ANY_MOUSE)
-            && !self.modifiers.state().shift_key()
+        self.captured(pane, modes) && !self.modifiers.state().shift_key()
     }
 
     pub(super) fn reporting(&self, pane: usize) -> Option<Modes> {
@@ -367,6 +369,11 @@ impl View {
             self.click();
         } else if button == MouseButton::Left {
             let anchor = self.pane_mut().anchor.take();
+            if let Some((point, _)) = anchor
+                && point == self.pointed(pane)
+            {
+                self.reach(point);
+            }
             #[cfg(not(target_os = "macos"))]
             self.offer();
             self.keep();
@@ -435,7 +442,9 @@ impl View {
             return;
         }
         if let Some((anchor, block)) = self.pane().anchor {
-            self.extend(anchor, block);
+            if moved || anchor != self.pointed(pane) {
+                self.extend(anchor, block);
+            }
             if self.drift.is_none() {
                 self.glide();
             }
