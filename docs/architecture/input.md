@@ -49,6 +49,19 @@ the pane under it, which [Panes](panes.md) describes.
   `Span::block` and holds the top left and the bottom right cells.
   `Term::block_columns` widens the columns of a row over a wide character that
   either side cuts, and `Scene` draws one quad per row from it.
+- A left press with Shift held in a pane that has a selection extends it.
+  `opposite` picks the end of the `Selection` that is farther from the cell
+  under the pointer, for a `Block` the farther row and the farther column, and
+  `View::click` makes it `Pane::anchor`, so a drag that follows moves the
+  other end. The press counts as a single click, so a second one never selects
+  a word. While `View::captured` tells that the application would get the
+  mouse without Shift, a drag with Shift has to start a new selection, so
+  the press leaves the selection as it is and makes its own cell the anchor.
+  The first pointer move to another cell then replaces the selection, and a
+  release on the cell of the press extends it through `View::reach`.
+  `View::point` calls `View::extend` for a pointer on the anchor only when
+  the cell under it changed, so a pointer that trembles inside the cell of
+  the press keeps the selection.
 - A selecting drag that moves the pointer above or below the text starts
   `View::glide`. It scrolls the view by the rows that `overshoot` counts, one
   plus one for each full line height between the pointer and the text,
@@ -63,7 +76,8 @@ the pane under it, which [Panes](panes.md) describes.
   `clipboard::select`, which submits a `Job::Select` to the
   `dartel-clipboard` thread, so the UI thread never waits for `wl-copy` or
   `xclip`. It runs on the left release that `View::press` neither reports
-  nor swallows, which ends a drag, a double click, or a triple click, and on
+  nor swallows, which ends a drag, a double click, a triple click, or a click
+  that extends a selection, and on
   y and Enter in copy mode after Copy. A release without a selection leaves
   the primary selection as it was. `View::copy` and `View::offer` take the
   text from `View::selected`, so both hold the same characters.
