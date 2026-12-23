@@ -208,7 +208,8 @@ it, so open the one whose work matches the change.
   state and the progress that a tab shows for its panes, the pane that gets
   the focus when another closes, and the reach of a border for the pointer,
   `app/tabs.rs` the tab that leaves the
-  foreground when another is selected, the place where a new tab opens,
+  foreground when another is selected, the tabs before the first and after the
+  last one, the place where a new tab opens,
   the order of the tabs after one moves, and the line of a tab whose reader
   thread panicked and of a pane whose shell exited, `app/copy_mode.rs` the
   keys of copy mode, the moves of its caret, the offset that shows the

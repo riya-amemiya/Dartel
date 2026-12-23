@@ -154,7 +154,7 @@ Dartel/
 │   │           │   ├── handler.rs # ApplicationHandler of winit
 │   │           │   ├── keyboard.rs # Key events, IME, the request for a paste of the clipboard or of the primary selection and its arrival, the check that asks before an unsafe paste, dropped files
 │   │           │   ├── mouse.rs  # Pointer, its shape, and hiding it while typing, link hover, mouse reports, wheel, clicks on the tab bar, long press on a tab, middle click paste
-│   │           │   ├── panes.rs  # Panes of a tab, their places and sizes, split, focus, enlarging, closing, the drag of a border, the state and progress of a tab from its panes
+│   │           │   ├── panes.rs  # Panes of a tab, their places and sizes, split, focus, enlarging, equal sizes, swapping, the move to another tab, closing, the move of a border with a key and its drag, the state and progress of a tab from its panes
 │   │           │   ├── prompt.rs # Prompts that save and load the settings with a notice for each error or warning of a load, ask before a load drops changes of the settings window, rename a tab, ask before closing, and paste after the question
 │   │           │   ├── search.rs # Search prompt and the place of a paste that is on its way
 │   │           │   ├── selection.rs # Clicks, selection, scroll while dragging, copy, the primary selection on Linux, the text kept for dartel read --selection
@@ -392,7 +392,7 @@ Dartel/
 │       │   │   ├── control.rs    # Options of open, read, send, and wait, and the choice of the help text
 │       │   │   ├── help.rs       # Help texts of the mux subcommand and of open, read, send, and wait
 │       │   │   ├── keys.rs       # Ctrl+B and the next key as a command, kitty Ctrl+B, the border keys that repeat, bracketed paste, mouse reports between keys, and the keys of scroll mode
-│       │   │   ├── layout.rs     # Tree of panes split side by side or top and bottom with a share for each split, their areas and borders, the move of a border, and the pane across a border or at a position
+│       │   │   ├── layout.rs     # Tree of panes split side by side or top and bottom with a share for each split, their areas and borders, the move of a border, equal shares, the swap of two panes, and the pane across a border or at a position
 │       │   │   ├── mouse.rs      # SGR mouse reports of the terminal, what each one does, and the report for a program in a pane
 │       │   │   ├── pane.rs       # Shell in a pseudo terminal with its Term, Parser, and reader and writer threads, its text, and the rule that ends a wait
 │       │   │   ├── screen.rs     # Frame of glyphs, links, and the cursor, the copy of a Term into an area, and the painter that sends the changed cells with synchronized output

@@ -187,6 +187,18 @@ impl View {
             Action::FocusUp => self.walk(Direction::Up),
             Action::FocusDown => self.walk(Direction::Down),
             Action::EnlargePane => self.enlarge(),
+            Action::EqualizePanes => self.equalize(),
+            Action::BorderLeft => self.push(Direction::Left),
+            Action::BorderRight => self.push(Direction::Right),
+            Action::BorderUp => self.push(Direction::Up),
+            Action::BorderDown => self.push(Direction::Down),
+            Action::SwapLeft => self.swap(Direction::Left),
+            Action::SwapRight => self.swap(Direction::Right),
+            Action::SwapUp => self.swap(Direction::Up),
+            Action::SwapDown => self.swap(Direction::Down),
+            Action::PaneToNewTab => self.eject(),
+            Action::PaneToPreviousTab => self.hand(false),
+            Action::PaneToNextTab => self.hand(true),
         }
     }
 }

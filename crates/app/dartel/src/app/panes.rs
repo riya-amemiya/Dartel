@@ -11,8 +11,8 @@ use dartel_render::{Scene, TabState};
 use dartel_term::{Modes, Progress, ProgressState};
 use winit::dpi::PhysicalPosition;
 
-use super::tabs::caption;
-use super::{Grip, Mode, PROGRESS_TIMEOUT, Pane, Tab, View};
+use super::tabs::{caption, following};
+use super::{Ask, Grip, Mode, PROGRESS_TIMEOUT, Pane, Tab, View};
 use crate::session::Session;
 use crate::words::{Words, words};
 
@@ -204,6 +204,32 @@ impl Tab {
 
     fn index(&self, key: u32) -> Option<usize> {
         self.panes.iter().position(|pane| pane.key == key)
+    }
+
+    fn spare(&self) -> u32 {
+        self.panes.iter().map(|pane| pane.key).max().unwrap_or(0) + 1
+    }
+
+    fn detach(&mut self, pane: usize) -> Pane {
+        let focused = pane == self.focus;
+        let kept = if focused {
+            heir(&self.layout, self.panes[pane].key)
+        } else {
+            Some(self.pane().key)
+        };
+        let detached = self.panes.remove(pane);
+        self.layout.remove(detached.key);
+        self.focus = kept.and_then(|key| self.index(key)).unwrap_or(0);
+        self.whole &= !focused && self.panes.len() > 1;
+        detached
+    }
+
+    fn attach(&mut self, pane: Pane, side: Side) {
+        let key = self.spare();
+        self.layout.split(self.pane().key, side, key);
+        self.focus += 1;
+        self.panes.insert(self.focus, Pane { key, ..pane });
+        self.whole = false;
     }
 
     pub(super) fn name(&self) -> &str {
@@ -445,16 +471,107 @@ impl View {
         self.select(index);
     }
 
-    pub(super) fn walk(&mut self, direction: Direction) {
+    fn beside(&self, direction: Direction) -> Option<usize> {
         let tab = &self.tabs[self.active];
-        let pane = tab
-            .layout
+        tab.layout
             .arrange(self.area(), self.limits())
             .neighbor(tab.pane().key, direction)
-            .and_then(|key| tab.index(key));
-        if let Some(pane) = pane {
+            .and_then(|key| tab.index(key))
+    }
+
+    pub(super) fn walk(&mut self, direction: Direction) {
+        if let Some(pane) = self.beside(direction) {
             self.turn(pane);
         }
+    }
+
+    fn unfold(&mut self) {
+        self.tabs[self.active].whole = false;
+        self.relay();
+        self.heed();
+    }
+
+    pub(super) fn equalize(&mut self) {
+        let (area, limits) = (self.area(), self.limits());
+        let tab = &mut self.tabs[self.active];
+        if tab.panes.len() > 1 {
+            tab.layout.equalize(area, limits);
+            self.unfold();
+        }
+    }
+
+    pub(super) fn push(&mut self, direction: Direction) {
+        let (area, limits) = (self.area(), self.limits());
+        let [width, height] = cell_size(&self.scene);
+        let step = match direction {
+            Direction::Left | Direction::Right => width,
+            Direction::Up | Direction::Down => height,
+        };
+        let tab = &mut self.tabs[self.active];
+        let key = tab.pane().key;
+        if tab.layout.nudge(key, direction, step, area, limits) {
+            self.unfold();
+        }
+    }
+
+    pub(super) fn swap(&mut self, direction: Direction) {
+        let Some(other) = self.beside(direction) else {
+            return;
+        };
+        let tab = &mut self.tabs[self.active];
+        let (key, neighbor) = (tab.pane().key, tab.panes[other].key);
+        tab.layout.swap(key, neighbor);
+        tab.panes.swap(tab.focus, other);
+        tab.focus = other;
+        self.unfold();
+    }
+
+    fn withdraw(&mut self) {
+        if matches!(self.ask, Some(Ask::Tab(_) | Ask::Rename { .. })) {
+            self.ask = None;
+        }
+    }
+
+    pub(super) fn eject(&mut self) {
+        let (index, focus) = self.here();
+        if self.tabs[index].panes.len() < 2 {
+            return;
+        }
+        self.leave();
+        self.withdraw();
+        let pane = self.tabs[index].detach(focus);
+        self.tabs.insert(index + 1, Tab::new(pane));
+        self.enumerate();
+        self.select(index + 1);
+    }
+
+    pub(super) fn hand(&mut self, forward: bool) {
+        let (index, focus) = self.here();
+        let count = self.tabs.len();
+        if count < 2 {
+            return;
+        }
+        let next = following(index, forward, count);
+        let target = (next, self.tabs[next].focus);
+        let Some(side) = [Side::Right, Side::Below]
+            .into_iter()
+            .find(|side| self.roomy(target, *side))
+        else {
+            self.notify(words(self.config.language).full_tab.to_owned());
+            return;
+        };
+        self.leave();
+        self.withdraw();
+        let (pane, next) = if self.tabs[index].panes.len() > 1 {
+            (self.tabs[index].detach(focus), next)
+        } else {
+            let next = next - usize::from(next > index);
+            self.active = next;
+            (self.tabs.remove(index).panes.remove(0), next)
+        };
+        self.tabs[next].attach(pane, side);
+        self.enumerate();
+        self.select(next);
     }
 
     pub(super) fn enlarge(&mut self) {
@@ -492,7 +609,7 @@ impl View {
         background: bool,
     ) -> io::Result<(usize, usize)> {
         let tab = &self.tabs[index];
-        let new = tab.panes.iter().map(|pane| pane.key).max().unwrap_or(0) + 1;
+        let new = tab.spare();
         let mut layout = tab.layout.clone();
         layout.split(tab.panes[pane].key, side, new);
         let fit = self.fitting(layout.arrange(self.area(), self.limits()).rect(new));
@@ -541,15 +658,7 @@ impl View {
             return self.shut(index);
         }
         let focused = pane == tab.focus;
-        let kept = if focused {
-            heir(&tab.layout, tab.panes[pane].key)
-        } else {
-            Some(tab.pane().key)
-        };
-        let closed = tab.panes.remove(pane);
-        tab.layout.remove(closed.key);
-        tab.focus = kept.and_then(|key| tab.index(key)).unwrap_or(0);
-        tab.whole &= !focused && tab.panes.len() > 1;
+        let closed = tab.detach(pane);
         self.forget(closed.session.id());
         closed.session.close();
         if index == self.active {

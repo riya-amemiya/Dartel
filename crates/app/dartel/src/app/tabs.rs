@@ -24,6 +24,10 @@ fn departed(active: usize, next: usize, count: usize) -> Option<usize> {
     (active != next && active < count).then_some(active)
 }
 
+pub(super) fn following(active: usize, forward: bool, count: usize) -> usize {
+    (active + if forward { 1 } else { count - 1 }) % count
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Place {
     Beside,
@@ -296,7 +300,7 @@ impl View {
         let count = self.tabs.len();
         if count > 1 {
             self.leave();
-            self.select((self.active + if forward { 1 } else { count - 1 }) % count);
+            self.select(following(self.active, forward, count));
         }
     }
 
@@ -356,7 +360,7 @@ mod tests {
     use dartel_config::Language;
     use dartel_pty::Exit;
 
-    use super::{Place, carry, departed, farewell, slot};
+    use super::{Place, carry, departed, farewell, following, slot};
     use crate::session::Ending;
     use crate::words::words;
 
@@ -407,6 +411,18 @@ mod tests {
     #[test]
     fn closed_last_tab_is_not_left() {
         assert_eq!(departed(2, 1, 2), None);
+    }
+
+    #[test]
+    fn tab_after_the_last_one_is_the_first() {
+        assert_eq!(following(0, true, 3), 1);
+        assert_eq!(following(2, true, 3), 0);
+    }
+
+    #[test]
+    fn tab_before_the_first_one_is_the_last() {
+        assert_eq!(following(1, false, 3), 0);
+        assert_eq!(following(0, false, 3), 2);
     }
 
     #[test]

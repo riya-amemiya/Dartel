@@ -11,7 +11,7 @@ use dartel_config::{
     Remote, Scope, Shortcut, Warning, active, expand, keep, load, save, split_host, toml,
 };
 
-const MACOS_SHORTCUTS: [&str; 44] = [
+const MACOS_SHORTCUTS: [&str; 56] = [
     "cmd+v",
     "cmd+c",
     "cmd+o",
@@ -56,8 +56,20 @@ const MACOS_SHORTCUTS: [&str; 44] = [
     "cmd+alt+up",
     "cmd+alt+down",
     "cmd+shift+enter",
+    "cmd+ctrl++",
+    "cmd+ctrl+left",
+    "cmd+ctrl+right",
+    "cmd+ctrl+up",
+    "cmd+ctrl+down",
+    "cmd+shift+alt+left",
+    "cmd+shift+alt+right",
+    "cmd+shift+alt+up",
+    "cmd+shift+alt+down",
+    "",
+    "",
+    "",
 ];
-const LINUX_SHORTCUTS: [&str; 44] = [
+const LINUX_SHORTCUTS: [&str; 56] = [
     "ctrl+shift+v",
     "ctrl+shift+c",
     "ctrl+shift+o",
@@ -102,11 +114,23 @@ const LINUX_SHORTCUTS: [&str; 44] = [
     "ctrl+shift+alt+up",
     "ctrl+shift+alt+down",
     "ctrl+shift+enter",
+    "cmd+ctrl+shift++",
+    "cmd+ctrl+shift+left",
+    "cmd+ctrl+shift+right",
+    "cmd+ctrl+shift+up",
+    "cmd+ctrl+shift+down",
+    "cmd+ctrl+shift+alt+left",
+    "cmd+ctrl+shift+alt+right",
+    "cmd+ctrl+shift+alt+up",
+    "cmd+ctrl+shift+alt+down",
+    "",
+    "",
+    "",
 ];
 #[cfg(target_os = "macos")]
-const DEFAULT_SHORTCUTS: [&str; 44] = MACOS_SHORTCUTS;
+const DEFAULT_SHORTCUTS: [&str; 56] = MACOS_SHORTCUTS;
 #[cfg(not(target_os = "macos"))]
-const DEFAULT_SHORTCUTS: [&str; 44] = LINUX_SHORTCUTS;
+const DEFAULT_SHORTCUTS: [&str; 56] = LINUX_SHORTCUTS;
 
 const DOCUMENT: &str = "[interface]
 language = \"en\"
@@ -234,6 +258,18 @@ focus-right = \"ctrl+shift+alt+right\"
 focus-up = \"ctrl+shift+alt+up\"
 focus-down = \"ctrl+shift+alt+down\"
 enlarge-pane = \"ctrl+shift+enter\"
+equalize-panes = \"cmd+ctrl+shift++\"
+border-left = \"cmd+ctrl+shift+left\"
+border-right = \"cmd+ctrl+shift+right\"
+border-up = \"cmd+ctrl+shift+up\"
+border-down = \"cmd+ctrl+shift+down\"
+swap-left = \"cmd+ctrl+shift+alt+left\"
+swap-right = \"cmd+ctrl+shift+alt+right\"
+swap-up = \"cmd+ctrl+shift+alt+up\"
+swap-down = \"cmd+ctrl+shift+alt+down\"
+pane-to-new-tab = \"\"
+pane-to-previous-tab = \"\"
+pane-to-next-tab = \"\"
 ";
 
 fn portable() -> Keys {
@@ -242,8 +278,18 @@ fn portable() -> Keys {
         let shortcut = keys.get(action).map(|shortcut| Shortcut {
             modifiers: if shortcut.modifiers == Modifiers::SHIFT {
                 Modifiers::SHIFT
+            } else if shortcut
+                .modifiers
+                .contains(Modifiers::CMD | Modifiers::SHIFT | Modifiers::ALT)
+            {
+                Modifiers::CMD | Modifiers::CTRL | Modifiers::SHIFT | Modifiers::ALT
             } else if shortcut.modifiers.contains(Modifiers::ALT) {
                 Modifiers::CTRL | Modifiers::SHIFT | Modifiers::ALT
+            } else if shortcut
+                .modifiers
+                .contains(Modifiers::CMD | Modifiers::CTRL)
+            {
+                Modifiers::CMD | Modifiers::CTRL | Modifiers::SHIFT
             } else {
                 Modifiers::CTRL | Modifiers::SHIFT
             },
@@ -357,7 +403,7 @@ fn longest_names() -> Vec<String> {
         .collect()
 }
 
-fn keys_document(shortcuts: &[&str; 44]) -> String {
+fn keys_document(shortcuts: &[&str; 56]) -> String {
     Action::ALL
         .into_iter()
         .zip(shortcuts)
@@ -3381,6 +3427,18 @@ fn action_names_are_the_keys_of_the_keys_table() {
             "focus-up",
             "focus-down",
             "enlarge-pane",
+            "equalize-panes",
+            "border-left",
+            "border-right",
+            "border-up",
+            "border-down",
+            "swap-left",
+            "swap-right",
+            "swap-up",
+            "swap-down",
+            "pane-to-new-tab",
+            "pane-to-previous-tab",
+            "pane-to-next-tab",
         ]
     );
 }
@@ -3475,6 +3533,50 @@ fn enlarge_pane_without_a_shortcut_is_read_from_an_empty_value() {
     assert_eq!(
         bound("[keys]\nenlarge-pane = \"\"", Action::EnlargePane),
         None
+    );
+}
+
+#[test]
+fn borders_read_their_shortcuts_from_the_keys_table() {
+    let document = "[keys]\nborder-left = \"ctrl+alt+h\"\nborder-down = \"ctrl+alt+j\"\nborder-up = \"ctrl+alt+k\"\nborder-right = \"ctrl+alt+l\"";
+    assert_eq!(
+        [
+            Action::BorderLeft,
+            Action::BorderDown,
+            Action::BorderUp,
+            Action::BorderRight,
+        ]
+        .map(|action| bound(document, action)),
+        ['h', 'j', 'k', 'l']
+            .map(|key| Some(chord(Modifiers::CTRL | Modifiers::ALT, Key::Character(key))))
+    );
+}
+
+#[test]
+fn moves_of_a_pane_to_another_tab_have_no_default_shortcut() {
+    assert_eq!(
+        [
+            Action::PaneToNewTab,
+            Action::PaneToPreviousTab,
+            Action::PaneToNextTab,
+        ]
+        .map(|action| Keys::default().get(action)),
+        [None; 3]
+    );
+}
+
+#[test]
+fn moves_of_a_pane_to_another_tab_read_their_shortcuts_from_the_keys_table() {
+    let document = "[keys]\npane-to-new-tab = \"ctrl+alt+t\"\npane-to-previous-tab = \"ctrl+alt+[\"\npane-to-next-tab = \"ctrl+alt+]\"";
+    assert_eq!(
+        [
+            Action::PaneToNewTab,
+            Action::PaneToPreviousTab,
+            Action::PaneToNextTab,
+        ]
+        .map(|action| bound(document, action)),
+        ['t', '[', ']']
+            .map(|key| Some(chord(Modifiers::CTRL | Modifiers::ALT, Key::Character(key))))
     );
 }
 
