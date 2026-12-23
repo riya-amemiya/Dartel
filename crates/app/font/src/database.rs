@@ -38,9 +38,16 @@ pub(crate) struct Info {
     pub(crate) index: u32,
     pub(crate) families: Vec<String>,
     pub(crate) style: Style,
-    pub(crate) weight: u16,
+    pub(crate) weights: [u16; 2],
     pub(crate) stretch: u16,
     pub(crate) monospaced: bool,
+}
+
+impl Info {
+    fn weight(&self, wanted: u16) -> u16 {
+        let [lightest, heaviest] = self.weights;
+        wanted.max(lightest).min(heaviest)
+    }
 }
 
 pub(crate) struct Database {
@@ -162,7 +169,7 @@ fn rank(face: &Info, weight: u16, style: Style) -> (u16, u8, u32) {
         (Style::Normal | Style::Italic, Style::Oblique) | (Style::Oblique, Style::Italic) => 1,
         (_, Style::Normal) | (Style::Normal, Style::Italic) => 2,
     };
-    let found = face.weight;
+    let found = face.weight(weight);
     let distance = u32::from(found.abs_diff(weight));
     let near = if found == weight {
         0
@@ -285,6 +292,11 @@ impl Database {
         let (weight, style) = STYLES[style];
         self.query(family, weight, style)
     }
+
+    pub(crate) fn weight(&self, id: usize, style: usize) -> Option<u16> {
+        let (weight, _) = STYLES[style];
+        Some(self.faces.get(id)?.weight(weight))
+    }
 }
 
 #[cfg(test)]
@@ -300,7 +312,7 @@ mod tests {
             index: 0,
             families: Vec::new(),
             style,
-            weight,
+            weights: [weight; 2],
             stretch,
             monospaced: false,
         }
@@ -344,6 +356,24 @@ mod tests {
         assert_eq!(pick(&faces, NORMAL, Style::Normal), Some(0));
         let faces = [face(600, Style::Normal, 5), face(800, Style::Normal, 5)];
         assert_eq!(pick(&faces, NORMAL, Style::Normal), Some(0));
+    }
+
+    #[test]
+    fn variable_face_takes_every_weight_of_its_range() {
+        let faces = [
+            face(500, Style::Normal, 5),
+            Info {
+                weights: [300, 600],
+                ..face(300, Style::Normal, 5)
+            },
+            face(BOLD, Style::Normal, 5),
+        ];
+        assert_eq!(pick(&faces, NORMAL, Style::Normal), Some(1));
+        assert_eq!(pick(&faces[..2], BOLD, Style::Normal), Some(1));
+        assert_eq!(pick(&faces, BOLD, Style::Normal), Some(2));
+        assert_eq!(faces[1].weight(NORMAL), NORMAL);
+        assert_eq!(faces[1].weight(BOLD), 600);
+        assert_eq!(faces[1].weight(200), 300);
     }
 
     #[test]

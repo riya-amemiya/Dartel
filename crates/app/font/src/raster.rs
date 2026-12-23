@@ -58,7 +58,7 @@ pub(super) fn paint(
     glyph: u16,
     size: f32,
 ) -> Option<Raster> {
-    let advance = f32::from(tables.advance(data, glyph)) * tables.factor(size);
+    let advance = tables.advance(data, glyph) * tables.factor(size);
     if let (Some(colr), Some(cpal)) = (tables.table(data, Tag::Colr), tables.table(data, Tag::Cpal))
         && let Some((placement, pixels)) =
             canvas

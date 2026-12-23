@@ -53,10 +53,11 @@ impl Fonts {
                     return None;
                 }
                 seen.push(id);
-                let slot = self.load(id)?;
+                let slot = self.load(id, REGULAR)?;
                 Some(Typeface {
                     data: Arc::clone(&self.faces[slot].data),
                     index: self.database.faces().get(id)?.index,
+                    weight: self.faces[slot].weight,
                 })
             })
             .collect()
