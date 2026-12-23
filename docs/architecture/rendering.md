@@ -37,6 +37,15 @@ flowchart TD
   `Damage::shift` and moves their quads by that many cell heights, so a frame
   after a scroll rebuilds only the lines that came in at the bottom and the
   lines that changed.
+- `Sheet::slide` is the `Term::slide` of the last frame. `Scene::row_top`
+  takes it off the top of a line, and `Scene::top` stays the top of the grid,
+  where the command line above a long output, the banner, and the scroll
+  position bar are placed. A frame after a move of the view inside a row
+  moves the cached quads by the difference and packs the buffer again. The
+  two cut rows reach out of the grid, so `Scene::cover_margins` draws a quad
+  in the background color of the pane above the grid and one below it, after
+  the lines, the pictures, the selection, the matches, the link, and the
+  cursor, and before the other overlays. A view on a whole row draws neither.
 - `Scene::write_rows` in `slots.rs` lays out `Sheet::bytes` as the background
   slots of the rows, a region for the selection, the glyph slots of the rows,
   and a tail with the pictures and the overlays. In a tab with a split, one
@@ -70,7 +79,7 @@ flowchart TD
   and a cell hidden with `SGR 8`. The selected row of the command palette and the
   highlighted row of the context menu use the same two colors.
 - Overlays are written to the tail after the glyph slots on every frame. They are search
-  matches, the scroll position bar, the cursor, the banner at the bottom,
+  matches, the cursor, the scroll position bar, the banner at the bottom,
   the IME preedit text, the tab bar, and on Linux the context menu, which
   `Scene::compose_popup` draws last as [Context menu](context-menu.md)
   explains. `Overlay::chrome` holds the command palette, the tab bar, and the
@@ -95,8 +104,8 @@ flowchart TD
   cursor is hidden.
 - The scroll position bar is one quad on the right edge of its pane, drawn
   only while the view is scrolled back. Its length is the share of all rows
-  that the screen shows, at least one cell, and its position follows the first
-  visible row.
+  that the screen shows, at least one cell, and its position follows the top
+  of the view by the pixel.
 - The cached quads of the lines start below the tab bar. Showing or hiding the
   bar marks every line stale.
 - `Sheet` holds what `Scene` caches for one pane, which is its lines, their

@@ -14,6 +14,7 @@ classDiagram
         Damage damage
         Commands commands
         usize display_offset
+        u32 slide
     }
     class Grid {
         Vec~Row~ rows
@@ -138,8 +139,21 @@ classDiagram
   the default one.
 - `Pen` defers interning. SGR sequences only change `pen.style` and mark the
   pen as stale, and the style is interned when the next character is written.
-- `Damage` marks the lines a frame has to rebuild. Scrolling the view or
-  resizing sets `full`.
+- `Damage` marks the lines a frame has to rebuild. Another first row of the
+  view or a resize sets `full`.
+- `Term::display_offset` counts the rows from the first row of the screen up
+  to the first row of the view, and `Term::slide` the pixels that the top of
+  the view cuts from that row, always fewer than the height of a cell.
+  `Term::scroll_pixels` moves the view by pixels. `Term::scroll_display` moves
+  it by rows and keeps `slide`, so a page jump skips no part of a row, and
+  `Term::scroll_to` and `Term::reset_display` go to a whole row, as a resize
+  and a new cell height do. While `slide` is above 0, the bottom of the view
+  cuts a row too, so `Term::visible_lines` is one more than the rows of the
+  screen, and `Term::first_whole_line` is the row below the one that the top
+  cuts.
+- A move of the view inside a row leaves `full` clear. `Damage` has a mark for
+  each row of the screen, and `Damage::line` is true for the row after them,
+  so a frame of such a move rebuilds only the row that the bottom cuts.
 - `Term::cursor_shape` and the `CURSOR_BLINK` mode are the cursor that
   `Term::cursor` reports. DECSCUSR 1 to 6 set both, and DECSCUSR 0 and a full
   reset return to `Term::base_shape` and `Term::base_blink`, the cursor of the

@@ -21,7 +21,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - English and Japanese for the menu bar, the settings window, the prompts, the notices, and the warnings, with notices wider than the window wrapped onto more lines
 - A block, bar, or underline cursor, steady or blinking, chosen in the settings and changed by programs with DECSCUSR, which blinks only in the window that has the focus
 - The mouse pointer hidden while typing and shown again when the mouse moves or a button is pressed, on by default
-- Scrollback with literal and regex search, and a bar on the right edge that shows the position while the view is scrolled back
+- Scrollback with literal and regex search, scrolling by the pixel with a trackpad, and a bar on the right edge that shows the position while the view is scrolled back
 - Lines rewrap when the window width changes
 - True color and 256 colors, bold, dim, italic, straight, double, curly, dotted, and dashed underlines, strikethrough, and inverse
 - Answers to XTGETTCAP and DECRQSS queries, so a program such as Neovim finds true color and styled underlines over ssh, where `COLORTERM` does not arrive

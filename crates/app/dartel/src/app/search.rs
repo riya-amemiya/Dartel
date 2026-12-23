@@ -49,7 +49,7 @@ impl Search {
         let first = term.grid().history() - term.display_offset();
         (
             self.finder.span(term, self.current),
-            self.finder.spans(term, first..first + term.lines()),
+            self.finder.spans(term, first..first + term.visible_lines()),
         )
     }
 }
@@ -95,14 +95,12 @@ impl View {
             search.follow(&term);
             if let Some(line) = search.finder.line(search.current) {
                 let first = term.grid().history() - term.display_offset();
-                if !(first..first + term.lines() - 1).contains(&line) {
-                    let delta = term
+                if !(term.first_whole_line()..first + term.lines() - 1).contains(&line) {
+                    let offset = term
                         .grid()
                         .history()
-                        .saturating_sub(line.saturating_sub(term.lines() / 2))
-                        as isize
-                        - term.display_offset() as isize;
-                    term.scroll_display(delta);
+                        .saturating_sub(line.saturating_sub(term.lines() / 2));
+                    term.scroll_to(offset);
                 }
             }
         }

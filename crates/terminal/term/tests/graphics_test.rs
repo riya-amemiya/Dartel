@@ -1234,6 +1234,27 @@ fn animation_without_a_visible_placement_reports_no_next_change() {
 }
 
 #[test]
+fn animation_plays_on_the_row_that_the_bottom_cuts() {
+    let mut term = fed(
+        6,
+        8,
+        &[
+            b"\x1b[6;1H\n",
+            &pixel("a=T,i=1,q=1", RED),
+            &pixel("a=f,i=1,q=1", GREEN),
+            &order("a=a,i=1,r=1,z=100,s=3,q=1"),
+        ],
+    );
+    let start = Instant::now();
+    term.scroll_pixels(20);
+    let hidden = term.animate(start);
+    term.scroll_pixels(-1);
+    assert_eq!(term.visible_row(6).tiles()[0].picture.pixels, RED);
+    assert_eq!(hidden, None);
+    assert!(term.animate(start).is_some());
+}
+
+#[test]
 fn screen_without_animations_reports_no_next_change() {
     assert_eq!(pair().animate(Instant::now()), None);
 }
@@ -2162,6 +2183,16 @@ fn relative_placement_scrolled_into_the_history_shows_when_scrolled_back() {
     let below = relatives(&term);
     term.scroll_display(4);
     assert_eq!((below, relatives(&term)), (vec![], vec![(2, 3)]));
+}
+
+#[test]
+fn relative_placement_shows_on_the_row_that_the_bottom_cuts() {
+    let mut term = family(&["a=p,i=2,P=1,V=4,q=2"]);
+    feed(&mut term, b"\x1b[6;1H\n");
+    term.scroll_pixels(7);
+    let cut = relatives(&term);
+    term.scroll_to(1);
+    assert_eq!((cut, relatives(&term)), (vec![(6, 3)], vec![]));
 }
 
 #[test]

@@ -41,6 +41,19 @@ fn shape(
     }
 }
 
+fn pixels(delta: MouseScrollDelta, height: f64) -> f64 {
+    match delta {
+        MouseScrollDelta::LineDelta(_, lines) => f64::from(lines) * WHEEL_LINES * height,
+        MouseScrollDelta::PixelDelta(position) => position.y,
+    }
+}
+
+fn whole(held: &mut f64, step: f64) -> isize {
+    let steps = (*held / step).trunc();
+    *held -= steps * step;
+    steps as isize
+}
+
 impl View {
     pub(super) fn aimed(&self) -> Option<(Opening, Span)> {
         let under = self.under();
@@ -86,15 +99,20 @@ impl View {
     }
 
     fn cell(&self, pane: usize) -> (usize, usize) {
-        self.scene
-            .cell_at(self.place(pane), self.pointer.x, self.pointer.y)
+        let slide = self.tabs[self.active].panes[pane].session.slide();
+        self.scene.cell_at(
+            self.place(pane),
+            self.pointer.x,
+            self.pointer.y + f64::from(slide),
+        )
     }
 
     pub(super) fn pointed(&self, pane: usize) -> Point {
         let (line, column) = self.cell(pane);
         let term = self.tabs[self.active].panes[pane].session.term();
         Point {
-            line: term.grid().history() - term.display_offset() + line.min(term.lines() - 1),
+            line: term.grid().history() - term.display_offset()
+                + line.min(term.visible_lines() - 1),
             column: column.min(term.cols() - 1),
         }
     }
@@ -469,26 +487,37 @@ impl View {
         }
     }
 
+    fn roll(&mut self, pane: usize, pixels: isize) {
+        self.settle_pane((self.active, pane));
+        if self.tabs[self.active].panes[pane]
+            .session
+            .term()
+            .scroll_pixels(pixels)
+        {
+            self.window.request_redraw();
+        }
+    }
+
     pub(super) fn wheel(&mut self, delta: MouseScrollDelta) {
-        self.wheel += match delta {
-            MouseScrollDelta::LineDelta(_, lines) => f64::from(lines) * WHEEL_LINES,
-            MouseScrollDelta::PixelDelta(position) => {
-                position.y / f64::from(self.scene.metrics().height)
+        let height = f64::from(self.scene.metrics().height);
+        self.wheel += pixels(delta, height);
+        let pane = self.under();
+        let modes = self.tabs[self.active].panes[pane].session.modes();
+        let reports = self.reports(pane, modes);
+        if !reports && !modes.contains(Modes::ALTERNATE) {
+            let pixels = whole(&mut self.wheel, 1.0);
+            if pixels != 0 {
+                self.roll(pane, pixels);
             }
-        };
-        let lines = self.wheel.trunc() as isize;
-        self.wheel -= lines as f64;
-        if lines == 0 {
             return;
         }
-        let pane = self.under();
-        match self.reporting(pane) {
-            Some(modes) => {
-                for _ in 0..lines.unsigned_abs() {
-                    self.report(pane, modes, if lines > 0 { 64 } else { 65 }, false);
-                }
+        let lines = whole(&mut self.wheel, height);
+        if reports {
+            for _ in 0..lines.unsigned_abs() {
+                self.report(pane, modes, if lines > 0 { 64 } else { 65 }, false);
             }
-            None => self.scroll(pane, lines),
+        } else if lines != 0 {
+            self.scroll(pane, lines);
         }
     }
 }
@@ -497,9 +526,11 @@ impl View {
 mod tests {
     use dartel_mux::layout::Side;
     use dartel_render::Part;
+    use winit::dpi::PhysicalPosition;
+    use winit::event::MouseScrollDelta;
     use winit::window::CursorIcon;
 
-    use super::shape;
+    use super::{pixels, shape, whole};
 
     #[test]
     fn close_button_shows_a_pointing_hand() {
@@ -562,5 +593,33 @@ mod tests {
             shape(false, None, Some(Side::Below), false, false),
             CursorIcon::RowResize
         );
+    }
+
+    #[test]
+    fn finger_on_a_trackpad_moves_the_view_by_its_own_pixels() {
+        let delta = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -7.5));
+        assert_eq!(pixels(delta, 20.0), -7.5);
+    }
+
+    #[test]
+    fn notch_of_a_wheel_moves_the_view_by_three_rows() {
+        assert_eq!(pixels(MouseScrollDelta::LineDelta(0.0, 1.0), 20.0), 60.0);
+    }
+
+    #[test]
+    fn part_of_a_step_is_held_for_the_next_event() {
+        let mut held = 7.5;
+        assert_eq!(whole(&mut held, 1.0), 7);
+        assert_eq!(held, 0.5);
+        held += 0.5;
+        assert_eq!(whole(&mut held, 1.0), 1);
+        assert_eq!(held, 0.0);
+    }
+
+    #[test]
+    fn part_of_a_step_down_is_held_with_its_direction() {
+        let mut held = -45.0;
+        assert_eq!(whole(&mut held, 20.0), -2);
+        assert_eq!(held, -5.0);
     }
 }

@@ -10,7 +10,7 @@ use dartel_vt::Parser;
 const HISTORY: usize = 10_000;
 const FONT_SIZE: f32 = 13.0;
 const PADDING: i32 = 4;
-const CASES: [&str; 4] = ["full", "scroll", "idle", "echo"];
+const CASES: [&str; 5] = ["full", "scroll", "idle", "echo", "glide"];
 const WORDS: [&str; 8] = [
     "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta",
 ];
@@ -161,8 +161,10 @@ fn total(frames: impl Iterator<Item = (Duration, usize)>, count: usize) -> [f64;
     ]
 }
 
-fn measure(scene: &mut Scene, load: &Load, setup: &Setup) -> [[f64; 2]; 4] {
+fn measure(scene: &mut Scene, load: &Load, setup: &Setup) -> [[f64; 2]; 5] {
+    let metrics = scene.metrics();
     let mut term = Term::new(setup.lines, setup.cols, HISTORY);
+    term.set_cell_size(metrics.width as u16, metrics.height as u16);
     let mut parser = Parser::new();
     let mut text = String::new();
     for index in 0..setup.lines {
@@ -200,7 +202,14 @@ fn measure(scene: &mut Scene, load: &Load, setup: &Setup) -> [[f64; 2]; 4] {
         }),
         setup.frames,
     );
-    [full, scroll, idle, echo]
+    let glide = total(
+        (0..setup.frames).map(|_| {
+            term.scroll_pixels((metrics.height / 4) as isize);
+            frame(scene, &mut term)
+        }),
+        setup.frames,
+    );
+    [full, scroll, idle, echo, glide]
 }
 
 fn main() {
@@ -224,7 +233,7 @@ fn main() {
         .iter()
         .filter(|load| load.name.contains(setup.only.as_str()))
     {
-        let mut times: Vec<[[f64; 2]; 4]> = (0..setup.runs)
+        let mut times: Vec<[[f64; 2]; 5]> = (0..setup.runs)
             .map(|_| measure(&mut scene, load, &setup))
             .collect();
         for (slot, case) in CASES.into_iter().enumerate() {

@@ -103,8 +103,9 @@ the pane under it, which [Panes](panes.md) describes.
   move, a word jump, or a mark rebuilds `Pane::selection` from the anchor and
   the caret: `Stream` from one to the other, `Stream` over the whole logical
   lines of `Term::line_at`, or `Block`. After the command the view scrolls
-  just enough to show the caret. y and Enter copy through the path of Copy,
-  and every way out clears the selection and returns the view to the bottom.
+  just enough to show the whole row of the caret. y and Enter copy through
+  the path of Copy, and every way out clears the selection and returns the
+  view to the bottom.
 - On each frame and before each key, copy mode asks `Grid::scrolled_since`
   for the rows that entered and left the scrollback since its last `Stamp`.
   A view at the bottom scrolls back by the rows that entered, so output does
@@ -138,6 +139,17 @@ the pane under it, which [Panes](panes.md) describes.
   and moves no focus. The wheel scrolls the pane under the pointer, or is
   reported to its application, and moves no focus either. The motion of the
   pointer is reported to the application of the pane under it.
+- `View::wheel` collects the movement in pixels. A trackpad reports pixels,
+  the momentum of macOS included, and a notch of a wheel counts as
+  `WHEEL_LINES` rows. On the normal screen without mouse reports,
+  `View::roll` hands the whole pixels to `Term::scroll_pixels`, so the text
+  moves as far as the fingers and the view can rest between two rows, and it
+  asks for a frame only when the view moved. A program gets one mouse report,
+  or one arrow key on the alternate screen, for each full cell height. The
+  part below one pixel or one cell height waits for the next event.
+- `View::cell` adds `Session::slide` to the height of the pointer, so a click,
+  a selection, a link, and a mouse report hit the row that is drawn under the
+  pointer.
 - A press where `Scene::over_text` is false, on the tab bar, the scroll
   position bar, or the banner, is never reported or used for selection, and
   neither is its release. A left press on the tab bar selects a tab, closes

@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::iter;
+use std::ops::Range;
 
 use super::{Command, Relative, Tile};
 use crate::{Modes, Row, Term};
@@ -58,7 +59,8 @@ impl Term {
 
     #[must_use]
     pub fn relative_tiles(&self) -> Vec<(usize, Tile)> {
-        self.relatives_from(self.grid.history() - self.display_offset)
+        let first = self.grid.history() - self.display_offset;
+        self.relatives_in(&(first..first + self.visible_lines()))
     }
 
     fn relatives(&self) -> impl Iterator<Item = &Relative> {
@@ -69,32 +71,30 @@ impl Term {
             .filter(move |held| held.alternate == alternate)
     }
 
-    pub(super) fn relatives_from(&self, first: usize) -> Vec<(usize, Tile)> {
+    pub(super) fn relatives_in(&self, rows: &Range<usize>) -> Vec<(usize, Tile)> {
         if self.graphics.relatives.is_empty() {
             return Vec::new();
         }
-        let origins = self.origins(first);
+        let origins = self.origins(rows);
         self.relatives()
             .filter_map(|held| Some((held, *origins.get(&held.serial())?)))
-            .flat_map(|(held, origin)| held.tiles(origin, self.lines(), self.cols()))
+            .flat_map(|(held, origin)| held.tiles(origin, rows.len(), self.cols()))
             .collect()
     }
 
-    fn origins(&self, first: usize) -> HashMap<u64, [i64; 2]> {
+    fn origins(&self, rows: &Range<usize>) -> HashMap<u64, [i64; 2]> {
         let parents: HashSet<u64> = self.relatives().map(|held| held.parent).collect();
         let reach = self
             .relatives()
             .map(|held| held.shift[1].unsigned_abs() as usize + held.spot.rows as usize)
             .sum::<usize>();
         let mut origins = HashMap::new();
-        for index in
-            first.saturating_sub(reach)..(first + self.lines() + reach).min(self.grid.total())
-        {
+        for index in rows.start.saturating_sub(reach)..(rows.end + reach).min(self.grid.total()) {
             for tile in self.grid.absolute(index).tiles() {
                 if parents.contains(&tile.picture.serial) {
                     origins.entry(tile.picture.serial).or_insert([
                         index as i64
-                            - first as i64
+                            - rows.start as i64
                             - i64::from(tile.y.div_ceil(u32::from(tile.cell[1]))),
                         i64::from(tile.column),
                     ]);
@@ -107,8 +107,8 @@ impl Term {
             .iter()
             .any(|held| parents.contains(&held.picture.serial))
         {
-            for line in 0..self.lines() {
-                for tile in self.seated(self.grid.absolute(first + line)) {
+            for (line, index) in rows.clone().enumerate() {
+                for tile in self.seated(self.grid.absolute(index)) {
                     let column = i64::from(tile.column);
                     origins
                         .entry(tile.picture.serial)
@@ -242,7 +242,7 @@ impl Term {
 
     pub(crate) fn clear_relatives(&mut self) {
         let shown: HashSet<u64> = self
-            .relatives_from(self.grid.history())
+            .relatives_in(&(self.grid.history()..self.grid.total()))
             .iter()
             .map(|(_, tile)| tile.picture.serial)
             .collect();

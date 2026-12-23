@@ -198,7 +198,8 @@ it, so open the one whose work matches the change.
   sends, `input/press.rs` the bytes of a named key with and without the kitty
   keyboard protocol, `app/selection.rs` the rows that a selecting drag past the text
   scrolls and the end of a selection that moves to a click with Shift held,
-  `app/mouse.rs` the shape of the pointer over a link, the text,
+  `app/mouse.rs` the pixels and the rows that a wheel event moves, and
+  the shape of the pointer over a link, the text,
   the parts of the tab bar, and a border between panes, `app/draw.rs` the wait
   of a frame for output to pause, which a pause without output and the limit
   end, and the next frame of two panes with an animation, `app/panes.rs` the

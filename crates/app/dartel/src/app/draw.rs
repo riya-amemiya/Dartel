@@ -291,7 +291,7 @@ impl View {
                 }
                 let caret = if index == focus {
                     self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
-                    cursor = Some((term.cursor().line, term.cursor().column));
+                    cursor = Some((term.cursor().line, term.cursor().column, term.slide()));
                     self.ask.is_none()
                         && pane.mode.is_none()
                         && query.is_none()
@@ -359,7 +359,10 @@ impl View {
         }
         let origin = match &query {
             Some(query) => Some(self.scene.picker_origin(query)),
-            None => cursor.map(|(line, column)| self.scene.cell_origin(place, line, column)),
+            None => cursor.map(|(line, column, slide)| {
+                let (left, top) = self.scene.cell_origin(place, line, column);
+                (left, top - slide as i32)
+            }),
         };
         self.deliver(bell);
         if let Some(modes) = modes {

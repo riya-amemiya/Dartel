@@ -3,7 +3,7 @@ use std::ops::Range;
 use dartel_term::{CursorShape, Palette, Rgb, Selection, Span, Term};
 
 use super::paint::{centering, look, solid, textured, tint};
-use super::{Chrome, Label, Overlay, Row, Scene, Sheet, Tiled};
+use super::{Chrome, Field, Label, Overlay, Row, Scene, Sheet, Tiled};
 use crate::gpu::{Layer, Portrait, QUAD_SIZE, Quad, append, encode, stack};
 
 const MATCH_ALPHA: u8 = 90;
@@ -12,11 +12,11 @@ const CURRENT_ALPHA: u8 = 170;
 const SCROLL_ALPHA: u8 = 128;
 const UNDER_FILLS: i32 = i32::MIN / 2;
 
-fn thumb(track: i32, cell: i32, lines: usize, history: usize, first: usize) -> (i32, i32) {
+fn thumb(track: i32, cell: i32, lines: usize, history: usize, above: i64) -> (i32, i32) {
     let length = ((i64::from(track) * lines as i64 / (history + lines) as i64) as i32)
         .clamp(cell.min(track), track);
     (
-        (i64::from(track - length) * first as i64 / history.max(1) as i64) as i32,
+        (i64::from(track - length) * above / (history.max(1) as i64 * i64::from(cell))) as i32,
         length,
     )
 }
@@ -118,13 +118,14 @@ impl Scene {
     }
 
     fn shift(&mut self, term: &Term) {
-        let shift = term.damage().shift();
-        if shift == 0 || self.sheet.stale || term.damage().is_full() {
+        let (shift, slide) = (term.damage().shift(), term.slide() as i32);
+        let rise = (shift as i32 * self.fonts.metrics().height as i32 + slide
+            - std::mem::replace(&mut self.sheet.slide, slide)) as i16;
+        if rise == 0 || self.sheet.stale || term.damage().is_full() {
             return;
         }
         self.sheet.rows.rotate_left(shift);
         self.sheet.slots.clear();
-        let rise = (shift as u32 * self.fonts.metrics().height) as i16;
         let kept = self.sheet.rows.len() - shift;
         for row in &mut self.sheet.rows[..kept] {
             for quad in row
@@ -143,9 +144,10 @@ impl Scene {
         if self.atlas.generation() != self.generation {
             self.forget_glyphs();
         }
-        if self.sheet.rows.len() != term.lines() {
+        let lines = term.visible_lines();
+        if self.sheet.rows.len() != lines {
             self.sheet.rows.clear();
-            self.sheet.rows.resize_with(term.lines(), Row::default);
+            self.sheet.rows.resize_with(lines, Row::default);
             self.sheet.stale = true;
         }
         self.shift(term);
@@ -155,7 +157,7 @@ impl Scene {
         {
             self.atlas.clear();
             self.forget_glyphs();
-            self.sheet.rows.resize_with(term.lines(), Row::default);
+            self.sheet.rows.resize_with(lines, Row::default);
             self.compose_rows(term);
             self.ligate_rows(term);
             self.unite_rows(term);
@@ -187,7 +189,7 @@ impl Scene {
             .matches
             .partition_point(|span| span.end.line < first)..]
             .iter()
-            .take_while(|span| span.start.line < first + term.lines())
+            .take_while(|span| span.start.line < first + lines)
         {
             self.highlight(term, *span, term.palette().indexed(3), MATCH_ALPHA);
         }
@@ -196,6 +198,12 @@ impl Scene {
         }
         if let Some(span) = overlay.link {
             self.compose_link(term, span);
+        }
+        if overlay.caret && overlay.preedit.is_empty() {
+            self.compose_cursor(term, overlay.focused);
+        }
+        if self.sheet.slide > 0 {
+            self.cover_margins(term);
         }
         if let Some(text) = overlay.sticky {
             self.compose_sticky(term, text);
@@ -211,7 +219,7 @@ impl Scene {
                 metrics.height as i32,
                 term.lines(),
                 term.grid().history(),
-                first,
+                first as i64 * i64::from(metrics.height) + i64::from(self.sheet.slide),
             );
             [
                 right - 2 * metrics.stroke as i32,
@@ -230,15 +238,15 @@ impl Scene {
                 SCROLL_ALPHA,
             ));
         }
-        if overlay.caret && overlay.preedit.is_empty() {
-            self.compose_cursor(term, overlay.focused);
-        }
         self.sheet.banner = None;
         if let Some(banner) = &overlay.banner {
             self.compose_banner(term, banner);
         } else if !overlay.preedit.is_empty() {
             self.label(
-                self.pane(term),
+                Field {
+                    top: self.row_top(0),
+                    ..self.pane(term)
+                },
                 &Label {
                     line: term.cursor().line.min(term.lines() - 1),
                     column: term.cursor().column,
@@ -253,6 +261,27 @@ impl Scene {
             self.compose_chrome(term.palette(), chrome);
         }
         self.sheet.finish(&self.quads, overlays);
+    }
+
+    fn cover_margins(&mut self, term: &Term) {
+        let [left, top, width, height] =
+            self.sheet
+                .area
+                .unwrap_or([0, 0, self.size[0] as i32, self.size[1] as i32]);
+        let (first, end) = (
+            self.top(),
+            self.top() + term.lines() as i32 * self.fonts.metrics().height as i32,
+        );
+        for (from, to) in [(top, first), (end, top + height)] {
+            self.quads.push(solid(
+                left,
+                from,
+                width,
+                (to - from).max(0),
+                term.palette().background,
+                u8::MAX,
+            ));
+        }
     }
 
     fn compose_chrome(&mut self, palette: &Palette, chrome: &Chrome<'_>) {
@@ -344,15 +373,15 @@ impl Scene {
     }
 
     fn shade(&mut self, term: &Term, span: Span, color: Rgb, alpha: u8, band: [i32; 2]) {
-        let metrics = self.fonts.metrics();
-        let (width, height) = (metrics.width as i32, metrics.height as i32);
+        let width = self.fonts.metrics().width as i32;
         let first = term.grid().history() - term.display_offset();
-        for line in span.start.line.max(first)..=span.end.line.min(first + term.lines() - 1) {
+        let last = first + term.visible_lines() - 1;
+        for line in span.start.line.max(first)..=span.end.line.min(last) {
             let columns = stream(term, span, line);
             if !columns.is_empty() {
                 self.quads.push(solid(
                     self.left() + columns.start as i32 * width,
-                    self.top() + (line - first) as i32 * height + band[0],
+                    self.row_top(line - first) + band[0],
                     columns.len() as i32 * width,
                     band[1],
                     color,
@@ -379,12 +408,13 @@ impl Scene {
         let metrics = self.fonts.metrics();
         let (width, height) = (metrics.width as i32, metrics.height as i32);
         let first = term.grid().history() - term.display_offset();
-        for line in span.start.line.max(first)..=span.end.line.min(first + term.lines() - 1) {
+        let last = first + term.visible_lines() - 1;
+        for line in span.start.line.max(first)..=span.end.line.min(last) {
             let columns = term.block_columns(line, span);
             if columns.start < columns.end {
                 self.quads.push(solid(
                     self.left() + columns.start as i32 * width,
-                    self.top() + (line - first) as i32 * height,
+                    self.row_top(line - first),
                     columns.len() as i32 * width,
                     height,
                     color,
@@ -418,7 +448,7 @@ impl Scene {
         let span = if cell.is_wide() { 2 * width } else { width };
         let (x, y) = (
             self.left() + column as i32 * width,
-            self.top() + cursor.line as i32 * height,
+            self.row_top(cursor.line),
         );
         let color = term.palette().cursor;
         match (focused, cursor.shape) {
@@ -635,17 +665,22 @@ mod tests {
 
     #[test]
     fn thumb_moves_down_with_the_first_visible_row() {
-        assert_eq!(thumb(240, 10, 24, 76, 38), (91, 57));
+        assert_eq!(thumb(240, 10, 24, 76, 380), (91, 57));
+    }
+
+    #[test]
+    fn thumb_moves_with_the_pixels_of_a_cut_row() {
+        assert_eq!(thumb(240, 10, 24, 76, 385), (92, 57));
     }
 
     #[test]
     fn thumb_touches_the_bottom_on_the_newest_row() {
-        assert_eq!(thumb(240, 10, 24, 76, 76), (183, 57));
+        assert_eq!(thumb(240, 10, 24, 76, 760), (183, 57));
     }
 
     #[test]
     fn thumb_is_at_least_one_cell_long() {
-        assert_eq!(thumb(240, 10, 24, 100_000, 50_000), (115, 10));
+        assert_eq!(thumb(240, 10, 24, 100_000, 500_000), (115, 10));
     }
 
     #[test]
