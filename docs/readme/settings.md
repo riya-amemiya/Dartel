@@ -250,6 +250,8 @@ An address that `dartel connect` refuses, such as `box:0` or `a b`, stops the lo
 
 `window.padding` is the space between the grid and every edge of the window. When the height of the window is not a whole number of lines, half of the height left over goes above the grid and the rest below it.
 
+A variable font, one file that holds every weight, is drawn at weight 400 for regular text and 700 for bold text, or at the nearest weight that the file offers. This applies to `font.family` and to the fallback fonts.
+
 When the font family is not installed, Dartel uses the first available of Menlo and Monaco on macOS or DejaVu Sans Mono and Liberation Mono on Linux.
 
 Dartel reads the list of installed fonts once, when the first window opens. Every later window and every change of `font.family`, `font.fallback`, `font.ligatures`, or `font.features` uses that list, so a font installed while Dartel runs is found after Dartel starts again.

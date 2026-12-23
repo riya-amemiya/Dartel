@@ -84,7 +84,7 @@ Dartel/
 │   │   │   └── src/
 │   │   │       ├── lib.rs        # Library, Fonts, memory maps of font files, metrics
 │   │   │       ├── database.rs   # System font scan, the list of faces, and the choice of a face
-│   │   │       ├── sfnt.rs       # Names, weight, width, style, and pitch from the tables of a font file
+│   │   │       ├── sfnt.rs       # Names, weights, width, style, and pitch from the tables of a font file
 │   │   │       ├── fontconfig.rs # Font directories and the monospace family from the fontconfig files of Linux
 │   │   │       ├── xml.rs        # XML reader of the fontconfig files
 │   │   │       ├── coverage.rs   # Table of the first text face and the first color face that hold each character
@@ -95,8 +95,10 @@ Dartel/
 │   │   │       ├── face.rs       # Table directory, character map, metrics, advances, and side bearings of a face
 │   │   │       ├── fixed.rs      # 16.16 fixed point arithmetic of the outline scalers
 │   │   │       ├── outline.rs    # Path of verbs and points that the scalers build
-│   │   │       ├── glyf.rs       # Outlines of TrueType glyphs, composites included
+│   │   │       ├── glyf.rs       # Outlines of TrueType glyphs, composites included, and their advances in a variable font without HVAR
+│   │   │       ├── gvar.rs       # Movement of the points of a TrueType glyph in a variable font
 │   │   │       ├── cff.rs        # Charstrings of CFF and CFF2 glyphs
+│   │   │       ├── variation.rs  # Weight axis of a variable font, its coordinates, item variation stores, and the changes of advances and metrics
 │   │   │       ├── mask.rs       # Coverage mask of a path and its placement
 │   │   │       ├── color.rs      # Layers and palette colors of COLR glyphs
 │   │   │       ├── bitmap.rs     # Strikes of sbix, CBLC, and CBDT, their images, and scaling to a size
