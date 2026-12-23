@@ -107,7 +107,12 @@
   character, the one for regular text, and `Fonts::styled` finds the bold or
   italic face of its family. A new use of `Fonts::fallbacks` that draws a
   glyph goes through `Fonts::styled` with the style, so a sequence and its
-  characters take the same face. `Scene::rasterize` is
+  characters take the same face. `Fonts::load` finds a loaded face by its id
+  and its weight, because the regular and the bold text of a variable font
+  come from one id, so a new call passes the style that it draws.
+  `Tables::coordinates` is empty for every face that is not moved from its
+  default weight, and code that reads variation tables checks that first, so
+  other fonts keep their outlines and pay nothing. `Scene::rasterize` is
   `#[cold]`, so `Scene::glyph` inlines into `Scene::compose_rows` with only
   its cache lookup, and fallback and presentation work never costs the cached
   path.
