@@ -5,7 +5,7 @@
   `cargo fmt --all -- --check`, the same check of the fuzz workspace with
   `--manifest-path fuzz/Cargo.toml`, and clippy. Both jobs run for
   `aarch64-apple-darwin` on `macos-latest`, for `x86_64-unknown-linux-gnu` on
-  `ubuntu-latest`, and for `aarch64-unknown-linux-gnu` on `ubuntu-24.04-arm`.
+  `ubuntu-latest`, and for `aarch64-unknown-linux-gnu` on `ubuntu-26.04-arm`.
 - `codeql.yml` runs CodeQL on the Rust sources and the workflow files.
 - `cflite_pr.yml`, `cflite_batch.yml`, and `cflite_cron.yml` build the fuzz
   targets of `fuzz/` with ClusterFuzzLite and run them. `cflite_pr.yml` runs
@@ -32,7 +32,7 @@
 - `release.yml` runs when a tag shaped like `1.2.3` is pushed. It packages
   `Dartel.app` for `aarch64-apple-darwin` and the `dartel` binary for
   `x86_64-unknown-linux-gnu` on `ubuntu-latest` and for
-  `aarch64-unknown-linux-gnu` on `ubuntu-24.04-arm`, then creates a GitHub
+  `aarch64-unknown-linux-gnu` on `ubuntu-26.04-arm`, then creates a GitHub
   Release with generated notes and the three packages attached. A pull request
   that touches the workflow or `crates/app/dartel/macos/` runs the packaging
   jobs without creating a release.

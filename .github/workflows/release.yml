@@ -28,7 +28,7 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             asset: dartel-x86_64-unknown-linux-gnu.tar.gz
-          - os: ubuntu-24.04-arm
+          - os: ubuntu-26.04-arm
             target: aarch64-unknown-linux-gnu
             asset: dartel-aarch64-unknown-linux-gnu.tar.gz
     runs-on: ${{ matrix.os }}
