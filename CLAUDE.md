@@ -169,7 +169,8 @@ it, so open the one whose work matches the change.
   the plus, `text.rs` the layout of the command palette and the lines that
   `wrap` breaks a notice into, `ligature.rs`
   the split of ligature runs and the swap of glyph quads, `emoji.rs` the
-  search for emoji sequences, `frame.rs` the scroll thumb, the order in
+  search for emoji sequences, `frame.rs` the scroll thumb, the row that
+  a dragged thumb shows, and the pixels that pick it up, the order in
   which text and pictures are layered over the ground of a pane, and the part
   of a border that shows the pane with the focus, `slots.rs` the
   joining of the byte ranges a frame writes and the rows that a selection
