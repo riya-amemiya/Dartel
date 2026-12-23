@@ -110,25 +110,29 @@ Dartel/
 │   │   ├── render/               # dartel-render, the GPU renderer
 │   │   │   ├── benches/
 │   │   │   │   └── compose.rs    # Time of one Scene::compose call over generated screens, and the bytes it writes
-│   │   │   └── src/
-│   │   │       ├── lib.rs        # Exports
-│   │   │       ├── atlas.rs      # Shelf packers of the mask atlas and the color atlas that all windows share, their growth, generation, and the pixels they keep until an upload
-│   │   │       ├── form.rs       # Painter of the settings window, its glyph cache, clipping, and line breaks
-│   │   │       ├── gpu.rs        # Hardware, the wgpu device opened before the first window, Graphics, the device, pipelines, and atlas textures that all windows share, Gpu, the surface, picture textures, and draw calls of one window, and Shot, a pane drawn into a texture and read back
-│   │   │       ├── scene/        # Terminal state to quads
-│   │   │       │   ├── mod.rs    # Scene, its shared types, cell geometry
-│   │   │       │   ├── drawn.rs  # Masks of box drawing characters, block elements, and Powerline arrows
-│   │   │       │   ├── emoji.rs  # Emoji sequences
-│   │   │       │   ├── frame.rs  # Scene::compose, Scene::portray, which composes one pane alone, pictures, selection, search matches, links, cursor, scroll thumb
-│   │   │       │   ├── glyphs.rs # Glyph cache, atlas placement, underline masks, tab state dot, cross and rounded square of the tab bar buttons
-│   │   │       │   ├── ligature.rs # Ligatures
-│   │   │       │   ├── paint.rs  # Colors of a style, quads
-│   │   │       │   ├── popup.rs  # Context menu of Linux, its place in the window, the box and the row under a pixel
-│   │   │       │   ├── rows.rs   # Scene::compose_rows and Scene::compose_row
-│   │   │       │   ├── slots.rs  # Copy of the instance buffer, slots of the rows, the ranges a frame writes, selection ink
-│   │   │       │   ├── tabs.rs   # Tab bar, its close and new tab buttons, the part under a pixel, progress lines, the mark of input through the control socket
-│   │   │       │   └── text.rs   # Labels, banner and the wrapping of a notice, sticky line, command palette
-│   │   │       └── shader.wgsl   # Vertex and fragment shader
+│   │   │   ├── src/
+│   │   │   │   ├── lib.rs        # Exports
+│   │   │   │   ├── atlas.rs      # Shelf packers of the mask atlas and the color atlas that all windows share, their growth, generation, and the pixels they keep until an upload
+│   │   │   │   ├── form.rs       # Painter of the settings window, its glyph cache, clipping, and line breaks
+│   │   │   │   ├── gpu.rs        # Hardware, the wgpu device opened before the first window, Graphics, the device, pipelines, and atlas textures that all windows share, Painter, the picture textures and draw calls of one window or of a picture without a window, Gpu, the surface and the Painter of one window, and Shot, a drawing into a texture that is read back
+│   │   │   │   ├── scene/        # Terminal state to quads
+│   │   │   │   │   ├── mod.rs    # Scene, its shared types, cell geometry
+│   │   │   │   │   ├── drawn.rs  # Masks of box drawing characters, block elements, and Powerline arrows
+│   │   │   │   │   ├── emoji.rs  # Emoji sequences
+│   │   │   │   │   ├── frame.rs  # Scene::compose, Scene::portray, which composes one pane alone, pictures, selection, search matches, links, cursor, scroll thumb
+│   │   │   │   │   ├── glyphs.rs # Glyph cache, atlas placement, underline masks, tab state dot, cross and rounded square of the tab bar buttons
+│   │   │   │   │   ├── ligature.rs # Ligatures
+│   │   │   │   │   ├── paint.rs  # Colors of a style, quads
+│   │   │   │   │   ├── popup.rs  # Context menu of Linux, its place in the window, the box and the row under a pixel
+│   │   │   │   │   ├── rows.rs   # Scene::compose_rows and Scene::compose_row
+│   │   │   │   │   ├── slots.rs  # Copy of the instance buffer, slots of the rows, the ranges a frame writes, selection ink
+│   │   │   │   │   ├── tabs.rs   # Tab bar, its close and new tab buttons, the part under a pixel, progress lines, the mark of input through the control socket
+│   │   │   │   │   └── text.rs   # Labels, banner and the wrapping of a notice, sticky line, command palette
+│   │   │   │   └── shader.wgsl   # Vertex and fragment shader
+│   │   │   └── tests/
+│   │   │       ├── fonts/        # Subsets of JetBrains Mono, Noto Sans CJK JP, and Noto Color Emoji with their license
+│   │   │       ├── images/       # Expected pictures of scene_test.rs
+│   │   │       └── scene_test.rs # Scenes drawn without a window and compared with the expected pictures
 │   │   └── dartel/               # dartel, the binary crate
 │   │       ├── macos/
 │   │       │   ├── Dartel.entitlements  # Entitlements of the Developer ID signature

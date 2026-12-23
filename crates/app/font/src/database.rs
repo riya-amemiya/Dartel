@@ -198,6 +198,14 @@ impl Database {
     }
 
     pub(crate) fn load() -> Database {
+        Database::gather(directories)
+    }
+
+    pub(crate) fn open(directory: PathBuf) -> Database {
+        Database::gather(|| (vec![directory], String::new()))
+    }
+
+    fn gather(source: impl FnOnce() -> (Vec<PathBuf>, String)) -> Database {
         let lease = par::lease(par::threads().saturating_sub(1));
         let (sender, receiver) = mpsc::channel();
         let files = Mutex::new(receiver);
@@ -206,7 +214,7 @@ impl Database {
             for _ in 0..lease.helpers() {
                 scope.spawn(|| parse(&files, &faces));
             }
-            let (directories, monospace) = directories();
+            let (directories, monospace) = source();
             let mut seen = HashSet::new();
             let mut count = 0;
             for directory in &directories {

@@ -505,6 +505,7 @@ version = "1.2.0"
 dependencies = [
  "dartel-font",
  "dartel-image",
+ "dartel-png",
  "dartel-term",
  "dartel-vt",
  "dartel-width",

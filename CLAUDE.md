@@ -147,10 +147,21 @@ it, so open the one whose work matches the change.
 - A test that depends on an environment variable calls a function that takes
   the value as an argument, such as `start_directory` and
   `Locations::resolve`, because `std::env::set_var` is unsafe.
-- The `dartel-render`, `dartel-font`, and `dartel` crates have no
-  integration tests. Check them on a display. The files under `scene/` of
-  `dartel-render` unit-test their private helpers: `glyphs.rs` the
-  underline masks, the disc of the tab state dot, the cross and the rounded
+- `scene_test.rs` of `dartel-render` composes a `Scene` from a `Term`, draws it
+  with a `Painter` and without a window, and compares every pixel with the PNG
+  file of the test in `tests/images/`, with a tolerance of 2 of 255 for each
+  channel because GPUs round a blend differently. It takes its glyphs only
+  from the font subsets in `tests/fonts/`, so a character that a new test draws
+  must be in one of them, and it places pictures only at their own size. Its
+  tests take turns through a `Mutex`, because the Vulkan loader frees a device
+  while the lookup of a device on another thread still reads it. A machine
+  without a GPU driver fails these tests instead of skipping them. A change
+  that alters a picture on purpose replaces its file in the same pull request,
+  after the new picture was looked at.
+- The `dartel-font` and `dartel` crates have no integration tests, and the
+  settings window has no test that draws it. Check them on a display. The
+  files under `scene/` of `dartel-render` unit-test their private helpers:
+  `glyphs.rs` the underline masks, the disc of the tab state dot, the cross and the rounded
   square of the tab bar buttons, and their sizes and line weight, `drawn.rs`
   the masks of box drawing characters, block elements, and Powerline arrows,
   `tabs.rs` the filled length of a progress line, the edges of the tabs, the

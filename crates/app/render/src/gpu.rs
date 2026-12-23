@@ -90,6 +90,18 @@ pub struct Portrait {
     pub size: [u32; 2],
 }
 
+impl Portrait {
+    #[must_use]
+    pub fn batch(&self) -> Batch<'_> {
+        Batch {
+            bytes: &self.bytes,
+            writes: &[],
+            layers: &self.layers,
+            clip: None,
+        }
+    }
+}
+
 struct Instances {
     buffer: wgpu::Buffer,
     capacity: u64,
@@ -133,17 +145,21 @@ pub struct Graphics {
     windows: Cell<u32>,
 }
 
-pub struct Gpu {
+pub struct Painter {
     shared: Rc<Graphics>,
-    surface: wgpu::Surface<'static>,
-    config: wgpu::SurfaceConfiguration,
-    pipeline: wgpu::RenderPipeline,
     bindings: wgpu::BindGroup,
     version: u64,
     globals: wgpu::Buffer,
-    instances: Vec<Instances>,
     pictures: HashMap<usize, Canvas>,
     frame: u64,
+}
+
+pub struct Gpu {
+    painter: Painter,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    pipeline: wgpu::RenderPipeline,
+    instances: Vec<Instances>,
 }
 
 pub struct Shot {
@@ -547,7 +563,7 @@ impl Graphics {
         texture
     }
 
-    fn reserve(&self, [masks, colors]: [u32; 2], colored: bool, cleared: bool) {
+    pub(crate) fn reserve(&self, [masks, colors]: [u32; 2], colored: bool, cleared: bool) {
         let mut textures = self.textures.borrow_mut();
         let made = textures.colors.width() == ATLAS_SIZE;
         let masks = (textures.masks.height() != masks).then_some(masks);
@@ -566,6 +582,28 @@ impl Graphics {
         }
         self.queue.submit([encoder.finish()]);
         textures.version += 1;
+    }
+
+    pub(crate) fn upload_mask(&self, origin: [u32; 2], size: [u32; 2], pixels: &[u8]) {
+        write(
+            &self.queue,
+            &self.textures.borrow().masks,
+            origin,
+            size,
+            pixels,
+            1,
+        );
+    }
+
+    pub(crate) fn upload_color(&self, origin: [u32; 2], size: [u32; 2], pixels: &[u8]) {
+        write(
+            &self.queue,
+            &self.textures.borrow().colors,
+            origin,
+            size,
+            pixels,
+            4,
+        );
     }
 }
 
@@ -594,6 +632,39 @@ impl Gpu {
             .unwrap_or(config.format);
         config.desired_maximum_frame_latency = 1;
         surface.configure(&shared.device, &config);
+        shared.count(shared.windows.get() + 1);
+        let gpu = Gpu {
+            instances: vec![Instances::new(&shared.device, INITIAL_CAPACITY)],
+            pipeline: shared.pipeline(config.format),
+            painter: Painter::new(shared),
+            surface,
+            config,
+        };
+        gpu.painter.write_globals(gpu.extent());
+        Ok(gpu)
+    }
+
+    #[must_use]
+    pub fn graphics(&self) -> &Rc<Graphics> {
+        &self.painter.shared
+    }
+
+    fn extent(&self) -> [u32; 2] {
+        [self.config.width, self.config.height]
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.config.width = width.max(1);
+        self.config.height = height.max(1);
+        self.surface
+            .configure(&self.painter.shared.device, &self.config);
+        self.painter.write_globals(self.extent());
+    }
+}
+
+impl Painter {
+    #[must_use]
+    pub fn new(shared: Rc<Graphics>) -> Painter {
         let globals = shared.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: 16,
@@ -613,30 +684,14 @@ impl Gpu {
                 textures.version,
             )
         };
-        shared.count(shared.windows.get() + 1);
-        let gpu = Gpu {
-            instances: vec![Instances::new(&shared.device, INITIAL_CAPACITY)],
-            pipeline: shared.pipeline(config.format),
+        Painter {
+            shared,
             bindings,
             version,
-            shared,
-            surface,
-            config,
             globals,
             pictures: HashMap::new(),
             frame: 0,
-        };
-        gpu.write_globals(gpu.extent());
-        Ok(gpu)
-    }
-
-    #[must_use]
-    pub fn graphics(&self) -> &Rc<Graphics> {
-        &self.shared
-    }
-
-    fn extent(&self) -> [u32; 2] {
-        [self.config.width, self.config.height]
+        }
     }
 
     fn write_globals(&self, [width, height]: [u32; 2]) {
@@ -644,39 +699,6 @@ impl Gpu {
         data[..4].copy_from_slice(&(width as f32).to_ne_bytes());
         data[4..8].copy_from_slice(&(height as f32).to_ne_bytes());
         self.shared.queue.write_buffer(&self.globals, 0, &data);
-    }
-
-    pub fn resize(&mut self, width: u32, height: u32) {
-        self.config.width = width.max(1);
-        self.config.height = height.max(1);
-        self.surface.configure(&self.shared.device, &self.config);
-        self.write_globals(self.extent());
-    }
-
-    pub(crate) fn reserve(&self, heights: [u32; 2], colored: bool, cleared: bool) {
-        self.shared.reserve(heights, colored, cleared);
-    }
-
-    pub(crate) fn upload_mask(&self, origin: [u32; 2], size: [u32; 2], pixels: &[u8]) {
-        write(
-            &self.shared.queue,
-            &self.shared.textures.borrow().masks,
-            origin,
-            size,
-            pixels,
-            1,
-        );
-    }
-
-    pub(crate) fn upload_color(&self, origin: [u32; 2], size: [u32; 2], pixels: &[u8]) {
-        write(
-            &self.shared.queue,
-            &self.shared.textures.borrow().colors,
-            origin,
-            size,
-            pixels,
-            4,
-        );
     }
 
     fn canvas(&self, width: u32, height: u32) -> Canvas {
@@ -835,64 +857,35 @@ impl Gpu {
         encoder
     }
 
-    pub fn draw(&mut self, batches: &[Batch<'_>], clear: [f64; 3]) -> bool {
-        while self.instances.len() < batches.len() {
-            self.instances
-                .push(Instances::new(&self.shared.device, INITIAL_CAPACITY));
-        }
-        for (instances, batch) in self.instances.iter_mut().zip(batches) {
-            instances.write(&self.shared, batch);
-        }
-        let frame = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(frame)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface.configure(&self.shared.device, &self.config);
-                return false;
-            }
-            wgpu::CurrentSurfaceTexture::Timeout
-            | wgpu::CurrentSurfaceTexture::Occluded
-            | wgpu::CurrentSurfaceTexture::Validation => return true,
-        };
-        self.rebind();
-        self.prepare_pictures(batches);
-        let encoder = self.paint(
-            &frame.texture,
-            &self.pipeline,
-            &self.instances,
-            batches,
-            clear,
-        );
-        self.shared.queue.submit([encoder.finish()]);
-        self.shared.queue.present(frame);
-        true
-    }
-
-    pub fn shoot(&mut self, portrait: &Portrait, clear: [f64; 3]) -> Option<Shot> {
-        let [width, height] = portrait.size;
+    pub fn shoot(
+        &mut self,
+        batches: &[Batch<'_>],
+        [width, height]: [u32; 2],
+        clear: [f64; 3],
+    ) -> Option<Shot> {
         let limits = self.shared.device.limits();
         let stride = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let length = u64::from(stride) * u64::from(height);
         if width.max(height) > limits.max_texture_dimension_2d || length > limits.max_buffer_size {
             return None;
         }
-        let batch = Batch {
-            bytes: &portrait.bytes,
-            writes: &[],
-            layers: &portrait.layers,
-            clip: None,
-        };
-        let mut instances = Instances::new(&self.shared.device, INITIAL_CAPACITY);
-        instances.write(&self.shared, &batch);
+        let instances: Vec<Instances> = batches
+            .iter()
+            .map(|batch| {
+                let mut instances = Instances::new(&self.shared.device, INITIAL_CAPACITY);
+                instances.write(&self.shared, batch);
+                instances
+            })
+            .collect();
         self.write_globals([width, height]);
         self.rebind();
-        self.prepare_pictures(&[batch]);
+        self.prepare_pictures(batches);
         let target = texture(&self.shared.device, width, height, SHOT_FORMAT, SHOT_USAGE);
         let mut encoder = self.paint(
             &target,
             &self.shared.pipeline(SHOT_FORMAT),
-            &[instances],
-            &[batch],
+            &instances,
+            batches,
             clear,
         );
         let buffer = self.shared.device.create_buffer(&wgpu::BufferDescriptor {
@@ -914,7 +907,6 @@ impl Gpu {
             target.size(),
         );
         self.shared.queue.submit([encoder.finish()]);
-        self.write_globals(self.extent());
         Some(Shot {
             device: self.shared.device.clone(),
             buffer,
@@ -922,6 +914,52 @@ impl Gpu {
             width,
             height,
         })
+    }
+}
+
+impl Gpu {
+    pub fn draw(&mut self, batches: &[Batch<'_>], clear: [f64; 3]) -> bool {
+        while self.instances.len() < batches.len() {
+            self.instances.push(Instances::new(
+                &self.painter.shared.device,
+                INITIAL_CAPACITY,
+            ));
+        }
+        for (instances, batch) in self.instances.iter_mut().zip(batches) {
+            instances.write(&self.painter.shared, batch);
+        }
+        let frame = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                self.surface
+                    .configure(&self.painter.shared.device, &self.config);
+                return false;
+            }
+            wgpu::CurrentSurfaceTexture::Timeout
+            | wgpu::CurrentSurfaceTexture::Occluded
+            | wgpu::CurrentSurfaceTexture::Validation => return true,
+        };
+        self.painter.rebind();
+        self.painter.prepare_pictures(batches);
+        let encoder = self.painter.paint(
+            &frame.texture,
+            &self.pipeline,
+            &self.instances,
+            batches,
+            clear,
+        );
+        self.painter.shared.queue.submit([encoder.finish()]);
+        self.painter.shared.queue.present(frame);
+        true
+    }
+
+    pub fn shoot(&mut self, portrait: &Portrait, clear: [f64; 3]) -> Option<Shot> {
+        let shot = self
+            .painter
+            .shoot(&[portrait.batch()], portrait.size, clear);
+        self.painter.write_globals(self.extent());
+        shot
     }
 }
 
@@ -962,7 +1000,8 @@ impl Shot {
 
 impl Drop for Gpu {
     fn drop(&mut self) {
-        self.shared.count(self.shared.windows.get() - 1);
+        let shared = &self.painter.shared;
+        shared.count(shared.windows.get() - 1);
     }
 }
 
