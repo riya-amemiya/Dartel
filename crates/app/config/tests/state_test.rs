@@ -158,7 +158,7 @@ fn alternative() -> Keys {
     let mut keys = Keys::default();
     for (action, character) in Action::ALL
         .into_iter()
-        .zip("abcdefghijklmnopqrstuvwxyz0123456789,./;'[]=".chars())
+        .zip("abcdefghijklmnopqrstuvwxyz0123456789,./;'[]=-`\\!@#$%^&*(".chars())
     {
         keys.set(
             action,
@@ -310,6 +310,18 @@ fn released(config: Config) -> Config {
         Action::FocusUp,
         Action::FocusDown,
         Action::EnlargePane,
+        Action::EqualizePanes,
+        Action::BorderLeft,
+        Action::BorderRight,
+        Action::BorderUp,
+        Action::BorderDown,
+        Action::SwapLeft,
+        Action::SwapRight,
+        Action::SwapUp,
+        Action::SwapDown,
+        Action::PaneToNewTab,
+        Action::PaneToPreviousTab,
+        Action::PaneToNextTab,
     ] {
         keys.set(action, Config::upgraded().keys.get(action));
     }
@@ -377,8 +389,18 @@ fn portable() -> Keys {
         let shortcut = keys.get(action).map(|shortcut| Shortcut {
             modifiers: if shortcut.modifiers == Modifiers::SHIFT {
                 Modifiers::SHIFT
+            } else if shortcut
+                .modifiers
+                .contains(Modifiers::CMD | Modifiers::SHIFT | Modifiers::ALT)
+            {
+                Modifiers::CMD | Modifiers::CTRL | Modifiers::SHIFT | Modifiers::ALT
             } else if shortcut.modifiers.contains(Modifiers::ALT) {
                 Modifiers::CTRL | Modifiers::SHIFT | Modifiers::ALT
+            } else if shortcut
+                .modifiers
+                .contains(Modifiers::CMD | Modifiers::CTRL)
+            {
+                Modifiers::CMD | Modifiers::CTRL | Modifiers::SHIFT
             } else {
                 Modifiers::CTRL | Modifiers::SHIFT
             },
@@ -1941,6 +1963,54 @@ fn decode_reads_the_enlarge_pane_shortcut_from_its_record() {
             .get(Action::EnlargePane),
         custom().keys.get(Action::EnlargePane)
     );
+}
+
+#[test]
+fn encode_writes_the_shortcut_of_a_pane_move_in_a_shortcut_record() {
+    assert_eq!(
+        shortcut_record("pane-to-next-tab"),
+        Some(b"\x08(pane-to-next-tab".to_vec())
+    );
+}
+
+#[test]
+fn decode_reads_the_shortcuts_of_the_pane_actions_from_their_records() {
+    let decoded = Config::decode(&custom().encode()).unwrap().keys;
+    for action in [
+        Action::EqualizePanes,
+        Action::BorderLeft,
+        Action::BorderRight,
+        Action::BorderUp,
+        Action::BorderDown,
+        Action::SwapLeft,
+        Action::SwapRight,
+        Action::SwapUp,
+        Action::SwapDown,
+        Action::PaneToNewTab,
+        Action::PaneToPreviousTab,
+        Action::PaneToNextTab,
+    ] {
+        assert_eq!(decoded.get(action), custom().keys.get(action));
+    }
+}
+
+#[test]
+fn decode_gives_a_border_move_its_upgrade_shortcut_without_its_record() {
+    let keys = Config::decode(&assembled(&unbound("border-left")))
+        .unwrap()
+        .keys;
+    assert_eq!(
+        keys.get(Action::BorderLeft),
+        Config::upgraded().keys.get(Action::BorderLeft)
+    );
+}
+
+#[test]
+fn decode_leaves_a_pane_move_unbound_without_its_record() {
+    let keys = Config::decode(&assembled(&unbound("pane-to-new-tab")))
+        .unwrap()
+        .keys;
+    assert_eq!(keys.get(Action::PaneToNewTab), None);
 }
 
 #[test]

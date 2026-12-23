@@ -62,6 +62,15 @@ impl Side {
     }
 }
 
+impl Direction {
+    fn side(self) -> Side {
+        match self {
+            Direction::Left | Direction::Right => Side::Right,
+            Direction::Up | Direction::Down => Side::Below,
+        }
+    }
+}
+
 impl Limits {
     fn least(self, side: Side) -> u16 {
         match side {
@@ -200,6 +209,69 @@ impl Layout {
         true
     }
 
+    pub fn swap(&mut self, one: u32, other: u32) -> bool {
+        let held = self.contains(one) && self.contains(other);
+        if held {
+            self.exchange(one, other);
+        }
+        held
+    }
+
+    fn exchange(&mut self, one: u32, other: u32) {
+        match self {
+            Layout::Pane(id) if *id == one => *id = other,
+            Layout::Pane(id) if *id == other => *id = one,
+            Layout::Pane(_) => {}
+            Layout::Split { first, second, .. } => {
+                first.exchange(one, other);
+                second.exchange(one, other);
+            }
+        }
+    }
+
+    pub fn equalize(&mut self, area: Rect, limits: Limits) {
+        let Layout::Split {
+            side,
+            share,
+            first,
+            second,
+        } = self
+        else {
+            return;
+        };
+        let (one, two) = (first.row(*side), second.row(*side));
+        let even = Share {
+            part: one,
+            whole: one.saturating_add(two),
+        };
+        let whole = area.span(*side).1.saturating_sub(limits.border);
+        let space = whole.saturating_sub(limits.border.saturating_mul(even.whole - 2));
+        let part = even
+            .of(space)
+            .saturating_add(limits.border.saturating_mul(one - 1))
+            .min(whole);
+        *share = if whole > 0 {
+            Share { part, whole }
+        } else {
+            even
+        };
+        let (before, _, after) = divide(*side, *share, first, second, area, limits);
+        first.equalize(before, limits);
+        second.equalize(after, limits);
+    }
+
+    fn row(&self, axis: Side) -> u16 {
+        match self {
+            Layout::Split {
+                side,
+                first,
+                second,
+                ..
+            } if *side == axis => first.row(axis).saturating_add(second.row(axis)),
+            _ => 1,
+        }
+    }
+
     #[must_use]
     pub fn arrange(&self, area: Rect, limits: Limits) -> Arrangement {
         let mut arrangement = Arrangement {
@@ -263,6 +335,27 @@ impl Layout {
         first.hold(*side, old.0, new.0, limits);
         second.hold(*side, old.2, new.2, limits);
         true
+    }
+
+    pub fn nudge(
+        &mut self,
+        pane: u32,
+        direction: Direction,
+        step: u16,
+        area: Rect,
+        limits: Limits,
+    ) -> bool {
+        let side = direction.side();
+        let arrangement = self.arrange(area, limits);
+        let Some(border) = arrangement.edge(pane, side) else {
+            return false;
+        };
+        let start = arrangement.borders[border].1.span(side).0;
+        let to = match direction {
+            Direction::Left | Direction::Up => start.saturating_sub(step),
+            Direction::Right | Direction::Down => start.saturating_add(step),
+        };
+        self.shift(border, to, area, limits)
     }
 
     fn hold(&mut self, axis: Side, old: Rect, new: Rect, limits: Limits) {
