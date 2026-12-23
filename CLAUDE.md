@@ -171,13 +171,19 @@ it, so open the one whose work matches the change.
   unit-tests the rounding of its 16.16 multiplication and division and the
   scale of a size, `coverage.rs` the faces that its table lists for the
   characters of small fonts that the tests build, `fallback.rs` the check that
-  picks the text form of a character and the bold and italic faces of a
-  fallback font, with font files that hold only a character map and that the
+  picks the text form of a character, the bold and italic faces of a
+  fallback font, and the weights at which a variable font is loaded, with font
+  files that hold only a character map and that the
   tests write under the temporary directory, `database.rs` the choice
   of a face by width, style, and weight and of the styled faces of a family,
-  `sfnt.rs` the families, weight, width, style, and pitch that it reads from
+  `sfnt.rs` the families, weights, width, style, and pitch that it reads from
   font files that the tests write under the temporary directory and the name
-  of a feature, `gsub.rs`
+  of a feature, `variation.rs` the coordinates of a weight, the scalar of a
+  region, and the changes that small `HVAR` and `MVAR` tables of the tests
+  give, `gvar.rs` the packed numbers of `gvar` and the movement of the points
+  that a tuple names and leaves out, `glyf.rs` the points and the advance of a
+  small variable font that the tests build, `cff.rs` the `blend` operator,
+  `gsub.rs`
   the glyphs that chosen features give, the check for ligatures, and the
   list of features, with small `GSUB` tables that the tests build,
   `fontconfig.rs` the directories and

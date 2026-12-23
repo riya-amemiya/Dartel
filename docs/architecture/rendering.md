@@ -314,9 +314,11 @@ flowchart TD
   its own thread parses the files left after the walk. The faces are sorted
   by the position of their file in the walk, so the list has the order of a
   walk that parses each file as it finds it. `sfnt.rs` reads only the table
-  directory and the `name`, `OS/2`, and `post` tables of each face with
-  positioned reads, for the family names, the weight, the width, the style,
-  and the fixed pitch. `Database::query`
+  directory and the `name`, `OS/2`, `post`, and `fvar` tables of each face with
+  positioned reads, for the family names, the weights, the width, the style,
+  and the fixed pitch. `Info::weights` is the range of the `wght` axis of a
+  variable font, and the weight of `OS/2` twice for any other face, so a
+  variable font counts as a face of every weight in its range. `Database::query`
   picks a face of a family by width, then style, then weight, and takes the
   first of equal faces.
 - `Fonts::load` maps a font file with `memmap2`, reads the table directory,
@@ -327,6 +329,32 @@ flowchart TD
   face that `Fonts::covers` checks without loading it is mapped for that
   check only, because reading a whole file of several megabytes costs more
   than the map.
+- A font file with an `fvar` table holds every weight of its `wght` axis.
+  `Fonts::load` takes a style, asks `Database::weight` for 400 or 700 kept
+  inside the range of the face, and loads the face once per weight, so
+  regular and bold text of one file are two entries of `Fonts::faces` that
+  share a map. `Tables::vary` turns the weight into one coordinate per axis
+  with `variation.rs`: a share of the distance from the default of the axis to
+  its end, bent by the `avar` table, with every other axis at its default. A
+  face without the axis, one at its default weight, and one whose axis leaves
+  the range from 1 to 1000 have no coordinates, and every reader below then
+  takes the path of a font that is not variable.
+  - `gvar.rs` adds up the movement of each point of a `glyf` glyph over the
+    tuples whose region holds the coordinates, and gives the points that a
+    tuple does not name their share of the movement of their neighbors. The
+    parts of a composite move the same way, and the four phantom points move
+    the left side and the advance.
+  - `cff.rs` gives the `blend` operator of `CFF2` the scalars of the regions
+    that `Store::scalars` reads from the item variation store.
+  - `Tables::advance` adds the change that `HVAR` gives, or takes the advance
+    from the phantom points when the font has no `HVAR`, and `Tables::metrics`
+    adds the changes of `MVAR` to the ascent, the descent, the line gap, the
+    underline, and the strikethrough.
+- The fonts of the settings window are drawn at weight 400. The `rvrn`
+  feature, with which some fonts swap a glyph such as the dollar sign for a
+  simpler one in heavy weights, is not applied, because `gsub.rs` reads no
+  `FeatureVariations` table, so such a glyph keeps its regular form with
+  thicker strokes.
 - `Coverage` in `coverage.rs` lists for each character the first text face and
   the first color face that hold it, in the order of `Database::order`:
   `FALLBACKS`, the monospaced faces, and every face. A color face is one with
