@@ -51,7 +51,7 @@ impl Term {
                     .map(|tile| tile.picture.serial)
             })
             .chain(
-                self.relatives_from(history)
+                self.relatives_in(&(history..self.grid.total()))
                     .iter()
                     .filter(|(at, tile)| touched(*at, tile))
                     .map(|(_, tile)| tile.picture.serial),

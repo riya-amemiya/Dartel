@@ -137,12 +137,7 @@ impl View {
         if rows != 0 {
             self.settle();
         }
-        let moved = rows != 0 && {
-            let mut term = self.session().term();
-            let offset = term.display_offset();
-            term.scroll_display(rows);
-            term.display_offset() != offset
-        };
+        let moved = rows != 0 && self.session().term().scroll_display(rows);
         self.drift = moved.then(|| Instant::now() + DRIFT);
         if moved {
             self.extend(anchor, block);

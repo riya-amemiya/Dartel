@@ -16,7 +16,7 @@ impl Scene {
                 tile,
                 [
                     self.left() + i32::from(tile.column) * width,
-                    self.top() + line as i32 * height,
+                    self.row_top(line),
                 ],
                 [width, height],
             ),
@@ -27,7 +27,7 @@ impl Scene {
 
     #[cold]
     pub(super) fn compose_placeholders(&mut self, term: &Term) {
-        for line in 0..term.lines() {
+        for line in 0..self.sheet.rows.len() {
             if !(self.sheet.stale || term.damage().line(line)) {
                 continue;
             }
@@ -51,7 +51,7 @@ impl Scene {
     }
 
     pub(super) fn compose_rows(&mut self, term: &Term) -> bool {
-        (0..term.lines()).all(|line| {
+        (0..self.sheet.rows.len()).all(|line| {
             !(self.sheet.stale || term.damage().line(line)) || self.compose_row(term, line)
         })
     }
@@ -59,7 +59,7 @@ impl Scene {
     fn compose_row(&mut self, term: &Term, line: usize) -> bool {
         let metrics = self.fonts.metrics();
         let (width, height) = (metrics.width as i32, metrics.height as i32);
-        let top = self.top() + line as i32 * height;
+        let top = self.row_top(line);
         let reverse = term.modes().contains(Modes::REVERSE_VIDEO);
         let source = term.visible_row(line);
         let mut row = std::mem::take(&mut self.sheet.rows[line]);

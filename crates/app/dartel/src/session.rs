@@ -744,6 +744,10 @@ impl Session {
         self.waited().modes()
     }
 
+    pub fn slide(&self) -> u32 {
+        self.waited().slide()
+    }
+
     pub fn fed(&self) -> u64 {
         self.shared.fed.load(Ordering::Acquire)
     }

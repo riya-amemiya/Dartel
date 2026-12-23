@@ -53,7 +53,7 @@ pub(super) fn swap(
 impl Scene {
     pub(super) fn ligate_rows(&mut self, term: &Term) -> bool {
         !self.fonts.ligatures()
-            || (0..term.lines()).all(|line| {
+            || (0..self.sheet.rows.len()).all(|line| {
                 !(self.sheet.stale || term.damage().line(line)) || self.ligate(term, line)
             })
     }
@@ -98,7 +98,7 @@ impl Scene {
     ) -> Option<()> {
         let metrics = self.fonts.metrics();
         let width = metrics.width as i32;
-        let top = self.top() + line as i32 * metrics.height as i32;
+        let top = self.row_top(line);
         let reverse = term.modes().contains(Modes::REVERSE_VIDEO);
         let mut index = 0;
         for ligature in joins {

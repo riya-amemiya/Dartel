@@ -49,7 +49,7 @@ fields separated by tabs:
      is the tab that the user looks at.
   9. The rows that the tab shows, as FIRST-LAST/TOTAL, counted from 1 at the
      oldest row of the scrollback. LAST is less than TOTAL while the user has
-     scrolled back.
+     scrolled back by a row or more.
   10. The whole seconds since the user selected text in the tab, or nothing.
      dartel read ID --selection prints that text.
 

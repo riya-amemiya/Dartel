@@ -158,7 +158,7 @@ impl Term {
         if self.graphics.animations.is_empty() {
             return None;
         }
-        let visible: HashSet<u32> = (0..self.lines())
+        let visible: HashSet<u32> = (0..self.visible_lines())
             .flat_map(|line| {
                 self.visible_row(line)
                     .tiles()
