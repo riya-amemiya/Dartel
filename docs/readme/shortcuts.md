@@ -36,6 +36,7 @@
 | Open the link, URL, or path under the pointer | Command+click | Ctrl+Shift+click | |
 | Select a rectangle | Option+drag | Alt+drag | |
 | Extend the selection to the pointer | Shift+click | Shift+click | |
+| Scroll to a part of the scrollback while the view is scrolled back | Drag of the bar at the right edge | Drag of the bar at the right edge | |
 | Paste the primary selection | None | Middle click | |
 
 The `[keys]` table of the [settings](settings.md) changes the keyboard shortcuts, one entry per name in the last column. A value is modifiers and one key joined with `+`, such as `"cmd+shift+c"`, and `""` leaves the action without a shortcut.

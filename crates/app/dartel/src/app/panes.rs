@@ -395,7 +395,7 @@ impl View {
     }
 
     fn release(&mut self) {
-        if matches!(self.grip, Some(Grip::Border { .. })) {
+        if matches!(self.grip, Some(Grip::Border { .. } | Grip::Thumb { .. })) {
             self.grip = None;
         }
     }
@@ -681,7 +681,9 @@ impl View {
     }
 
     fn dragging(&self) -> bool {
-        self.pressed.is_some() || self.pane().anchor.is_some()
+        self.pressed.is_some()
+            || self.pane().anchor.is_some()
+            || matches!(self.grip, Some(Grip::Thumb { .. }))
     }
 
     pub(super) fn under(&self) -> usize {
@@ -693,6 +695,9 @@ impl View {
     }
 
     pub(super) fn border(&self) -> Option<(usize, i32)> {
+        if self.over_thumb(self.under()).is_some() {
+            return None;
+        }
         let metrics = self.scene.metrics();
         let stroke = metrics.stroke as i32;
         let reach = (self.scene.window_size(0, 0)[0] as i32 / 2)
