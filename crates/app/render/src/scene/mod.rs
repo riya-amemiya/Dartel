@@ -22,6 +22,7 @@ use hc_internal::walker::glob::FnvMap;
 use crate::atlas::Atlas;
 use crate::gpu::{Batch, Layer, Quad};
 
+use frame::grasped;
 use text::picker_caret;
 
 pub use preedit::{Marks, Preedit};
@@ -492,16 +493,23 @@ impl Scene {
         (cell(y, top, metrics.height), cell(x, left, metrics.width))
     }
 
+    fn covered(&self, index: usize, x: f64, y: f64) -> bool {
+        self.over_tabs(y)
+            || self.sheet(index).banner.is_some_and(|top| y as i32 >= top)
+            || self.over_popup(x, y)
+    }
+
     #[must_use]
     pub fn over_text(&self, index: usize, x: f64, y: f64) -> bool {
-        let (column, row) = (x as i32, y as i32);
-        let sheet = self.sheet(index);
-        !self.over_tabs(y)
-            && sheet.banner.is_none_or(|top| row < top)
-            && sheet.thumb.is_none_or(|[left, top, width, height]| {
-                !((left..left + width).contains(&column) && (top..top + height).contains(&row))
-            })
-            && !self.over_popup(x, y)
+        !self.covered(index, x, y) && self.thumb_at(index, x, y).is_none()
+    }
+
+    #[must_use]
+    pub fn thumb_at(&self, index: usize, x: f64, y: f64) -> Option<i32> {
+        self.sheet(index)
+            .thumb
+            .filter(|_| !self.covered(index, x, y))
+            .and_then(|thumb| grasped(thumb, self.padding, x as i32, y as i32))
     }
 
     #[must_use]

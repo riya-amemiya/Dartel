@@ -136,7 +136,7 @@ the pane under it, which [Panes](panes.md) describes.
 - Every press first moves the focus to the pane under the pointer with
   `View::turn`, and is then reported, or selects, pastes, or opens the menu
   there. A left press on a border between two panes grabs the border instead
-  and moves no focus. The wheel scrolls the pane under the pointer, or is
+  and moves no focus, except on the scroll position bar beside the border. The wheel scrolls the pane under the pointer, or is
   reported to its application, and moves no focus either. The motion of the
   pointer is reported to the application of the pane under it.
 - `View::wheel` collects the movement in pixels. A trackpad reports pixels,
@@ -156,6 +156,15 @@ the pane under it, which [Panes](panes.md) describes.
   one, or opens one through `View::tap`. A left press held on a tab for
   500 ms picks the tab up through `View::grip`, and until the release a
   pointer move moves the tab and is neither reported nor used for selection.
+- A left press where `Scene::thumb_at` finds the scroll position bar sets
+  `Grip::Thumb` with the distance of the pointer from the top of the bar and
+  the pixel row of the pointer. A pointer move only asks for a frame, and
+  `View::slide` scrolls the pane with the focus once in that frame, to the row
+  of `Scene::thumb_row`, so a drag through a long scrollback composes each
+  frame once. The release applies the last position. `View::slide` does nothing
+  while the pointer stays on the pixel row it last applied, so a press alone
+  keeps the view, and so does output that arrives while the button is held
+  still, although it moves the bar.
 - `View::aim` picks the pointer shape through `shape`: `CursorIcon::Pointer`
   while a link would open or while `View::hover` holds `Part::Close` or
   `Part::New`, `CursorIcon::ColResize` or `CursorIcon::RowResize` over a border

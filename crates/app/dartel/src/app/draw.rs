@@ -195,6 +195,7 @@ impl View {
     pub(super) fn redraw(&mut self) {
         self.reshape();
         self.tug();
+        self.slide();
         if self
             .notice
             .as_ref()
@@ -417,7 +418,7 @@ impl View {
             self.drift,
             match self.grip {
                 Some(Grip::Waiting(due)) => Some(due),
-                Some(Grip::Holding | Grip::Border { .. }) | None => None,
+                Some(Grip::Holding | Grip::Border { .. } | Grip::Thumb { .. }) | None => None,
             },
         ]
         .into_iter()
