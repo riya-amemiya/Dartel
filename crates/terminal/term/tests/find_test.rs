@@ -150,12 +150,11 @@ fn term_search_treats_skipped_cells_as_spaces() {
 }
 
 #[test]
-fn term_search_honors_the_limit() {
-    let term = fed(1, 10, "aaaa");
+fn term_search_keeps_the_newest_matches_up_to_the_limit() {
+    let term = fed(2, 10, "aaa\r\na");
     assert_eq!(
-        term.search(&Query::literal("a", Case::Smart).unwrap(), 2)
-            .len(),
-        2
+        term.search(&Query::literal("a", Case::Smart).unwrap(), 2),
+        [span((0, 2), (0, 2)), span((1, 0), (1, 0))]
     );
 }
 
@@ -184,7 +183,8 @@ fn finder_moves_matches_up_when_a_full_history_drops_lines() {
         [span((1, 0), (1, 2))]
     );
     feed(&mut term, "\r\nd\r\ne");
-    assert_eq!(term.follow(&mut finder), 0);
+    term.follow(&mut finder);
+    assert_eq!(finder.line(), Some(0));
     assert_eq!(
         found(&term, &mut finder, usize::MAX),
         [span((0, 0), (0, 2))]
@@ -198,7 +198,7 @@ fn finder_drops_the_matches_of_lines_that_leave_the_history() {
     let mut finder = finder(&term, "a1");
     assert_eq!(found(&term, &mut finder, usize::MAX).len(), 1);
     feed(&mut term, "\r\nd\r\ne");
-    assert_eq!(term.follow(&mut finder), 1);
+    term.follow(&mut finder);
     assert!(finder.is_empty());
 }
 
@@ -244,21 +244,241 @@ fn finder_keeps_a_match_over_a_wrapped_row_that_enters_the_history() {
     );
 }
 
+fn numbered(lines: usize) -> Term {
+    let mut term = Term::new(2, 10, 100);
+    feed(&mut term, &vec!["a"; lines].join("\r\n"));
+    term
+}
+
+fn searched(term: &Term, text: &str, limit: usize) -> Finder {
+    let mut finder = finder(term, text);
+    finder.scan(limit);
+    finder
+}
+
 #[test]
-fn finder_keeps_the_first_matches_up_to_the_limit_as_lines_leave() {
+fn finder_starts_at_the_newest_match() {
+    let finder = searched(&numbered(5), "a", 2);
+    assert_eq!(finder.line(), Some(4));
+    assert_eq!((finder.position(), finder.len()), (2, 2));
+    assert!(finder.partial());
+    assert!(!finder.pending(2));
+}
+
+#[test]
+fn finder_is_whole_when_every_line_was_scanned() {
+    let finder = searched(&numbered(3), "a", 9);
+    assert_eq!((finder.position(), finder.len()), (3, 3));
+    assert!(!finder.partial());
+}
+
+#[test]
+fn finder_without_a_query_is_whole_and_has_no_match() {
+    let mut finder = Finder::default();
+    numbered(3).follow(&mut finder);
+    finder.scan(9);
+    assert!(!finder.partial());
+    assert_eq!(finder.position(), 0);
+    assert_eq!(finder.line(), None);
+}
+
+#[test]
+fn finder_steps_past_the_limit_to_every_older_match() {
+    let mut finder = searched(&numbered(5), "a", 2);
+    let lines: Vec<_> = (0..5)
+        .map(|_| {
+            finder.step(false, 2);
+            finder.line()
+        })
+        .collect();
+    assert_eq!(lines, [3, 2, 1, 0, 4].map(Some));
+}
+
+#[test]
+fn finder_steps_from_the_newest_match_to_the_oldest_and_on() {
+    let mut finder = searched(&numbered(5), "a", 2);
+    let lines: Vec<_> = (0..5)
+        .map(|_| {
+            finder.step(true, 2);
+            finder.line()
+        })
+        .collect();
+    assert_eq!(lines, [0, 1, 2, 3, 4].map(Some));
+}
+
+#[test]
+fn finder_steps_back_from_the_oldest_match_to_the_newest() {
+    let mut finder = searched(&numbered(5), "a", 2);
+    finder.step(true, 2);
+    assert_eq!(finder.line(), Some(0));
+    finder.step(false, 2);
+    assert_eq!(finder.line(), Some(4));
+}
+
+#[test]
+fn finder_stays_on_its_only_match() {
+    let mut finder = searched(&fed(2, 10, "foo"), "foo", 2);
+    finder.step(true, 2);
+    assert_eq!(finder.line(), Some(0));
+    finder.step(false, 2);
+    assert_eq!(finder.line(), Some(0));
+}
+
+#[test]
+fn finder_without_a_match_has_no_step() {
+    let mut finder = searched(&numbered(3), "x", 2);
+    finder.step(false, 2);
+    assert_eq!(finder.line(), None);
+}
+
+#[test]
+fn finder_steps_to_older_matches_of_the_line_that_the_limit_cuts() {
+    let term = fed(1, 10, "aaaa");
+    let mut finder = searched(&term, "a", 2);
+    finder.step(false, 2);
+    finder.step(false, 2);
+    assert_eq!(finder.marks(&term, 0..1).0, Some(span((0, 1), (0, 1))));
+    assert_eq!(finder.len(), 4);
+}
+
+#[test]
+fn finder_stays_on_its_match_while_newer_ones_arrive() {
+    let mut term = numbered(3);
+    let mut finder = searched(&term, "a", 9);
+    feed(&mut term, "\r\na\r\na");
+    term.follow(&mut finder);
+    finder.scan(9);
+    assert_eq!(finder.line(), Some(2));
+    assert_eq!((finder.position(), finder.len()), (3, 5));
+}
+
+#[test]
+fn finder_leaves_new_text_unscanned_while_enough_newer_matches_are_known() {
+    let mut term = numbered(2);
+    let mut finder = searched(&term, "a", 2);
+    feed(&mut term, "\r\na\r\na\r\na");
+    term.follow(&mut finder);
+    assert!(finder.pending(2));
+    finder.scan(2);
+    assert_eq!(finder.len(), 3);
+    assert!(!finder.pending(2));
+    assert!(finder.partial());
+    finder.step(true, 2);
+    finder.step(true, 2);
+    assert_eq!(finder.line(), Some(3));
+}
+
+#[test]
+fn finder_starts_at_the_newest_of_the_first_matches_to_arrive() {
+    let mut term = fed(2, 10, "x\r\ny");
+    let mut finder = searched(&term, "a", 2);
+    assert!(finder.is_empty());
+    feed(&mut term, "\r\na\r\na\r\na");
+    term.follow(&mut finder);
+    finder.scan(2);
+    assert_eq!(finder.line(), Some(4));
+    assert_eq!(finder.len(), 2);
+    assert!(finder.partial());
+}
+
+#[test]
+fn finder_stays_on_its_match_when_a_row_above_it_changes_its_length() {
+    let mut term = fed(3, 10, "foo 9\r\nfoo\r\nend");
+    let mut finder = searched(&term, "foo", 9);
+    assert_eq!(finder.line(), Some(1));
+    feed(&mut term, "\x1b[1;1Hfoo 100");
+    term.follow(&mut finder);
+    assert_eq!(finder.line(), Some(1));
+    finder.scan(9);
+    assert_eq!(finder.line(), Some(1));
+    assert_eq!((finder.position(), finder.len()), (2, 2));
+}
+
+#[test]
+fn finder_goes_to_an_older_match_when_the_row_of_its_match_changes() {
+    let mut term = fed(3, 10, "foo\r\nbar\r\nfoo");
+    let mut finder = searched(&term, "foo", 9);
+    assert_eq!(finder.line(), Some(2));
+    feed(&mut term, "\rbaz");
+    term.follow(&mut finder);
+    finder.scan(9);
+    assert_eq!(finder.line(), Some(0));
+}
+
+#[test]
+fn finder_goes_to_the_oldest_match_left_when_the_line_of_its_match_leaves() {
+    let mut term = Term::new(2, 10, 3);
+    feed(&mut term, "a\r\na\r\nb\r\na\r\nb");
+    let mut finder = searched(&term, "a", 9);
+    finder.step(true, 9);
+    assert_eq!(finder.line(), Some(0));
+    feed(&mut term, "\r\nb\r\nb");
+    term.follow(&mut finder);
+    finder.scan(9);
+    assert_eq!(finder.line(), Some(1));
+    assert_eq!((finder.position(), finder.len()), (1, 1));
+}
+
+#[test]
+fn finder_keeps_the_newest_matches_up_to_the_limit_as_lines_leave() {
     let mut term = Term::new(2, 10, 3);
     feed(&mut term, "a\r\na\r\na\r\na\r\na");
     let mut finder = finder(&term, "a");
     assert_eq!(
         found(&term, &mut finder, 2),
-        [span((0, 0), (0, 0)), span((1, 0), (1, 0))]
+        [span((3, 0), (3, 0)), span((4, 0), (4, 0))]
     );
     feed(&mut term, "\r\nb");
     assert_eq!(
         found(&term, &mut finder, 2),
-        [span((0, 0), (0, 0)), span((1, 0), (1, 0))]
+        [span((2, 0), (2, 0)), span((3, 0), (3, 0))]
     );
     assert!(!finder.pending(2));
+}
+
+#[test]
+fn marks_cover_the_matches_of_lines_older_than_the_scanned_ones() {
+    let term = numbered(6);
+    let finder = searched(&term, "a", 2);
+    assert_eq!(
+        finder.marks(&term, 1..3),
+        (None, vec![span((1, 0), (1, 0)), span((2, 0), (2, 0))])
+    );
+    assert_eq!(
+        finder.marks(&term, 4..6),
+        (
+            Some(span((5, 0), (5, 0))),
+            vec![span((4, 0), (4, 0)), span((5, 0), (5, 0))]
+        )
+    );
+}
+
+#[test]
+fn marks_cover_a_match_that_starts_above_the_asked_lines() {
+    let term = fed(4, 5, "abcdefgh\r\na\r\na");
+    let mut finder = Finder::default();
+    term.follow(&mut finder);
+    finder.set_query(Some(Query::regex("defg|a", Case::Smart).unwrap()));
+    finder.scan(1);
+    assert_eq!(
+        finder.marks(&term, 1..2),
+        (None, vec![span((0, 3), (1, 1))])
+    );
+}
+
+#[test]
+fn marks_cover_lines_that_arrived_after_the_last_scan() {
+    let mut term = numbered(2);
+    let mut finder = searched(&term, "a", 9);
+    feed(&mut term, "\r\na");
+    term.follow(&mut finder);
+    assert_eq!(
+        finder.marks(&term, 1..3),
+        (
+            Some(span((1, 0), (1, 0))),
+            vec![span((1, 0), (1, 0)), span((2, 0), (2, 0))]
+        )
+    );
 }
 
 #[test]
@@ -298,7 +518,6 @@ fn finder_maps_only_the_matches_of_the_asked_lines() {
     let mut finder = finder(&term, "foo");
     finder.scan(usize::MAX);
     assert_eq!(finder.spans(&term, 1..3), [span((2, 0), (2, 2))]);
-    assert_eq!(finder.line(1), Some(2));
 }
 
 fn at(line: usize, column: usize) -> Point {

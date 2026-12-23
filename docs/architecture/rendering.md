@@ -503,7 +503,15 @@ flowchart TD
   character, and takes the first color face only when none does, so a symbol
   with a text default such as U+23FA keeps its text form beside Apple Color
   Emoji or Noto Color Emoji in the list. A character that takes two cells
-  takes the first face that has it. The variation selectors U+FE00 to U+FE0F
+  takes the first face that has it. `Fonts::fallbacks` keeps that face for
+  every style of the character. For a bold or italic character,
+  `Fonts::styled` then asks `Database::styled` for the face of the same family
+  with that weight and style, which picks it as it picks the four faces of
+  `font.family`, and takes it when it has the character. A family without such
+  a face, or a face without the character, leaves the character to the face
+  that `Fonts::discover` found. Each loaded `Face` keeps the index of its
+  bold, italic, and bold italic faces in `Face::styled`, so the list of faces
+  is searched once per face and style. The variation selectors U+FE00 to U+FE0F
   rasterize to nothing. A cached glyph never reaches this lookup. A load in the
   window builds a new `Scene`, whose empty glyph cache and stale lines draw
   the text on the screen and later text with the new fallback fonts.

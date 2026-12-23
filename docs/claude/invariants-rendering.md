@@ -111,7 +111,11 @@
   `Tables::glyph`, or to `Tables::colored` goes into the code that both share.
   `Library::index` builds the `Coverage` on the `dartel-coverage` thread, which
   `app::Fonts::index` starts after the first frame. Keep it off the UI thread
-  and never wait for it there. `Scene::rasterize` is
+  and never wait for it there. `Fonts::fallbacks` holds one face per
+  character, the one for regular text, and `Fonts::styled` finds the bold or
+  italic face of its family. A new use of `Fonts::fallbacks` that draws a
+  glyph goes through `Fonts::styled` with the style, so a sequence and its
+  characters take the same face. `Scene::rasterize` is
   `#[cold]`, so `Scene::glyph` inlines into `Scene::compose_rows` with only
   its cache lookup, and fallback and presentation work never costs the cached
   path.
