@@ -115,7 +115,7 @@ impl View {
                 filling(term.palette().background),
             )
         };
-        self.scene.flush(&self.gpu);
+        self.scene.flush(self.gpu.graphics());
         self.gpu
             .shoot(&portrait, clear)
             .map_or(Snapshot::TooLarge, Snapshot::Drawn)
@@ -374,7 +374,7 @@ impl View {
                 PhysicalSize::new(self.scene.metrics().width, self.scene.metrics().height),
             );
         }
-        self.scene.flush(&self.gpu);
+        self.scene.flush(self.gpu.graphics());
         self.window.pre_present_notify();
         let clear = clear.unwrap_or_default();
         if !self.gpu.draw(&self.scene.batches(), filling(clear)) {

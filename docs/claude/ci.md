@@ -1,7 +1,11 @@
 # CI/CD Pipeline
 
 - `static-check.yml` runs on pull requests and pushes to `main`. The `test`
-  job builds and tests the workspace. The `lint` job runs
+  job builds and tests the workspace. On Linux it first installs
+  `mesa-vulkan-drivers`, the software Vulkan driver that draws the pictures of
+  `scene_test.rs`, and on macOS those tests draw with Metal. When the job
+  fails, the pictures that those tests refused are in the artifact
+  `pictures-<target>` of the run. The `lint` job runs
   `cargo fmt --all -- --check`, the same check of the fuzz workspace with
   `--manifest-path fuzz/Cargo.toml`, and clippy. Both jobs run for
   `aarch64-apple-darwin` on `macos-latest`, for `x86_64-unknown-linux-gnu` on

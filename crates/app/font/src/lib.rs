@@ -27,7 +27,7 @@ mod xml;
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use memmap2::Mmap;
@@ -135,6 +135,11 @@ impl Library {
     #[must_use]
     pub fn load() -> Library {
         Library(Arc::new(Database::load()))
+    }
+
+    #[must_use]
+    pub fn open(directory: PathBuf) -> Library {
+        Library(Arc::new(Database::open(directory)))
     }
 
     pub fn index(&self) {
