@@ -88,7 +88,7 @@ Dartel/
 │   │   │       ├── fontconfig.rs # Font directories and the monospace family from the fontconfig files of Linux
 │   │   │       ├── xml.rs        # XML reader of the fontconfig files
 │   │   │       ├── coverage.rs   # Table of the first text face and the first color face that hold each character
-│   │   │       ├── fallback.rs   # Face that holds a character, text faces and color faces
+│   │   │       ├── fallback.rs   # Face that holds a character, text faces and color faces, and the bold or italic face of its family
 │   │   │       ├── families.rs   # Font list, installed family names, and the fonts of the settings window
 │   │   │       ├── features.rs   # GSUB features of a family with the names that the font gives them
 │   │   │       ├── be.rs         # Big-endian reads of font tables
