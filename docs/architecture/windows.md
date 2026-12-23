@@ -86,9 +86,9 @@ flowchart TD
   window on the shared instance and keeps the shared `Graphics` when its
   adapter supports that surface, and opens a new one otherwise. `Graphics`
   builds one pipeline per surface format and hands it to every `Gpu` with
-  that format. Each `Gpu` keeps the surface, the uniform buffer of the window
-  size, the instance buffer, the bind group, and the picture textures of one
-  window, and each `Scene` keeps its own glyph cache. The device closes when
+  that format. Each `Gpu` keeps the surface and the instance buffer of one
+  window, and its `Painter` the uniform buffer of the window size, the bind
+  group, and the picture textures. Each `Scene` keeps its own glyph cache. The device closes when
   the last `Gpu` that holds the `Graphics` is dropped.
 - While any window waits for a timer, the event loop wakes at the earliest
   deadline of all windows and requests a frame from each window that has one.
