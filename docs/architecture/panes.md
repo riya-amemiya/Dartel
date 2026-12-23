@@ -81,7 +81,9 @@ flowchart TD
   keeps the focus where it is. A pointer move only asks for a frame, and
   `View::tug` moves the border once in that frame with `Layout::shift`, so a
   drag resizes each pane at most once per frame. The release applies the last
-  position.
+  position. `View::border` finds no border where `Scene::thumb_at` finds the
+  scroll position bar of the pane under the pointer, because the zone reaches
+  over that bar.
 - `Layout::shift` changes the shares on both sides of one border, and the
   other borders keep their place. No pane becomes smaller than 10 columns and
   3 lines.

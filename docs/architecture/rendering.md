@@ -97,6 +97,14 @@ flowchart TD
   only while the view is scrolled back. Its length is the share of all rows
   that the screen shows, at least one cell, and its position follows the first
   visible row.
+- `Scene::thumb_at` tells whether a pixel picks the bar up, and how far below
+  the top of the bar it is. `grasped` widens the bar to the padding at the
+  right edge, where no cell is drawn, because the bar is only two strokes wide.
+  `Scene::over_text` is false on the same pixels, so the pointer shape and a
+  press agree. `Scene::thumb_row` turns the top of a dragged bar into the row
+  that is then the first on the screen, through `row_of`, the inverse of
+  `thumb`. It takes the lines and the history of the `Term` and not
+  `Sheet::thumb`, which is `None` while the view is at the bottom.
 - The cached quads of the lines start below the tab bar. Showing or hiding the
   bar marks every line stale.
 - `Sheet` holds what `Scene` caches for one pane, which is its lines, their

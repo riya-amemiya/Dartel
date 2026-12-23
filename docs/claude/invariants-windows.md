@@ -160,12 +160,16 @@
   when panes come or go. `View::arrangement` is empty while one pane fills the
   tab, and `Scene` then takes the path without a clip rectangle, so check
   `Tab::divided` and not the number of the panes.
-- `View::relay` drops `Grip::Border`, `View::spot`, and `View::reported`,
-  because they hold the index of a border or of a pane. A new field of `View`
+- `View::relay` drops `Grip::Border`, `Grip::Thumb`, `View::spot`, and
+  `View::reported`, because they hold the index of a border or of a pane, or a
+  distance in the old layout. A new field of `View`
   that holds such an index is dropped there too.
 - A pointer move while `Grip::Border` holds a border only asks for a frame,
   and `View::tug` applies the last position once in `View::redraw` and once at
   the release, because each shift resizes every pane beside the border.
+  `Grip::Thumb` works the same way through `View::slide`, because each scroll
+  marks every line of the pane stale. It acts on the pane with the focus, so
+  `View::land` drops it when the focus moves.
 - `Session::resize` leaves the older rows of the scrollback at their earlier
   width, and `View::rewrap` rewraps them once `Pane::rewrap` is due.
   `Session::term` rewraps them before it returns the `Term`, so code that runs
@@ -212,9 +216,11 @@
 - `View::grip` is set by a left press on a tab and cleared by the release of
   the left button and by the loss of focus, because a pointer move while it
   holds `Grip::Holding` moves the active tab. A left press on a border between
-  two panes sets it to `Grip::Border` and keeps the focus where it is.
+  two panes sets it to `Grip::Border` and keeps the focus where it is, and one
+  on the scroll position bar sets it to `Grip::Thumb`.
 - The window hit-tests the tab bar only through `Scene::part_at`, the text
-  only through `Scene::over_text` with the place of the pane, the borders
+  only through `Scene::over_text` with the place of the pane, the scroll
+  position bar only through `Scene::thumb_at`, the borders
   between panes only through `View::border`, which reads `View::arrangement`,
   and the context menu of Linux only through
   `Scene::over_popup` and `Scene::popup_item_at`, which read the layout of
