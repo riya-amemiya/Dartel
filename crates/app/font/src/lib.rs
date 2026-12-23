@@ -32,7 +32,7 @@ use std::sync::Arc;
 
 use memmap2::Mmap;
 
-use database::{BOLD, Database, NORMAL, Style};
+use database::Database;
 use face::Tables;
 use raster::Canvas;
 use shape::{Shaper, Substitution};
@@ -72,6 +72,7 @@ struct Face {
     data: Data,
     tables: Tables,
     substitution: Option<Substitution>,
+    styled: [Option<usize>; 4],
 }
 
 impl Face {
@@ -183,14 +184,8 @@ impl Fonts {
         cell: [i32; 2],
     ) -> Option<Fonts> {
         let regular = regular(&database, setup.family)?;
-        let family = database.faces()[regular].families.first()?.clone();
-        let variant = |weight, style| database.query(&family, weight, style).unwrap_or(regular);
-        let ids = [
-            regular,
-            variant(BOLD, Style::Normal),
-            variant(NORMAL, Style::Italic),
-            variant(BOLD, Style::Italic),
-        ];
+        let styled = |style| database.styled(regular, style).unwrap_or(regular);
+        let ids = [regular, styled(1), styled(2), styled(3)];
         let preferred = setup
             .fallback
             .iter()
@@ -280,6 +275,7 @@ impl Fonts {
             data,
             tables,
             substitution: None,
+            styled: [None; 4],
         });
         Some(self.faces.len() - 1)
     }
