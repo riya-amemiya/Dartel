@@ -67,7 +67,7 @@ fn picker_columns(cols: usize) -> (usize, usize) {
 }
 
 fn first_shown(selected: usize, rows: usize) -> usize {
-    (selected + 1).saturating_sub(rows)
+    (selected + 1).saturating_sub(rows.max(1))
 }
 
 pub(super) fn picker_caret(cols: usize, query: &str) -> usize {
@@ -387,5 +387,10 @@ mod tests {
     #[test]
     fn first_shown_row_follows_a_selection_below_the_list() {
         assert_eq!(first_shown(15, 12), 4);
+    }
+
+    #[test]
+    fn first_shown_row_of_an_empty_list_is_the_top() {
+        assert_eq!(first_shown(0, 0), 0);
     }
 }
