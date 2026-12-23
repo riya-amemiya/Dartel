@@ -131,6 +131,7 @@ Dartel/
 │   │   │       └── shader.wgsl   # Vertex and fragment shader
 │   │   └── dartel/               # dartel, the binary crate
 │   │       ├── macos/
+│   │       │   ├── Dartel.entitlements  # Entitlements of the Developer ID signature
 │   │       │   ├── Info.plist    # Bundle metadata for Dartel.app
 │   │       │   ├── icon.png      # 1024 px rendering of icon.svg, source of Dartel.icns
 │   │       │   └── icon.svg      # Application icon drawing
@@ -459,6 +460,6 @@ Dartel/
         ├── codeql.yml        # CodeQL for Rust and workflow files
         ├── pr-body.yml       # Removes the attribution lines from the body of a pull request
         ├── publish.yml       # Uploads dartel-mux and the 13 crates it depends on to crates.io on a version tag
-        ├── release.yml       # Release notes and packaged builds on a version tag
+        ├── release.yml       # Packaged builds, the signed Dartel.app, and release notes on a version tag
         └── static-check.yml  # Build, test, format check, clippy
 ```

@@ -45,6 +45,8 @@ it, so open the one whose work matches the change.
   display.
 - Read [`docs/claude/icon.md`](docs/claude/icon.md) before editing the
   application icon.
+- Read [`docs/claude/signing.md`](docs/claude/signing.md) before changing how
+  `Dartel.app` is signed or notarized, its entitlements, or its Apple secrets.
 - Read [`docs/claude/fuzzing.md`](docs/claude/fuzzing.md) before adding or
   changing a fuzz target, its seed inputs, or the ClusterFuzzLite setup.
 - Read [`docs/claude/ci.md`](docs/claude/ci.md) before changing a workflow,
