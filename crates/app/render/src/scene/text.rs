@@ -2,7 +2,7 @@ use dartel_font::REGULAR;
 use dartel_term::{Palette, Term};
 
 use super::paint::{blend, centering, solid, textured, tint};
-use super::{Banner, Field, Label, Picker, Scene};
+use super::{Banner, Field, Label, Marks, Picker, Scene};
 
 const RULE_ALPHA: u8 = 48;
 const PICKER_COLUMNS: usize = 64;
@@ -20,7 +20,7 @@ fn tail(text: &str, cells: usize) -> &str {
         .map_or("", |(index, _)| &text[index..])
 }
 
-fn head(text: &str, cells: usize) -> &str {
+pub(super) fn head(text: &str, cells: usize) -> &str {
     let mut used = 0;
     let end = text
         .char_indices()
@@ -106,7 +106,7 @@ impl Scene {
                     text,
                     ink: palette.background,
                     paper: palette.foreground,
-                    underlined: false,
+                    marks: banner.marks.after(banner.text.len() - text.len()),
                 },
             );
         }
@@ -116,7 +116,10 @@ impl Scene {
         let metrics = self.fonts.metrics();
         let (height, stroke) = (metrics.height as i32, metrics.stroke as i32);
         let width = term.cols() as i32 * metrics.width as i32;
-        let field = self.pane(term);
+        let field = Field {
+            top: self.crest(),
+            ..self.pane(term)
+        };
         let palette = term.palette();
         let paper = tint(palette.background, palette.foreground);
         self.quads
@@ -129,7 +132,7 @@ impl Scene {
                 text: head(text, term.cols()),
                 ink: palette.foreground,
                 paper,
-                underlined: false,
+                marks: Marks::default(),
             },
         );
         self.quads.push(solid(
@@ -164,7 +167,14 @@ impl Scene {
             u8::MAX,
         ));
         let query = tail(picker.query, span.saturating_sub(3));
-        for (column, text) in [(column, ">"), (column + 2, query)] {
+        for (column, text, marks) in [
+            (column, ">", Marks::default()),
+            (
+                column + 2,
+                query,
+                picker.marks.after(picker.query.len() - query.len()),
+            ),
+        ] {
             self.label(
                 field,
                 &Label {
@@ -173,7 +183,7 @@ impl Scene {
                     text,
                     ink: palette.foreground,
                     paper,
-                    underlined: false,
+                    marks,
                 },
             );
         }
@@ -219,7 +229,7 @@ impl Scene {
                     text: head(&choice.text, if fits { room - hint - 2 } else { room }),
                     ink,
                     paper: back,
-                    underlined: false,
+                    marks: Marks::default(),
                 },
             );
             if fits {
@@ -231,7 +241,7 @@ impl Scene {
                         text: &choice.hint,
                         ink: blend(ink, back),
                         paper: back,
-                        underlined: false,
+                        marks: Marks::default(),
                     },
                 );
             }
@@ -252,7 +262,7 @@ impl Scene {
         let (width, height) = (metrics.width as i32, metrics.height as i32);
         let top = field.top + label.line as i32 * height;
         let mut column = label.column;
-        for c in label.text.chars() {
+        for (at, c) in label.text.char_indices() {
             let cells = dartel_width::width(c).unwrap_or(0);
             if cells == 0 || column + cells > field.cols {
                 continue;
@@ -271,12 +281,12 @@ impl Scene {
                     label.ink,
                 ));
             }
-            if label.underlined {
+            if let Some([offset, thickness]) = label.marks.underline(at, metrics) {
                 self.quads.push(solid(
                     left,
-                    top + metrics.underline,
+                    top + offset,
                     span,
-                    metrics.stroke as i32,
+                    thickness,
                     label.ink,
                     u8::MAX,
                 ));

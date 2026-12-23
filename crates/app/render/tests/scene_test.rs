@@ -5,8 +5,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use dartel_image::Image;
 use dartel_render::{
-    Banner, Choice, Chrome, Graphics, Hardware, Library, Overlay, Painter, Part, Picker, Popup,
-    Scene, Setup, TabState,
+    Banner, Choice, Chrome, Graphics, Hardware, Library, Marks, Overlay, Painter, Part, Picker,
+    Popup, Preedit, Scene, Setup, TabState,
 };
 use dartel_term::{Point, Progress, ProgressState, Rgb, Selection, Span, Term};
 use dartel_vt::Parser;
@@ -19,7 +19,7 @@ const TOLERANCE: u8 = 2;
 const PLAIN: Overlay<'static> = Overlay {
     focused: true,
     caret: true,
-    preedit: "",
+    preedit: None,
     selection: None,
     matches: &[],
     current: None,
@@ -469,6 +469,7 @@ fn command_palette_matches_the_picture() {
             chrome: Some(Chrome {
                 picker: Some(Picker {
                     query: "tab",
+                    marks: Marks::default(),
                     choices: &[
                         choice("New Tab", "Ctrl+Shift+T"),
                         choice("Close Tab", "Ctrl+Shift+W"),
@@ -561,7 +562,27 @@ fn preedit_matches_the_picture() {
         "preedit",
         &term,
         &Overlay {
-            preedit: "\u{3072}\u{3089}\u{304C}\u{306A}",
+            preedit: Some(&Preedit::new(
+                "\u{3072}\u{3089}\u{304C}\u{306A}".to_owned(),
+                None,
+            )),
+            ..PLAIN
+        },
+    );
+}
+
+#[test]
+fn preedit_wrapped_below_the_last_row_matches_the_picture() {
+    let stage = Stage::new();
+    let term = stage.term(3, 12, "a row\r\na row\r\n$ echo ");
+    stage.check(
+        "preedit-wrapped",
+        &term,
+        &Overlay {
+            preedit: Some(&Preedit::new(
+                "\u{3072}\u{3089}\u{304C}\u{306A}".repeat(2),
+                Some((3, 12)),
+            )),
             ..PLAIN
         },
     );
@@ -583,6 +604,7 @@ fn search_matches_with_the_search_line_match_the_picture() {
             current: Some(span([2, 10], [2, 14])),
             banner: Some(Banner {
                 text: "Search error 3/3",
+                marks: Marks::default(),
                 wrap: false,
             }),
             ..PLAIN
@@ -600,6 +622,7 @@ fn wrapped_notice_matches_the_picture() {
         &Overlay {
             banner: Some(Banner {
                 text: "The settings file has an error in line 3, so the old settings stay.",
+                marks: Marks::default(),
                 wrap: true,
             }),
             ..PLAIN

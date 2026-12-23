@@ -32,7 +32,7 @@ use dartel_mux::layout::{Arrangement, Layout};
 use dartel_palette::Usage;
 use dartel_pty::{Exit, Size};
 use dartel_remote::client::Target;
-use dartel_render::{Choice, Gpu, Graphics, Hardware, Library, Part, Scene, TabState};
+use dartel_render::{Choice, Gpu, Graphics, Hardware, Library, Part, Preedit, Scene, TabState};
 use dartel_term::{Finder, Point, Progress, Selection};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::Modifiers;
@@ -274,7 +274,7 @@ struct View {
     notice: Option<(String, Instant)>,
     notices: VecDeque<String>,
     modifiers: Modifiers,
-    preedit: String,
+    preedit: Preedit,
     focused: bool,
     seen: Instant,
     pointer: PhysicalPosition<f64>,
