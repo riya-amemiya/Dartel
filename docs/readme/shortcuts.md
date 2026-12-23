@@ -15,6 +15,10 @@
 | Split the pane with the focus to the right or below | Command+D, Command+Shift+D | Ctrl+Shift+D, Ctrl+Shift+E | `split-right`, `split-below` |
 | Give the focus to the pane on the left, on the right, above, or below | Command+Option+arrow key | Ctrl+Shift+Alt+arrow key | `focus-left`, `focus-right`, `focus-up`, `focus-down` |
 | Enlarge the pane with the focus to the whole tab, or show every pane again | Command+Shift+Enter | Ctrl+Shift+Enter | `enlarge-pane` |
+| Make the panes of the tab equal in size | Control+Command++ | Super+Ctrl+Shift++ | `equalize-panes` |
+| Move the border beside the pane with the focus to the left, to the right, up, or down | Control+Command+arrow key | Super+Ctrl+Shift+arrow key | `border-left`, `border-right`, `border-up`, `border-down` |
+| Swap the pane with the focus with the one on the left, on the right, above, or below | Command+Shift+Option+arrow key | Super+Ctrl+Shift+Alt+arrow key | `swap-left`, `swap-right`, `swap-up`, `swap-down` |
+| Move the pane with the focus to a new tab, to the previous tab, or to the next tab | None | None | `pane-to-new-tab`, `pane-to-previous-tab`, `pane-to-next-tab` |
 | Open a window | Command+N | Ctrl+Shift+N | `new-window` |
 | Make the window fill its screen without a border, or return it to its size | Control+Command+F | Ctrl+Shift+F11 | `fullscreen` |
 | Select the previous or the next tab, wrapping around at the ends | Command+Left, Command+Right | Ctrl+Shift+Left, Ctrl+Shift+Right | `previous-tab`, `next-tab` |

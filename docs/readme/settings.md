@@ -172,6 +172,18 @@ focus-right = "cmd+alt+right"
 focus-up = "cmd+alt+up"
 focus-down = "cmd+alt+down"
 enlarge-pane = "cmd+shift+enter"
+equalize-panes = "cmd+ctrl++"
+border-left = "cmd+ctrl+left"
+border-right = "cmd+ctrl+right"
+border-up = "cmd+ctrl+up"
+border-down = "cmd+ctrl+down"
+swap-left = "cmd+shift+alt+left"
+swap-right = "cmd+shift+alt+right"
+swap-up = "cmd+shift+alt+up"
+swap-down = "cmd+shift+alt+down"
+pane-to-new-tab = ""
+pane-to-previous-tab = ""
+pane-to-next-tab = ""
 ```
 
 | Key | Range | Default |
@@ -207,7 +219,7 @@ enlarge-pane = "cmd+shift+enter"
 | `colors.*` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored, and a warning unless the alpha is `FF` | The values above |
 | `colors.selection.background` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored, and a warning unless the alpha is `FF` | `"#264F78"` |
 | `colors.selection.foreground` | `#RGB`, `#RRGGBB`, or `#RRGGBBAA` with the alpha ignored, and a warning unless the alpha is `FF`, or `""` to keep the color of the text | `""` |
-| `keys.*` | A shortcut as described in [Shortcuts](shortcuts.md), or `""` for none | The values above on macOS, with `ctrl+shift` in place of `cmd` on Linux, except `fullscreen`, which is `ctrl+shift+f11` there, and `split-below`, which is `ctrl+shift+e` |
+| `keys.*` | A shortcut as described in [Shortcuts](shortcuts.md), or `""` for none | The values above on macOS, with `ctrl+shift` in place of `cmd` on Linux, except `fullscreen`, which is `ctrl+shift+f11` there, `split-below`, which is `ctrl+shift+e`, and `equalize-panes`, the `border` keys, and the `swap` keys, which keep `cmd` and have both `ctrl` and `shift` too, such as `cmd+ctrl+shift+left` for `border-left` |
 
 A program in a tab copies text to the clipboard with `OSC 52 ; c ; base64 ST`, whatever the setting. A program asks for the clipboard with `OSC 52 ; c ; ? ST`. While `clipboard.read` is `true`, Dartel answers from the system clipboard with `OSC 52 ; c ; base64 ST`, whatever selection the query names, where the base64 holds the clipboard text in UTF-8 and the answer ends with BEL when the query ended with BEL. The base64 is empty when the clipboard is empty or cannot be read. While the setting is `false`, a query gets no answer. It is `false` by default because any program that runs in a tab, including one on a remote host reached over ssh, can read what the user copied while it is `true`.
 

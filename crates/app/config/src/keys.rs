@@ -73,6 +73,18 @@ const ACTION_NAMES: [&str; ACTIONS] = [
     "focus-up",
     "focus-down",
     "enlarge-pane",
+    "equalize-panes",
+    "border-left",
+    "border-right",
+    "border-up",
+    "border-down",
+    "swap-left",
+    "swap-right",
+    "swap-up",
+    "swap-down",
+    "pane-to-new-tab",
+    "pane-to-previous-tab",
+    "pane-to-next-tab",
 ];
 pub(crate) const MODIFIER_NAMES: [(&str, Modifiers); 4] = [
     ("cmd", Modifiers::CMD),
@@ -179,6 +191,18 @@ const DEFAULT_KEYS: [Option<Shortcut>; ACTIONS] = [
         modifiers: Modifiers(PRIMARY.0 | Modifiers::SHIFT.0),
         key: Key::Named(Named::Enter),
     }),
+    Some(border(Key::Character('+'))),
+    Some(border(Key::Named(Named::Left))),
+    Some(border(Key::Named(Named::Right))),
+    Some(border(Key::Named(Named::Up))),
+    Some(border(Key::Named(Named::Down))),
+    Some(exchange(Named::Left)),
+    Some(exchange(Named::Right)),
+    Some(exchange(Named::Up)),
+    Some(exchange(Named::Down)),
+    None,
+    None,
+    None,
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -357,6 +381,18 @@ pub enum Action {
     FocusUp,
     FocusDown,
     EnlargePane,
+    EqualizePanes,
+    BorderLeft,
+    BorderRight,
+    BorderUp,
+    BorderDown,
+    SwapLeft,
+    SwapRight,
+    SwapUp,
+    SwapDown,
+    PaneToNewTab,
+    PaneToPreviousTab,
+    PaneToNextTab,
 }
 
 impl Action {
@@ -405,6 +441,18 @@ impl Action {
         Action::FocusUp,
         Action::FocusDown,
         Action::EnlargePane,
+        Action::EqualizePanes,
+        Action::BorderLeft,
+        Action::BorderRight,
+        Action::BorderUp,
+        Action::BorderDown,
+        Action::SwapLeft,
+        Action::SwapRight,
+        Action::SwapUp,
+        Action::SwapDown,
+        Action::PaneToNewTab,
+        Action::PaneToPreviousTab,
+        Action::PaneToNextTab,
     ];
 
     #[must_use]
@@ -461,6 +509,20 @@ const fn primary(key: Key) -> Shortcut {
 const fn toward(arrow: Named) -> Shortcut {
     Shortcut {
         modifiers: Modifiers(PRIMARY.0 | Modifiers::ALT.0),
+        key: Key::Named(arrow),
+    }
+}
+
+const fn border(key: Key) -> Shortcut {
+    Shortcut {
+        modifiers: Modifiers(PRIMARY.0 | Modifiers::CMD.0 | Modifiers::CTRL.0),
+        key,
+    }
+}
+
+const fn exchange(arrow: Named) -> Shortcut {
+    Shortcut {
+        modifiers: Modifiers(PRIMARY.0 | Modifiers::CMD.0 | Modifiers::SHIFT.0 | Modifiers::ALT.0),
         key: Key::Named(arrow),
     }
 }

@@ -35,7 +35,14 @@
   index of the pane, and passes the pair on. A place holds only until a pane
   or a tab opens, closes, or moves, so code that waits keeps the id instead.
 - `Pane::key` names a pane in `Tab::layout`, and the index of a pane in
-  `Tab::panes` is no key, because closing a pane moves the later ones.
+  `Tab::panes` is no key, because closing a pane moves the later ones. The
+  order of `Tab::panes` is the order of the leaves of `Tab::layout`, which
+  `View::lay` relies on, so a swap changes both.
+- A pane leaves a tab only through `Tab::detach` and enters another one only
+  through `Tab::attach`, which gives it a new `Pane::key`, because the keys of
+  two tabs overlap. `View::eject` and `View::hand` drop `Ask::Tab` and
+  `Ask::Rename` through `View::withdraw`, because both name a tab by the
+  session id of one of its panes, and that pane may be the one that moves.
 - `Pane::kept` holds the text that `dartel read --selection` prints. A new way
   to select text calls `View::keep` once the selection is complete, not for
   each step of a drag, because it copies the text on the UI thread, and it

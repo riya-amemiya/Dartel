@@ -27,6 +27,9 @@ selection, `ctrl+shift+v` pastes, `ctrl+shift+t` opens a tab, and
 `ctrl+shift+d` and `ctrl+shift+e` open a pane on the right and below,
 `ctrl+shift+alt+Left` and the other arrow keys move the focus between panes,
 `ctrl+shift+Return` enlarges a pane to the whole tab and back,
+`super+ctrl+shift+plus` makes the panes equal, `super+ctrl+shift+Left` and the
+other arrow keys move a border, `super+ctrl+shift+alt+Left` and the other arrow
+keys swap two panes,
 `ctrl+shift+n` opens a window, `ctrl+shift+1` selects the first tab,
 `ctrl+shift+Left` and `ctrl+shift+Right` select the previous and the next
 tab, `ctrl+shift+equal`, `ctrl+shift+minus`, and `ctrl+shift+0` change the
@@ -133,6 +136,20 @@ xdotool key ctrl+shift+Return
 xdotool mousemove 488 100 mousedown 1 mousemove 600 100 mousemove 640 100 mouseup 1
 ./target/debug/dartel send 0 --enter 'stty size'
 import -window root shot.png
+```
+
+Equal panes, the border keys, swaps, and the moves to another tab were checked
+in a tab with 4 panes, with a loaded `[keys]` table that gives the 3 moves a
+shortcut. After each key, `list` printed the panes in their new order with the
+number of their tab, and `read --json` the new `columns` and `lines` of each
+pane:
+
+```sh
+xdotool key super+ctrl+shift+plus
+xdotool key super+ctrl+shift+Left
+xdotool key super+ctrl+shift+alt+Left
+./target/debug/dartel list
+./target/debug/dartel read 0 --json
 ```
 
 `control.scope` was checked in the same window by loading a file with each
