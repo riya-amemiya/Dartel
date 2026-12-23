@@ -175,7 +175,7 @@ Each topic has its own file in `docs/architecture/`.
 - [Windows](architecture/windows.md) covers `App` and its `View`s, how events reach a window, and the macOS menu bar.
 - [Settings window](architecture/settings-window.md) covers the window that edits the settings and the controls it draws.
 - [Tabs](architecture/tabs.md) covers the tabs of a window, background wake-ups, tab states, progress, the tab bar and its buttons, renaming a tab, and moving a tab.
-- [Panes](architecture/panes.md) covers the panes of a split tab, their layout, the focus, the borders and their drag, enlarging a pane, and closing one.
+- [Panes](architecture/panes.md) covers the panes of a split tab, their layout, the focus, the borders and their drag, enlarging a pane, making the panes equal, swapping two panes, moving a pane to another tab, and closing one.
 - [Settings](architecture/settings.md) covers `dartel-config`, the TOML parser, shortcuts, the state file, and the file locations.
 - [Parsing](architecture/parsing.md) covers the VT state machine, its bulk paths, UTF-8 decoding, and the limits.
 - [Terminal state](architecture/terminal-state.md) covers cells, rows, the grid ring, styles, damage, and resizing.

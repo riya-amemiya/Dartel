@@ -61,12 +61,27 @@ const SCROLL: [Option<Action>; 4] = [
     Some(Action::PageUp),
     Some(Action::PageDown),
 ];
-const PANES: [Option<Action>; 5] = [
+const PANES: [Option<Action>; 20] = [
     Some(Action::FocusLeft),
     Some(Action::FocusRight),
     Some(Action::FocusUp),
     Some(Action::FocusDown),
+    None,
     Some(Action::EnlargePane),
+    Some(Action::EqualizePanes),
+    Some(Action::BorderLeft),
+    Some(Action::BorderRight),
+    Some(Action::BorderUp),
+    Some(Action::BorderDown),
+    None,
+    Some(Action::SwapLeft),
+    Some(Action::SwapRight),
+    Some(Action::SwapUp),
+    Some(Action::SwapDown),
+    None,
+    Some(Action::PaneToNewTab),
+    Some(Action::PaneToPreviousTab),
+    Some(Action::PaneToNextTab),
 ];
 const TABS: [Option<Action>; 12] = [
     Some(Action::PreviousTab),
