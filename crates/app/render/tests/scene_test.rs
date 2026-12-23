@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use dartel_image::Image;
 use dartel_render::{
@@ -38,13 +39,17 @@ const BARE: Chrome<'static> = Chrome {
     popup: None,
 };
 
+static TURN: Mutex<()> = Mutex::new(());
+
 struct Stage {
     scene: Scene,
     graphics: Rc<Graphics>,
+    _turn: MutexGuard<'static, ()>,
 }
 
 impl Stage {
     fn new() -> Stage {
+        let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
         let graphics = Rc::new(Graphics::from(Hardware::open().unwrap()));
         let mut scene = Scene::new(
             Library::open(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fonts")),
@@ -60,7 +65,11 @@ impl Stage {
         )
         .unwrap();
         scene.set_atlas(graphics.atlas());
-        Stage { scene, graphics }
+        Stage {
+            scene,
+            graphics,
+            _turn: turn,
+        }
     }
 
     fn term(&self, lines: usize, cols: usize, text: &str) -> Term {

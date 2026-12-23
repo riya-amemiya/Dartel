@@ -152,10 +152,12 @@ it, so open the one whose work matches the change.
   file of the test in `tests/images/`, with a tolerance of 2 of 255 for each
   channel because GPUs round a blend differently. It takes its glyphs only
   from the font subsets in `tests/fonts/`, so a character that a new test draws
-  must be in one of them, and it places pictures only at their own size. A
-  machine without a GPU driver fails these tests instead of skipping them. A
-  change that alters a picture on purpose replaces its file in the same pull
-  request, after the new picture was looked at.
+  must be in one of them, and it places pictures only at their own size. Its
+  tests take turns through a `Mutex`, because the Vulkan loader frees a device
+  while the lookup of a device on another thread still reads it. A machine
+  without a GPU driver fails these tests instead of skipping them. A change
+  that alters a picture on purpose replaces its file in the same pull request,
+  after the new picture was looked at.
 - The `dartel-font` and `dartel` crates have no integration tests, and the
   settings window has no test that draws it. Check them on a display. The
   files under `scene/` of `dartel-render` unit-test their private helpers:
