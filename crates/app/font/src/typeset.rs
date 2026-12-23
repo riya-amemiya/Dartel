@@ -38,7 +38,8 @@ impl Typesetter {
                 faces
                     .into_iter()
                     .filter_map(|face| {
-                        let tables = Tables::read((*face.data).as_ref(), face.index)?;
+                        let data = (*face.data).as_ref();
+                        let tables = Tables::read(data, face.index)?.vary(data, face.weight);
                         Some(Source {
                             data: face.data,
                             tables,
@@ -94,7 +95,7 @@ impl Typesetter {
     pub fn advance(&mut self, c: char, family: usize, size: f32) -> f32 {
         self.find(c, family).map_or(0.0, |(index, glyph)| {
             let source = &self.families[family][index];
-            f32::from(source.tables.advance(source.bytes(), glyph)) * source.tables.factor(size)
+            source.tables.advance(source.bytes(), glyph) * source.tables.factor(size)
         })
     }
 

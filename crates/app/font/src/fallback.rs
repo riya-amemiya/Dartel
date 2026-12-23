@@ -41,7 +41,7 @@ impl Fonts {
         let found = self
             .database
             .styled(self.faces[index].id, style)
-            .and_then(|id| self.load(id))
+            .and_then(|id| self.load(id, style))
             .unwrap_or(index);
         self.faces[index].styled[style] = Some(found);
         found
@@ -87,7 +87,7 @@ impl Fonts {
             !skipped
         });
         let id = found.map(|(id, _)| id).or(backup)?;
-        self.load(id)
+        self.load(id, REGULAR)
     }
 
     pub(super) fn colorful(&mut self, c: char) -> Option<usize> {
@@ -95,7 +95,7 @@ impl Fonts {
             return cached;
         }
         let holder = self.holders(c).find(|&(_, colored)| colored);
-        let found = holder.and_then(|(id, _)| self.load(id));
+        let found = holder.and_then(|(id, _)| self.load(id, REGULAR));
         self.emoji.insert(c, found);
         found
     }
@@ -125,7 +125,7 @@ mod tests {
     const LATIN: RangeInclusive<char> = 'A'..='z';
     const HIRAGANA: RangeInclusive<char> = '\u{3041}'..='\u{3096}';
 
-    type Font = (&'static str, u16, Style, Vec<u8>);
+    type Font = (&'static str, [u16; 2], Style, Vec<u8>);
 
     fn cmap(range: RangeInclusive<char>) -> Vec<u8> {
         let mut bytes = vec![0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
@@ -140,11 +140,11 @@ mod tests {
     }
 
     fn latin() -> Font {
-        ("Latin", 400, Style::Normal, cmap(LATIN))
+        ("Latin", [400; 2], Style::Normal, cmap(LATIN))
     }
 
     fn kana(weight: u16, style: Style) -> Font {
-        ("Kana", weight, style, cmap(HIRAGANA))
+        ("Kana", [weight; 2], style, cmap(HIRAGANA))
     }
 
     fn with<T>(name: &str, fonts: Vec<Font>, run: impl FnOnce(&mut Fonts) -> T) -> T {
@@ -154,7 +154,7 @@ mod tests {
         let faces = fonts
             .into_iter()
             .enumerate()
-            .map(|(file, (family, weight, style, bytes))| {
+            .map(|(file, (family, weights, style, bytes))| {
                 let path = dir.join(format!("{file}.ttf"));
                 fs::write(&path, bytes).unwrap();
                 Info {
@@ -163,7 +163,7 @@ mod tests {
                     index: 0,
                     families: vec![String::from(family)],
                     style,
-                    weight,
+                    weights,
                     stretch: 5,
                     monospaced: false,
                 }
@@ -225,11 +225,34 @@ mod tests {
     }
 
     #[test]
+    fn variable_fallback_font_is_drawn_at_the_weight_of_each_style() {
+        let fonts = vec![latin(), ("Kana", [100, 900], Style::Normal, cmap(HIRAGANA))];
+        let found = with("variable", fonts, |fonts| {
+            [0, 1, 2, 3].map(|style| {
+                let (index, _) = fonts.resolve('\u{3042}', style).unwrap();
+                (fonts.faces[index].id, fonts.faces[index].weight)
+            })
+        });
+        assert_eq!(found, [(1, 400), (1, 700), (1, 400), (1, 700)]);
+    }
+
+    #[test]
+    fn variable_font_family_is_loaded_once_per_weight() {
+        let fonts = vec![("Latin", [200, 600], Style::Normal, cmap(LATIN))];
+        let (styles, weights) = with("weights", fonts, |fonts| {
+            let weights: Vec<u16> = fonts.faces.iter().map(|face| face.weight).collect();
+            (fonts.styles, weights)
+        });
+        assert_eq!(styles, [0, 1, 0, 1]);
+        assert_eq!(weights, [400, 600]);
+    }
+
+    #[test]
     fn bold_face_without_the_character_leaves_it_to_the_regular_one() {
         let fonts = vec![
             latin(),
             kana(400, Style::Normal),
-            ("Kana", 700, Style::Normal, cmap(LATIN)),
+            ("Kana", [700; 2], Style::Normal, cmap(LATIN)),
         ];
         let found = with("missing", fonts, |fonts| drawn(fonts, '\u{3042}'));
         assert_eq!(found, [Some(1); 4]);
@@ -240,7 +263,7 @@ mod tests {
         let fonts = vec![
             latin(),
             kana(400, Style::Normal),
-            ("Kana", 700, Style::Normal, b"wOFF".to_vec()),
+            ("Kana", [700; 2], Style::Normal, b"wOFF".to_vec()),
         ];
         let found = with("broken", fonts, |fonts| drawn(fonts, '\u{3042}'));
         assert_eq!(found, [Some(1); 4]);

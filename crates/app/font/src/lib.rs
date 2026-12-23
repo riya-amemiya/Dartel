@@ -15,6 +15,7 @@ mod fontconfig;
 mod glyf;
 mod glyphs;
 mod gsub;
+mod gvar;
 mod mask;
 mod morx;
 mod outline;
@@ -22,6 +23,7 @@ mod raster;
 mod sfnt;
 mod shape;
 mod typeset;
+mod variation;
 #[cfg(not(target_os = "macos"))]
 mod xml;
 
@@ -69,6 +71,7 @@ fn map(path: &Path) -> Option<Mmap> {
 
 struct Face {
     id: usize,
+    weight: u16,
     data: Data,
     tables: Tables,
     substitution: Option<Substitution>,
@@ -85,7 +88,7 @@ impl Face {
     }
 
     fn advance(&self, glyph: u16, size: f32) -> f32 {
-        f32::from(self.tables.advance(self.bytes(), glyph)) * self.tables.factor(size)
+        self.tables.advance(self.bytes(), glyph) * self.tables.factor(size)
     }
 }
 
@@ -119,6 +122,7 @@ pub struct Ligature {
 pub struct Typeface {
     pub data: Arc<dyn AsRef<[u8]> + Send + Sync>,
     pub index: u32,
+    pub weight: u16,
 }
 
 #[derive(Clone, Copy)]
@@ -221,10 +225,10 @@ impl Fonts {
             },
         };
         fonts.styles = [
-            fonts.load(ids[0])?,
-            fonts.load(ids[1])?,
-            fonts.load(ids[2])?,
-            fonts.load(ids[3])?,
+            fonts.load(ids[0], 0)?,
+            fonts.load(ids[1], 1)?,
+            fonts.load(ids[2], 2)?,
+            fonts.load(ids[3], 3)?,
         ];
         fonts.metrics = fonts.measure();
         fonts.ligatures = setup.ligatures && fonts.ligates();
@@ -269,14 +273,20 @@ impl Fonts {
         Some((data, face.index))
     }
 
-    fn load(&mut self, id: usize) -> Option<usize> {
-        if let Some(index) = self.faces.iter().position(|face| face.id == id) {
+    fn load(&mut self, id: usize, style: usize) -> Option<usize> {
+        let weight = self.database.weight(id, style)?;
+        if let Some(index) = self
+            .faces
+            .iter()
+            .position(|face| (face.id, face.weight) == (id, weight))
+        {
             return Some(index);
         }
         let (data, index) = self.source(id)?;
-        let tables = Tables::read((*data).as_ref(), index)?;
+        let tables = Tables::read((*data).as_ref(), index)?.vary((*data).as_ref(), weight);
         self.faces.push(Face {
             id,
+            weight,
             data,
             tables,
             substitution: None,
