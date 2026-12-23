@@ -4,8 +4,8 @@
   job builds and tests the workspace. The `lint` job runs
   `cargo fmt --all -- --check`, the same check of the fuzz workspace with
   `--manifest-path fuzz/Cargo.toml`, and clippy. Both jobs run for
-  `aarch64-apple-darwin` on `macos-latest` and for `x86_64-unknown-linux-gnu`
-  on `ubuntu-latest`.
+  `aarch64-apple-darwin` on `macos-latest`, for `x86_64-unknown-linux-gnu` on
+  `ubuntu-latest`, and for `aarch64-unknown-linux-gnu` on `ubuntu-24.04-arm`.
 - `codeql.yml` runs CodeQL on the Rust sources and the workflow files.
 - `cflite_pr.yml`, `cflite_batch.yml`, and `cflite_cron.yml` build the fuzz
   targets of `fuzz/` with ClusterFuzzLite and run them. `cflite_pr.yml` runs
@@ -53,7 +53,7 @@
   It is not a check that gates merging.
 - `dependabot.yml` opens weekly grouped updates for cargo and GitHub Actions.
 - `.mergify.yml` protects `main` and queues squash merges. Both wait for the
-  four `static-check.yml` jobs and the two CodeQL `Analyze` jobs. The queue
+  six `static-check.yml` jobs and the two CodeQL `Analyze` jobs. The queue
   also waits for `PR (address)` of `cflite_pr.yml` when a pull request
   changes a path that starts that workflow. A CI job that should gate merging
   needs its check name added there. A pull request

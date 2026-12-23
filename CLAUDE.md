@@ -469,7 +469,8 @@ it, so open the one whose work matches the change.
   hook or a check is added only when it can be shown to block no reply that
   is allowed, and one that guesses, for example at whether a message asks
   something, is not added.
-- macOS is the first priority. A change keeps both CI targets passing.
+- macOS is the first priority. A change keeps the three CI targets
+  passing.
 - Measure throughput before and after touching the hot paths, which are
   `Parser::ground`, `Parser::csi`, `Term::write_ascii`, `Term::write_chars`,
   `Row::write_ascii`, `Grid::scroll_up`, and `Scene::compose_row`. Timing

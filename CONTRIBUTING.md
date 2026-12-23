@@ -22,7 +22,7 @@ cargo test
 ## Checks
 
 Pull requests to `main` run these commands for `aarch64-apple-darwin` on macOS
-and for `x86_64-unknown-linux-gnu` on Linux:
+and for `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` on Linux:
 
 ```sh
 cargo build --workspace --target <target> --verbose
