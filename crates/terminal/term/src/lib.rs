@@ -4,6 +4,7 @@ mod commands;
 mod find;
 mod graphics;
 mod grid;
+mod history;
 mod json;
 mod links;
 mod modes;
@@ -25,12 +26,15 @@ pub use dartel_color::{Color, Palette, Rgb, SELECTION};
 pub use find::{Finder, Fresh, Point, PromptClick, Seen, Selection, Span, Target, path_candidate};
 pub use graphics::{Decode, Decoded, Picture, Tile};
 pub use grid::{Grid, Scrolled, Stamp};
+pub use history::Line;
 pub use modes::Modes;
 pub use placeholder::PLACEHOLDER;
 pub use replay::{Mark, Replay};
 pub use row::Row;
 pub use style::{Attrs, Style, StyleId};
 pub use trace::{Captured, InputLine, Stage};
+
+use std::borrow::Cow;
 
 use charset::Charset;
 use commands::Commands;
@@ -359,7 +363,6 @@ impl Term {
             lines,
             cols,
             (self.cursor.line, self.cursor.column),
-            Cell::default(),
             !alternate,
         );
         self.cursor.pending_wrap = false;
@@ -377,7 +380,6 @@ impl Term {
                     .min(self.inactive.lines() - 1),
                 self.inactive_saved.cursor.column,
             ),
-            Cell::default(),
             alternate,
         );
         self.saved.cursor.line = self.saved.cursor.line.min(lines - 1);
@@ -427,11 +429,15 @@ impl Term {
         &self.grid
     }
 
-    #[inline]
-    #[must_use]
-    pub fn visible_row(&self, line: usize) -> &Row {
+    fn visible_line(&self, line: usize) -> Line<'_> {
         self.grid
             .absolute(self.grid.history() - self.display_offset + line)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn visible_row(&self, line: usize) -> Cow<'_, Row> {
+        self.visible_line(line).row()
     }
 
     #[inline]

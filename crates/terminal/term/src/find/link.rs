@@ -1,8 +1,6 @@
-use std::ops::ControlFlow;
-
 use dartel_search::url_at;
 
-use super::{Point, Span, Target, push_cells, width_at};
+use super::{Cells, Point, Span, Target, push_columns, width_at};
 use crate::{Cell, Term};
 
 const SEPARATORS: &str = " \t\"'`()[]{}<>|;,";
@@ -47,16 +45,18 @@ impl Term {
 
     #[must_use]
     pub fn next_word(&self, point: Point) -> Option<Point> {
+        let mut cells = Cells::new(&self.grid, point.line.min(self.grid.total() - 1));
         (self.index_of(point) + 1..self.grid.total() * self.cols())
-            .find(|&index| self.starts_word(index))
+            .find(|&index| self.starts_word(&mut cells, index))
             .map(|index| self.point_of(index))
     }
 
     #[must_use]
     pub fn previous_word(&self, point: Point) -> Option<Point> {
+        let mut cells = Cells::new(&self.grid, point.line.min(self.grid.total() - 1));
         (0..self.index_of(point))
             .rev()
-            .find(|&index| self.starts_word(index))
+            .find(|&index| self.starts_word(&mut cells, index))
             .map(|index| self.point_of(index))
     }
 
@@ -71,9 +71,9 @@ impl Term {
         }
     }
 
-    fn starts_word(&self, index: usize) -> bool {
+    fn starts_word(&self, cells: &mut Cells<'_>, index: usize) -> bool {
         let cols = self.cols();
-        let inside = |index: usize| worded(self.grid.absolute(index / cols).cell(index % cols));
+        let mut inside = |index: usize| worded(cells.at(index / cols, index % cols));
         inside(index)
             && (index == 0
                 || !inside(index - 1)
@@ -84,8 +84,8 @@ impl Term {
     fn run_at(&self, point: Point, within: impl Fn(Cell) -> bool) -> Option<Span> {
         let cols = self.cols();
         let (first, last) = self.logical(point.line);
-        let inside =
-            |index: usize| within(self.grid.absolute(first + index / cols).cell(index % cols));
+        let mut cells = Cells::new(&self.grid, point.line.min(last));
+        let mut inside = |index: usize| within(cells.at(first + index / cols, index % cols));
         let origin = (point.line.min(last) - first) * cols + point.column.min(cols - 1);
         let limit = (last - first + 1) * cols;
         let start = (0..origin)
@@ -131,7 +131,7 @@ impl Term {
     #[must_use]
     pub fn link_at(&self, point: Point) -> Option<(Target, Span)> {
         let line = point.line.min(self.grid.total() - 1);
-        let row = self.grid.absolute(line);
+        let row = self.grid.absolute(line).row();
         let column = point.column.min(self.cols() - 1);
         let column = column - usize::from(column > 0 && row.cell(column).is_spacer());
         let id = self.style(row.cell(column).style()).link;
@@ -154,14 +154,13 @@ impl Term {
         let mut bytes = Vec::new();
         let mut offset = usize::MAX;
         for index in first..=last {
-            let row = self.grid.absolute(index);
-            let pointed = index == line && column < row.occupied();
-            let split = if pointed { column } else { row.occupied() };
-            push_cells(&mut bytes, row, 0..split);
-            if pointed {
+            if index == line && column < row.occupied() {
+                push_columns(&mut bytes, &row, 0..column);
                 offset = bytes.len();
+                push_columns(&mut bytes, &row, column..row.occupied());
+            } else {
+                self.grid.absolute(index).push_shown(&mut bytes);
             }
-            push_cells(&mut bytes, row, split..row.occupied());
         }
         if let Some(range) = url_at(&bytes, offset) {
             let origin = Point {
@@ -193,28 +192,21 @@ impl Term {
 
     fn reach(&self, start: Point, offset: usize) -> Point {
         let (_, last) = self.logical(start.line);
-        let walked = (start.line..=last)
-            .flat_map(|line| {
-                let row = self.grid.absolute(line);
-                let from = if line == start.line { start.column } else { 0 };
-                (from..row.occupied())
-                    .filter(move |&column| !row.cells()[column].is_spacer())
-                    .map(move |column| (line, column))
-            })
-            .try_fold(offset, |remaining, (line, column)| {
-                let width = width_at(self.grid.absolute(line), column);
+        let mut remaining = offset;
+        for line in start.line..=last {
+            let row = self.grid.absolute(line).row();
+            let from = if line == start.line { start.column } else { 0 };
+            for column in (from..row.occupied()).filter(|&column| !row.cell(column).is_spacer()) {
+                let width = width_at(&row, column);
                 if remaining < width {
-                    ControlFlow::Break(Point { line, column })
-                } else {
-                    ControlFlow::Continue(remaining - width)
+                    return Point { line, column };
                 }
-            });
-        match walked {
-            ControlFlow::Break(point) => point,
-            ControlFlow::Continue(_) => Point {
-                line: last,
-                column: self.grid.absolute(last).occupied().saturating_sub(1),
-            },
+                remaining -= width;
+            }
+        }
+        Point {
+            line: last,
+            column: self.grid.absolute(last).occupied().saturating_sub(1),
         }
     }
 }

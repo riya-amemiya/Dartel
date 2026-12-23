@@ -92,4 +92,29 @@ impl Cell {
     pub(crate) fn mark(&mut self) {
         self.0 |= MARKED;
     }
+
+    #[inline]
+    pub(crate) const fn apart(self, look: Cell) -> u64 {
+        self.0 ^ look.0
+    }
+
+    #[inline]
+    pub(crate) const fn apart_wide(self, look: Cell) -> u64 {
+        self.apart(look) ^ WIDE
+    }
+
+    #[inline]
+    pub(crate) const fn is_plain(self, look: Cell) -> bool {
+        self.apart(look).wrapping_sub(1) < 0x7F
+    }
+
+    #[inline]
+    pub(crate) const fn is_wide_triple(self, look: Cell) -> bool {
+        self.apart(look).wrapping_sub(WIDE | 0x800) < 0xF800
+    }
+
+    #[inline]
+    pub(crate) const fn is_triple(self, look: Cell) -> bool {
+        self.apart(look).wrapping_sub(0x800) < 0xF800
+    }
 }

@@ -214,7 +214,7 @@ impl Term {
         if self.graphics.virtuals.is_empty() {
             return Vec::new();
         }
-        self.seated(self.visible_row(line))
+        self.seated(&self.visible_row(line))
     }
 
     pub(super) fn seated(&self, row: &Row) -> Vec<Tile> {

@@ -152,16 +152,15 @@ impl Term {
         for pen in [self.pen.interned, self.saved.pen, self.inactive_saved.pen] {
             kept.keep(pen.link);
         }
-        for row in self.grid.rows().rev().chain(self.inactive.rows().rev()) {
+        for id in self
+            .grid
+            .styles_from_last()
+            .chain(self.inactive.styles_from_last())
+        {
             if kept.is_full() {
                 break;
             }
-            for run in row
-                .cells()
-                .chunk_by(|cell, next| cell.style() == next.style())
-            {
-                kept.keep(self.styles.get(run[0].style()).link);
-            }
+            kept.keep(self.styles.get(id).link);
         }
         self.links.retain(&kept);
         if kept.is_full() {

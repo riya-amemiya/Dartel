@@ -277,6 +277,7 @@ impl CopyMode {
             Here {
                 occupied: row.occupied(),
                 wide: row
+                    .row()
                     .cells()
                     .get(self.caret.column)
                     .is_some_and(|cell| cell.is_wide()),
@@ -286,6 +287,7 @@ impl CopyMode {
             target,
             term.grid()
                 .absolute(target.line)
+                .row()
                 .cells()
                 .get(target.column)
                 .is_some_and(|cell| cell.is_spacer()),

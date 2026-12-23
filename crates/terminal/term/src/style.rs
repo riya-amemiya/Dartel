@@ -1,6 +1,5 @@
 use dartel_color::Color;
 
-use super::cell::Cell;
 use super::links::Kept;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -187,7 +186,7 @@ pub(super) struct Reclaim {
     old: Vec<Style>,
     kept: Vec<Style>,
     ids: Vec<StyleId>,
-    cells: usize,
+    visited: usize,
 }
 
 impl Reclaim {
@@ -199,7 +198,7 @@ impl Reclaim {
             old,
             kept: vec![Style::default()],
             ids,
-            cells: 0,
+            visited: 0,
         }
     }
 
@@ -213,16 +212,14 @@ impl Reclaim {
         self.ids[index]
     }
 
-    pub(super) fn visit(&mut self, cells: &mut [Cell]) {
-        self.cells += cells.len();
-        for cell in cells {
-            cell.set_style(self.keep(cell.style()));
-        }
+    pub(super) fn visit(&mut self, id: StyleId) -> StyleId {
+        self.visited += 1;
+        self.keep(id)
     }
 
     pub(super) fn finish(self) -> StyleTable {
         let limit = (self.kept.len() * 2)
-            .max(self.cells / CELLS_PER_STYLE)
+            .max(self.visited / CELLS_PER_STYLE)
             .clamp(MIN_LIMIT, MAX_LIMIT);
         StyleTable::with(self.kept, (limit * 2).next_power_of_two(), limit)
     }

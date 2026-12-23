@@ -1,9 +1,8 @@
 use dartel_vt::Parser;
 
-use super::find::push_cells;
 use super::graphics::Graphics;
-use super::row::{CUT, Row};
-use super::{Grid, Modes, Point, Saved, Span, Style, Term};
+use super::row::CUT;
+use super::{Grid, Line, Modes, Point, Saved, Span, Style, Term};
 
 const STEP: usize = 1 << 10;
 const KEPT: usize = 1000;
@@ -95,13 +94,10 @@ impl Replay {
     }
 
     fn write(&mut self, count: usize, text: &mut Vec<u8>) {
-        for row in self.term.primary().rows().take(count) {
-            self.started |= row.is_output();
+        for line in self.term.primary().rows().take(count) {
+            self.started |= line.is_output();
             if self.started {
-                push_cells(text, row, 0..row.occupied());
-                if !row.is_wrapped() {
-                    text.push(b'\n');
-                }
+                line.push_text(text);
             }
         }
     }
@@ -189,7 +185,7 @@ impl Term {
     }
 
     fn holds_output_row(&self) -> bool {
-        self.primary().rows().any(Row::is_output)
+        self.primary().rows().any(Line::is_output)
     }
 
     fn primary_cursor(&self) -> usize {

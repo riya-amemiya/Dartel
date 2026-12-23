@@ -1,4 +1,4 @@
-use dartel_search::{Case, Match, Query, find_all, find_before, url_at};
+use dartel_search::{Case, Match, Piece, Query, find_all, find_before, find_from, url_at};
 
 fn ranges(query: &Query, haystack: &str) -> Vec<(usize, usize)> {
     find_all(query, haystack.as_bytes(), usize::MAX)
@@ -201,8 +201,15 @@ fn large_haystacks_respect_the_limit() {
     assert_eq!(find_all(&query, haystack.as_bytes(), 5).len(), 5);
 }
 
+fn whole(haystack: &str) -> [Piece<'_>; 1] {
+    [Piece {
+        start: 0,
+        text: haystack.as_bytes(),
+    }]
+}
+
 fn before(query: &Query, haystack: &str, end: usize, limit: usize) -> Vec<(usize, usize)> {
-    find_before(query, haystack.as_bytes(), 0..end, limit)
+    find_before(query, &whole(haystack), 0..end, limit)
         .iter()
         .map(|found| (found.start(), found.end()))
         .collect()
@@ -219,7 +226,7 @@ fn find_before_keeps_the_last_matches_in_order() {
 fn find_before_stops_at_the_start_of_the_range() {
     let query = Query::literal("a", Case::Sensitive).unwrap();
     assert_eq!(
-        find_before(&query, b"a\na\na", 2..5, 9)
+        find_before(&query, &whole("a\na\na"), 2..5, 9)
             .iter()
             .map(Match::start)
             .collect::<Vec<_>>(),
@@ -322,4 +329,81 @@ fn url_at_stops_at_quotes_brackets_and_spaces() {
     assert_eq!(url_at(b"\"https://e.test/a\" x", 3), Some(1..17));
     assert_eq!(url_at(b"<https://e.test/a>", 3), Some(1..17));
     assert_eq!(url_at(b"https://e.test/a\tb", 3), Some(0..16));
+}
+
+fn pieces<'a>(texts: &[&'a str], first: usize) -> Vec<Piece<'a>> {
+    texts
+        .iter()
+        .scan(first, |start, text| {
+            let piece = Piece {
+                start: *start,
+                text: text.as_bytes(),
+            };
+            *start += text.len();
+            Some(piece)
+        })
+        .collect()
+}
+
+fn starts(found: &[Match]) -> Vec<usize> {
+    found.iter().map(Match::start).collect()
+}
+
+#[test]
+fn find_from_reports_the_offsets_of_matches_in_every_piece() {
+    let query = Query::literal("ab", Case::Sensitive).unwrap();
+    let pieces = pieces(&["ab x\n", "x\n", "x ab\nab\n"], 100);
+    assert_eq!(starts(&find_from(&query, &pieces, 100, 9)), [100, 109, 112]);
+    assert_eq!(starts(&find_from(&query, &pieces, 100, 2)), [100, 109]);
+}
+
+#[test]
+fn find_from_starts_inside_a_piece() {
+    let query = Query::regex("^a|a$", Case::Sensitive).unwrap();
+    let pieces = pieces(&["a\naa a\n", "a\n"], 0);
+    assert_eq!(starts(&find_from(&query, &pieces, 3, 9)), [5, 7]);
+}
+
+#[test]
+fn find_before_keeps_the_last_matches_of_several_pieces() {
+    let query = Query::literal("a", Case::Sensitive).unwrap();
+    let pieces = pieces(&["a\na\n", "b\n", "a a\n"], 10);
+    assert_eq!(
+        starts(&find_before(&query, &pieces, 10..20, 3)),
+        [12, 16, 18]
+    );
+    assert_eq!(starts(&find_before(&query, &pieces, 11..17, 9)), [12, 16]);
+}
+
+#[test]
+fn pieces_of_a_large_text_match_like_the_whole_text() {
+    let texts: Vec<String> = (0..300)
+        .map(|piece| {
+            (0..256)
+                .map(|line| {
+                    if (piece * 256 + line) % 997 == 0 {
+                        "a line with the needle in it\n"
+                    } else {
+                        "a line with nothing of note\n"
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    let haystack = texts.concat();
+    assert!(haystack.len() > 1 << 20);
+    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let pieces = pieces(&texts, 0);
+    let query = Query::literal("needle", Case::Sensitive).unwrap();
+    let all = find_all(&query, haystack.as_bytes(), usize::MAX);
+    assert_eq!(all.len(), 78);
+    assert_eq!(find_from(&query, &pieces, 0, usize::MAX), all);
+    assert_eq!(
+        find_before(&query, &pieces, 0..haystack.len(), usize::MAX),
+        all
+    );
+    assert_eq!(
+        find_before(&query, &pieces, 0..haystack.len(), 3),
+        all[all.len() - 3..]
+    );
 }

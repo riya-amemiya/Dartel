@@ -22,10 +22,20 @@ pub(super) struct Started {
 }
 
 #[derive(Clone, Debug, Default)]
-struct Extras {
-    marks: Vec<(u16, char)>,
-    tiles: Vec<Tile>,
-    command: Option<Started>,
+pub(super) struct Extras {
+    pub(super) marks: Vec<(u16, char)>,
+    pub(super) tiles: Vec<Tile>,
+    pub(super) command: Option<Started>,
+}
+
+impl Extras {
+    pub(super) fn boxed(self) -> Option<Box<Extras>> {
+        (!self.is_empty()).then(|| Box::new(self))
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.marks.is_empty() && self.tiles.is_empty() && self.command.is_none()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -56,6 +66,84 @@ impl Logical {
         self.tags = 0;
         self.epoch = 0;
         self.command = None;
+    }
+
+    pub(super) fn join(
+        &mut self,
+        base: usize,
+        keep: usize,
+        flags: u8,
+        epoch: u32,
+        extras: Option<Extras>,
+    ) {
+        self.tags |= flags & !WRAPPED;
+        self.epoch = self.epoch.max(epoch);
+        if let Some(Extras {
+            marks,
+            tiles,
+            command,
+        }) = extras
+        {
+            self.command = command.or(self.command.take());
+            self.tiles
+                .extend(tiles.into_iter().map(|tile| (base, tile)));
+            self.marks.extend(
+                marks
+                    .iter()
+                    .filter(|&&(column, _)| usize::from(column) < keep)
+                    .map(|&(column, c)| (base + usize::from(column), c)),
+            );
+        }
+    }
+
+    pub(super) fn split(
+        &mut self,
+        cols: usize,
+        cursor: Option<usize>,
+        mut emit: impl FnMut(&[Cell], Option<Box<Extras>>, u32, u8),
+    ) -> Option<(usize, usize)> {
+        let Logical {
+            cells,
+            marks,
+            tiles,
+            tags,
+            epoch,
+            command,
+        } = self;
+        let mut placed = None;
+        let mut start = 0;
+        for row in 0.. {
+            let limit = (start + cols).min(cells.len());
+            let end = limit - usize::from(cells.get(limit).is_some_and(|cell| cell.is_spacer()));
+            if placed.is_none()
+                && let Some(offset) = cursor.filter(|&offset| offset < end || end == cells.len())
+            {
+                placed = Some((row, (offset - start).min(cols - 1)));
+            }
+            emit(
+                &cells[start..end],
+                Extras {
+                    marks: marks
+                        .iter()
+                        .filter(|&&(at, _)| (start..end).contains(&at))
+                        .map(|&(at, c)| ((at - start) as u16, c))
+                        .collect(),
+                    tiles: tiles
+                        .extract_if(.., |(at, _)| *at < end || end == cells.len())
+                        .map(|(_, tile)| tile)
+                        .collect(),
+                    command: command.take(),
+                }
+                .boxed(),
+                *epoch,
+                if start == 0 { *tags } else { 0 } | if end < cells.len() { WRAPPED } else { 0 },
+            );
+            if end == cells.len() {
+                break;
+            }
+            start = end;
+        }
+        placed
     }
 }
 
@@ -88,53 +176,18 @@ impl Row {
     }
 
     pub(super) fn assemble(
-        cells: &[Cell],
-        marks: impl Iterator<Item = (u16, char)>,
-        tiles: Vec<Tile>,
-        cols: usize,
-        blank: Cell,
+        cells: Vec<Cell>,
+        extras: Option<Box<Extras>>,
         epoch: u32,
         tags: u8,
     ) -> Row {
-        let marks: Vec<(u16, char)> = marks.collect();
-        let kept = extent(cells);
-        let padded = blank != Cell::default() || kept * 2 > cols;
-        let stored = if padded { cells.len() } else { kept };
-        let mut row = Row {
-            cells: cells[..stored].to_vec(),
-            extras: (!marks.is_empty() || !tiles.is_empty()).then(|| {
-                Box::new(Extras {
-                    marks,
-                    tiles,
-                    command: None,
-                })
-            }),
+        Row {
+            extras,
             epoch,
-            used: reach(cols, blank).max(stored.min(cols) as u16),
+            used: cells.len() as u16,
             wide: cells.iter().any(|cell| cell.is_wide() || cell.is_spacer()),
             tags,
-        };
-        if padded {
-            row.cells.resize(cols, blank);
-        }
-        row
-    }
-
-    pub(super) fn replica(&self, tags: u8) -> Row {
-        Row {
-            cells: self.cells.iter().map(|cell| cell.unstyled()).collect(),
-            extras: self
-                .extras
-                .as_ref()
-                .filter(|extras| !extras.marks.is_empty())
-                .map(|extras| {
-                    Box::new(Extras {
-                        marks: extras.marks.clone(),
-                        ..Extras::default()
-                    })
-                }),
-            tags,
-            ..*self
+            cells,
         }
     }
 
@@ -156,42 +209,60 @@ impl Row {
         self.used = kept as u16;
     }
 
-    pub(super) fn compact(&mut self) {
-        let kept = extent(&self.cells[..usize::from(self.used)]);
-        if kept * 2 <= self.cells.len() {
-            self.cells.truncate(kept);
-            self.cells.shrink_to_fit();
-            self.used = kept as u16;
-        }
-    }
-
-    pub(super) fn unload(self, keep: usize, logical: &mut Logical) {
-        let base = logical.cells.len();
-        logical.tags |= self.tags();
-        logical.epoch = logical.epoch.max(self.epoch);
-        if let Some(extras) = self.extras {
-            let Extras {
-                marks,
-                tiles,
-                command,
-            } = *extras;
-            logical.command = command.or(logical.command.take());
-            logical
-                .tiles
-                .extend(tiles.into_iter().map(|tile| (base, tile)));
-            logical.marks.extend(
-                marks
-                    .iter()
-                    .filter(|&&(column, _)| usize::from(column) < keep)
-                    .map(|&(column, c)| (base + usize::from(column), c)),
-            );
-        }
+    pub(super) fn unload(mut self, keep: usize, logical: &mut Logical) {
+        logical.join(
+            logical.cells.len(),
+            keep,
+            self.tags,
+            self.epoch,
+            self.extras.take().map(|extras| *extras),
+        );
         logical.cells.extend(
             self.cells
                 .into_iter()
                 .chain(std::iter::repeat(Cell::default()))
                 .take(keep),
         );
+    }
+
+    pub(super) fn replica(&self, tags: u8) -> Row {
+        Row {
+            cells: self.cells.iter().map(|cell| cell.unstyled()).collect(),
+            extras: self.extras.as_ref().and_then(|extras| {
+                Extras {
+                    marks: extras.marks.clone(),
+                    ..Extras::default()
+                }
+                .boxed()
+            }),
+            tags: self.tags & WRAPPED | tags,
+            ..*self
+        }
+    }
+
+    #[inline]
+    pub(super) fn written(&self) -> &[Cell] {
+        &self.cells[..usize::from(self.used)]
+    }
+
+    #[inline]
+    pub(super) fn is_wide(&self) -> bool {
+        self.wide
+    }
+
+    #[inline]
+    pub(super) fn is_simple(&self) -> bool {
+        !self.wide && self.extras.is_none()
+    }
+
+    #[inline]
+    pub(super) fn extras(&self) -> Option<&Extras> {
+        self.extras.as_deref()
+    }
+
+    #[inline]
+    pub(super) fn take_extras(&mut self) -> Option<Box<Extras>> {
+        self.extras.take()
     }
 
     #[inline]
@@ -255,6 +326,11 @@ impl Row {
     }
 
     #[inline]
+    pub(super) fn flags(&self) -> u8 {
+        self.tags
+    }
+
+    #[inline]
     pub(super) fn tag(&mut self, tags: u8) {
         self.tags |= tags;
     }
@@ -282,7 +358,7 @@ impl Row {
 
     #[must_use]
     pub fn occupied(&self) -> usize {
-        self.cells[..usize::from(self.used)]
+        self.written()
             .iter()
             .rposition(|cell| !cell.is_blank())
             .map_or(0, |last| last + 1)

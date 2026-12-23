@@ -176,20 +176,14 @@ impl Term {
         let style = self.pen_id();
         let cols = self.cols();
         let Cursor { line, column, .. } = self.cursor;
-        let row = self.grid.row_mut(line);
-        let mut end = column;
-        let mut taken = 0;
-        for &c in chars {
-            let Some(span @ 1..) = measure::<WIDE>(c) else {
-                break;
-            };
-            if end + span >= cols {
-                break;
-            }
-            row.write(end, c, span, style);
-            end += span;
-            taken += 1;
-        }
+        let (end, taken) = self.grid.row_mut(line).write_span(
+            column,
+            cols,
+            chars
+                .iter()
+                .map_while(|&c| measure::<WIDE>(c).map(|width| (c, width))),
+            style,
+        );
         if let Some(&last) = chars[..taken].last() {
             self.touch(line);
             self.cursor.column = end;

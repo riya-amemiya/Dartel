@@ -12,40 +12,23 @@ impl Row {
             .map_or(&[], |extras| extras.tiles.as_slice())
     }
 
-    pub(crate) fn tiles_mut(&mut self) -> &mut [Tile] {
-        self.extras
-            .as_deref_mut()
-            .map_or(&mut [], |extras| extras.tiles.as_mut_slice())
-    }
-
     pub(crate) fn place(&mut self, tile: Tile) {
         self.extras.get_or_insert_default().tiles.push(tile);
     }
 
-    pub(crate) fn retain_tiles(&mut self, keep: impl Fn(&Tile) -> bool) {
+    pub(crate) fn change_tiles(&mut self, change: impl FnOnce(&mut Vec<Tile>)) {
         if let Some(extras) = &mut self.extras {
-            extras.tiles.retain(keep);
+            change(&mut extras.tiles);
             self.prune();
         }
     }
 
     pub(super) fn prune(&mut self) {
-        if self.extras.as_ref().is_some_and(|extras| {
-            extras.marks.is_empty() && extras.tiles.is_empty() && extras.command.is_none()
-        }) {
-            self.extras = None;
-        }
+        self.extras = self.extras.take().filter(|extras| !extras.is_empty());
     }
 
     pub(crate) fn set_command(&mut self, command: Started) {
         self.extras.get_or_insert_default().command = Some(command);
-    }
-
-    pub(crate) fn with_command(mut self, command: Option<Started>) -> Row {
-        if let Some(command) = command {
-            self.set_command(command);
-        }
-        self
     }
 
     #[must_use]

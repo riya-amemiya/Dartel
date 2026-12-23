@@ -334,6 +334,9 @@ it, so open the one whose work matches the change.
 - `dartel-color` has no test file. `term_test.rs` checks the palette and the
   color specifications of OSC sequences through `Term`, and `config_test.rs`
   the colors of the settings.
+- `history_test.rs` of `dartel-term` feeds the same bytes to a `Term` with a
+  history limit above 10,000, which packs its scrollback, and to one with
+  10,000, which keeps cells, and compares their rows, text, and matches.
 - `trace_test.rs` of `dartel-term` feeds the prompts, marks, and missing-newline
   marks that zsh 5.9, bash 5.2, and fish 3.7 were seen to print into a `Term`,
   and checks `Term::input_line`, the stages of a trace, and the captured output.

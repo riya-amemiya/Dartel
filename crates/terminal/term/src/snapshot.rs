@@ -3,6 +3,7 @@ use std::ops::Range;
 
 use super::charset::Charset;
 use super::grid::Grid;
+use super::history::Line;
 use super::row::Row;
 use super::sgr::ATTRS;
 use super::{Color, Modes, Progress, ProgressState, Rgb, Saved, Style, Term, default_tabs};
@@ -52,7 +53,7 @@ fn place(grid: &Grid, mark: &str) -> Option<usize> {
             .rev()
             .map(|index| grid.absolute(index))
             .find(|row| row.is_prompt())
-            .is_none_or(Row::is_failed),
+            .is_none_or(Line::is_failed),
     })
 }
 
@@ -309,7 +310,7 @@ impl Snapshot<'_> {
     fn history(&mut self, grid: &Grid) {
         let (lines, cols) = (grid.lines(), grid.cols());
         for index in 0..grid.history() {
-            let row = grid.absolute(index);
+            let row = &*grid.absolute(index).row();
             self.tags(row, 0);
             self.cells(row, 0, 0, cols, 0..0);
             if row.is_wrapped() {

@@ -3,7 +3,7 @@ use std::iter;
 use std::ops::Range;
 
 use super::{Command, Relative, Tile};
-use crate::{Modes, Row, Term};
+use crate::{Modes, Term};
 
 const DEPTH_LIMIT: usize = 8;
 
@@ -108,7 +108,7 @@ impl Term {
             .any(|held| parents.contains(&held.picture.serial))
         {
             for (line, index) in rows.clone().enumerate() {
-                for tile in self.seated(self.grid.absolute(index)) {
+                for tile in self.seated(&self.grid.absolute(index).row()) {
                     let column = i64::from(tile.column);
                     origins
                         .entry(tile.picture.serial)
@@ -141,10 +141,7 @@ impl Term {
             return None;
         }
         let same = |image: u32, placement: u32| image == id && placement == command.placement;
-        self.grid
-            .rows()
-            .chain(self.inactive.rows())
-            .flat_map(Row::tiles)
+        self.placed_tiles()
             .find(|tile| same(tile.image, tile.placement))
             .map(|tile| tile.picture.serial)
             .or_else(|| {
@@ -174,8 +171,8 @@ impl Term {
         };
         let parent = self
             .grid
-            .rows()
-            .flat_map(Row::tiles)
+            .tiles()
+            .map(|(_, tile)| tile)
             .filter(|tile| named(tile.image, tile.placement))
             .map(|tile| tile.picture.serial)
             .chain(
@@ -216,10 +213,7 @@ impl Term {
             return;
         }
         let mut alive: HashSet<u64> = self
-            .grid
-            .rows()
-            .chain(self.inactive.rows())
-            .flat_map(Row::tiles)
+            .placed_tiles()
             .map(|tile| tile.picture.serial)
             .chain(
                 self.graphics

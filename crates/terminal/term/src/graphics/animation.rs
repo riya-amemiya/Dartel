@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::frames::gap;
 use super::{Animation, Command, MISSING_FRAME, MISSING_IMAGE, Picture, Play};
-use crate::{Row, Term};
+use crate::{Term, Tile};
 
 impl Animation {
     pub(super) fn new() -> Animation {
@@ -102,8 +102,8 @@ impl Animation {
     }
 }
 
-fn swap(row: &mut Row, id: u32, swaps: &[(Arc<Picture>, Arc<Picture>)]) -> bool {
-    row.tiles_mut()
+fn swap(tiles: &mut [Tile], id: u32, swaps: &[(Arc<Picture>, Arc<Picture>)]) -> bool {
+    tiles
         .iter_mut()
         .filter(|tile| tile.image == id)
         .fold(false, |hit, tile| {
@@ -160,7 +160,7 @@ impl Term {
         }
         let visible: HashSet<u32> = (0..self.visible_lines())
             .flat_map(|line| {
-                self.visible_row(line)
+                self.visible_line(line)
                     .tiles()
                     .iter()
                     .map(|tile| tile.image)
@@ -241,17 +241,17 @@ impl Term {
             }
         }
         let top = self.grid.history() - self.display_offset;
-        for (index, row) in self.grid.rows_mut().enumerate() {
-            if swap(row, id, &swaps)
+        self.grid.each_tiles(|index, tiles| {
+            if swap(tiles, id, &swaps)
                 && let Some(dirty) = index
                     .checked_sub(top)
                     .and_then(|line| self.damage.lines.get_mut(line))
             {
                 *dirty = true;
             }
-        }
-        for row in self.inactive.rows_mut() {
-            swap(row, id, &swaps);
-        }
+        });
+        self.inactive.each_tiles(|_, tiles| {
+            swap(tiles, id, &swaps);
+        });
     }
 }
