@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use super::be;
+use super::{be, glyf, variation};
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Span {
@@ -37,12 +37,17 @@ pub(crate) enum Tag {
     Gsub,
     Gpos,
     Morx,
+    Fvar,
+    Avar,
+    Gvar,
+    Hvar,
+    Mvar,
 }
 
-const TAGS: [[u8; 4]; 21] = [
+const TAGS: [[u8; 4]; 26] = [
     *b"head", *b"hhea", *b"hmtx", *b"maxp", *b"OS/2", *b"post", *b"cmap", *b"glyf", *b"loca",
     *b"CFF ", *b"CFF2", *b"COLR", *b"CPAL", *b"sbix", *b"CBDT", *b"CBLC", *b"name", *b"GDEF",
-    *b"GSUB", *b"GPOS", *b"morx",
+    *b"GSUB", *b"GPOS", *b"morx", *b"fvar", *b"avar", *b"gvar", *b"HVAR", *b"MVAR",
 ];
 
 #[derive(Clone, Copy)]
@@ -87,6 +92,7 @@ pub(crate) struct Tables {
     charmap: Option<Charmap>,
     long_metrics: u16,
     units_per_em: u16,
+    coordinates: Box<[i16]>,
 }
 
 fn start(data: &[u8], index: u32) -> Option<usize> {
@@ -251,7 +257,22 @@ impl Tables {
             units_per_em: get(Tag::Head).map_or(0, |head| be::u16(head, 18).unwrap_or(0)),
             spans,
             charmap,
+            coordinates: Box::default(),
         })
+    }
+
+    pub(crate) fn vary(self, data: &[u8], weight: u16) -> Tables {
+        let coordinates = self
+            .table(data, Tag::Fvar)
+            .and_then(|fvar| variation::coordinates(fvar, self.table(data, Tag::Avar), weight));
+        Tables {
+            coordinates: coordinates.unwrap_or_default(),
+            ..self
+        }
+    }
+
+    pub(crate) fn coordinates(&self) -> &[i16] {
+        &self.coordinates
     }
 
     pub(crate) fn table<'a>(&self, data: &'a [u8], tag: Tag) -> Option<&'a [u8]> {
@@ -327,7 +348,18 @@ impl Tables {
             .any(|tag| self.table(data, tag).is_some())
     }
 
-    pub(crate) fn advance(&self, data: &[u8], glyph: u16) -> u16 {
+    pub(crate) fn advance(&self, data: &[u8], glyph: u16) -> f32 {
+        let width = f32::from(self.width(data, glyph));
+        if self.coordinates.is_empty() {
+            return width;
+        }
+        match self.table(data, Tag::Hvar) {
+            Some(hvar) => width + variation::advance(hvar, &self.coordinates, glyph).unwrap_or(0.0),
+            None => glyf::advance(data, self, glyph).unwrap_or(width),
+        }
+    }
+
+    pub(crate) fn width(&self, data: &[u8], glyph: u16) -> u16 {
         let Some(hmtx) = self.table(data, Tag::Hmtx) else {
             return 0;
         };
@@ -366,11 +398,18 @@ impl Tables {
             return metrics;
         };
         let field = |table: &[u8], at| f32::from(be::i16(table, at).unwrap_or(0));
+        let mvar = self
+            .table(data, Tag::Mvar)
+            .filter(|_| !self.coordinates.is_empty());
+        let shift = |tag: &[u8; 4]| {
+            mvar.and_then(|mvar| variation::metric(mvar, &self.coordinates, *tag))
+                .unwrap_or(0.0)
+        };
         metrics.units_per_em = be::u16(head, 18).unwrap_or(0);
         let mut lines = false;
         if let Some(os2) = self.table(data, Tag::Os2) {
-            metrics.strikeout_offset = field(os2, 28);
-            metrics.stroke_size = field(os2, 26);
+            metrics.strikeout_offset = field(os2, 28) + shift(b"stro");
+            metrics.stroke_size = field(os2, 26) + shift(b"strs");
             if be::u16(os2, 62).unwrap_or(0) & 0x80 != 0 {
                 let ascent = be::i16(os2, 68).unwrap_or(0);
                 metrics.ascent = f32::from(ascent);
@@ -387,9 +426,12 @@ impl Tables {
             metrics.leading = field(hhea, 8);
         }
         if let Some(post) = self.table(data, Tag::Post) {
-            metrics.underline_offset = field(post, 8);
-            metrics.stroke_size = field(post, 10);
+            metrics.underline_offset = field(post, 8) + shift(b"undo");
+            metrics.stroke_size = field(post, 10) + shift(b"unds");
         }
+        metrics.ascent += shift(b"hasc");
+        metrics.descent -= shift(b"hdsc");
+        metrics.leading += shift(b"hlgp");
         metrics
     }
 }

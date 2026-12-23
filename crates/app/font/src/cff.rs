@@ -2,6 +2,7 @@ use super::be;
 use super::face::{Tables, Tag};
 use super::fixed;
 use super::outline::Path;
+use super::variation::Store;
 
 const LIMIT: usize = 513;
 const NESTING: u32 = 10;
@@ -171,12 +172,12 @@ impl Stack {
         result
     }
 
-    fn blend(&mut self, regions: usize) -> Option<()> {
+    fn blend(&mut self, scalars: &[i32]) -> Option<()> {
         let count = usize::try_from(self.pop_int()?).ok()?;
         if count > self.top {
             return None;
         }
-        let operands = count.checked_mul(regions + 1)?;
+        let operands = count.checked_mul(scalars.len() + 1)?;
         let start = self.top.checked_sub(operands)?;
         for index in start..self.top {
             if !self.real[index] {
@@ -185,6 +186,17 @@ impl Stack {
             }
         }
         self.top = start + count;
+        if !scalars.is_empty() {
+            let (values, deltas) = self.values[start..start + operands].split_at_mut(count);
+            for (value, deltas) in values.iter_mut().zip(deltas.chunks_exact(scalars.len())) {
+                *value = deltas
+                    .iter()
+                    .zip(scalars)
+                    .fold(*value, |sum, (&delta, &scalar)| {
+                        sum.wrapping_add(fixed::mul(delta, scalar))
+                    });
+            }
+        }
         Some(())
     }
 }
@@ -495,14 +507,14 @@ struct Dict {
     store: Option<usize>,
     subrs: Option<usize>,
     charset: Option<usize>,
+    vsindex: u16,
 }
 
-fn dict(data: &[u8], regions: Option<&dyn Fn(u16) -> Option<usize>>) -> Option<Dict> {
+fn dict(data: &[u8], store: Option<Store>) -> Option<Dict> {
     let mut dict = Dict::default();
     let mut stack = Stack::new();
     let mut at = 0;
     let mut mark = 0;
-    let mut vsindex = 0;
     while at < data.len() {
         let first = data[at];
         at += 1;
@@ -532,12 +544,12 @@ fn dict(data: &[u8], regions: Option<&dyn Fn(u16) -> Option<usize>>) -> Option<D
         };
         match operator {
             22 | 23 => {
-                let regions = regions?;
+                let store = store?;
                 if operator == 22 {
-                    vsindex = u16::try_from(stack.int(0)?).unwrap_or(0);
-                    regions(vsindex)?;
+                    dict.vsindex = u16::try_from(stack.int(0)?).unwrap_or(0);
+                    store.scalars(dict.vsindex)?;
                 } else {
-                    stack.blend(regions(vsindex)?)?;
+                    stack.blend(&store.scalars(dict.vsindex)?)?;
                     continue;
                 }
             }
@@ -607,15 +619,6 @@ fn search(count: usize, glyph: u32, first: impl Fn(usize) -> Option<u32>) -> Opt
     }
     let found = low.saturating_sub(1);
     (found < count).then_some(found)
-}
-
-fn regions(table: &[u8], store: usize, index: u16) -> Option<usize> {
-    let count = be::u16(table, store + 6)?;
-    if index >= count {
-        return None;
-    }
-    let data = store.checked_add(be::u32(table, store + 8 + usize::from(index) * 4)? as usize)?;
-    be::u16(table, data + 4).map(usize::from)
 }
 
 struct Font<'a> {
@@ -771,10 +774,15 @@ enum Mode {
     MaybeDxDy(bool),
 }
 
+struct Variation<'a> {
+    store: Store<'a>,
+    scalars: Vec<i32>,
+}
+
 struct Evaluator<'a, 'b> {
     font: &'a Font<'a>,
     subrs: Index<'a>,
-    regions: Option<usize>,
+    variation: Option<Variation<'a>>,
     sink: Sink<'b>,
     stack: Stack,
     index: usize,
@@ -1000,12 +1008,12 @@ impl<'a> Evaluator<'a, '_> {
                 self.reset();
             }
             15 => {
-                self.regions?;
-                self.stack.pop_int()?;
+                let index = u16::try_from(self.stack.pop_int()?).ok()?;
+                let variation = self.variation.as_mut()?;
+                variation.scalars = variation.store.scalars(index)?;
             }
             16 => {
-                let regions = self.regions?;
-                self.stack.blend(regions)?;
+                self.stack.blend(&self.variation.as_ref()?.scalars)?;
             }
             11 => return Some(false),
             14 => {
@@ -1378,19 +1386,14 @@ pub(crate) fn outline(
         let (start, end) = parsed.private?;
         (start..end, parsed.matrix)
     };
-    let store = if wide {
-        font.top.store.map(|offset| offset + 2)
-    } else {
-        None
+    let store = match font.top.store.filter(|_| wide) {
+        Some(offset) => Some(Store::new(
+            table.get(offset.checked_add(2)?..)?,
+            tables.coordinates(),
+        )),
+        None => None,
     };
-    let lookup = store.map(|store| move |index: u16| regions(table, store, index));
-    if let Some(lookup) = lookup {
-        lookup(0)?;
-    }
-    let regions = lookup
-        .as_ref()
-        .map(|lookup| lookup as &dyn Fn(u16) -> Option<usize>);
-    let private_dict = dict(table.get(private.clone())?, regions)?;
+    let private_dict = dict(table.get(private.clone())?, store)?;
     let subrs = match private_dict.subrs {
         Some(offset) => {
             Index::read(
@@ -1433,14 +1436,17 @@ pub(crate) fn outline(
         }
         (matrix.elements != IDENTITY).then_some(matrix.elements)
     });
-    let regions = match lookup {
-        Some(lookup) => Some(lookup(0)?),
+    let variation = match store {
+        Some(store) => Some(Variation {
+            store,
+            scalars: store.scalars(private_dict.vsindex)?,
+        }),
         None => None,
     };
     let mut evaluator = Evaluator {
         font: &font,
         subrs,
-        regions,
+        variation,
         sink: Sink {
             path,
             matrix,
@@ -1471,4 +1477,38 @@ pub(crate) fn outline(
     }
     evaluator.sink.close();
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Stack;
+    use crate::fixed::ONE;
+
+    fn stack(values: &[i32]) -> Stack {
+        let mut stack = Stack::new();
+        for &value in values {
+            stack.push(value, false).unwrap();
+        }
+        stack
+    }
+
+    #[test]
+    fn blend_adds_the_scaled_deltas_of_each_value() {
+        let mut stack = stack(&[7, 100, 200, 10, 20, -30, 40, 2]);
+        stack.blend(&[ONE / 2, ONE]).unwrap();
+        assert_eq!(stack.array(0), [7, 125, 225].map(|value| value * ONE));
+        assert_eq!(stack.top, 3);
+    }
+
+    #[test]
+    fn blend_without_scalars_keeps_the_values() {
+        let mut stack = stack(&[100, 200, 2]);
+        stack.blend(&[]).unwrap();
+        assert_eq!(stack.array(0), [100, 200].map(|value| value * ONE));
+    }
+
+    #[test]
+    fn blend_of_more_values_than_the_stack_holds_fails() {
+        assert_eq!(stack(&[100, 10, 2]).blend(&[ONE]), None);
+    }
 }
