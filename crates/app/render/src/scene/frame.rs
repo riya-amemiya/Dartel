@@ -21,6 +21,22 @@ fn thumb(track: i32, cell: i32, lines: usize, history: usize, first: usize) -> (
     )
 }
 
+fn row_of(offset: i32, travel: i32, history: usize) -> Option<usize> {
+    let (offset, travel) = (i64::from(offset.clamp(0, travel)), i64::from(travel));
+    (travel > 0).then(|| ((2 * offset * history as i64 + travel) / (2 * travel)) as usize)
+}
+
+pub(super) fn grasped(
+    [left, top, width, height]: [i32; 4],
+    reach: i32,
+    x: i32,
+    y: i32,
+) -> Option<i32> {
+    let right = left + width;
+    ((right - reach.max(width)..right).contains(&x) && (top..top + height).contains(&y))
+        .then_some(y - top)
+}
+
 pub(super) fn stream(term: &Term, span: Span, line: usize) -> Range<usize> {
     let start = if line == span.start.line {
         span.start.column
@@ -271,6 +287,17 @@ impl Scene {
         }
     }
 
+    #[must_use]
+    pub fn thumb_row(&self, index: usize, top: i32, lines: usize, history: usize) -> Option<usize> {
+        let cell = self.fonts.metrics().height as i32;
+        let track = lines as i32 * cell;
+        row_of(
+            top - self.origin(self.sheet(index))[1],
+            track - thumb(track, cell, lines, history, 0).1,
+            history,
+        )
+    }
+
     pub fn compose_frame(&mut self, palette: &Palette, chrome: &Chrome<'_>, focus: usize) {
         let half = self.fonts.metrics().stroke as i32;
         let color = tint(palette.background, palette.foreground);
@@ -473,7 +500,7 @@ mod tests {
 
     use dartel_term::Picture;
 
-    use super::{Tiled, UNDER_FILLS, arrange, column_of, shared, thumb};
+    use super::{Tiled, UNDER_FILLS, arrange, column_of, grasped, row_of, shared, thumb};
     use crate::gpu::Quad;
 
     fn tiled(serial: u64, depth: i32, image: u32) -> Tiled {
@@ -651,5 +678,48 @@ mod tests {
     #[test]
     fn thumb_fills_the_track_without_history() {
         assert_eq!(thumb(240, 10, 24, 0, 0), (0, 240));
+    }
+
+    #[test]
+    fn dragged_thumb_shows_the_oldest_row_at_the_top_and_the_newest_at_the_bottom() {
+        assert_eq!(row_of(0, 230, 100_000), Some(0));
+        assert_eq!(row_of(230, 230, 100_000), Some(100_000));
+    }
+
+    #[test]
+    fn dragged_thumb_past_an_end_of_the_track_stays_at_that_end() {
+        assert_eq!(row_of(-40, 230, 100_000), Some(0));
+        assert_eq!(row_of(400, 230, 100_000), Some(100_000));
+    }
+
+    #[test]
+    fn dragged_thumb_shows_the_row_whose_place_is_nearest() {
+        assert_eq!(row_of(91, 183, 76), Some(38));
+        assert_eq!(row_of(1, 183, 76), Some(0));
+        assert_eq!(row_of(2, 183, 76), Some(1));
+    }
+
+    #[test]
+    fn thumb_that_fills_the_track_cannot_be_dragged() {
+        assert_eq!(row_of(0, 0, 76), None);
+    }
+
+    #[test]
+    fn thumb_is_grasped_from_the_padding_beside_it() {
+        assert_eq!(grasped([796, 100, 4, 50], 16, 784, 110), Some(10));
+        assert_eq!(grasped([796, 100, 4, 50], 16, 783, 110), None);
+        assert_eq!(grasped([796, 100, 4, 50], 16, 800, 110), None);
+    }
+
+    #[test]
+    fn thumb_is_grasped_on_its_own_width_without_padding() {
+        assert_eq!(grasped([796, 100, 4, 50], 0, 796, 100), Some(0));
+        assert_eq!(grasped([796, 100, 4, 50], 0, 795, 100), None);
+    }
+
+    #[test]
+    fn track_above_and_below_the_thumb_is_not_grasped() {
+        assert_eq!(grasped([796, 100, 4, 50], 16, 798, 99), None);
+        assert_eq!(grasped([796, 100, 4, 50], 16, 798, 150), None);
     }
 }

@@ -160,6 +160,7 @@ enum Grip {
     Waiting(Instant),
     Holding,
     Border { index: usize, offset: i32 },
+    Thumb { offset: i32, at: i32 },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
