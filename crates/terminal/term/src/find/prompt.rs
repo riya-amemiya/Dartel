@@ -116,7 +116,7 @@ impl Term {
         if self.display_offset == 0 {
             return self.latest_command();
         }
-        let first = self.grid.history() - self.display_offset;
+        let first = self.first_whole_line();
         let prompt = self
             .prompt_before(first + 1)
             .or_else(|| self.prompt_after(first))?;
@@ -152,7 +152,7 @@ impl Term {
         if self.display_offset == 0 {
             return None;
         }
-        let first = self.grid.history() - self.display_offset;
+        let first = self.first_whole_line();
         let command = self.focused_command()?;
         let end = self.prompt_after(command).unwrap_or(self.grid.total());
         (command > 0 && command <= first && first < end).then(|| command - 1)

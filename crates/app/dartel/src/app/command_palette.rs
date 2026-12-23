@@ -69,11 +69,8 @@ impl View {
     fn show_line(&mut self, line: usize) {
         let cols = {
             let mut term = self.session().term();
-            let delta = (term.grid().history() + term.lines() / 2)
-                .saturating_sub(line)
-                .min(term.grid().history()) as isize
-                - term.display_offset() as isize;
-            term.scroll_display(delta);
+            let offset = (term.grid().history() + term.lines() / 2).saturating_sub(line);
+            term.scroll_to(offset);
             term.cols()
         };
         self.pane_mut().selection = Some(Selection::Stream(Span {

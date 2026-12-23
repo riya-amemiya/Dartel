@@ -63,8 +63,9 @@ cargo bench -p dartel-term --bench throughput -- only=ambiguous ambiguous=wide
 
 Measure the time of one `Scene::compose` call. The benchmark fills a screen
 with each input and prints the best and the median time in microseconds for
-four frames: `full` rebuilds every line, `scroll` follows one new line,
-`idle` follows no change, and `echo` follows one typed character. Each line
+five frames: `full` rebuilds every line, `scroll` follows one new line,
+`idle` follows no change, `echo` follows one typed character, and `glide`
+follows a view that moved up by a quarter of a row. Each line
 also prints the KiB that the frame writes to the instance buffer. It opens
 no window. `lines`, `cols`, `runs`, and
 `only` work as above, and `frames` is the number of frames in one run:

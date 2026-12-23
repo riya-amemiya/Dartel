@@ -39,7 +39,7 @@ impl Search {
     pub(super) fn frame(&mut self, term: &Term) -> (Option<Span>, Vec<Span>) {
         term.follow(&mut self.finder);
         let first = term.grid().history() - term.display_offset();
-        self.finder.marks(term, first..first + term.lines())
+        self.finder.marks(term, first..first + term.visible_lines())
     }
 }
 
@@ -83,14 +83,12 @@ impl View {
             term.follow(&mut search.finder);
             if let Some(line) = search.finder.line() {
                 let first = term.grid().history() - term.display_offset();
-                if !(first..first + term.lines() - 1).contains(&line) {
-                    let delta = term
+                if !(term.first_whole_line()..first + term.lines() - 1).contains(&line) {
+                    let offset = term
                         .grid()
                         .history()
-                        .saturating_sub(line.saturating_sub(term.lines() / 2))
-                        as isize
-                        - term.display_offset() as isize;
-                    term.scroll_display(delta);
+                        .saturating_sub(line.saturating_sub(term.lines() / 2));
+                    term.scroll_to(offset);
                 }
             }
         }

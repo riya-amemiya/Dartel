@@ -152,6 +152,9 @@ fn framed(pixels: &[u8], inner: [u32; 2], outer: [u32; 2]) -> Vec<u8> {
 
 impl Term {
     pub fn set_cell_size(&mut self, width: u16, height: u16) {
+        if height.max(1) != self.graphics.cell[1] {
+            self.slide = 0;
+        }
         self.graphics.cell = [width.max(1), height.max(1)];
     }
 

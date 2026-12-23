@@ -245,6 +245,13 @@ impl CopyMode {
         self.stamp = term.grid().stamp();
     }
 
+    fn reveal(&self, term: &mut Term) {
+        let offset = revealed(self.caret.line, term.display_offset(), Bounds::of(term));
+        if offset != term.display_offset() || self.caret.line < term.first_whole_line() {
+            term.scroll_to(offset);
+        }
+    }
+
     pub(super) fn frame(&mut self, chosen: &mut Option<Selection>, term: &mut Term) -> Span {
         self.hold(chosen, term);
         Span {
@@ -368,9 +375,7 @@ impl View {
         if anchored || copy.mark.is_some() {
             pane.selection = copy.select(&term);
         }
-        let delta = revealed(copy.caret.line, term.display_offset(), Bounds::of(&term)) as isize
-            - term.display_offset() as isize;
-        term.scroll_display(delta);
+        copy.reveal(&mut term);
         copy.stamp = term.grid().stamp();
         drop(term);
         self.window.request_redraw();
@@ -443,6 +448,39 @@ mod tests {
         copy.hold(&mut chosen, &mut term);
         assert_eq!(term.display_offset(), 2);
         assert_eq!(copy.caret, at(1, 0));
+    }
+
+    #[test]
+    fn caret_on_a_cut_row_moves_the_view_until_the_row_is_whole() {
+        let mut term = Term::new(2, 5, 100);
+        feed(&mut term, "1\r\n2\r\n3\r\n4");
+        term.scroll_pixels(1);
+        held(&term, at(1, 0)).reveal(&mut term);
+        assert_eq!((term.display_offset(), term.slide()), (1, 0));
+    }
+
+    #[test]
+    fn caret_on_a_whole_row_leaves_the_view_between_two_rows() {
+        let mut term = Term::new(2, 5, 100);
+        feed(&mut term, "1\r\n2\r\n3\r\n4");
+        term.scroll_pixels(1);
+        let slide = term.slide();
+        held(&term, at(2, 0)).reveal(&mut term);
+        assert_eq!((term.display_offset(), term.slide()), (1, slide));
+        assert!(slide > 0);
+    }
+
+    #[test]
+    fn rows_that_arrive_leave_the_view_between_two_rows() {
+        let mut term = Term::new(2, 5, 100);
+        feed(&mut term, "1\r\n2\r\n3\r\n4");
+        term.scroll_pixels(1);
+        let slide = term.slide();
+        let mut copy = held(&term, at(2, 0));
+        feed(&mut term, "\r\n5");
+        copy.hold(&mut None, &mut term);
+        assert_eq!((term.display_offset(), term.slide()), (2, slide));
+        assert!(slide > 0);
     }
 
     #[test]

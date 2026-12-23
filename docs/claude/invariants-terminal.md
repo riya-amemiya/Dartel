@@ -83,6 +83,13 @@
   `Term::reset_damage` follows every `Scene::compose`, because a shift that
   stays would move the cached lines twice. `Term::scroll_up` only reads
   `damage.full` while it is set, so measure throughput after changing it.
+- The field `slide` of `Term` can hold the pixels of an earlier view while
+  `display_offset` is 0, so read it through `Term::slide`, which gives 0
+  there. The rows in view are `Term::visible_lines`, and `Term::visible_row`
+  takes the row after the last one of the screen only while `Term::slide` is
+  above 0. A path that shows a certain row calls `Term::scroll_to`, and one
+  that moves the view by a distance `Term::scroll_display` or
+  `Term::scroll_pixels`.
 - A `StyleId` is an index into `StyleTable`, and ids change when the table is
   compacted. Nothing outside `Term` keeps a `StyleId` between frames.
 - `Term::compact_styles` visits every cell of both grids, so it runs only

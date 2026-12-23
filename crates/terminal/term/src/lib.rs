@@ -219,7 +219,7 @@ impl Damage {
     #[inline]
     #[must_use]
     pub fn line(&self, line: usize) -> bool {
-        self.full || self.lines[line]
+        self.full || self.lines.get(line).is_none_or(|dirty| *dirty)
     }
 
     #[inline]
@@ -281,6 +281,7 @@ pub struct Term {
     outbox: Outbox,
     damage: Damage,
     display_offset: usize,
+    slide: u32,
     history_limit: usize,
 }
 
@@ -337,6 +338,7 @@ impl Term {
             outbox: Outbox::default(),
             damage: Damage::new(lines),
             display_offset: 0,
+            slide: 0,
             history_limit,
         }
     }
@@ -387,6 +389,7 @@ impl Term {
             .grid
             .refresh_view(last, self.display_offset)
             .min(self.grid.history());
+        self.slide = 0;
         self.damage = Damage::new(lines);
     }
 
@@ -429,6 +432,18 @@ impl Term {
     pub fn visible_row(&self, line: usize) -> &Row {
         self.grid
             .absolute(self.grid.history() - self.display_offset + line)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn visible_lines(&self) -> usize {
+        self.lines() + usize::from(self.slide() > 0)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn first_whole_line(&self) -> usize {
+        self.grid.history() - self.display_offset + usize::from(self.slide() > 0)
     }
 
     #[inline]
@@ -486,7 +501,7 @@ impl Term {
             column: self.cursor.column,
             shape: self.cursor_shape,
             visible: self.modes.contains(Modes::CURSOR_VISIBLE)
-                && self.cursor.line + self.display_offset < self.lines(),
+                && self.cursor.line + self.display_offset < self.visible_lines(),
             blinking: self.modes.contains(Modes::CURSOR_BLINK),
         }
     }
@@ -586,18 +601,41 @@ impl Term {
         self.display_offset
     }
 
-    pub fn scroll_display(&mut self, delta: isize) {
-        self.set_display_offset(self.display_offset.saturating_add_signed(delta));
+    #[inline]
+    #[must_use]
+    pub fn slide(&self) -> u32 {
+        if self.display_offset == 0 {
+            0
+        } else {
+            self.slide
+        }
+    }
+
+    pub fn scroll_display(&mut self, delta: isize) -> bool {
+        self.scroll_pixels(delta.saturating_mul(self.graphics.cell()[1] as isize))
+    }
+
+    pub fn scroll_pixels(&mut self, delta: isize) -> bool {
+        let height = usize::from(self.graphics.cell()[1]);
+        let above = (self.display_offset * height - self.slide() as usize)
+            .saturating_add_signed(delta)
+            .min(self.grid.history() * height);
+        let offset = above.div_ceil(height);
+        self.move_view(offset, (offset * height - above) as u32)
+    }
+
+    pub fn scroll_to(&mut self, offset: usize) -> bool {
+        self.move_view(offset.min(self.grid.history()), 0)
     }
 
     pub fn reset_display(&mut self) {
-        self.set_display_offset(0);
+        self.scroll_to(0);
     }
 
-    fn set_display_offset(&mut self, offset: usize) {
-        if offset.min(self.grid.history()) != self.display_offset {
-            self.display_offset = offset.min(self.grid.history());
-            self.damage.full = true;
-        }
+    fn move_view(&mut self, offset: usize, slide: u32) -> bool {
+        let before = (self.display_offset, self.slide());
+        self.damage.full |= offset != self.display_offset;
+        (self.display_offset, self.slide) = (offset, slide);
+        (offset, slide) != before
     }
 }

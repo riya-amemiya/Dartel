@@ -173,6 +173,7 @@ struct Sheet {
     writes: Vec<Range<usize>>,
     layers: Vec<Layer>,
     lift: i32,
+    slide: i32,
     banner: Option<i32>,
     thumb: Option<[i32; 4]>,
     stale: bool,
@@ -192,6 +193,7 @@ impl Default for Sheet {
             writes: Vec::new(),
             layers: Vec::new(),
             lift: 0,
+            slide: 0,
             banner: None,
             thumb: None,
             stale: true,
@@ -407,6 +409,10 @@ impl Scene {
 
     fn left(&self) -> i32 {
         self.origin(&self.sheet)[0]
+    }
+
+    fn row_top(&self, line: usize) -> i32 {
+        self.top() - self.sheet.slide + line as i32 * self.fonts.metrics().height as i32
     }
 
     fn top(&self) -> i32 {
