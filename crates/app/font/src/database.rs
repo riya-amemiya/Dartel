@@ -14,9 +14,15 @@ use super::coverage::Coverage;
 use super::fontconfig::{Fontconfig, Vars};
 use super::{FALLBACKS, sfnt};
 
-pub(crate) const NORMAL: u16 = 400;
-pub(crate) const BOLD: u16 = 700;
+const NORMAL: u16 = 400;
+const BOLD: u16 = 700;
 const STRETCH: u16 = 5;
+const STYLES: [(u16, Style); 4] = [
+    (NORMAL, Style::Normal),
+    (BOLD, Style::Normal),
+    (NORMAL, Style::Italic),
+    (BOLD, Style::Italic),
+];
 const EXTENSIONS: [&str; 8] = ["ttf", "ttc", "TTF", "TTC", "otf", "otc", "OTF", "OTC"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,6 +189,14 @@ fn choose<'a>(
 }
 
 impl Database {
+    pub(crate) fn new(faces: Vec<Info>, monospace: String) -> Database {
+        Database {
+            faces,
+            monospace,
+            coverage: OnceLock::new(),
+        }
+    }
+
     pub(crate) fn load() -> Database {
         let lease = par::lease(par::threads().saturating_sub(1));
         let (sender, receiver) = mpsc::channel();
@@ -207,11 +221,10 @@ impl Database {
         });
         let mut faces = faces.into_inner().unwrap_or_else(PoisonError::into_inner);
         faces.sort_unstable_by_key(|&(file, _)| file);
-        Database {
-            faces: faces.into_iter().flat_map(|(_, faces)| faces).collect(),
+        Database::new(
+            faces.into_iter().flat_map(|(_, faces)| faces).collect(),
             monospace,
-            coverage: OnceLock::new(),
-        }
+        )
     }
 
     pub(crate) fn faces(&self) -> &[Info] {
@@ -244,7 +257,7 @@ impl Database {
         self.coverage.get()
     }
 
-    pub(crate) fn query(&self, family: &str, weight: u16, style: Style) -> Option<usize> {
+    fn query(&self, family: &str, weight: u16, style: Style) -> Option<usize> {
         choose(
             self.faces
                 .iter()
@@ -258,13 +271,19 @@ impl Database {
     pub(crate) fn family(&self, family: &str) -> Option<usize> {
         self.query(family, NORMAL, Style::Normal)
     }
+
+    pub(crate) fn styled(&self, id: usize, style: usize) -> Option<usize> {
+        let family = self.faces[id].families.first()?;
+        let (weight, style) = STYLES[style];
+        self.query(family, weight, style)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
 
-    use super::{BOLD, Info, NORMAL, Style, choose};
+    use super::{BOLD, Database, Info, NORMAL, Style, choose};
 
     fn face(weight: u16, style: Style, stretch: u16) -> Info {
         Info {
@@ -354,5 +373,34 @@ mod tests {
     fn first_of_equal_faces_wins() {
         let faces = [face(BOLD, Style::Normal, 5), face(BOLD, Style::Normal, 5)];
         assert_eq!(pick(&faces, NORMAL, Style::Normal), Some(0));
+    }
+
+    fn member(family: &str, weight: u16, style: Style) -> Info {
+        Info {
+            families: vec![String::from(family)],
+            ..face(weight, style, 5)
+        }
+    }
+
+    fn styled(faces: Vec<Info>, id: usize) -> [Option<usize>; 4] {
+        let database = Database::new(faces, String::new());
+        [0, 1, 2, 3].map(|style| database.styled(id, style))
+    }
+
+    #[test]
+    fn styled_faces_come_from_the_family_of_the_face() {
+        let faces = vec![
+            member("Mincho", BOLD, Style::Italic),
+            member("Gothic", NORMAL, Style::Normal),
+            member("Gothic", NORMAL, Style::Italic),
+            member("Gothic", BOLD, Style::Normal),
+            member("Gothic", BOLD, Style::Italic),
+        ];
+        assert_eq!(styled(faces, 1), [Some(1), Some(3), Some(2), Some(4)]);
+    }
+
+    #[test]
+    fn face_without_a_family_name_has_no_styled_face() {
+        assert_eq!(styled(vec![face(NORMAL, Style::Normal, 5)], 0), [None; 4]);
     }
 }
