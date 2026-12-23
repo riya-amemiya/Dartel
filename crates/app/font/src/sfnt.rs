@@ -5,6 +5,7 @@ use std::path::Path;
 use hc_internal::encoding::{DecodeOptions, MACINTOSH, decode_all};
 
 use super::database::{Info, Style};
+use super::variation;
 
 const TYPOGRAPHIC_FAMILY: u16 = 16;
 const FAMILY: u16 = 1;
@@ -85,6 +86,9 @@ impl Source {
             };
             (set(12..16), set(4..8))
         });
+        let weights = table(b"fvar", usize::MAX)
+            .and_then(|(fvar, _)| variation::weights(&fvar))
+            .unwrap_or([weight; 2]);
         if style == Style::Normal && italic {
             style = Style::Italic;
         }
@@ -94,7 +98,7 @@ impl Source {
             index,
             families,
             style,
-            weight,
+            weights,
             stretch,
             monospaced,
         })
@@ -436,8 +440,8 @@ mod tests {
         );
         let face = &found[0];
         assert_eq!(
-            (face.weight, face.stretch, face.style, face.monospaced),
-            (700, 3, Style::Oblique, true)
+            (face.weights, face.stretch, face.style, face.monospaced),
+            ([700; 2], 3, Style::Oblique, true)
         );
     }
 
@@ -461,9 +465,48 @@ mod tests {
     fn missing_os2_and_post_give_the_defaults() {
         let face = &read("defaults", &font(&[(b"name", named("Plain"))]))[0];
         assert_eq!(
-            (face.weight, face.stretch, face.style, face.monospaced),
-            (400, 5, Style::Normal, false)
+            (face.weights, face.stretch, face.style, face.monospaced),
+            ([400; 2], 5, Style::Normal, false)
         );
+    }
+
+    fn fvar(tag: [u8; 4], range: [u16; 3]) -> Vec<u8> {
+        let mut table: Vec<u8> = [1, 0, 16, 2, 1, 20, 0, 4]
+            .into_iter()
+            .flat_map(u16::to_be_bytes)
+            .collect();
+        table.extend(tag);
+        for value in range {
+            table.extend((u32::from(value) << 16).to_be_bytes());
+        }
+        table.extend([0; 4]);
+        table
+    }
+
+    #[test]
+    fn variable_face_has_the_range_of_its_weight_axis() {
+        let face = &read(
+            "variable",
+            &font(&[
+                (b"name", named("Variable")),
+                (b"OS/2", os2(4, 200, 5, 0)),
+                (b"fvar", fvar(*b"wght", [200, 200, 900])),
+            ]),
+        )[0];
+        assert_eq!(face.weights, [200, 900]);
+    }
+
+    #[test]
+    fn variable_face_without_a_weight_axis_has_the_weight_of_os2() {
+        let face = &read(
+            "width",
+            &font(&[
+                (b"name", named("Variable")),
+                (b"OS/2", os2(4, 300, 5, 0)),
+                (b"fvar", fvar(*b"wdth", [75, 100, 125])),
+            ]),
+        )[0];
+        assert_eq!(face.weights, [300; 2]);
     }
 
     #[test]
