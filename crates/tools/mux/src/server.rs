@@ -1029,23 +1029,10 @@ impl State {
         let Some(window) = session.windows.get_mut(session.active) else {
             return;
         };
-        let arrangement = window.layout.arrange(area, LIMITS);
-        let side = match direction {
-            Direction::Left | Direction::Right => Side::Right,
-            Direction::Up | Direction::Down => Side::Below,
-        };
-        let Some(border) = arrangement.edge(window.active, side) else {
-            return;
-        };
-        let start = match side {
-            Side::Right => arrangement.borders[border].1.x,
-            Side::Below => arrangement.borders[border].1.y,
-        };
-        let to = match direction {
-            Direction::Left | Direction::Up => start.saturating_sub(cells),
-            Direction::Right | Direction::Down => start.saturating_add(cells),
-        };
-        if window.layout.shift(border, to, area, LIMITS) {
+        if window
+            .layout
+            .nudge(window.active, direction, cells, area, LIMITS)
+        {
             session.moved = true;
         }
     }

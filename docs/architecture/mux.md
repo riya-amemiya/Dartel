@@ -146,9 +146,11 @@ split to the new size over the space it was measured in, so the border keeps
 its proportion when the terminal changes size, and recomputes the shares of
 the splits inside both halves along the same axis, so their borders stay where
 they were unless a pane at its least size pushes them.
-`Arrangement::edge` finds the border that a key moves, the one after the pane
-or else the one before it, and `pane_at` and `border_at` find what is under
-the mouse. A moved border sets `moved` of the session, and `draw` gives the
+`Layout::nudge` moves the border that a key moves by a number of cells, the one
+after the pane or else the one before it, which `Arrangement::edge` finds, and
+`pane_at` and `border_at` find what is under the mouse. The window of Dartel
+also calls `Layout::equalize` and `Layout::swap`, as [Panes](panes.md)
+explains. A moved border sets `moved` of the session, and `draw` gives the
 panes their new sizes just before it composes the frame, so a drag resizes a
 shell at most once in 8 milliseconds.
 

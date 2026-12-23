@@ -194,6 +194,180 @@ fn fits_needs_room_for_two_panes_and_a_border() {
 }
 
 #[test]
+fn swap_exchanges_the_places_of_two_panes() {
+    let mut layout = three();
+    assert!(layout.swap(1, 3));
+    assert_eq!(
+        layout.arrange(AREA, LIMITS).panes,
+        [
+            (3, rect(0, 0, 39, 23)),
+            (2, rect(40, 0, 40, 11)),
+            (1, rect(40, 12, 40, 11)),
+        ]
+    );
+}
+
+#[test]
+fn swap_refuses_a_missing_pane() {
+    let mut layout = three();
+    assert!(!layout.swap(1, 9));
+    assert!(!layout.swap(9, 1));
+    assert_eq!(layout, three());
+}
+
+#[test]
+fn equalize_gives_the_panes_of_a_row_the_same_width() {
+    let mut layout = columns();
+    layout.equalize(AREA, LIMITS);
+    assert_eq!(
+        layout.arrange(AREA, LIMITS).panes,
+        [
+            (1, rect(0, 0, 26, 23)),
+            (2, rect(27, 0, 26, 23)),
+            (3, rect(54, 0, 26, 23)),
+        ]
+    );
+}
+
+#[test]
+fn equalize_gives_a_row_that_was_split_at_its_first_pane_the_same_width() {
+    let mut layout = Layout::Pane(1);
+    assert!(layout.split(1, Side::Right, 3));
+    assert!(layout.split(1, Side::Right, 2));
+    layout.equalize(AREA, LIMITS);
+    assert_eq!(
+        layout.arrange(AREA, LIMITS).panes,
+        [
+            (1, rect(0, 0, 26, 23)),
+            (2, rect(27, 0, 26, 23)),
+            (3, rect(54, 0, 26, 23)),
+        ]
+    );
+}
+
+#[test]
+fn equalize_gives_the_panes_of_a_stack_the_same_height() {
+    let mut layout = Layout::Pane(1);
+    assert!(layout.split(1, Side::Below, 2));
+    assert!(layout.split(2, Side::Below, 3));
+    layout.equalize(AREA, LIMITS);
+    assert_eq!(
+        layout.arrange(AREA, LIMITS).panes,
+        [
+            (1, rect(0, 0, 80, 7)),
+            (2, rect(0, 8, 80, 7)),
+            (3, rect(0, 16, 80, 7)),
+        ]
+    );
+}
+
+#[test]
+fn equalize_counts_a_stack_in_a_row_as_one_pane() {
+    let mut layout = three();
+    assert!(layout.shift(0, 20, AREA, LIMITS));
+    assert!(layout.shift(1, 5, AREA, LIMITS));
+    layout.equalize(AREA, LIMITS);
+    assert_eq!(
+        layout.arrange(AREA, LIMITS).panes,
+        three().arrange(AREA, LIMITS).panes
+    );
+}
+
+#[test]
+fn equalize_takes_the_width_of_the_borders_out_of_the_shares() {
+    let mut layout = columns();
+    let area = rect(10, 0, 98, 50);
+    layout.equalize(area, WIDE);
+    assert_eq!(
+        layout.arrange(area, WIDE).panes,
+        [
+            (1, rect(10, 0, 30, 50)),
+            (2, rect(44, 0, 30, 50)),
+            (3, rect(78, 0, 30, 50)),
+        ]
+    );
+}
+
+#[test]
+fn equalize_in_an_area_without_room_shares_a_larger_one_evenly() {
+    let mut layout = columns();
+    layout.equalize(rect(0, 0, 1, 1), LIMITS);
+    assert_eq!(
+        layout.arrange(AREA, LIMITS).panes,
+        [
+            (1, rect(0, 0, 26, 23)),
+            (2, rect(27, 0, 26, 23)),
+            (3, rect(54, 0, 26, 23)),
+        ]
+    );
+}
+
+#[test]
+fn equalize_leaves_a_single_pane_as_it_is() {
+    let mut layout = Layout::Pane(1);
+    layout.equalize(AREA, LIMITS);
+    assert_eq!(layout, Layout::Pane(1));
+}
+
+#[test]
+fn nudge_moves_the_border_after_a_pane_by_a_step() {
+    let mut layout = columns();
+    assert!(layout.nudge(1, Direction::Right, 5, AREA, LIMITS));
+    assert_eq!(
+        layout.arrange(AREA, LIMITS).rect(1),
+        Some(rect(0, 0, 44, 23))
+    );
+    assert!(layout.nudge(1, Direction::Left, 5, AREA, LIMITS));
+    assert_eq!(
+        layout.arrange(AREA, LIMITS).rect(1),
+        Some(rect(0, 0, 39, 23))
+    );
+}
+
+#[test]
+fn nudge_moves_the_border_before_the_last_pane_of_a_row() {
+    let mut layout = columns();
+    assert!(layout.nudge(3, Direction::Right, 1, AREA, LIMITS));
+    assert_eq!(
+        layout.arrange(AREA, LIMITS).rect(3),
+        Some(rect(61, 0, 19, 23))
+    );
+}
+
+#[test]
+fn nudge_moves_a_border_between_stacked_panes_up_and_down() {
+    let mut layout = three();
+    assert!(layout.nudge(3, Direction::Up, 2, AREA, LIMITS));
+    assert_eq!(
+        layout.arrange(AREA, LIMITS).rect(3),
+        Some(rect(40, 10, 40, 13))
+    );
+    assert!(layout.nudge(2, Direction::Down, 2, AREA, LIMITS));
+    assert_eq!(
+        layout.arrange(AREA, LIMITS).rect(3),
+        Some(rect(40, 12, 40, 11))
+    );
+}
+
+#[test]
+fn nudge_stops_at_the_smallest_size_of_a_pane() {
+    let mut layout = three();
+    assert!(layout.nudge(1, Direction::Left, 200, AREA, LIMITS));
+    assert_eq!(
+        layout.arrange(AREA, LIMITS).rect(1),
+        Some(rect(0, 0, 2, 23))
+    );
+    assert!(!layout.nudge(1, Direction::Left, 1, AREA, LIMITS));
+}
+
+#[test]
+fn nudge_refuses_a_pane_without_a_border_on_that_axis() {
+    let mut layout = three();
+    assert!(!layout.nudge(1, Direction::Up, 1, AREA, LIMITS));
+    assert_eq!(layout, three());
+}
+
+#[test]
 fn shift_moves_a_border_to_a_column() {
     assert_eq!(
         shifted(three(), 0, 20).panes,
