@@ -55,8 +55,9 @@ flowchart LR
   with a bar caret, a faint rule under it, and up to 12 rows with the
   selected row in `Scene::selection`, its text in `Scene::ink` when that
   holds a color, and the shortcut aligned right. While
-  the palette is open, the IME preedit joins the query, the terminal caret is
-  hidden, and the IME cursor area follows `picker_caret`.
+  the palette is open, the text that an input method composes joins the query
+  with its underlines, the terminal caret is hidden, and the IME cursor area
+  follows `picker_caret`.
 - Run Command Again reads `Term::command_line` of the focused command and
   types it with the same bracketed paste as Paste, then a carriage return,
   after it moves the view to the bottom. It refuses while `Session::running`,

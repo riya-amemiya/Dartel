@@ -62,6 +62,32 @@ which draws it. Giving the offset as `:99+X,Y` failed there. Running with
 shrink the window with `xdotool windowsize` when it is wider than the
 virtual screen.
 
+Japanese input was checked in that window with Mozc through the XIM server of
+`ibus`. `mozc_server` does not start as root, so the bus, `ibus-daemon`, and
+Dartel ran as another user through `setpriv`, with a home directory and a
+state directory that this user owns. A long text at the end of the screen
+wrapped onto the next row and moved the pane up, `space` converted it, and
+`Escape` brought the pane back. The candidates of Mozc open over the text,
+because winit passes only the top left corner of the cell to XIM. After the
+first commit, winit 0.30.13 drops the composed text until the input method
+starts it anew, which `ibus` does not do, so check with the first text of a
+window. XIM passes no clause, so its underline was checked with a build that
+took the range from a file:
+
+```sh
+apt-get install -y -qq ibus ibus-mozc dbus-x11 fonts-noto-cjk locales
+locale-gen ja_JP.UTF-8
+mkdir -p "$HOME/.config/mozc"
+printf 'engines {\n name : "mozc-jp"\n longname : "Mozc"\n layout : "default"\n rank : 80\n}\nactive_on_launch: True\n' > "$HOME/.config/mozc/ibus_config.textproto"
+export LC_ALL=ja_JP.UTF-8 XMODIFIERS=@im=ibus DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/check/bus
+setpriv --reuid 1000 --regid 1000 --clear-groups dbus-daemon --session --nofork --address=unix:path=/tmp/check/bus &
+setpriv --reuid 1000 --regid 1000 --clear-groups ibus-daemon --xim --panel disable &
+setpriv --reuid 1000 --regid 1000 --clear-groups ./target/debug/dartel &
+setpriv --reuid 1000 --regid 1000 --clear-groups ibus engine mozc-jp
+xdotool type --delay 40 'nihongonohenkanwotamesu'
+xdotool key space
+```
+
 The context menu was checked with `xdotool click 3`. A `PATH` that puts a
 script named `xdg-open` first, which appends its argument to a file, showed
 what Open Link launched, and `xclip -o -selection clipboard` showed what Copy

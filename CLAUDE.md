@@ -174,7 +174,9 @@ it, so open the one whose work matches the change.
   of a border that shows the pane with the focus, `slots.rs` the
   joining of the byte ranges a frame writes and the rows that a selection
   covers, `popup.rs` the
-  place of the context menu on each axis and its width in columns, and
+  place of the context menu on each axis and its width in columns,
+  `preedit.rs` the rows of a composed text, the range and the underline of its
+  clause, the cell for the candidates, and the rows by which the pane rises, and
   `mod.rs` the leftover height of the grid. `form.rs` of `dartel-render`
   unit-tests the lines that `wrap` breaks the messages of the settings window
   into, and `gpu.rs` the clip rectangle of a batch at the edges of the window. `fixed.rs` of `dartel-font`

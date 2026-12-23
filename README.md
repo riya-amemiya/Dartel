@@ -52,7 +52,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - A button in the settings window that writes a Claude Code skill on the `dartel` subcommands to `~/.claude/skills/dartel/SKILL.md`
 - Links from OSC 8, and URLs and file paths that open with a click
 - Mouse reporting, bracketed paste, focus events, synchronized updates, and the alternate screen
-- IME input
+- IME input, with a text longer than the row wrapped onto the next one while it is composed, and a thick underline under the clause being converted when the input method reports it
 - Files dropped on the window typed as their paths, with spaces and shell metacharacters escaped
 - Selection by drag, rectangle, word, or line, in a background color and a text color chosen in the settings, and copy and paste through the system clipboard, and on Linux the primary selection with a middle click paste
 - A question before a paste of several lines or of control characters other than tabs into a shell without bracketed paste, which would run them as commands, and no other paste until it is answered

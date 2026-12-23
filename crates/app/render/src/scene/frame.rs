@@ -3,7 +3,7 @@ use std::ops::Range;
 use dartel_term::{CursorShape, Palette, Rgb, Selection, Span, Term};
 
 use super::paint::{centering, look, solid, textured, tint};
-use super::{Chrome, Field, Label, Overlay, Row, Scene, Sheet, Tiled};
+use super::{Chrome, Overlay, Row, Scene, Sheet, Tiled};
 use crate::gpu::{Layer, Portrait, QUAD_SIZE, Quad, append, encode, stack};
 
 const MATCH_ALPHA: u8 = 90;
@@ -141,6 +141,7 @@ impl Scene {
 
     pub fn compose(&mut self, index: usize, term: &Term, overlay: &Overlay<'_>) {
         self.turn(index);
+        self.raise(term, overlay);
         if self.atlas.generation() != self.generation {
             self.forget_glyphs();
         }
@@ -199,10 +200,10 @@ impl Scene {
         if let Some(span) = overlay.link {
             self.compose_link(term, span);
         }
-        if overlay.caret && overlay.preedit.is_empty() {
+        if overlay.caret && overlay.preedit.is_none() {
             self.compose_cursor(term, overlay.focused);
         }
-        if self.sheet.slide > 0 {
+        if self.sheet.slide > 0 || self.sheet.rise > 0 {
             self.cover_margins(term);
         }
         if let Some(text) = overlay.sticky {
@@ -223,7 +224,7 @@ impl Scene {
             );
             [
                 right - 2 * metrics.stroke as i32,
-                self.top() + offset,
+                self.crest() + offset,
                 2 * metrics.stroke as i32,
                 length,
             ]
@@ -241,21 +242,8 @@ impl Scene {
         self.sheet.banner = None;
         if let Some(banner) = &overlay.banner {
             self.compose_banner(term, banner);
-        } else if !overlay.preedit.is_empty() {
-            self.label(
-                Field {
-                    top: self.row_top(0),
-                    ..self.pane(term)
-                },
-                &Label {
-                    line: term.cursor().line.min(term.lines() - 1),
-                    column: term.cursor().column,
-                    text: overlay.preedit,
-                    ink: term.palette().foreground,
-                    paper: term.palette().background,
-                    underlined: true,
-                },
-            );
+        } else if let Some(preedit) = overlay.preedit {
+            self.compose_preedit(term, preedit);
         }
         if let Some(chrome) = &overlay.chrome {
             self.compose_chrome(term.palette(), chrome);
@@ -268,10 +256,8 @@ impl Scene {
             self.sheet
                 .area
                 .unwrap_or([0, 0, self.size[0] as i32, self.size[1] as i32]);
-        let (first, end) = (
-            self.top(),
-            self.top() + term.lines() as i32 * self.fonts.metrics().height as i32,
-        );
+        let first = self.crest();
+        let end = first + term.lines() as i32 * self.fonts.metrics().height as i32;
         for (from, to) in [(top, first), (end, top + height)] {
             self.quads.push(solid(
                 left,
@@ -345,7 +331,7 @@ impl Scene {
             &Overlay {
                 focused,
                 caret: true,
-                preedit: "",
+                preedit: None,
                 selection,
                 matches: &[],
                 current: None,

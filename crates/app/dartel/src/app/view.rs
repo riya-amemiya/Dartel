@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use dartel_config::{Config, Ligatures, Locations, Meta};
 use dartel_mux::layout::Arrangement;
-use dartel_render::{Atlas, Chosen, Gpu, Graphics, Library, Scene, Setup};
+use dartel_render::{Atlas, Chosen, Gpu, Graphics, Library, Preedit, Scene, Setup};
 use dartel_term::Modes;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::Modifiers;
@@ -133,7 +133,7 @@ impl View {
             notice: None,
             notices: VecDeque::new(),
             modifiers: Modifiers::default(),
-            preedit: String::new(),
+            preedit: Preedit::default(),
             focused: true,
             seen: Instant::now(),
             pointer: PhysicalPosition::new(0.0, 0.0),

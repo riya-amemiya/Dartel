@@ -86,6 +86,13 @@
   texture rectangle is a color glyph, and such a quad keeps its colors. A cell
   hidden with `SGR 8` is skipped, because its quads draw in the background
   color.
+- `Scene::raise` runs in `Scene::compose` after `Scene::turn` and before the
+  lines are composed, because `Scene::origin` subtracts `Sheet::rise` from the
+  place of every cell. It marks the sheet stale only when the rise changes, so
+  a frame without composed text pays one comparison. A part of the frame that
+  stays in place while the pane rises, such as the sticky line and the scroll
+  position bar, takes its top from `Scene::crest`, and is drawn after
+  `Scene::cover_margins`.
 - `Atlas::mask` sets `MASK`, the top bit of the x of the origin, on every
   place in the mask atlas, and the shader samples the `R8Unorm` mask atlas for
   a quad with that bit and the `Rgba8Unorm` texture of the layer for a quad
