@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use dartel_render::{Banner, Chrome, Overlay, Part, Picker, Popup, TabState};
+use dartel_render::{Banner, Chrome, Marks, Overlay, Part, Picker, Popup, Preedit, TabState};
 use dartel_term::{Modes, Point, Progress, Rgb, Span};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 
@@ -54,6 +54,7 @@ fn filling(color: Rgb) -> [f64; 3] {
 
 struct Front<'a> {
     palette: Option<(&'a CommandPalette, &'a str)>,
+    preedit: &'a Preedit,
     popup: Option<&'a ContextMenu>,
     typed: &'a [bool],
     active: usize,
@@ -70,6 +71,7 @@ impl<'a> Front<'a> {
         Chrome {
             picker: self.palette.map(|(palette, query)| Picker {
                 query,
+                marks: self.preedit.marks(palette.query.len()),
                 choices: &palette.choices,
                 selected: palette.selected,
             }),
@@ -88,14 +90,30 @@ impl<'a> Front<'a> {
     }
 }
 
-fn prompt(find: &str, search: &Search, preedit: &str) -> String {
-    format!(
-        "{find}{}{preedit}  {}/{}{}",
-        search.query,
-        search.finder.position(),
-        search.finder.len(),
-        if search.finder.partial() { "+" } else { "" }
+fn typing(label: &str, text: &str, preedit: &Preedit) -> (String, bool, Marks) {
+    (
+        format!("{label}{text}{}", preedit.text()),
+        false,
+        preedit.marks(label.len() + text.len()),
     )
+}
+
+fn prompt(find: &str, search: &Search, preedit: &Preedit) -> (String, bool, Marks) {
+    let (line, wrap, marks) = typing(find, &search.query, preedit);
+    (
+        format!(
+            "{line}  {}/{}{}",
+            search.finder.position(),
+            search.finder.len(),
+            if search.finder.partial() { "+" } else { "" }
+        ),
+        wrap,
+        marks,
+    )
+}
+
+fn notice(text: String) -> (String, bool, Marks) {
+    (text, true, Marks::default())
 }
 
 fn earlier(one: Option<Instant>, other: Option<Instant>) -> Option<Instant> {
@@ -132,50 +150,44 @@ impl View {
         }
     }
 
-    fn banner(&self) -> Option<(String, bool)> {
+    fn banner(&self) -> Option<(String, bool, Marks)> {
         let tab = &self.tabs[self.active];
         let words = words(self.config.language);
         match (&self.ask, &tab.pane().mode, &self.notice) {
-            (Some(Ask::Path { transfer, path }), _, _) => Some((
-                format!("{}{}{}", transfer.prompt(&self.config), path, self.preedit),
-                false,
-            )),
-            (Some(Ask::Rename { text, .. }), _, _) => Some((
-                format!("{}{}{}", words.tab_title, text, self.preedit),
-                false,
-            )),
-            (Some(Ask::Host { text, .. }), _, _) => Some((
-                format!("{}{}{}", words.host_name, text, self.preedit),
-                false,
-            )),
+            (Some(Ask::Path { transfer, path }), _, _) => {
+                Some(typing(transfer.prompt(&self.config), path, &self.preedit))
+            }
+            (Some(Ask::Rename { text, .. }), _, _) => {
+                Some(typing(words.tab_title, text, &self.preedit))
+            }
+            (Some(Ask::Host { text, .. }), _, _) => {
+                Some(typing(words.host_name, text, &self.preedit))
+            }
             (Some(Ask::Close(_)), _, _) if tab.panes.len() > 1 => {
-                Some((words.close_pane_running.to_owned(), true))
+                Some(notice(words.close_pane_running.to_owned()))
             }
             (Some(Ask::Close(_) | Ask::Tab(_)), _, _) => {
-                Some((words.close_running.to_owned(), true))
+                Some(notice(words.close_running.to_owned()))
             }
             (Some(Ask::Load { keys, .. }), _, _) => {
                 let [start, separator, end] = words.load_drops;
-                Some((format!("{start}{}{end}", keys.join(separator)), true))
+                Some(notice(format!("{start}{}{end}", keys.join(separator))))
             }
-            (Some(Ask::Window), _, _) => Some((words.close_window_running.to_owned(), true)),
+            (Some(Ask::Window), _, _) => Some(notice(words.close_window_running.to_owned())),
             (Some(Ask::Paste { lines, .. }), _, _) => {
                 let words = words.paste_lines;
-                Some((
-                    format!(
-                        "{}{lines}{}",
-                        words[0],
-                        words[if *lines == 1 { 1 } else { 2 }]
-                    ),
-                    true,
-                ))
+                Some(notice(format!(
+                    "{}{lines}{}",
+                    words[0],
+                    words[if *lines == 1 { 1 } else { 2 }]
+                )))
             }
             #[cfg(target_os = "macos")]
-            (Some(Ask::Quit), _, _) => Some((words.quit_running.to_owned(), true)),
+            (Some(Ask::Quit), _, _) => Some(notice(words.quit_running.to_owned())),
             (None, Some(Mode::Search(search)), _) => {
-                Some((prompt(words.find, search, &self.preedit), false))
+                Some(prompt(words.find, search, &self.preedit))
             }
-            (None, _, Some((message, _))) => Some((message.clone(), true)),
+            (None, _, Some((message, _))) => Some(notice(message.clone())),
             (None, _, None) => None,
         }
     }
@@ -212,10 +224,11 @@ impl View {
         let query = self
             .palette
             .as_ref()
-            .map(|palette| format!("{}{}", palette.query, self.preedit));
+            .map(|palette| format!("{}{}", palette.query, self.preedit.text()));
         self.typed[self.active] = self.tabs[self.active].typed();
         let front = Front {
             palette: self.palette.as_ref().zip(query.as_deref()),
+            preedit: &self.preedit,
             popup: self.popup.as_ref(),
             typed: &self.typed,
             active: self.active,
@@ -261,7 +274,7 @@ impl View {
                         .then_some(&pane.mode)
                         .and_then(|mode| match mode {
                             Some(Mode::Search(search)) => {
-                                Some((prompt(words.find, search, ""), false))
+                                Some(prompt(words.find, search, &Preedit::default()))
                             }
                             _ => None,
                         });
@@ -292,7 +305,12 @@ impl View {
                 }
                 let caret = if index == focus {
                     self.blinking = self.focused && term.cursor().blinking && term.cursor().visible;
-                    cursor = Some((term.cursor().line, term.cursor().column, term.slide()));
+                    let (row, column) = if banner.is_none() {
+                        self.preedit.spot(term.cursor().column, term.cols())
+                    } else {
+                        (0, term.cursor().column)
+                    };
+                    cursor = Some((term.cursor().line + row, column, term.slide()));
                     self.ask.is_none()
                         && pane.mode.is_none()
                         && query.is_none()
@@ -317,18 +335,19 @@ impl View {
                     &Overlay {
                         focused: self.focused && index == focus,
                         caret,
-                        preedit: if query.is_some() || index != focus {
-                            ""
-                        } else {
-                            &self.preedit
-                        },
+                        preedit: (query.is_none() && index == focus && !self.preedit.is_empty())
+                            .then_some(&self.preedit),
                         selection: pane.selection,
                         matches: &matches,
                         current,
                         link: link.filter(|_| index == under),
                         banner: if index == focus { &banner } else { &searching }
                             .as_ref()
-                            .map(|(text, wrap)| Banner { text, wrap: *wrap }),
+                            .map(|(text, wrap, marks)| Banner {
+                                text,
+                                wrap: *wrap,
+                                marks: marks.clone(),
+                            }),
                         sticky: sticky.as_deref(),
                         chrome: (!divided)
                             .then(|| front.chrome(&self.labels, &self.states, &self.progress)),

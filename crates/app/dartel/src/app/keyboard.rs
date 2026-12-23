@@ -2,6 +2,7 @@ use std::iter;
 use std::path::Path;
 use std::time::Instant;
 
+use dartel_render::Preedit;
 use dartel_term::Modes;
 use winit::event::{ElementState, Ime, KeyEvent};
 
@@ -236,7 +237,7 @@ impl View {
 
     pub(super) fn ime(&mut self, ime: Ime) {
         match ime {
-            Ime::Preedit(text, _) => self.preedit = text,
+            Ime::Preedit(text, range) => self.preedit = Preedit::new(text, range),
             Ime::Commit(text) => {
                 self.preedit.clear();
                 if !self.enter(&text) {

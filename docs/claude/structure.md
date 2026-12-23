@@ -126,6 +126,7 @@ Dartel/
 │   │   │   │   │   ├── ligature.rs # Ligatures
 │   │   │   │   │   ├── paint.rs  # Colors of a style, quads
 │   │   │   │   │   ├── popup.rs  # Context menu of Linux, its place in the window, the box and the row under a pixel
+│   │   │   │   │   ├── preedit.rs # Preedit, the text an input method composes, its rows, the clause and its underline, the rise of the pane, the cell for the candidates
 │   │   │   │   │   ├── rows.rs   # Scene::compose_rows and Scene::compose_row
 │   │   │   │   │   ├── slots.rs  # Copy of the instance buffer, slots of the rows, the ranges a frame writes, selection ink
 │   │   │   │   │   ├── tabs.rs   # Tab bar, its close and new tab buttons, the part under a pixel, progress lines, the mark of input through the control socket

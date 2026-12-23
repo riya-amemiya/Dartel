@@ -38,7 +38,7 @@ flowchart TD
   after a scroll rebuilds only the lines that came in at the bottom and the
   lines that changed.
 - `Sheet::slide` is the `Term::slide` of the last frame. `Scene::row_top`
-  takes it off the top of a line, and `Scene::top` stays the top of the grid,
+  takes it off the top of a line, and `Scene::crest` stays the top of the grid,
   where the command line above a long output, the banner, and the scroll
   position bar are placed. A frame after a move of the view inside a row
   moves the cached quads by the difference and packs the buffer again. The
@@ -80,8 +80,8 @@ flowchart TD
   highlighted row of the context menu use the same two colors.
 - Overlays are written to the tail after the glyph slots on every frame. They are search
   matches, the cursor, the scroll position bar, the banner at the bottom,
-  the IME preedit text, the tab bar, and on Linux the context menu, which
-  `Scene::compose_popup` draws last as [Context menu](context-menu.md)
+  the text that an input method composes, the tab bar, and on Linux the
+  context menu, which `Scene::compose_popup` draws last as [Context menu](context-menu.md)
   explains. `Overlay::chrome` holds the command palette, the tab bar, and the
   context menu, which belong to the window and not to a pane, and is `None`
   for the panes of a split. The banner shows the search prompt, a
@@ -108,6 +108,14 @@ flowchart TD
   of the view by the pixel.
 - The cached quads of the lines start below the tab bar. Showing or hiding the
   bar marks every line stale.
+- `Sheet::rise` is the height in pixels by which a pane is moved up while an
+  input method composes a text that needs rows below the last line, and 0 the
+  rest of the time. `Scene::raise` sets it before the lines are composed and
+  marks them stale when it changes. `Scene::origin` subtracts it, so the grid,
+  the overlays, `Scene::cell_at`, and `Scene::cell_origin` move together, and
+  `Scene::crest` is the top without it, for the sticky line and the scroll
+  position bar. `Scene::cover_margins` also runs while it is not 0, and covers
+  the lines that rose above that top.
 - `Sheet` holds what `Scene` caches for one pane, which is its lines, their
   slots, the copy of its instance buffer, the changed ranges, the layers,
   the space above its first line, its banner, and its scroll position bar.
