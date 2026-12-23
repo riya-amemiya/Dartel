@@ -54,6 +54,10 @@ cargo bench -p dartel-render --bench compose
 cargo bench -p dartel-render --bench compose -- lines=50 cols=200 only=seq
 ```
 
+The `benchmark` label on a pull request runs both benchmarks on macOS for the
+base and the head and prints the two results side by side, as
+[CI/CD Pipeline](ci.md) describes.
+
 Time the encrypted transport of `dartel-remote` over loopback TCP. The program
 prints MB/s for 256 MiB written in 64 KiB pieces, 32 MiB in flushed 1000-byte
 pieces, and 4 MiB in flushed 64-byte pieces, and the microseconds of one

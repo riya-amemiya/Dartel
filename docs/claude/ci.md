@@ -22,13 +22,21 @@
   footer to every body it sends, after the PreToolUse hook has run. It is
   not a check that gates merging.
 - `bench.yml` runs when the `benchmark` label is put on a pull request to
-  `main`, and again on every push while the label stays. Its `remote` job runs
-  on `macos-latest`, so on aarch64. It checks out the head and the base side by
-  side, copies the program of `.github/bench/remote` from the head into both
-  with the `Cargo.lock` of each side, builds it against the `dartel-remote` of
-  each side, and runs the two in turn nine times with `.github/bench/remote.py`,
-  which prints the best value of each side and their ratio as a table in the
-  log and the job summary. It is not a check that gates merging.
+  `main`, and again on every push while the label stays. Its two jobs run on
+  `macos-latest`, so on aarch64. Each checks out the head and the base side by
+  side, builds the same program on both sides, and runs the two in turn nine
+  times with `.github/bench/compare.py`, which prints the best value of each
+  side and their ratio as a table in the log and the job summary. A ratio a
+  few percent from 1 is noise of the runner. The `remote` job copies the
+  program of `.github/bench/remote` from the head into both sides with the
+  `Cargo.lock` of each side and builds it against the `dartel-remote` of each
+  side. The `terminal` job builds the `throughput` benchmark of `dartel-term`,
+  which measures the parser and the grid, and the `compose` benchmark of
+  `dartel-render`, which measures `Scene::compose`. Each side builds the
+  benchmark sources of its own checkout, because `compose` names the fields of
+  `Overlay` and `Chrome`, so a pull request that changes the input of a
+  benchmark compares two different inputs. `bench.yml` is not a check that
+  gates merging.
 - `release.yml` runs when a tag shaped like `1.2.3` is pushed. It packages
   `Dartel.app` for `aarch64-apple-darwin` and the `dartel` binary for
   `x86_64-unknown-linux-gnu` on `ubuntu-latest` and for

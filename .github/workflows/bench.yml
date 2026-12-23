@@ -45,4 +45,36 @@ jobs:
           done
 
       - name: Compare
-        run: python3 head/.github/bench/remote.py base/.github/bench/remote/target/release/remote-bench head/.github/bench/remote/target/release/remote-bench 9 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 head/.github/bench/compare.py base/.github/bench/remote/target/release/remote-bench head/.github/bench/remote/target/release/remote-bench 9 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  terminal:
+    if: >-
+      (github.event.action == 'labeled' && github.event.label.name == 'benchmark') ||
+      (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'benchmark'))
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Install toolchain
+        run: rustup toolchain install stable --profile minimal --no-self-update
+
+      - name: Build
+        run: |
+          for side in base head; do
+            (cd "$side" && cargo bench -p dartel-term -p dartel-render --bench throughput --bench compose --no-run --message-format=json) \
+              | jq -r 'select(.executable != null) | "\(.target.name) \(.executable)"' \
+              | while read -r name path; do cp "$path" "$side-$name"; done
+          done
+
+      - name: Compare output processing
+        run: python3 head/.github/bench/compare.py ./base-throughput ./head-throughput 9 runs=1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare screen composition
+        run: python3 head/.github/bench/compare.py ./base-compose ./head-compose 9 | tee -a "$GITHUB_STEP_SUMMARY"
