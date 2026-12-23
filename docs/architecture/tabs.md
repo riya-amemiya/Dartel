@@ -191,7 +191,8 @@ flowchart TD
   `Scene` keeps its cached rows. The release of the left button and the loss
   of focus run `View::loosen`, which clears `View::grip`, takes the hovered
   part again, and puts back the pointer of the place under it. `View::grip`
-  also holds `Grip::Border` while a border between two panes is dragged.
+  also holds `Grip::Border` while a border between two panes is dragged, and
+  `Grip::Thumb` while the scroll position bar is dragged.
 - The tab bar is drawn while two or more tabs are open. It takes one cell
   height plus the padding at the top of the window, so opening the second tab
   and closing it resize the shown panes and leave the others to `View::fit`

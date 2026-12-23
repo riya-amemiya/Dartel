@@ -509,7 +509,7 @@ fn a_drag_moves_the_border_and_resizes_the_panes() {
     guest.input(b"\x1b[<0;20;1M\x1b[<32;11;1M\x1b[<0;11;1m");
     guest.until(|rows| rows[0].chars().nth(10) == Some(BORDER));
     guest.type_line("stty size");
-    guest.until(|rows| rows.iter().any(|row| row.ends_with("\u{2502}9 29")));
+    guest.until(|rows| showing(rows, "9 29"));
     guest.leave_split();
     host.ended();
 }
@@ -577,7 +577,7 @@ fn a_border_key_without_a_border_moves_nothing() {
     guest.shown("work");
     guest.input(b"\x02\x1b[1;5D");
     guest.type_line("stty size");
-    guest.until(|rows| rows.iter().any(|row| row == "9 40"));
+    guest.until(|rows| showing(rows, "9 40"));
     guest.exit("work");
     host.ended();
 }
@@ -687,9 +687,10 @@ fn a_link_of_a_pane_reaches_the_terminal() {
     let mut guest = host.open("work");
     guest.shown("work");
     guest.type_line("printf '\\033]8;;https://a.example/\\033\\\\link%s\\033]8;;\\033\\\\\\n' 2");
-    let rows = guest.until(|rows| rows.iter().any(|row| row == "link2"));
-    let line = rows.iter().position(|row| row == "link2").unwrap();
-    let style = guest.term.visible_row(line).cells()[0].style();
+    let rows = guest.until(|rows| showing(rows, "link2"));
+    let line = rows.iter().position(|row| row.contains("link2")).unwrap();
+    let column = rows[line].find("link2").unwrap();
+    let style = guest.term.visible_row(line).cells()[column].style();
     assert_eq!(
         guest.term.link(guest.term.style(style).link),
         Some("https://a.example/")

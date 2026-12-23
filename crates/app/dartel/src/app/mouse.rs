@@ -98,6 +98,11 @@ impl View {
             .over_text(self.place(pane), self.pointer.x, self.pointer.y)
     }
 
+    pub(super) fn over_thumb(&self, pane: usize) -> Option<i32> {
+        self.scene
+            .thumb_at(self.place(pane), self.pointer.x, self.pointer.y)
+    }
+
     fn cell(&self, pane: usize) -> (usize, usize) {
         let slide = self.tabs[self.active].panes[pane].session.slide();
         self.scene.cell_at(
@@ -155,7 +160,7 @@ impl View {
     }
 
     pub(super) fn aim(&mut self, link: bool, reporting: bool) {
-        if matches!(self.grip, Some(Grip::Holding)) {
+        if matches!(self.grip, Some(Grip::Holding | Grip::Thumb { .. })) {
             return;
         }
         self.show(shape(
@@ -290,13 +295,39 @@ impl View {
         self.shift();
     }
 
+    pub(super) fn slide(&mut self) {
+        let row = self.pointer.y as i32;
+        let Some(Grip::Thumb { offset, at }) = self.grip else {
+            return;
+        };
+        if row == at {
+            return;
+        }
+        self.grip = Some(Grip::Thumb { offset, at: row });
+        self.settle();
+        let mut term = self.session().term();
+        let history = term.grid().history();
+        if let Some(first) = self.scene.thumb_row(
+            self.place(self.here().1),
+            row - offset,
+            term.lines(),
+            history,
+        ) {
+            term.scroll_to(history - first);
+        }
+    }
+
     pub(super) fn loosen(&mut self) {
         self.tug();
+        self.slide();
         let grip = self.grip.take();
-        if matches!(grip, Some(Grip::Border { .. })) {
+        if matches!(grip, Some(Grip::Border { .. } | Grip::Thumb { .. })) {
             self.window.request_redraw();
         }
-        if matches!(grip, Some(Grip::Holding | Grip::Border { .. })) {
+        if matches!(
+            grip,
+            Some(Grip::Holding | Grip::Border { .. } | Grip::Thumb { .. })
+        ) {
             self.skim();
             self.refresh();
         }
@@ -356,8 +387,15 @@ impl View {
         let pane = self.here().1;
         if state == ElementState::Pressed && !self.over_text(pane) {
             self.swallowed |= 1 << code;
-            if button == MouseButton::Left && self.scene.over_tabs(self.pointer.y) {
-                self.tap();
+            if button == MouseButton::Left {
+                if self.scene.over_tabs(self.pointer.y) {
+                    self.tap();
+                } else if let Some(offset) = self.over_thumb(pane) {
+                    self.grip = Some(Grip::Thumb {
+                        offset,
+                        at: self.pointer.y as i32,
+                    });
+                }
             }
             return;
         }
@@ -425,7 +463,7 @@ impl View {
                 self.grab();
                 return;
             }
-            Some(Grip::Border { .. }) => {
+            Some(Grip::Border { .. } | Grip::Thumb { .. }) => {
                 self.window.request_redraw();
                 return;
             }
