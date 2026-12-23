@@ -55,8 +55,10 @@
   over whole characters and over words with Option on macOS and Control on
   Linux, selects with Shift, and takes typed text, the commit of an input
   method, and a paste with its line breaks turned into spaces. The text that
-  an input method composes is drawn at the caret with an underline, and the
-  window gives the input method the caret rectangle. Enter, Escape, Tab, and
+  an input method composes is drawn at the caret with a thin underline, and
+  the clause that is being converted with a thick one. The field scrolls until
+  the start of the clause shows, and the window gives the input method the
+  rectangle there. Enter, Escape, Tab, and
   a press elsewhere leave the field, which is the focus loss that the
   sections check, and Tab and Shift+Tab move the focus to the next or the
   previous field in the order of the last frame. The caret blinks every

@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dartel_render::{Form, Line, MONOSPACE, PROPORTIONAL};
+use dartel_render::{Form, Line, MONOSPACE, PROPORTIONAL, Preedit};
 use dartel_term::{Picture, Rgb};
 use winit::event::{ElementState, Ime, KeyEvent, MouseScrollDelta};
 use winit::keyboard::{Key as Logical, KeyCode, ModifiersState, NamedKey, PhysicalKey};
@@ -132,7 +132,7 @@ pub(super) enum Event {
         line: bool,
     },
     Text(String),
-    Preedit(String),
+    Preedit(Preedit),
     Wait(u64),
     Paste(String),
     Copy,
@@ -321,9 +321,11 @@ impl Input {
 
     pub(super) fn ime(&mut self, ime: &Ime) {
         match ime {
-            Ime::Preedit(text, _) => self.events.push(Event::Preedit(text.clone())),
+            Ime::Preedit(text, range) => self
+                .events
+                .push(Event::Preedit(Preedit::new(text.clone(), *range))),
             Ime::Commit(text) => {
-                self.events.push(Event::Preedit(String::new()));
+                self.events.push(Event::Preedit(Preedit::default()));
                 self.events.push(Event::Text(text.clone()));
             }
             Ime::Enabled | Ime::Disabled => {}
@@ -367,7 +369,7 @@ pub(super) struct Board {
     caret: Caret,
     scroll: f32,
     selecting: bool,
-    preedit: String,
+    preedit: Preedit,
     active: Option<Id>,
     drag: Option<Drag>,
     popup: Option<Id>,
@@ -401,7 +403,7 @@ impl Default for Board {
             caret: Caret::default(),
             scroll: 0.0,
             selecting: false,
-            preedit: String::new(),
+            preedit: Preedit::default(),
             active: None,
             drag: None,
             popup: None,
@@ -1452,23 +1454,24 @@ impl Ui<'_> {
         let preedit = if focused {
             self.board.preedit.clone()
         } else {
-            String::new()
+            Preedit::default()
         };
         let shown = if preedit.is_empty() {
             text.clone()
         } else {
             let mut shown = text.clone();
-            shown.insert_str(caret.at, &preedit);
+            shown.insert_str(caret.at, preedit.text());
             shown
         };
         let offset = |form: &mut Form, at: usize| form.width(&shown[..at], family, size);
-        let caret_x = offset(self.form, caret.at + preedit.len());
+        let clause_x = offset(self.form, caret.at + preedit.clause().start);
+        let caret_x = offset(self.form, caret.at + preedit.clause().end);
         if focused {
             if caret_x - self.board.scroll > inner[2] {
                 self.board.scroll = caret_x - inner[2];
             }
-            if caret_x < self.board.scroll {
-                self.board.scroll = caret_x;
+            if clause_x < self.board.scroll {
+                self.board.scroll = clause_x;
             }
         }
         let scroll = if focused { self.board.scroll } else { 0.0 };
@@ -1497,10 +1500,20 @@ impl Ui<'_> {
         let stroke = self.scale.round().max(1.0);
         if !preedit.is_empty() {
             let start = offset(self.form, caret.at);
+            let end = offset(self.form, caret.at + preedit.text().len());
             let line = self.line(font);
             let underline = rect[1] + (rect[3] - line.height) / 2.0 + line.height - stroke;
             self.fill(
-                [left + start, underline, caret_x - start, stroke],
+                [left + start, underline, end - start, stroke],
+                self.theme.control,
+            );
+            self.fill(
+                [
+                    left + clause_x,
+                    underline - stroke,
+                    caret_x - clause_x,
+                    stroke * 2.0,
+                ],
                 self.theme.control,
             );
         }
@@ -1517,7 +1530,7 @@ impl Ui<'_> {
                     self.theme.focus,
                 );
             }
-            self.board.ime = Some([left + caret_x, rect[1], stroke * 2.0, rect[3]]);
+            self.board.ime = Some([left + clause_x, rect[1], stroke * 2.0, rect[3]]);
         }
         self.set_clip(clip);
         leave

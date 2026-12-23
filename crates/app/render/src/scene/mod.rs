@@ -5,6 +5,7 @@ mod glyphs;
 mod ligature;
 mod paint;
 mod popup;
+mod preedit;
 mod rows;
 mod slots;
 mod tabs;
@@ -22,6 +23,8 @@ use crate::atlas::Atlas;
 use crate::gpu::{Batch, Layer, Quad};
 
 use text::picker_caret;
+
+pub use preedit::{Marks, Preedit};
 
 const JOINER: char = '\u{200D}';
 const SELECTOR: char = '\u{FE0F}';
@@ -77,7 +80,7 @@ struct Look {
 pub struct Overlay<'a> {
     pub focused: bool,
     pub caret: bool,
-    pub preedit: &'a str,
+    pub preedit: Option<&'a Preedit>,
     pub selection: Option<Selection>,
     pub matches: &'a [Span],
     pub current: Option<Span>,
@@ -98,10 +101,11 @@ pub struct Chrome<'a> {
     pub popup: Option<Popup<'a>>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Banner<'a> {
     pub text: &'a str,
     pub wrap: bool,
+    pub marks: Marks,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -112,6 +116,7 @@ pub struct Choice {
 
 pub struct Picker<'a> {
     pub query: &'a str,
+    pub marks: Marks,
     pub choices: &'a [Choice],
     pub selected: usize,
 }
@@ -144,7 +149,7 @@ struct Label<'a> {
     text: &'a str,
     ink: Rgb,
     paper: Rgb,
-    underlined: bool,
+    marks: Marks,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -174,6 +179,7 @@ struct Sheet {
     layers: Vec<Layer>,
     lift: i32,
     slide: i32,
+    rise: i32,
     banner: Option<i32>,
     thumb: Option<[i32; 4]>,
     stale: bool,
@@ -194,6 +200,7 @@ impl Default for Sheet {
             layers: Vec::new(),
             lift: 0,
             slide: 0,
+            rise: 0,
             banner: None,
             thumb: None,
             stale: true,
@@ -404,7 +411,10 @@ impl Scene {
         let [left, top] = sheet
             .area
             .map_or_else(|| [0, self.header()], |[left, top, ..]| [left, top]);
-        [self.padding + left, self.padding + top + sheet.lift]
+        [
+            self.padding + left,
+            self.padding + top + sheet.lift - sheet.rise,
+        ]
     }
 
     fn left(&self) -> i32 {
@@ -417,6 +427,10 @@ impl Scene {
 
     fn top(&self) -> i32 {
         self.origin(&self.sheet)[1]
+    }
+
+    fn crest(&self) -> i32 {
+        self.top() + self.sheet.rise
     }
 
     #[must_use]

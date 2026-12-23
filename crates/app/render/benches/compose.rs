@@ -122,7 +122,7 @@ fn frame(scene: &mut Scene, term: &mut Term) -> (Duration, usize) {
         &Overlay {
             focused: true,
             caret: true,
-            preedit: "",
+            preedit: None,
             selection: None,
             matches: &[],
             current: None,

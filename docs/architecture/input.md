@@ -232,8 +232,29 @@ the pane under it, which [Panes](panes.md) describes.
   where the query ended when the paste was asked for. `View::find` then runs
   as after a typed character, and nothing goes to the shell. A prompt that
   closed in between drops the text.
-- IME preedit text is drawn at the cursor and is never sent to the shell.
-  Committed text is sent as is.
+- The text that an input method composes, the preedit, is drawn at the cursor
+  and is never sent to the shell. Committed text is sent as is. `Preedit`
+  holds the text and the range of the clause that is being converted, which is
+  the cursor range of `Ime::Preedit`. `Scene::compose_preedit` breaks the text
+  at the right edge of the pane through `flow` and continues it at the left
+  edge of the next row, where a wide character that does not fit moves as a
+  whole. The rows cover the cells under them only while the text is composed.
+- When the composed text needs rows below the last line, where a shell usually
+  has its cursor, `Scene::raise` moves the pane up by the missing rows, and
+  the pane is back in place on the first frame without them. The shell and the
+  grid see nothing of it. A text with more rows than the screen keeps the row
+  of its clause in view.
+- The composed text has a thin underline and its clause a thick one, in the
+  terminal, in the prompts, in the query of the command palette, and in the
+  text fields of the settings window. An empty range is the caret of an input
+  method, so it marks no clause. On macOS the range is the selected range of
+  `setMarkedText`, and winit passes no text attributes, so an input method
+  that sends only its caret there gets the thin underline alone. With XIM on
+  X11 winit passes only the caret, so no clause is marked there.
+- The window tells the input method the cell of `Preedit::spot`, so that its
+  candidates open at the text. That is the first cell of the clause, or of the
+  last row of a clause that takes several. Without a clause it is the first
+  cell of the composed text on the row of the caret.
 - winit sends one `WindowEvent::DroppedFile` for each file dropped on a
   window. `View::drop_file` hands the path to `View::enter`, the same function
   as an IME commit, so an open command palette, settings prompt, or search
