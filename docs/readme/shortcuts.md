@@ -31,6 +31,7 @@
 | Start or stop the host of the [remote mode](remote.md), as `dartel serve` and `dartel serve stop` do | None | None | `start-host`, `stop-host` |
 | Open the link, URL, or path under the pointer | Command+click | Ctrl+Shift+click | |
 | Select a rectangle | Option+drag | Alt+drag | |
+| Extend the selection to the pointer | Shift+click | Shift+click | |
 | Paste the primary selection | None | Middle click | |
 
 The `[keys]` table of the [settings](settings.md) changes the keyboard shortcuts, one entry per name in the last column. A value is modifiers and one key joined with `+`, such as `"cmd+shift+c"`, and `""` leaves the action without a shortcut.
