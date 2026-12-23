@@ -47,7 +47,10 @@ cargo clippy --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings -W cli
   Enable the feature of each such API in `build.sh` with another
   `-Zcrate-attr=feature(<name>)` in `RUSTFLAGS`, as it does for
   `cold_path` and `result_option_map_or_default`, and leave the crates under
-  `crates/` unchanged.
+  `crates/` unchanged. Only an API of `core` can be enabled this way. The
+  `no_std` crates among the dependencies refuse the feature of an API of
+  `alloc` or `std`, such as `VecDeque::pop_front_if`, as unknown, so write the
+  code of `crates/` without that API.
 - When a dependency of a target changes in the root `Cargo.lock`, copy the
   root `Cargo.lock` to `fuzz/Cargo.lock` and run
   `cargo metadata --format-version 1 --manifest-path fuzz/Cargo.toml` so that

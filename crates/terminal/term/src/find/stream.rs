@@ -121,9 +121,11 @@ impl Stream {
         self.front += count;
         while self
             .sheets
-            .pop_front_if(|sheet| sheet.first + sheet.ends.len() <= self.front)
-            .is_some()
-        {}
+            .front()
+            .is_some_and(|sheet| sheet.first + sheet.ends.len() <= self.front)
+        {
+            self.sheets.pop_front();
+        }
         let gone = self.front.saturating_sub(self.first);
         if gone > 0 && (self.ends[gone - 1] - self.start) * 2 > self.text.len() {
             self.cut(gone);
