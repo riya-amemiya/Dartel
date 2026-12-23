@@ -32,10 +32,15 @@
 - `release.yml` runs when a tag shaped like `1.2.3` is pushed. It packages
   `Dartel.app` for `aarch64-apple-darwin` and the `dartel` binary for
   `x86_64-unknown-linux-gnu` on `ubuntu-latest` and for
-  `aarch64-unknown-linux-gnu` on `ubuntu-26.04-arm`, then creates a GitHub
-  Release with generated notes and the three packages attached. A pull request
-  that touches the workflow or `crates/app/dartel/macos/` runs the packaging
-  jobs without creating a release.
+  `aarch64-unknown-linux-gnu` on `ubuntu-26.04-arm`. Its `sign` job, in the
+  `release` environment, then signs `Dartel.app` with a Developer ID
+  certificate and has Apple notarize it, or leaves the ad-hoc signature while
+  the environment holds no Apple credentials.
+  [Signing and notarization](signing.md) lists the secrets and their setup. The
+  `release` job creates a GitHub Release with generated notes and the three
+  packages attached. A pull request that touches the workflow or
+  `crates/app/dartel/macos/` runs only the packaging jobs, and a run started by
+  hand from the Actions tab packages and signs without creating a release.
 - `publish.yml` runs when a tag shaped like `1.2.3` is pushed, in the
   `release` environment. It checks that the tag is the version of
   `[workspace.package]` in `Cargo.toml`, takes a token from crates.io through
