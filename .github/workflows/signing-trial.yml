@@ -8,105 +8,75 @@ permissions:
   contents: read
 
 jobs:
-  trial:
+  access:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [adhoc, runtime, entitlements, usage]
     runs-on: macos-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Read the scripts of the sign job
-        run: |
-          mkdir "$RUNNER_TEMP/steps"
-          ruby -ryaml -e '
-            steps = YAML.load_file(".github/workflows/release.yml")["jobs"]["sign"]["steps"]
-            { "credentials" => "Look for the Apple credentials", "sign" => "Sign the app with the Developer ID certificate", "notarize" => "Notarize the app and staple the ticket" }.each do |file, name|
-              File.write("#{ENV["RUNNER_TEMP"]}/steps/#{file}.sh", steps.find { |step| step["name"] == name }["run"])
-            end
-          '
-          ls -l "$RUNNER_TEMP/steps"
-
-      - name: Look for credentials with none, some, and all of them
-        run: |
-          export APPLE_CERTIFICATE= APPLE_CERTIFICATE_PASSWORD= APPLE_API_KEY= APPLE_API_KEY_ID= APPLE_API_ISSUER_ID=
-          GITHUB_OUTPUT="$RUNNER_TEMP/none" bash -e "$RUNNER_TEMP/steps/credentials.sh"
-          cat "$RUNNER_TEMP/none"
-          if APPLE_CERTIFICATE=a APPLE_API_KEY=b GITHUB_OUTPUT="$RUNNER_TEMP/some" bash -e "$RUNNER_TEMP/steps/credentials.sh"; then exit 1; fi
-          APPLE_CERTIFICATE=a APPLE_CERTIFICATE_PASSWORD=b APPLE_API_KEY=c APPLE_API_KEY_ID=d APPLE_API_ISSUER_ID=e GITHUB_OUTPUT="$RUNNER_TEMP/all" bash -e "$RUNNER_TEMP/steps/credentials.sh"
-          cat "$RUNNER_TEMP/all"
-
-      - name: Show the intermediate certificates and Gatekeeper of the runner
-        run: |
-          sw_vers
-          security find-certificate -a -c "Developer ID Certification Authority" | awk '/keychain:|"labl"|"subj"/'
-          spctl --status || true
-          spctl --assess --type execute --verbose=2 "/Applications/Google Chrome.app" || true
-
-      - name: Sign the 1.2.0 app with a self-signed certificate
+      - name: Sign the 1.2.0 app
         env:
           GH_TOKEN: ${{ github.token }}
+          VARIANT: ${{ matrix.variant }}
         run: |
           gh release download 1.2.0 --repo "$GITHUB_REPOSITORY" --pattern Dartel-aarch64-apple-darwin.zip
-          cat > "$RUNNER_TEMP/openssl.cnf" <<'EOF'
-          [req]
-          distinguished_name = dn
-          x509_extensions = ext
-          prompt = no
-          [dn]
-          CN = Developer ID Application: Trial (ABCDE12345)
-          OU = ABCDE12345
-          [ext]
-          basicConstraints = critical, CA:false
-          keyUsage = critical, digitalSignature
-          extendedKeyUsage = critical, codeSigning
-          EOF
-          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 2 -config "$RUNNER_TEMP/openssl.cnf" -keyout "$RUNNER_TEMP/trial.key" -out "$RUNNER_TEMP/trial.crt"
-          /usr/bin/openssl pkcs12 -export -inkey "$RUNNER_TEMP/trial.key" -in "$RUNNER_TEMP/trial.crt" -passout pass:trial -out "$RUNNER_TEMP/trial.p12"
-          if APPLE_CERTIFICATE="$(base64 -i "$RUNNER_TEMP/trial.p12")" APPLE_CERTIFICATE_PASSWORD=trial bash -e "$RUNNER_TEMP/steps/sign.sh"; then exit 1; fi
-          security delete-keychain "$RUNNER_TEMP/signing.keychain-db"
-          sed -i '' 's/find-identity -v /find-identity /' "$RUNNER_TEMP/steps/sign.sh"
-          APPLE_CERTIFICATE="$(base64 -i "$RUNNER_TEMP/trial.p12")" APPLE_CERTIFICATE_PASSWORD=trial bash -e "$RUNNER_TEMP/steps/sign.sh"
-          codesign --display --verbose=4 --entitlements - Dartel.app
+          ditto -x -k Dartel-aarch64-apple-darwin.zip /Applications
+          app=/Applications/Dartel.app
+          if [ "$VARIANT" = usage ]; then
+            for key in NSAppleEventsUsageDescription NSMicrophoneUsageDescription NSContactsUsageDescription NSCalendarsFullAccessUsageDescription; do
+              plutil -insert "$key" -string "A program in Dartel asks for it." "$app/Contents/Info.plist"
+            done
+          fi
+          case "$VARIANT" in
+            adhoc) ;;
+            runtime) codesign --force --options runtime --sign - "$app" ;;
+            entitlements | usage) codesign --force --options runtime --entitlements crates/app/dartel/macos/Dartel.entitlements --sign - "$app" ;;
+          esac
+          codesign --display --verbose=2 "$app"
 
-      - name: Start the signed app
+      - name: Ask for access from a shell in Dartel
         run: |
-          Dartel.app/Contents/MacOS/dartel --version
-          Dartel.app/Contents/MacOS/dartel > "$RUNNER_TEMP/window.log" 2>&1 &
-          window=$!
-          sleep 15
-          ps -o pid,ppid,stat,command -p "$window"
-          pgrep -P "$window" -l
+          cat > "$RUNNER_TEMP/probe.swift" <<'EOF'
+          import AVFoundation
+          import Contacts
+          import EventKit
+          import Foundation
+          setbuf(stdout, nil)
+          let done = DispatchSemaphore(value: 0)
+          switch CommandLine.arguments[1] {
+          case "microphone": AVCaptureDevice.requestAccess(for: .audio) { print("microphone", $0); done.signal() }
+          case "contacts": CNContactStore().requestAccess(for: .contacts) { print("contacts", $0, $1.map { "\($0)" } ?? ""); done.signal() }
+          default: EKEventStore().requestFullAccessToEvents { print("calendar", $0, $1.map { "\($0)" } ?? ""); done.signal() }
+          }
+          if done.wait(timeout: .now() + 12) == .timedOut { print(CommandLine.arguments[1], "still waits for an answer") }
+          EOF
+          swiftc "$RUNNER_TEMP/probe.swift" -o "$RUNNER_TEMP/probe"
+          cat > "$RUNNER_TEMP/shell" <<EOF
+          #!/bin/bash
+          cd "$RUNNER_TEMP"
+          (osascript -e 'tell application "Finder" to get name of startup disk' > events.txt 2>&1; echo "exit \$?" >> events.txt) &
+          for what in microphone contacts calendar; do
+            (./probe \$what > \$what.txt 2>&1; echo "exit \$?" >> \$what.txt) &
+          done
+          sleep 60
+          EOF
+          chmod +x "$RUNNER_TEMP/shell"
+          open --env SHELL="$RUNNER_TEMP/shell" /Applications/Dartel.app
+          sleep 20
           screencapture -x "$RUNNER_TEMP/window.png" || true
-          kill "$window"
-          cat "$RUNNER_TEMP/window.log"
-          if [ -f ~/.local/state/dartel/crash.log ]; then cat ~/.local/state/dartel/crash.log; exit 1; fi
+          for what in events microphone contacts calendar; do echo "== $what"; cat "$RUNNER_TEMP/$what.txt" || true; done
+          echo "== tccd"
+          sudo log show --last 1m --style compact --info --debug --predicate 'process == "tccd"' | awk '/dartel/ && /(entitlement|UsageDescription|Prompt|prompt|Refus|AUTHREQ_RESULT|responsible)/' | cut -c1-700 | head -60
 
       - name: Keep the screenshot
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: window
+          name: window-${{ matrix.variant }}
           path: ${{ runner.temp }}/window.png
-
-      - name: Refuse a key that Apple does not know
-        run: |
-          key="$(/usr/bin/openssl ecparam -name prime256v1 -genkey -noout | /usr/bin/openssl pkcs8 -topk8 -nocrypt)"
-          if APPLE_API_KEY="$key" APPLE_API_KEY_ID=ABCDE12345 APPLE_API_ISSUER_ID=00000000-0000-4000-8000-000000000000 bash -e "$RUNNER_TEMP/steps/notarize.sh"; then exit 1; fi
-          ls -l Dartel-aarch64-apple-darwin.zip
-
-      - name: Follow an accepted and a refused submission
-        run: |
-          mkdir "$RUNNER_TEMP/bin"
-          cat > "$RUNNER_TEMP/bin/xcrun" <<'EOF'
-          #!/bin/bash
-          echo "xcrun $1 $2" >&2
-          if [ "$2" = submit ]; then echo "{\"id\":\"trial\",\"status\":\"$STATUS\",\"message\":\"Processing complete\"}"; fi
-          EOF
-          printf '#!/bin/bash\necho "spctl $*"\n' > "$RUNNER_TEMP/bin/spctl"
-          chmod +x "$RUNNER_TEMP/bin/xcrun" "$RUNNER_TEMP/bin/spctl"
-          export PATH="$RUNNER_TEMP/bin:$PATH" APPLE_API_KEY=a APPLE_API_KEY_ID=b APPLE_API_ISSUER_ID=c
-          if STATUS=Invalid bash -e "$RUNNER_TEMP/steps/notarize.sh"; then exit 1; fi
-          STATUS=Accepted bash -e "$RUNNER_TEMP/steps/notarize.sh"
-          mkdir "$RUNNER_TEMP/unpacked"
-          ditto -x -k Dartel-aarch64-apple-darwin.zip "$RUNNER_TEMP/unpacked"
-          codesign --verify --strict --verbose=2 "$RUNNER_TEMP/unpacked/Dartel.app"
