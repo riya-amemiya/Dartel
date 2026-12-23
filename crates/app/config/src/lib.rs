@@ -51,7 +51,7 @@ const META_CODES: [&str; 4] = ["left", "right", "both", "none"];
 const SHAPE_NAMES: [&str; 3] = ["block", "bar", "underline"];
 const HOLD_NAMES: [&str; 3] = ["never", "non-zero", "always"];
 const SCOPE_NAMES: [&str; 3] = ["read", "opened", "all"];
-const ACTIONS: usize = 44;
+const ACTIONS: usize = 56;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Language {

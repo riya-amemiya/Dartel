@@ -28,10 +28,23 @@ flowchart TD
     visit -- "pane of another tab" --> select["View::select"]
     enlarge["Enlarge or Restore Pane"] --> whole["Tab::whole"]
     whole --> lay
+    equal["Make Panes Equal"] --> equalize["Layout::equalize"]
+    push["Move Border Left, Right, Up, Down"] --> nudge["Layout::nudge"]
+    swap["Swap with Pane on the Left, on the Right, Above, Below"] --> exchange["Layout::swap and the two places in Tab::panes"]
+    equalize --> unfold["View::unfold clears Tab::whole"]
+    nudge --> unfold
+    exchange --> unfold
+    unfold --> lay
     close["Close Pane or Tab, dartel close, or the end of the shell"] --> last{"Last pane of the tab"}
     last -- yes --> shut["View::shut closes the tab"]
-    last -- no --> heir["The neighbor takes the space and the focus"]
-    heir --> lay
+    last -- no --> detach["Tab::detach, the neighbor takes the space and the focus"]
+    detach --> lay
+    eject["Move Pane to New Tab"] --> alone["Tab::detach and a Tab right of the active one"]
+    alone --> select
+    hand["Move Pane to Previous Tab, Next Tab"] --> space{"The pane with the focus there can be split"}
+    space -- no --> full["Notice in the window"]
+    space -- yes --> attach["Tab::detach and Tab::attach"]
+    attach --> select
 ```
 
 - `Tab::panes` lists the panes and `Tab::focus` is the index of the one with
@@ -87,11 +100,37 @@ flowchart TD
   3 lines.
 - `View::enlarge` sets `Tab::whole`, so `Tab::span` returns the pane with the
   focus alone. The hidden panes keep their size and their shells keep running.
-  A split, a change of the focus, or the action again brings the panes back.
-- `View::close` removes a pane. `heir` names the pane next to it in the tree,
-  which takes its space and, when the closed pane had the focus, the focus.
-  Closing the last pane runs `View::shut`, which closes the tab. The close
-  button of a tab closes all of its panes.
+  A split, a change of the focus, the action again, and each action of the next
+  three items bring the panes back.
+- `View::equalize` runs `Layout::equalize`, which gives the panes of a row, or
+  of a column, the same width, or height. A split in a row counts as many
+  places as it holds panes side by side, and a pane that is split only above
+  and below counts as one, so a pane beside a column of two takes half of the
+  width.
+- `View::push` runs `Layout::nudge`, which moves the border after the pane with
+  the focus, or the one before it when there is none after it, through
+  `Layout::shift`. The border moves by the width of a cell to the left or the
+  right and by its height up or down, and a held key repeats the move.
+- `View::swap` exchanges the pane with the focus and the one that
+  `Arrangement::neighbor` finds in the direction. `Layout::swap` exchanges their
+  keys in the tree, and the two panes change places in `Tab::panes`, so the
+  list keeps the order of the tree. The areas stay as they are, and the focus
+  goes with the pane.
+- `View::eject` moves the pane with the focus into a tab of its own, right of
+  the active tab, and does nothing in a tab with one pane. `View::hand` moves
+  it into the tab before or after the active one, wrapping around at the ends.
+  `View::roomy` checks the pane with the focus there, first for a split to the
+  right and then for one below, and the moved pane takes that half.
+  `Words::full_tab` is shown when neither fits, and the pane stays. A tab whose
+  only pane moves goes away with the title set for it. Both actions select the
+  tab that holds the pane, and its session goes on with the same id, so only
+  its size changes.
+- `Tab::detach` takes a pane out of a tab for `View::close`, `View::eject`, and
+  `View::hand`, and `Tab::attach` puts one in with the next free key of that
+  tab. `heir` names the pane next to the one that leaves, which takes its space
+  and, when that one had the focus, the focus.
+- `View::close` closes a pane. Closing the last pane runs `View::shut`, which
+  closes the tab. The close button of a tab closes all of its panes.
 - Every pane has its own session id, and `Signal::Wake` and `Signal::Exit`
   carry it. `View::position` finds the tab and the index of a pane by the id.
   A wake-up of a shown pane asks for a frame. A wake-up of a pane that is not
@@ -118,5 +157,5 @@ flowchart TD
   the only pane of the new tab, and `read`, `send`, `wait`, `focus`, and
   `close` take the id of a pane. [Control socket](control-socket.md) describes
   `dartel split`.
-- A pane cannot move to another tab, and the layout is not kept when Dartel
+- A pane cannot move to another window, and the layout is not kept when Dartel
   quits.

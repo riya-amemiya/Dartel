@@ -11,7 +11,7 @@ Dartel (ダーテル) comes from Dart, to fly like an arrow, and Terminal. With 
 - GPU rendering with wgpu, one draw call for a frame of text
 - VT parser that scans runs of printable ASCII with NEON or SSE2
 - Several windows, each with its own tabs and a tab bar that Dartel draws, with a close button on each tab, a new tab button, and renaming by a double click
-- Tabs split into panes side by side and one above the other, each with its own shell, with borders to drag, shortcuts that move the focus, and one that enlarges a pane to the whole tab
+- Tabs split into panes side by side and one above the other, each with its own shell, with borders to drag, shortcuts that move the focus or a border, swap two panes, make them equal in size, or enlarge one to the whole tab, and actions that move a pane to another tab
 - Full screen without a border for the window in front, on the screen it is on
 - A tab whose shell fails stays open with the exit status, so an error that closed the shell can still be read
 - Settings in a settings window with font menus and color pickers, and in a TOML file that is loaded and saved on request, with a load or a change applied to every running Dartel at once
