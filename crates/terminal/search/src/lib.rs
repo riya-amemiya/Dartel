@@ -6,10 +6,12 @@ pub use hc_internal::grep::matcher::Match;
 use hc_internal::grep::matcher::Matcher;
 use hc_internal::grep::regex::{Error, RegexMatcher, RegexMatcherBuilder};
 use hc_internal::grep::searcher::split_chunks;
+use hc_internal::memchr::{memchr, memrchr};
 use hc_internal::re::Regex;
 use hc_internal::walker::tree_threads;
 
 const PARALLEL_THRESHOLD: usize = 1 << 20;
+const BLOCK: usize = 1 << 16;
 
 static URL: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r#"(?:https?|ftp|file)://[^\s<>"'`\\^{}|]+"#).ok());
@@ -83,16 +85,45 @@ fn worker_count() -> usize {
     tree_threads(std::thread::available_parallelism().map_or(1, NonZero::get))
 }
 
+fn line_end(haystack: &[u8], at: usize) -> usize {
+    if haystack[..at].last() == Some(&b'\n') {
+        return at;
+    }
+    memchr(b'\n', &haystack[at..]).map_or(haystack.len(), |line| at + line + 1)
+}
+
 fn find_in(query: &Query, haystack: &[u8], range: Range<usize>, limit: usize) -> Vec<Match> {
+    let text = &haystack[..line_end(haystack, range.end)];
     let mut found = Vec::new();
     let mut at = range.start;
     while found.len() < limit
-        && let Some(hit) = query.find_at(&haystack[..range.end], at)
+        && let Some(hit) = query.find_at(text, at)
+        && hit.start() < range.end
     {
         at = hit.end().max(hit.start() + 1);
         if !hit.is_empty() && !haystack[hit.range()].contains(&b'\n') {
             found.push(hit);
         }
+    }
+    found
+}
+
+fn find_back(query: &Query, haystack: &[u8], range: Range<usize>, limit: usize) -> Vec<Match> {
+    let mut found = Vec::new();
+    let mut end = range.end;
+    let mut size = BLOCK;
+    while found.len() < limit && end > range.start {
+        let floor = end.saturating_sub(size).max(range.start);
+        let start = memrchr(b'\n', &haystack[range.start..floor])
+            .map_or(range.start, |line| range.start + line + 1);
+        let block = find_in(query, haystack, start..end, usize::MAX);
+        size = if block.is_empty() {
+            PARALLEL_THRESHOLD.min(size * 2)
+        } else {
+            BLOCK
+        };
+        found.extend(block.into_iter().rev().take(limit - found.len()));
+        end = start;
     }
     found
 }
@@ -121,4 +152,37 @@ pub fn find_from(query: &Query, haystack: &[u8], from: usize, limit: usize) -> V
             .take(limit)
             .collect()
     })
+}
+
+#[must_use]
+pub fn find_before(
+    query: &Query,
+    haystack: &[u8],
+    range: Range<usize>,
+    limit: usize,
+) -> Vec<Match> {
+    let from = range.start;
+    let mut found = if worker_count() < 2 || range.len() < PARALLEL_THRESHOLD {
+        find_back(query, haystack, range, limit)
+    } else {
+        std::thread::scope(|scope| {
+            split_chunks(
+                &haystack[range.clone()],
+                b'\n',
+                range.len().div_ceil(worker_count()),
+            )
+            .into_iter()
+            .rev()
+            .map(|(start, end)| {
+                scope.spawn(move || find_back(query, haystack, from + start..from + end, limit))
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap_or_default())
+            .take(limit)
+            .collect()
+        })
+    };
+    found.reverse();
+    found
 }

@@ -90,10 +90,11 @@ impl<'a> Front<'a> {
 
 fn prompt(find: &str, search: &Search, preedit: &str) -> String {
     format!(
-        "{find}{}{preedit}  {}/{}",
+        "{find}{}{preedit}  {}/{}{}",
         search.query,
-        (search.current + 1).min(search.finder.len()),
-        search.finder.len()
+        search.finder.position(),
+        search.finder.len(),
+        if search.finder.partial() { "+" } else { "" }
     )
 }
 
@@ -203,7 +204,7 @@ impl View {
         let span = self.tabs[self.active].span();
         for pane in &mut self.tabs[self.active].panes[span.clone()] {
             if let Some(Mode::Search(search)) = &mut pane.mode {
-                search.follow(&pane.session.term());
+                pane.session.term().follow(&mut search.finder);
                 search.finder.scan(SEARCH_LIMIT);
             }
         }
