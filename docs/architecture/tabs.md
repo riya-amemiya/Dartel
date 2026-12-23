@@ -153,7 +153,7 @@ flowchart TD
   focus report, and the text of an input method stay as they were. While the
   size of the grid stays the same, it runs `View::enumerate` alone in place of
   `View::arrange`, which would clear the selection and move the view to the
-  last match of an open search. The second tab of a window makes the tab bar
+  current match of an open search. The second tab of a window makes the tab bar
   appear, so that one runs `View::arrange`.
 - The previous-tab and next-tab actions step the active index by one and wrap
   around at the ends, and do nothing with one tab.
