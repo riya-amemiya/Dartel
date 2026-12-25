@@ -1,8 +1,8 @@
 # Code taken from happy-cracking
 
 `hc-internal` is the search foundation of happy-cracking, published as a
-crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-png`,
-`dartel-grep`, `dartel-find`, `dartel-font`, `dartel-render`,
+crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-image`,
+`dartel-png`, `dartel-grep`, `dartel-find`, `dartel-font`, `dartel-render`,
 `dartel-remote`, `dartel-record`, `dartel-control`, `dartel-icat`,
 `dartel-clipboard`, and `dartel-mux` depend on it for these items.
 
@@ -30,6 +30,7 @@ crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-png`,
 | `base64::encode` and `base64::decode` | The Base64 of OSC 52 in `dartel-term`, `dartel-clipboard`, and `dartel-mux`, the payloads of kitty graphics and iTerm2 images in `dartel-term` and `dartel-icat`, and the text of the keys of `dartel-remote` |
 | `json::parse` and `json::Value` | The header and event lines of a recording, which `reader.rs` of `dartel-record` reads |
 | `json::to_string` and `json::ToJson` | The screen of a tab for `dartel read --json`, which `json.rs` of `dartel-term` writes |
+| `par::run` | The threads that scale the lines of an image in `scale.rs` of `dartel-image` |
 | `walker::glob::FnvMap` | The glyph cache of `Scene` in `dartel-render` for the characters outside ASCII, keyed by character and face |
 | `memchr::memmem::Finder` | The text that `dartel wait --text` looks for, in `find/watch.rs` of `dartel-term` |
 | `memchr::memchr` and `memchr::memrchr` | The line ends around the blocks of `dartel_search::find_before` |

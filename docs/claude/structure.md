@@ -199,10 +199,10 @@ Dartel/
 │   │           ├── skill.rs      # Export of the embedded Claude Code skill to the home directory
 │   │           └── words.rs      # English and Japanese strings, the text of a warning in either language
 │   ├── image/                # Image types, one crate per format, and the sender of the icat subcommand
-│   │   ├── core/                 # dartel-image, the image and animation types, no dependency
+│   │   ├── core/                 # dartel-image, the image and animation types, scaling on the threads of hc_internal::par
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Image and its constructors, the frame and animation types
-│   │   │   │   └── scale.rs      # Crop, scale, and premultiply, scale with straight alpha
+│   │   │   │   └── scale.rs      # Crop, scale, and premultiply, scale with straight alpha, both a line at a time on several threads
 │   │   │   └── tests/
 │   │   │       ├── image_test.rs
 │   │   │       └── scale_test.rs

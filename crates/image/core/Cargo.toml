@@ -6,5 +6,8 @@ repository.workspace = true
 license.workspace = true
 description = "RGBA images, animation frames, and scaling for the Dartel terminal emulator"
 
+[dependencies]
+hc-internal.workspace = true
+
 [lints]
 workspace = true
