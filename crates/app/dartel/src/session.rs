@@ -28,6 +28,7 @@ use crate::clipboard::{self, Job};
 use crate::output::{Keeper, Output};
 
 const READ_BUFFER: usize = 1 << 20;
+const PACKED_ROWS: usize = 1024;
 const UNSENT: u64 = u64::MAX;
 const FAILURE: Exit = Exit::Code(1);
 const CLEAR: &str = "\x1b[H\x1b[2J\x1b[3J";
@@ -755,6 +756,10 @@ impl Session {
 
     pub fn rewrap(&self) {
         self.waited().rewrap();
+    }
+
+    pub fn pack(&self) -> bool {
+        self.frame().pack(PACKED_ROWS)
     }
 
     pub fn modes(&self) -> Modes {

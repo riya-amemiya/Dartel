@@ -112,6 +112,15 @@ impl History {
         }
     }
 
+    #[inline]
+    pub(super) fn shed(&mut self) {
+        self.len -= 1;
+        if self.len == 0 {
+            self.turn = 0;
+        }
+        self.drop_first();
+    }
+
     pub(super) fn lost(&self) -> u32 {
         let first = self.front_block();
         let look = match self.blocks.front() {

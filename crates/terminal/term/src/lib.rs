@@ -406,6 +406,10 @@ impl Term {
         }
     }
 
+    pub fn pack(&mut self, count: usize) -> bool {
+        self.primary_mut().pack_recent(count)
+    }
+
     #[must_use]
     pub fn is_stale(&self) -> bool {
         self.grid.is_stale() || self.inactive.is_stale()

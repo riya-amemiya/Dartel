@@ -117,9 +117,10 @@ classDiagram
   a move. Scrolling inside a region rotates that part of the `Vec`. A change
   to the number of rows first rotates the ring until `head` is zero.
 - With a history limit of at most 10,000 rows, the rows of the ring before the
-  screen are the scrollback. With a higher limit the ring holds the screen
-  alone, and a line feed packs the top row of the screen into `History`, which
-  [Packed scrollback](#packed-scrollback) describes. `Grid::absolute` gives a
+  screen are the scrollback until `Term::pack` packs them. With a higher limit
+  the ring holds the screen alone, and a line feed packs the top row of the
+  screen into `History`, which [Packed scrollback](#packed-scrollback)
+  describes. `Grid::absolute` gives a
   row of either kind as a `Line`, which answers for its text, tags, tiles, and
   width, and `Line::row` builds the cells of a packed row when a caller needs
   them.
@@ -361,6 +362,25 @@ text at once. A row of 120 cells takes 960 bytes as cells and about its length
 in UTF-8 plus 16 bytes when packed, so 1,000,000 rows of 96 characters take
 111 MiB instead of 969 MiB.
 
+With a limit of at most 10,000 rows, the rows stay cells while output arrives,
+and `Term::pack` packs them once the output of the pane has stopped, which
+[Tabs](tabs.md) describes. 10 tabs with 10,000 rows of 97 characters each take
+13 MiB instead of 100 MiB.
+
+- `Term::pack` packs up to a given number of the oldest rows of the ring and
+  tells whether more are left, so the lock of the `Term` is held for one part
+  at a time. It takes the primary screen also while the alternate one is
+  active, and leaves rows of an earlier width to `Term::rewrap`. The number
+  of a row, its epoch, and a `Stamp` stay as they are, so no line is marked
+  as damaged and a `Finder` keeps its matches.
+- Rows that arrive after that enter the ring through `Grid::feed`, behind the
+  packed ones, and `History::shed` drops the oldest packed row for each of
+  them at the limit. Once no packed row is left, the ring turns again.
+- When the last part is packed, `Grid::pack_recent` copies the rows of the
+  screen into new buffers. The reader thread wrote the old ones after the rows
+  of the scrollback, and glibc gives memory back only from the end of a heap,
+  so one of them would keep the freed rows before it in the process.
+
 - `History` holds the rows in `Block`s of 256 rows. The block that is being
   filled, `Open`, goes on past 256 rows until a logical line ends, and is
   sealed at 512 rows at the latest. A sealed block keeps its text in an
@@ -392,6 +412,7 @@ flowchart LR
     feed["Line feed at the bottom"] --> limit{"History limit above 10,000"}
     limit -- no --> stow["Row::stow into the ring"]
     limit -- yes --> push["History::push"]
+    stow -- "Term::pack after 10 s without output" --> push
     push --> plain{"Default style and ASCII"}
     plain -- yes --> group["8 cells at a time into the text"]
     plain -- no --> runs["Text, style runs, and spacer bits"]
@@ -424,8 +445,8 @@ them. A position that the counter has not passed was never returned, and
 `Term::since` answers `None` for it.
 
 `Grid::lost` is the largest epoch of the rows that the history limit dropped,
-which `Grid::turn`, `Grid::feed`, and `Grid::leave_stale`, the cut to the
-history limit after a resize, update. `History::lost` adds the epochs of the
+which `Grid::turn` and `Grid::leave_stale`, the cut to the history limit after
+a resize, update. `History::lost` adds the epochs of the
 packed rows that were pushed out, and reads those of the oldest block only
 when it is asked or when the block leaves. When the larger of both is above
 the position, rows were dropped before the reader saw them, and `Fresh::lost`

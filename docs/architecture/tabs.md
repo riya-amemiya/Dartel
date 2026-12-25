@@ -236,6 +236,15 @@ flowchart TD
   `Session::term` rewraps them before it returns the `Term`. A pane in search
   or copy mode has all its rows rewrapped at each size, because both modes
   hold row numbers.
+- The scrollback of a pane, shown or not, is packed when its output has stopped
+  for 10 seconds. `Pane::stir`, which `View::wake` calls for every
+  `Signal::Wake`, sets `Pane::idle` to that time and to the `Session::fed` of
+  now unless it is set already, and `View::idle` wakes the event loop at it.
+  `View::pack` then compares `Session::fed` with the kept one. When output
+  arrived in between, it waits for 10 seconds more. Otherwise it packs 1,024
+  rows through `Session::pack` and leaves the time due while more are left, so
+  the event loop handles its events between two parts. It takes one pane at a
+  time and asks for no frame, because the rows look the same.
 - `WindowEvent::Resized` only keeps the new size in `View::resized`, and the
   next frame applies the last kept size through `View::reshape` before it
   draws, so the many sizes of one drag between two frames resize the surface

@@ -6,8 +6,8 @@ text already, so the `Stream` holds the `Arc` of that text and the ends of its
 rows, and the first search of a long scrollback copies none of them. The rows
 after the last sealed block, which are those of the open block and of the
 ring, are copied into one byte buffer behind them. A scrollback of at most
-10,000 rows stays in the ring until `Term::rewrap` packs it, so its text is in
-that buffer. Two blocks whose logical line goes on from one into the other are
+10,000 rows stays in the ring until `Term::rewrap` or `Term::pack` packs it, so
+its text is in that buffer until then. Two blocks whose logical line goes on from one into the other are
 joined into one text, so every text ends at a hard line break.
 
 An offset counts the bytes from the start of the first text the `Stream` ever
