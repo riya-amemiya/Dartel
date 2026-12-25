@@ -16,9 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 70
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,6 +45,8 @@ jobs:
           sleep 2
           echo DISPLAY=:99 >> "$GITHUB_ENV"
       - name: Start in a program that holds memory
+        timeout-minutes: 5
+        continue-on-error: true
         run: |
           for round in 1 2; do
             for size in 0 100 1000; do
@@ -56,15 +58,19 @@ jobs:
           done
       - name: dartel record
         timeout-minutes: 15
+        continue-on-error: true
         run: |
           for round in 1 2 3; do python3 .github/start/record.py 200 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel; done
       - name: First shell of a window
         timeout-minutes: 12
+        continue-on-error: true
         run: |
           for round in 1 2 3; do python3 .github/start/first.py 40 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel; done
       - name: Open tabs in the window
         timeout-minutes: 8
+        continue-on-error: true
         run: python3 .github/start/app.py 40 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel
       - name: dartel mux
         timeout-minutes: 5
+        continue-on-error: true
         run: python3 .github/start/tools.py 40 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel

@@ -28,6 +28,8 @@ fn main() {
         let total = start.elapsed();
         assert_eq!(byte[0], b'x');
         pty.writer().unwrap().write_all(b"\n").unwrap();
+        let mut rest = [0u8; 256];
+        while matches!(pty.reader().unwrap().read(&mut rest), Ok(1..)) {}
         pty.wait().unwrap();
         if round >= 2 {
             calls.push(call.as_secs_f64() * 1000.0);

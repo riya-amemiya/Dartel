@@ -34,10 +34,10 @@ def mux(binary, home, n):
 rounds = int(sys.argv[1])
 sides = [a.split("=", 1) for a in sys.argv[2:]]
 homes = {name: tempfile.mkdtemp(prefix="t", dir="/tmp") for name, _ in sides}
-for label, run, gap in (("record", record, 0.02), ("mux", mux, 0.35)):
+for label, run, gap in (("mux", mux, 0.35),):
     times = {name: [] for name, _ in sides}
     for n in range(rounds + 2):
-        for name, binary in sides:
+        for name, binary in sides[n % len(sides):] + sides[:n % len(sides)]:
             t = run(binary, homes[name], n)
             if n >= 2:
                 times[name].append(t)
