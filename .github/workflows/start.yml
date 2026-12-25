@@ -3,7 +3,7 @@ name: Shell Start
 on:
   push:
     branches: [claude/project-thread-662djo]
-    paths: [.github/start/relink.py]
+    paths: [.github/workflows/start.yml, crates/**]
 
 permissions:
   contents: read
@@ -12,13 +12,34 @@ env:
   CARGO_TERM_COLOR: never
 
 jobs:
-  relink:
+  mac:
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --no-self-update
-      - run: cargo rustc --release -p dartel --bin dartel --target-dir out -- -C save-temps --print link-args > link.txt
-      - run: python3 .github/start/relink.py link.txt
+      - name: Build
+        run: |
+          mkdir old before
+          git archive 3035b18 | tar -x -C old
+          git archive 60c74677902cfc261940f4495379ef91f6b87888 | tar -x -C before
+          (cd old && cargo build --release -p dartel --target-dir ../out-old)
+          (cd before && cargo build --release -p dartel --target-dir ../out-before)
+          cargo build --release -p dartel --target-dir out
+          RUSTFLAGS="-C link-arg=-Wl,-dead_strip_dylibs -C link-arg=-Wl,-fixup_chains" cargo build --release -p dartel --target-dir out-link
+      - name: dartel record and dartel mux open
+        timeout-minutes: 12
+        run: |
+          sides="base=$PWD/out-old/release/dartel before=$PWD/out-before/release/dartel scm=$PWD/out/release/dartel link=$PWD/out-link/release/dartel"
+          python3 .github/start/tools.py 80 $sides
+          python3 .github/start/tools.py 80 $sides
+      - name: First shell of a window
+        timeout-minutes: 12
+        run: |
+          sides="base=$PWD/out-old/release/dartel before=$PWD/out-before/release/dartel scm=$PWD/out/release/dartel link=$PWD/out-link/release/dartel"
+          python3 .github/start/first.py 25 $sides
+          python3 .github/start/first.py 25 $sides
+      - run: cargo test -p dartel-pty -p dartel-tty -p dartel-record

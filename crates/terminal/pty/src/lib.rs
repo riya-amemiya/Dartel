@@ -3,7 +3,8 @@
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, OpenOptions};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, IoSlice, IoSliceMut, Read, Write};
+use std::mem::MaybeUninit;
 use std::net::Shutdown;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
@@ -11,18 +12,22 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 use rustix::io::{Errno, FdFlags, fcntl_dupfd_cloexec, fcntl_setfd};
+use rustix::net::{
+    RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer,
+    SendAncillaryMessage, SendFlags, recvmsg, sendmsg,
+};
 use rustix::process::{
     Pid, Signal, WaitId, WaitIdOptions, ioctl_tiocsctty, kill_process, kill_process_group, setsid,
     waitid,
 };
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
-use rustix::stdio::{dup2_stdin, dup2_stdout, stderr, stdin};
+use rustix::stdio::{dup2_stderr, dup2_stdin, dup2_stdout, stdin};
 use rustix::system::uname;
 use rustix::termios::{
     InputModes, LocalModes, OptionalActions, Winsize, tcgetattr, tcgetpgrp, tcgetwinsize,
@@ -235,7 +240,7 @@ impl Starter {
         if self.waiting().is_some() {
             return;
         }
-        let Ok(waiting) = open().and_then(|(master, slave)| self.raise(master, slave)) else {
+        let Ok(waiting) = self.raise() else {
             return;
         };
         let other = self.waiting().replace(waiting);
@@ -314,19 +319,28 @@ impl Starter {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn raise(&self, master: File, slave: File) -> io::Result<Waiting> {
+    fn raise(&self) -> io::Result<Waiting> {
         let (link, end) = UnixStream::pair()?;
-        let child = self
+        let mut child = self
             .helper()
             .stdin(OwnedFd::from(end))
-            .stdout(slave.try_clone()?)
-            .stderr(slave)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .spawn()?;
-        Ok(Waiting {
-            master,
-            child,
-            link,
-        })
+        match open() {
+            Ok((master, slave)) => {
+                let _ = pass(&link, &slave);
+                Ok(Waiting {
+                    master,
+                    child,
+                    link,
+                })
+            }
+            Err(error) => {
+                let _ = child.kill().and_then(|()| child.wait());
+                Err(error)
+            }
+        }
     }
 }
 
@@ -416,11 +430,41 @@ fn failure(program: &Program, error: &io::Error) -> Command {
     command
 }
 
-fn enter() -> rustix::io::Result<()> {
+fn pass(link: &UnixStream, terminal: &File) -> rustix::io::Result<usize> {
+    let files = [terminal.as_fd()];
+    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+    let mut control = SendAncillaryBuffer::new(&mut space);
+    control.push(SendAncillaryMessage::ScmRights(&files));
+    sendmsg(
+        link,
+        &[IoSlice::new(&[0])],
+        &mut control,
+        SendFlags::empty(),
+    )
+}
+
+fn receive(link: &UnixStream) -> Option<OwnedFd> {
+    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+    let mut control = RecvAncillaryBuffer::new(&mut space);
+    recvmsg(
+        link,
+        &mut [IoSliceMut::new(&mut [0])],
+        &mut control,
+        RecvFlags::empty(),
+    )
+    .ok()?;
+    control.drain().find_map(|message| match message {
+        RecvAncillaryMessage::ScmRights(mut files) => files.next(),
+        _ => None,
+    })
+}
+
+fn enter(terminal: &OwnedFd) -> rustix::io::Result<()> {
     setsid()?;
-    ioctl_tiocsctty(stderr())?;
-    dup2_stdin(stderr())?;
-    dup2_stdout(stderr())
+    ioctl_tiocsctty(terminal)?;
+    dup2_stdin(terminal)?;
+    dup2_stdout(terminal)?;
+    dup2_stderr(terminal)
 }
 
 fn asked(request: &[u8]) -> Option<(bool, Command)> {
@@ -481,7 +525,11 @@ pub fn start() -> u8 {
     let Ok(mut link) = fcntl_dupfd_cloexec(stdin(), 3).map(UnixStream::from) else {
         return 126;
     };
-    let entered = enter();
+    let Some(terminal) = receive(&link) else {
+        return 0;
+    };
+    let entered = enter(&terminal);
+    drop(terminal);
     let mut request = Vec::new();
     if link.read_to_end(&mut request).is_err() {
         return 126;
@@ -585,10 +633,9 @@ impl Pty {
         if let Some(outcome) = program.hand(&request, size).and_then(answer) {
             return outcome;
         }
-        let (master, slave) = open()?;
         program
             .starter
-            .raise(master, slave)?
+            .raise()?
             .hand(&request, size)
             .and_then(answer)
             .unwrap_or_else(|| Err(io::Error::other("the helper started no program")))
@@ -599,17 +646,14 @@ impl Pty {
         if let Some((pty, _)) = program.hand(&request, size) {
             return Ok(pty);
         }
-        let (master, slave) = open()?;
-        let error = match program
-            .starter
-            .raise(master.try_clone()?, slave.try_clone()?)
-        {
+        let error = match program.starter.raise() {
             Ok(waiting) => match waiting.hand(&request, size) {
                 Some((pty, _)) => return Ok(pty),
                 None => ErrorKind::BrokenPipe.into(),
             },
             Err(error) => error,
         };
+        let (master, slave) = open()?;
         let child = failure(program, &error)
             .stdin(slave.try_clone()?)
             .stderr(slave)
