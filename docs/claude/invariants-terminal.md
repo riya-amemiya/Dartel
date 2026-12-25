@@ -27,7 +27,7 @@
   through it and never through `Grid::rows`. A path that drops a row because of
   the history limit raises `Grid::lost` to the epoch of that row, which
   `Grid::lose` does for a cut after a resize and `History::lost` for the rows
-  that a full `History` pushes out, and one that blanks a row without a write
+  that `History::push` and `History::shed` push out, and one that blanks a row without a write
   sets its epoch to 0. A path that replaces a grid keeps the epoch of the old
   one with `Term::count_epochs_from`.
 - `Grid::rows` is a ring of `Row`s. `Grid::slot` maps an index into it to its
@@ -36,8 +36,10 @@
   most `RECENT`, 10,000 rows, the scrollback. With a higher limit it holds the
   screen alone, and `Grid::pack_first` packs every row that leaves the screen
   into `Grid::old`, a `History`, whose rows come before those of the ring.
-  `Term::rewrap` packs the rows of a low limit too, so no code takes `old` for
-  empty because the limit is low.
+  `Term::rewrap` and `Term::pack` pack the rows of a low limit too, so no code
+  takes `old` for empty because the limit is low. `Term::pack` changes no row
+  number, epoch, or `Stamp`, and it runs only for a pane whose output has
+  stopped, because packing each row while output arrives made it slower.
 - `Grid::absolute` and `Grid::span` return a `Line`, which is a `Row` of the
   ring or a packed one. Take the tags, the text, the tiles, the epoch, and the
   occupied width from the `Line`, and call `Line::row` only for the cells,

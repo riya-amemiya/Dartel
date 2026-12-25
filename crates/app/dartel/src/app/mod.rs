@@ -244,6 +244,7 @@ struct Pane {
     exit: Option<Exit>,
     fit: (Size, [u16; 2]),
     rewrap: Option<Instant>,
+    idle: Option<(Instant, u64)>,
 }
 
 struct Tab {

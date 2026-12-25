@@ -17,6 +17,7 @@ use crate::session::Session;
 use crate::words::{Words, words};
 
 const REWRAP_DELAY: Duration = Duration::from_millis(200);
+const PACK_DELAY: Duration = Duration::from_secs(10);
 const LEAST: [usize; 2] = [10, 3];
 
 fn rank(state: TabState) -> u8 {
@@ -122,7 +123,23 @@ impl Pane {
             exit: None,
             fit,
             rewrap: None,
+            idle: None,
         }
+    }
+
+    pub(super) fn stir(&mut self) {
+        if self.idle.is_none() {
+            self.idle = Some((Instant::now() + PACK_DELAY, self.session.fed()));
+        }
+    }
+
+    fn pack(&mut self, due: Instant, seen: u64) {
+        let fed = self.session.fed();
+        self.idle = if fed == seen {
+            self.session.pack().then_some((due, seen))
+        } else {
+            Some((Instant::now() + PACK_DELAY, fed))
+        };
     }
 
     pub(super) fn heading<'t>(&'t self, named: Option<&'t str>, words: &Words) -> Cow<'t, str> {
@@ -367,6 +384,27 @@ impl View {
                 pane.rewrap = None;
                 pane.session.rewrap();
                 self.window.request_redraw();
+            }
+        }
+    }
+
+    pub(super) fn idle(&self) -> Option<Instant> {
+        self.tabs
+            .iter()
+            .flat_map(|tab| &tab.panes)
+            .filter_map(|pane| pane.idle)
+            .map(|(due, _)| due)
+            .min()
+    }
+
+    pub(super) fn pack(&mut self) {
+        let now = Instant::now();
+        for pane in self.tabs.iter_mut().flat_map(|tab| &mut tab.panes) {
+            if let Some((due, seen)) = pane.idle
+                && due <= now
+            {
+                pane.pack(due, seen);
+                return;
             }
         }
     }

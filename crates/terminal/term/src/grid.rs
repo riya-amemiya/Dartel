@@ -346,8 +346,7 @@ impl Grid {
         }
         self.passed += 1;
         if self.history() > self.history_limit {
-            self.lose(1);
-            self.old.drop_front(1);
+            self.old.shed();
         }
     }
 
@@ -530,6 +529,20 @@ impl Grid {
         for mut row in self.rows.drain(..count) {
             self.old.push(&mut row, usize::MAX);
         }
+    }
+
+    pub(super) fn pack_recent(&mut self, count: usize) -> bool {
+        let recent = self.recent();
+        if recent == 0 || self.is_stale() {
+            return false;
+        }
+        self.settle();
+        self.pack(count.min(recent));
+        if count < recent {
+            return true;
+        }
+        self.rows = self.rows.clone();
+        false
     }
 
     fn keep(&mut self, mut row: Row) {
