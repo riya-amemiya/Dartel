@@ -10,7 +10,6 @@ use super::{Link, Reply};
 use crate::session::Handle;
 
 const POLL: Duration = Duration::from_millis(100);
-const FIRST_POLL: Duration = Duration::from_millis(5);
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(5);
 const PROMPT_AFTER_END: Duration = Duration::from_secs(1);
 
@@ -115,7 +114,6 @@ impl Link {
     fn follow(&self, handle: &Handle, deadline: Option<Instant>) -> Result<Report, String> {
         let typed = Instant::now();
         let mut ended = None;
-        let mut pause = FIRST_POLL;
         loop {
             let alive = self.alive(handle);
             let stage = handle.term().stage();
@@ -139,8 +137,8 @@ impl Link {
                     typed.elapsed(),
                 ));
             }
-            thread::sleep(left.map_or(pause, |left| left.min(pause)));
-            pause = (pause * 2).min(POLL);
+            let pause = left.map_or(POLL, |left| left.min(POLL));
+            handle.rest(pause, false, |term| term.stage() != stage);
         }
     }
 

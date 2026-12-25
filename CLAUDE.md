@@ -138,7 +138,8 @@ it, so open the one whose work matches the change.
   a pseudo terminal that it opens with `rustix`. `pty_test.rs` reads the
   window size of such a pseudo terminal through `Size::of`, and sets the echo
   and the canonical mode of the terminal with `stty` to check what
-  `Foreground::hides_input` and `Pty::noncanonical` tell.
+  `Foreground::hides_input`, `Pty::noncanonical`, and
+  `Foreground::noncanonical` tell.
 - `lib.rs` of `dartel-clipboard` unit-tests `Scan`, the private scanner of
   the OSC 52 answer, on what it keeps of bytes that start no answer.
   `clipboard_test.rs` feeds answers to `receive` through a reader, and opens
@@ -265,7 +266,9 @@ it, so open the one whose work matches the change.
   `dartel wait` share, with a shell in a pseudo terminal of `dartel-pty` and
   without a foreground for a remote session, the text that a look of
   `dartel wait --text` finds after a `send`, after an earlier look, and after a
-  resize, the hidden input of a password prompt, the key of an input that
+  resize, the end of a rest of `run` and `wait` by a shell mark, by output, and
+  by the end of the session, how rarely steady output wakes one, the terminal
+  that reads no keys, the hidden input of a password prompt, the key of an input that
   chooses a remote session, the `Alive` that `wait` writes when it is due
   into a `Vec<u8>` or a writer that fails, the marks that a `Handle` sets for
   input and for a tab that the control socket opened, the line that `report`
