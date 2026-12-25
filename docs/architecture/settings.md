@@ -151,15 +151,17 @@ flowchart LR
   shows the notice and a tab that could not be opened shows none.
   The check is one `stat` of the configured path on the UI thread for each
   tab that opens, outside the lock of the `Term`. An empty program gives
-  `dartel_pty::login_shell`, and any other program gives
-  `dartel_pty::program`, which sets the same environment without the dash
-  of a login name. The arguments follow in both cases. When `Pty::spawn`
-  fails, `Session::spawn` spawns `dartel_pty::failure` in the same PTY, a
-  `/bin/sh` that prints `dartel: cannot start PROGRAM: REASON` to standard
-  error and exits with 127 for a program that does not exist and 126
-  otherwise, so the tab ends through the reader thread as a tab whose shell
-  failed, which `Hold::NonZero` keeps open with the message, and the UI
-  thread never sees the error.
+  `Starter::login_shell` of `dartel-pty`, and any other program gives
+  `Starter::program`, which sets the same environment without the dash
+  of a login name. The arguments follow in both cases. `Session::spawn` starts
+  it with `Pty::begin`, as [The start of a shell](shell-start.md) explains,
+  and does not wait for the program. For a program that cannot start, the
+  helper prints `dartel: cannot start PROGRAM: REASON` in the PTY and exits
+  with 127 for a program that does not exist and 126 otherwise, so the tab
+  ends through the reader thread as a tab whose shell failed, which
+  `Hold::NonZero` keeps open with the message, and the UI thread never sees
+  the error. When the helper itself cannot start, `Pty::begin` starts a
+  `/bin/sh` in the same PTY that prints the reason and exits the same way.
 - `Config::selection_background` is `[colors.selection] background`, a color
   and a record of three bytes with id 23. `Config::selection_foreground` is
   `[colors.selection] foreground`, an `Option<Rgb>` whose `None` keeps the

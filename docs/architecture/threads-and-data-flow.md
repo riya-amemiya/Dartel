@@ -277,10 +277,12 @@ directories. The walk of the directories sends each font file to them
 through a channel, they parse the files while the walk goes on, and the
 `dartel-fonts` thread parses the files left after the walk.
 
-The shell of the first tab starts before both of them. `Early::start` in
-`app/early.rs` runs right after the state file is read. It opens the control
-socket when `Config::control` is on, spawns the session with id 0, and hands
-both to `App::new`, so the shell reads its start-up files while winit connects
+The shell of the first tab starts before both of them. `run` starts the helper
+that becomes the shell, as [The start of a shell](shell-start.md) explains,
+before it reads the state file. `Early::start` in `app/early.rs` runs right
+after the state file is read. It opens the control socket when
+`Config::control` is on, spawns the session with id 0, and hands both to
+`App::new`, so the shell reads its start-up files while winit connects
 to the display, the device opens, and the fonts are scanned. The `dartel-read`
 thread parses what the shell prints into its `Term` in the meantime, and
 `View::open` takes the session from `Common::first` for the first tab, so the

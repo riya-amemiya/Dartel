@@ -22,7 +22,8 @@ of `dartel-config`, because the command does not depend on `dartel-config`.
 For the same reason it reads no state file and gives every pane the
 `SCROLLBACK` of 10000 lines, the default of the `scrollback` setting. It
 starts the server as `dartel-mux server`, and passes no executable in
-`Place`, so `DARTEL_BIN` is unset in its shells. `alone` rewrites the help,
+`Place`, so `DARTEL_BIN` is unset in its shells. Its `main` has the helper
+mode of [the start of a shell](shell-start.md) as well. `alone` rewrites the help,
 the usage, and the errors for the name `dartel-mux`. Both commands listen
 on and connect to the same `mux.sock`, so either shows the sessions of the
 other.

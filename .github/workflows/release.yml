@@ -57,7 +57,7 @@ jobs:
         run: |
           mkdir -p Dartel.app/Contents/MacOS Dartel.app/Contents/Resources Dartel.iconset
           cp crates/app/dartel/macos/Info.plist Dartel.app/Contents/Info.plist
-          cp target/${{ matrix.target }}/release/dartel Dartel.app/Contents/MacOS/dartel
+          cp target/${{ matrix.target }}/release/dartel target/${{ matrix.target }}/release/dartel-start Dartel.app/Contents/MacOS/
           for size in 16 32 128 256 512; do
             sips -z "$size" "$size" crates/app/dartel/macos/icon.png --out "Dartel.iconset/icon_${size}x${size}.png"
             sips -z "$((size * 2))" "$((size * 2))" crates/app/dartel/macos/icon.png --out "Dartel.iconset/icon_${size}x${size}@2x.png"
@@ -68,13 +68,14 @@ jobs:
             plutil -replace CFBundleVersion -string "$GITHUB_REF_NAME" Dartel.app/Contents/Info.plist
           fi
           plutil -lint Dartel.app/Contents/Info.plist
+          codesign --force --sign - Dartel.app/Contents/MacOS/dartel-start
           codesign --force --sign - Dartel.app
           codesign --verify --verbose=2 Dartel.app
           ditto -c -k --keepParent Dartel.app ${{ matrix.asset }}
 
-      - name: Package the Linux binary
+      - name: Package the Linux binaries
         if: runner.os == 'Linux'
-        run: tar -czf ${{ matrix.asset }} -C target/${{ matrix.target }}/release dartel
+        run: tar -czf ${{ matrix.asset }} -C target/${{ matrix.target }}/release dartel dartel-start
 
       - name: Upload the package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -151,6 +152,7 @@ jobs:
             exit 1
           fi
           ditto -x -k Dartel-aarch64-apple-darwin.zip .
+          codesign --force --options runtime --timestamp --sign "$identity" Dartel.app/Contents/MacOS/dartel-start
           codesign --force --options runtime --timestamp --entitlements crates/app/dartel/macos/Dartel.entitlements --sign "$identity" Dartel.app
           codesign --verify --strict --verbose=2 Dartel.app
 

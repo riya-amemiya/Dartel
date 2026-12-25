@@ -149,6 +149,8 @@ Dartel/
 │   │       ├── skill/
 │   │       │   └── SKILL.md      # Claude Code skill on the dartel subcommands, embedded in the binary
 │   │       └── src/
+│   │           ├── bin/
+│   │           │   └── dartel-start.rs # The dartel-start command, which gives a shell its session and its terminal and becomes it
 │   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, mux, find, key, serve, and control subcommands, GPU thread, font scan, and event loop start
 │   │           ├── app/          # winit handler, windows, tabs, and panes
 │   │           │   ├── mod.rs    # App, View, Tab, Pane, and the types of prompts and requests
@@ -377,7 +379,7 @@ Dartel/
 │   │   │       └── width_test.rs
 │   │   └── pty/                  # dartel-pty, Unix only
 │   │       ├── src/
-│   │       │   └── lib.rs        # PTY allocation, login shell or program spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and the LANG of the language or a UTF-8 LANG on macOS, the /bin/sh that reports a program that cannot start, the shell named by SHELL, window size of a terminal, resize, hangup, foreground job check and kill, Foreground that checks the job through a copy of the master, exit status of the shell without reaping it, host name
+│   │       │   └── lib.rs        # PTY allocation, Starter with the login shell or program and its DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and the LANG of the language or a UTF-8 LANG on macOS, the choice between dartel-start beside the executable and the mode of the executable, prepare and prepare_next, which keep a helper waiting for the next program, start, which sets the session and the terminal, reads the request, and becomes the program, spawn that returns the error of a program and begin that leaves it in the PTY, the shell named by SHELL, window size of a terminal, resize, hangup, foreground job check and kill, Foreground that checks the job through a copy of the master, exit status of the shell without reaping it, host name
 │   │       └── tests/
 │   │           └── pty_test.rs
 │   └── tools/                # Crates of subcommands that talk to the terminal they run in

@@ -11,6 +11,8 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::Duration;
 
+use dartel_pty::Starter;
+
 use crate::identity::{self, Load};
 use crate::keys::{self, AUTHORIZED, IDENTITY, PublicKey, Reason};
 use crate::server::{self, Server, Settings, Stopper};
@@ -138,11 +140,12 @@ pub fn parse(words: &[&str]) -> Result<Action, Refusal> {
 }
 
 #[must_use]
-pub fn settings(directory: &Path, scrollback: usize) -> Settings {
+pub fn settings(directory: &Path, scrollback: usize, starter: Starter) -> Settings {
     Settings {
         authorized: directory.join(AUTHORIZED),
         scrollback,
         shell: None,
+        starter,
         handshakes: server::HANDSHAKES,
         alive: transport::ALIVE,
         silence: transport::SILENCE,

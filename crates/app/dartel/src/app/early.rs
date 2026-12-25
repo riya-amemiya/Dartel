@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use dartel_config::{Config, Locations};
-use dartel_pty::Size;
+use dartel_pty::{Size, Starter};
 
 use super::panes::pty_size;
 use crate::control::{Call, Control};
@@ -16,6 +16,7 @@ pub(super) struct First {
 }
 
 pub struct Early {
+    pub(super) starter: Starter,
     pub(super) waker: Waker,
     pub(super) caller: Sender<Call>,
     pub(super) calls: Receiver<Call>,
@@ -24,7 +25,7 @@ pub struct Early {
 }
 
 impl Early {
-    pub fn start(config: &Config, locations: Option<&Locations>) -> Early {
+    pub fn start(starter: Starter, config: &Config, locations: Option<&Locations>) -> Early {
         let waker = Waker::default();
         let (caller, calls) = mpsc::channel();
         let control = locations
@@ -49,9 +50,9 @@ impl Early {
                     cell,
                 );
                 Session::spawn(
+                    &starter,
                     0,
-                    fit.0,
-                    fit.1,
+                    fit,
                     None,
                     control.as_ref().map(Control::path),
                     config,
@@ -65,6 +66,7 @@ impl Early {
                 })
             });
         Early {
+            starter,
             waker,
             caller,
             calls,

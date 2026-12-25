@@ -11,6 +11,22 @@
   `Pty::foreground` made when the session started, so a request asks the
   foreground process group without the UI thread and without the `Pty` that
   `Session` owns.
+- A pane starts its shell with `Pty::begin`, which returns before the shell
+  runs, so the UI thread never waits for a program or for its error. Never use
+  `CommandExt::pre_exec` for a shell: it is `unsafe`, and it makes the standard
+  library copy the whole process with `fork`.
+- `Session::spawn` calls `Starter::prepare_next` after each shell, so a
+  `dartel-start` waits for the next one. `run` creates the only `Starter` of a
+  window process, and every shell takes a clone or a reference of it, because
+  the waiting helper belongs to that `Starter`.
+- `dartel_pty::MODE` and the fields of the request to `dartel_pty::start`, which
+  [The start of a shell](../architecture/shell-start.md) lists, stay the same
+  in every version, because an update that replaces the files makes the new
+  `dartel-start` or, on macOS, the new `dartel` the helper of a Dartel that
+  still runs. `main` handles the mode before it reads any other argument.
+- `dartel-start` uses `dartel-pty` and no other crate, because the loader maps
+  every library that an executable links before the shell can start, and the
+  frameworks that `dartel` links take several milliseconds on macOS.
 - The output of a command can hold secrets, so the file of `output.rs` is
   created with mode 0600 and loses its name before the first byte is written.
   No other code writes the text of a tab to a file on its own.

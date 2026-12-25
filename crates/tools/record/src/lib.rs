@@ -16,7 +16,7 @@ use std::process::{Command, ExitStatus};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use dartel_pty::{Pty, Size, user_shell};
+use dartel_pty::{Pty, Size, Starter, user_shell};
 use dartel_tty::{Raw, Tty};
 use hc_internal::args::{Reader, Token};
 
@@ -227,13 +227,16 @@ fn begin<'a>(
     tty: &'a Tty,
     target: File,
     header: &Header,
+    starter: &Starter,
     words: &[OsString],
     size: Size,
 ) -> Result<Started<'a>, Error> {
     let cast = Cast::new(target, header)?;
     let command = command(words, env::var_os("SHELL"));
     let name = command.get_program().to_owned();
-    let pty = Pty::spawn(command, size).map_err(|error| Error::Start(name, error))?;
+    let mut program = starter.command(&name);
+    program.command.args(command.get_args());
+    let pty = Pty::spawn(&program, size).map_err(|error| Error::Start(name, error))?;
     Ok(Started {
         cast,
         output: pty.reader()?,
@@ -243,11 +246,16 @@ fn begin<'a>(
     })
 }
 
-pub fn record(arguments: &[OsString], open: impl FnOnce() -> io::Result<Tty>) -> Result<u8, Error> {
+pub fn record(
+    arguments: &[OsString],
+    starter: &Starter,
+    open: impl FnOnce() -> io::Result<Tty>,
+) -> Result<u8, Error> {
     let (file, words) = arguments
         .split_first()
         .ok_or_else(|| Error::Usage("record needs a file".into()))?;
     let tty = open().map_err(Error::Terminal)?;
+    starter.prepare();
     let size = Size::of(&tty)?;
     let target = OpenOptions::new()
         .write(true)
@@ -271,7 +279,7 @@ pub fn record(arguments: &[OsString], open: impl FnOnce() -> io::Result<Tty>) ->
         output,
         input,
         raw,
-    } = begin(&tty, target, &header, words, size).inspect_err(|_| {
+    } = begin(&tty, target, &header, starter, words, size).inspect_err(|_| {
         fs::remove_file(file).ok();
     })?;
     let start = Instant::now();

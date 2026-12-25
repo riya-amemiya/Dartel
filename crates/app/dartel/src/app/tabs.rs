@@ -102,9 +102,9 @@ impl View {
         fit: (Size, [u16; 2]),
     ) -> io::Result<(Session, bool)> {
         Session::spawn(
+            &self.common.starter,
             self.number(),
-            fit.0,
-            fit.1,
+            fit,
             directory,
             self.common.socket.borrow().as_deref(),
             &self.config,

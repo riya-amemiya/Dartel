@@ -31,6 +31,7 @@ use dartel_config::{Config, Locations, Parsed};
 use dartel_control::remote;
 use dartel_icat::{Spool, Window};
 use dartel_mux::Outcome;
+use dartel_pty::Starter;
 use dartel_remote::autostart;
 use dartel_remote::serve::{self, Action, Refusal};
 use winit::event_loop::EventLoop;
@@ -87,6 +88,8 @@ fn locations() -> Result<Locations, Box<dyn Error>> {
 }
 
 fn run() -> Result<(), Box<dyn Error>> {
+    let starter = Starter::current()?;
+    starter.prepare();
     let locations = Locations::from_env();
     if let Some(locations) = &locations {
         crash::install(crash::log(locations));
@@ -94,7 +97,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let config = locations
         .as_ref()
         .map_or_default(|locations| dartel_config::active(&locations.state));
-    let early = Early::start(&config, locations.as_ref());
+    let early = Early::start(starter, &config, locations.as_ref());
     let hardware = app::prepare().ok();
     let library = app::scan()?;
     let event_loop = EventLoop::<Signal>::with_user_event().build()?;
@@ -204,7 +207,10 @@ fn show_key(kitty: bool) -> Result<(), Box<dyn Error>> {
 }
 
 fn record(arguments: &[OsString]) -> ExitCode {
-    match dartel_record::record(arguments, dartel_tty::Tty::open) {
+    let starter = Starter::current().map_err(dartel_record::Error::Io);
+    match starter
+        .and_then(|starter| dartel_record::record(arguments, &starter, dartel_tty::Tty::open))
+    {
         Ok(code) => ExitCode::from(code),
         Err(error) => {
             eprintln!("dartel: {error}");
@@ -250,6 +256,7 @@ fn multiplex(words: &[OsString]) -> Result<Outcome, Box<dyn Error>> {
         directory: directory()?,
         scrollback: dartel_config::active(&locations.state).scrollback as usize,
         executable: Some(executable.clone()),
+        starter: Starter::current()?,
         here: env::current_dir().unwrap_or_default(),
         nested: env::var_os(dartel_mux::VARIABLE).is_some_and(|value| !value.is_empty()),
     };
@@ -314,7 +321,7 @@ fn host(action: Action) -> Result<(), Box<dyn Error>> {
             serve::foreground(
                 &directory,
                 SocketAddr::new(config.remote.bind, config.remote.port),
-                serve::settings(&directory, config.scrollback as usize),
+                serve::settings(&directory, config.scrollback as usize, Starter::current()?),
                 io::stdout(),
             )?;
         }
@@ -359,6 +366,11 @@ fn hosting(words: &[&str]) -> ExitCode {
 
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
+    if let [mode] = arguments.as_slice()
+        && mode == dartel_pty::MODE
+    {
+        return ExitCode::from(dartel_pty::start());
+    }
     let words: Vec<&str> = arguments
         .iter()
         .map(|argument| argument.to_str().unwrap_or_default())

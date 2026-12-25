@@ -43,8 +43,8 @@
   the input of a benchmark compares two different inputs. `bench.yml` is not a
   check that gates merging.
 - `release.yml` runs when a tag shaped like `1.2.3` is pushed. It packages
-  `Dartel.app` for `aarch64-apple-darwin` and the `dartel` binary for
-  `x86_64-unknown-linux-gnu` on `ubuntu-latest` and for
+  `Dartel.app` for `aarch64-apple-darwin` and the `dartel` and `dartel-start`
+  binaries for `x86_64-unknown-linux-gnu` on `ubuntu-latest` and for
   `aarch64-unknown-linux-gnu` on `ubuntu-26.04-arm`. Its `sign` job, in the
   `release` environment, then signs `Dartel.app` with a Developer ID
   certificate and has Apple notarize it, or leaves the ad-hoc signature while

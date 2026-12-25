@@ -1,6 +1,7 @@
 #![cfg(unix)]
 
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufRead, BufReader, ErrorKind, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -13,6 +14,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use dartel_pty::{HELPER, Starter};
 use dartel_remote::identity;
 use dartel_remote::keys::{self, AUTHORIZED, IDENTITY, Identity, PublicKey, Reason};
 use dartel_remote::serve::{
@@ -83,8 +85,20 @@ fn loopback() -> SocketAddr {
     "127.0.0.1:0".parse().unwrap()
 }
 
+fn starter() -> Starter {
+    Starter::new(
+        "/bin/sh",
+        [
+            OsString::from("-c"),
+            "exec \"$0\" --exact starts_the_program_of_another_test -- \"$@\" >/dev/null".into(),
+            env::current_exe().unwrap().into_os_string(),
+            HELPER.into(),
+        ],
+    )
+}
+
 fn shell(directory: &Path) -> Settings {
-    let mut settings = settings(directory, 1000);
+    let mut settings = settings(directory, 1000, starter());
     settings.shell = Some("/bin/sh".into());
     settings
 }
@@ -166,6 +180,16 @@ fn ordinary(directory: &Path) -> PathBuf {
     let path = socket(directory);
     fs::write(&path, "not a socket").unwrap();
     path
+}
+
+#[test]
+fn starts_the_program_of_another_test() {
+    if env::args_os()
+        .next_back()
+        .is_some_and(|last| last == HELPER)
+    {
+        process::exit(dartel_pty::start().into());
+    }
 }
 
 #[test]
@@ -272,10 +296,11 @@ fn request_parse_refuses_other_lines() {
 #[test]
 fn settings_read_the_authorized_keys_of_the_directory_with_the_default_limits() {
     let directory = Path::new("/state/dartel");
-    let settings = settings(directory, 2500);
+    let settings = settings(directory, 2500, starter());
     assert_eq!(settings.authorized, directory.join(AUTHORIZED));
     assert_eq!(settings.scrollback, 2500);
     assert_eq!(settings.shell, None);
+    assert_eq!(settings.starter.helper().get_program(), "/bin/sh");
     assert_eq!(settings.handshakes, HANDSHAKES);
     assert_eq!(settings.alive, ALIVE);
     assert_eq!(settings.silence, SILENCE);

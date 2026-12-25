@@ -84,10 +84,9 @@ it, so open the one whose work matches the change.
   crate publishes that crate too.
 - Express platform differences with `cfg`, and keep the macOS and Linux
   variants of a constant or function next to each other.
-- `unsafe` appears in six files: `scan/neon.rs` and `scan/sse2.rs` in
+- `unsafe` appears in five files: `scan/neon.rs` and `scan/sse2.rs` in
   `dartel-vt`, which call their `#[target_feature]` function with it and load
-  each chunk without it, `lib.rs` in `dartel-pty`, `lib.rs` in `dartel-font`,
-  and `menu.rs` and `secure.rs` in the `dartel` crate. `gpu.rs` in
+  each chunk without it, `lib.rs` in `dartel-font`, and `menu.rs` and `secure.rs` in the `dartel` crate. `gpu.rs` in
   `dartel-render` writes the fields of each `Quad` into a byte buffer of `Gpu`
   instead of reading the slice of quads as bytes. The context menu of macOS in
   `menu.rs` calls `show_context_menu_for_nsview` of `muda` with the `NSView`
@@ -144,6 +143,12 @@ it, so open the one whose work matches the change.
   and the canonical mode of the terminal with `stty` to check what
   `Foreground::hides_input`, `Pty::noncanonical`, and
   `Foreground::noncanonical` tell.
+- A test that starts a program in a pseudo terminal of `dartel-pty` builds a
+  `Starter` whose helper is `/bin/sh`, which runs the test binary with
+  `--exact` and the name of the test
+  `starts_the_program_of_another_test`. That test calls `dartel_pty::start`
+  when the last argument is `dartel-start`, and passes without it. The tests of
+  `dartel-mux` use the `dartel-mux` binary as the helper instead.
 - `lib.rs` of `dartel-clipboard` unit-tests `Scan`, the private scanner of
   the OSC 52 answer, on what it keeps of bytes that start no answer.
   `clipboard_test.rs` feeds answers to `receive` through a reader, and opens

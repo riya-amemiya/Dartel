@@ -16,6 +16,11 @@ environment of the repository.
 
 The certificate and the key reach only this job, which builds no crate.
 
+Both jobs sign `Dartel.app/Contents/MacOS/dartel-start` before the app,
+because signing the app gives a second executable in it no signature, and
+Apple notarizes an app only when every executable in it has a Developer ID
+signature and the hardened runtime.
+
 ## Secrets
 
 | Secret | Value |
