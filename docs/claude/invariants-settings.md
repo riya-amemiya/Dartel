@@ -155,9 +155,9 @@
   checks as the fallback names in `from_toml` and `Config::decode`. The
   settings window applies the list through `Config::with_items`, never
   through `Config::with`, which splits a list at commas and drops empty
-  names. `Session::spawn` never fails for a program that cannot start: it
-  spawns `dartel_pty::failure` in the PTY instead, so the error reaches the
-  tab as the exit of a shell and the UI thread never handles it.
+  names. `Session::spawn` never fails for a program that cannot start:
+  `Starter::begin` leaves the message in the PTY, so the error
+  reaches the tab as the exit of a shell and the UI thread never handles it.
 - On macOS, `App::resumed` installs the menu bar of `menu::Bar`, and
   `Bar::bind` gives each item the shortcut of its action from `Config::keys`,
   again after every load. A menu item sends `Signal::Menu` through the event

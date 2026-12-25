@@ -23,7 +23,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use dartel_pty::Size;
+use dartel_pty::{Size, Starter};
 use dartel_tty::Tty;
 
 use server::{HELLO, Server, Settings};
@@ -90,11 +90,12 @@ pub enum Error {
     Output(io::Error),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Place {
     pub directory: PathBuf,
     pub scrollback: usize,
     pub executable: Option<PathBuf>,
+    pub starter: Starter,
     pub here: PathBuf,
     pub nested: bool,
 }
@@ -320,6 +321,7 @@ fn serve(place: &Place, mut output: impl Write) -> Result<(), Error> {
         scrollback: place.scrollback,
         shell: None,
         executable: place.executable.clone(),
+        starter: place.starter.clone(),
     };
     let server = match Server::bind(&path, settings) {
         Err(error) if error.kind() == ErrorKind::AddrInUse && probe(&path)?.is_some() => {

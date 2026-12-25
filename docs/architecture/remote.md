@@ -457,7 +457,8 @@ shell, the limit of connections that have not finished the handshake, and two
 durations, `alive` and `silence`. `server::HANDSHAKES`, 16, `transport::ALIVE`,
 5 seconds, and `transport::SILENCE`, 15 seconds, are their defaults. A shell of
 `None` starts the login shell of the user through `login_shell` of
-`dartel-pty`, and a path starts that program through `program`, which the
+`dartel-pty`, and a path starts that program through `program`, both with
+`Starter::spawn` of the `Starter` in the settings, which the
 tests use with `/bin/sh`, and with `/bin/cat` in the test of `Kill`. `cat`
 takes the default action of `SIGHUP` at any moment, while the interactive
 `/bin/sh` of macOS, bash 3.2, catches it and saves its history and resets job
@@ -632,7 +633,8 @@ parsed `PublicKey`. A key that does not parse gives `Refusal::Key` with its
 `Reason`, which the binary prints with status 1, and any other words give
 `Refusal::Usage`, which prints the usage with status 2. `serve::settings` is
 the one place that builds `server::Settings`, with `authorized-keys.txt` of the
-directory, the scrollback of the settings, the login shell,
+directory, the scrollback of the settings, the login shell, the `Starter` that
+it is given,
 `server::HANDSHAKES`, and `transport::ALIVE` and `transport::SILENCE`.
 
 Every file of the subcommand sits in the directory of the key files, the

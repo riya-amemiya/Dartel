@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 use dartel_config::{Action, Config, Locations, Parsed, Warning};
 use dartel_mux::layout::{Arrangement, Layout};
 use dartel_palette::Usage;
-use dartel_pty::{Exit, Size};
+use dartel_pty::{Exit, Size, Starter};
 use dartel_remote::client::Target;
 use dartel_render::{Choice, Gpu, Graphics, Hardware, Library, Part, Preedit, Scene, TabState};
 use dartel_term::{Finder, Point, Progress, Selection};
@@ -86,6 +86,7 @@ struct Fonts {
 }
 
 struct Common {
+    starter: Starter,
     waker: Waker,
     first: Cell<Option<First>>,
     caller: Sender<Call>,

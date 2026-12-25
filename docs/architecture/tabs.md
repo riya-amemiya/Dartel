@@ -262,7 +262,8 @@ flowchart TD
   command whose dot has not been drawn yet. `Foreground::busy` reads the
   foreground process group with `tcgetpgrp` on a copy of the master that
   `Pty::foreground` made when the session started, and compares it with the
-  pid of the shell, which leads its own group after `setsid`. A shell with job
+  pid of the shell, which leads its own group after the `setsid` of its
+  [start](shell-start.md). A shell with job
   control gives each job its own group, so a running program counts without
   shell integration, and a builtin running in the shell counts only through
   `Term::running`, which needs shell integration. A busy pane gets

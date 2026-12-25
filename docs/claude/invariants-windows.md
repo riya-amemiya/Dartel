@@ -11,6 +11,28 @@
   `Pty::foreground` made when the session started, so a request asks the
   foreground process group without the UI thread and without the `Pty` that
   `Session` owns.
+- A pane starts its shell with `Starter::begin`, which returns before the shell
+  runs when a helper waits, so the UI thread then waits neither for a program
+  nor for its error. `Pty::spawn` of `dartel-pty` is the only code that uses
+  `CommandExt::pre_exec`, which is `unsafe` and makes the standard library copy
+  the whole process with `fork`. The window starts only its first shell that
+  way, before it holds much memory, and on macOS also one that finds no waiting
+  helper.
+- `Session::spawn` calls `Starter::prepare_next` after each shell, so a
+  `dartel-start` waits for the next one. No helper is prepared for the first
+  shell of a process, because it does not start earlier through one. `run`
+  creates the only `Starter` of a window process, and every shell takes a
+  reference of it, because the waiting helper belongs to that `Starter`.
+- `dartel_pty::MODE` and the fields of the request to `dartel_pty::start`, which
+  [The start of a shell](../architecture/shell-start.md) lists, stay the same
+  in every version, because an update that replaces the files makes the new
+  `dartel-start` or, on macOS, the new `dartel` the helper of a Dartel that
+  still runs. `main` handles the mode before it reads any other argument.
+- `dartel-start` uses `dartel-pty` and no other crate, because the loader maps
+  every library that an executable links before the shell can start, and the
+  frameworks that `dartel` links take several milliseconds on macOS.
+- The `dartel-start` of the Linux packages is a static musl executable, so code
+  that `dartel_pty::start` runs must do the same with musl as with glibc.
 - The output of a command can hold secrets, so the file of `output.rs` is
   created with mode 0600 and loses its name before the first byte is written.
   No other code writes the text of a tab to a file on its own.

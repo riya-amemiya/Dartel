@@ -82,7 +82,17 @@ impl Raw<'_> {
         }
     }
 
+    pub fn keys(&self, tick: Duration) -> io::Result<File> {
+        self.set(0, tenths(tick))?;
+        self.tty.file.try_clone()
+    }
+
     fn wait(&self, buffer: &mut [u8], least: u8, time: u8) -> io::Result<usize> {
+        self.set(least, time)?;
+        (&self.tty.file).read(buffer)
+    }
+
+    fn set(&self, least: u8, time: u8) -> io::Result<()> {
         let mut attributes = tcgetattr(&self.tty.file)?;
         if attributes.special_codes[SpecialCodeIndex::VMIN] != least
             || attributes.special_codes[SpecialCodeIndex::VTIME] != time
@@ -91,7 +101,7 @@ impl Raw<'_> {
             attributes.special_codes[SpecialCodeIndex::VTIME] = time;
             tcsetattr(&self.tty.file, OptionalActions::Now, &attributes)?;
         }
-        (&self.tty.file).read(buffer)
+        Ok(())
     }
 }
 

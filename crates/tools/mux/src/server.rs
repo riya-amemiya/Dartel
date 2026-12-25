@@ -14,7 +14,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryS
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use dartel_pty::Exit;
+use dartel_pty::{Exit, Starter};
 use dartel_term::{Color, Modes, Style};
 
 use crate::VARIABLE;
@@ -52,11 +52,12 @@ pub(crate) enum Event {
     Exited(u32, Option<Exit>),
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Settings {
     pub scrollback: usize,
     pub shell: Option<OsString>,
     pub executable: Option<PathBuf>,
+    pub starter: Starter,
 }
 
 #[derive(Debug)]
@@ -538,30 +539,26 @@ impl State {
 
     fn spawn(&mut self, directory: Option<PathBuf>, cols: u16, lines: u16) -> io::Result<u32> {
         let id = self.next;
-        let mut command = match &self.settings.shell {
-            Some(shell) => dartel_pty::program(
-                shell,
-                directory,
-                self.settings.executable.clone(),
-                0,
-                None,
-                None,
-            ),
-            None => {
-                dartel_pty::login_shell(directory, self.settings.executable.clone(), 0, None, None)
-            }
+        let starter = &self.settings.starter;
+        let executable = self.settings.executable.clone();
+        let mut program = match &self.settings.shell {
+            Some(shell) => dartel_pty::program(shell, directory, executable, 0, None, None),
+            None => dartel_pty::login_shell(directory, executable, 0, None, None),
         };
-        command
+        program
+            .command
             .env_remove("DARTEL_SESSION")
             .env(VARIABLE, &self.socket);
         let pane = Pane::start(
             id,
-            command,
+            starter,
+            program,
             cols,
             lines,
             self.settings.scrollback,
             &self.events,
         )?;
+        starter.prepare_next();
         self.next += 1;
         self.panes.insert(id, pane);
         Ok(id)

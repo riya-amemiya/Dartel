@@ -7,7 +7,6 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::ops::Range;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -17,7 +16,7 @@ use std::time::{Duration, Instant};
 #[cfg(target_os = "macos")]
 use dartel_config::Action;
 use dartel_config::{Ambiguous, Config, CursorShape, Hold, Locations};
-use dartel_pty::{Exit, Foreground, Leader, Pty, Size, failure, login_shell, program};
+use dartel_pty::{Exit, Foreground, Leader, Program, Pty, Size, Starter, login_shell, program};
 use dartel_remote::client::{self, Choice, Event, Target};
 use dartel_remote::frame::{self, Entry, Frame};
 use dartel_remote::transport::{ALIVE, Reader, Writer};
@@ -603,14 +602,14 @@ fn launch(
     id: u64,
     socket: Option<&Path>,
     config: &Config,
-) -> (Command, bool) {
+) -> (Program, bool) {
     let home = env::var_os("HOME").map(PathBuf::from);
     let directory = directory.filter(|directory| directory.is_dir());
     let missing = directory.is_none() && config.missing_directory(home.as_deref());
     let directory = directory.or_else(|| config.start_directory(home.as_deref()));
     let executable = env::current_exe().ok();
     let lang = config.language.locale();
-    let mut command = if config.program.is_empty() {
+    let mut launched = if config.program.is_empty() {
         login_shell(directory, executable, id, socket, lang)
     } else {
         program(
@@ -622,26 +621,23 @@ fn launch(
             lang,
         )
     };
-    command.args(&config.arguments);
-    (command, missing)
+    launched.command.args(&config.arguments);
+    (launched, missing)
 }
 
 impl Session {
     pub fn spawn(
+        starter: &Starter,
         id: u64,
-        size: Size,
-        cell: [u16; 2],
+        (size, cell): (Size, [u16; 2]),
         directory: Option<PathBuf>,
         socket: Option<&Path>,
         config: &Config,
         waker: Waker,
     ) -> io::Result<(Session, bool)> {
-        let (command, missing) = launch(directory, id, socket, config);
-        let name = command.get_program().to_owned();
-        let pty = match Pty::spawn(command, size) {
-            Ok(pty) => pty,
-            Err(error) => Pty::spawn(failure(&name, &error), size)?,
-        };
+        let (program, missing) = launch(directory, id, socket, config);
+        let pty = starter.begin(program, size)?;
+        starter.prepare_next();
         let shared = Shared::open(size, cell, config, Some(pty.foreground()?));
         let (input, pending) = mpsc::channel::<Vec<u8>>();
         let mut writer = pty.writer()?;

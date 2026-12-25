@@ -4,6 +4,7 @@ edition.workspace = true
 version.workspace = true
 repository.workspace = true
 publish = false
+default-run = "dartel"
 
 [dependencies]
 dartel-clipboard.workspace = true

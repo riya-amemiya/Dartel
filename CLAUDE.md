@@ -144,6 +144,12 @@ it, so open the one whose work matches the change.
   and the canonical mode of the terminal with `stty` to check what
   `Foreground::hides_input`, `Pty::noncanonical`, and
   `Foreground::noncanonical` tell.
+- `starter_test.rs` of `dartel-pty` and the tests of the host in
+  `dartel-remote` build a `Starter` whose helper is `/bin/sh`, which runs the
+  test binary with `--exact` and the name of the test
+  `starts_the_program_of_another_test`. That test calls `dartel_pty::start`
+  when the last argument is `dartel-start`, and passes without it. The tests of
+  `dartel-mux` use the `dartel-mux` binary as the helper instead.
 - `lib.rs` of `dartel-clipboard` unit-tests `Scan`, the private scanner of
   the OSC 52 answer, on what it keeps of bytes that start no answer.
   `clipboard_test.rs` feeds answers to `receive` through a reader, and opens

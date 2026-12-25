@@ -153,13 +153,14 @@ flowchart LR
   tab that opens, outside the lock of the `Term`. An empty program gives
   `dartel_pty::login_shell`, and any other program gives
   `dartel_pty::program`, which sets the same environment without the dash
-  of a login name. The arguments follow in both cases. When `Pty::spawn`
-  fails, `Session::spawn` spawns `dartel_pty::failure` in the same PTY, a
-  `/bin/sh` that prints `dartel: cannot start PROGRAM: REASON` to standard
-  error and exits with 127 for a program that does not exist and 126
-  otherwise, so the tab ends through the reader thread as a tab whose shell
-  failed, which `Hold::NonZero` keeps open with the message, and the UI
-  thread never sees the error.
+  of a login name. The arguments follow in both cases. `Session::spawn` starts
+  it with `Starter::begin`, as [The start of a shell](shell-start.md) explains.
+  A program that cannot start leaves `dartel: cannot start PROGRAM: REASON` in
+  the PTY and the exit status 127 when it does not exist and 126 otherwise, so
+  the tab ends through the reader thread as a tab whose shell failed, which
+  `Hold::NonZero` keeps open with the message, and the UI thread never sees
+  the error. The helper that waits prints the message itself, and without one
+  `begin` starts a `/bin/sh` that does.
 - `Config::selection_background` is `[colors.selection] background`, a color
   and a record of three bytes with id 23. `Config::selection_foreground` is
   `[colors.selection] foreground`, an `Option<Rgb>` whose `None` keeps the

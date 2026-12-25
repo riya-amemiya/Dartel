@@ -18,5 +18,7 @@
 | Meta key | The Option keys that `keyboard.option-as-meta` names, the left one by default | Alt, whatever `keyboard.option-as-meta` names |
 | Rectangle selection modifier | Option | Alt |
 | Secure Keyboard Entry | Secure Input of Carbon while Dartel is active | The action does nothing and the command palette leaves it out |
+| Start of a shell after the first one while no helper waits | `fork` of the process | A `dartel-start` of its own when one lies beside the executable |
+| Helper that starts a shell when no `dartel-start` lies beside the executable | The path of the running executable | `/proc/self/exe` |
 | Default shell without `SHELL` | `/bin/zsh` | `/bin/sh` |
 | Search workers | At most 6 | All available cores |

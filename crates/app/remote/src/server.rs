@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use dartel_pty::{Exit, Foreground, Leader, Pty, Size, login_shell, program};
+use dartel_pty::{Exit, Foreground, Leader, Pty, Size, Starter, login_shell, program};
 use dartel_term::Term;
 use dartel_vt::Parser;
 
@@ -27,6 +27,7 @@ pub struct Settings {
     pub authorized: PathBuf,
     pub scrollback: usize,
     pub shell: Option<PathBuf>,
+    pub starter: Starter,
     pub handshakes: usize,
     pub alive: Duration,
     pub silence: Duration,
@@ -389,11 +390,12 @@ impl Session {
         settings: &Settings,
         table: &Arc<Mutex<Table>>,
     ) -> io::Result<Arc<Session>> {
-        let command = match &settings.shell {
+        let program = match &settings.shell {
             Some(shell) => program(shell.as_os_str(), None, None, id, None, None),
             None => login_shell(None, None, id, None, None),
         };
-        let pty = Pty::spawn(command, size)?;
+        let pty = settings.starter.spawn(program, size)?;
+        settings.starter.prepare_next();
         let parts = pty
             .writer()
             .and_then(|writer| Ok((writer, pty.reader()?, pty.foreground()?)));

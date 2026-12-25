@@ -37,6 +37,7 @@ impl App {
         let mut app = App {
             proxy,
             common: Rc::new(Common {
+                starter: early.starter,
                 waker: early.waker,
                 spawned: Cell::new(u64::from(early.first.is_some())),
                 first: Cell::new(early.first),
