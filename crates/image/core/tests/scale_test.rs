@@ -141,7 +141,9 @@ fn a_large_enlarged_image_repeats_each_line_and_column() {
     let source = numbered(256);
     let expected: Vec<u8> = source
         .pixels
-        .chunks_exact(256 * 4)
+        .as_chunks::<{ 256 * 4 }>()
+        .0
+        .iter()
         .flat_map(|line| [line, line])
         .flat_map(|line| line.as_chunks::<4>().0)
         .flat_map(|&pixel| [pixel, pixel])
