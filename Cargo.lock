@@ -431,6 +431,9 @@ dependencies = [
 [[package]]
 name = "dartel-image"
 version = "1.2.0"
+dependencies = [
+ "hc-internal",
+]
 
 [[package]]
 name = "dartel-jpeg"
