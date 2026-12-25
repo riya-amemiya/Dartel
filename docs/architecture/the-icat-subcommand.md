@@ -39,7 +39,8 @@ flowchart TD
   the side limit, 16384 pixels here. `Image::scaled` shrinks the image to the
   width of the window and `MAX_SIDE` on each side by averaging the covered
   pixels, weighted by alpha, and only when the image is larger than that.
-  Otherwise the pixels are sent as they were decoded.
+  Otherwise the pixels are sent as they were decoded. A large image is shrunk
+  on several threads, as [Images](images.md) describes.
 - A GIF or a WebP with more than one frame is sent as an animation.
   `Frames::count` of `gif` walks the blocks of the file and that of `webp`
   its chunks, both without decoding, so a still file is decoded once.

@@ -101,3 +101,54 @@ fn pixels_without_any_alpha_scale_to_transparent_black() {
     let source = image(2, 1, &[9, 9, 9, 0, 5, 5, 5, 0]);
     assert_eq!(source.scaled(1, 1).pixels, [0, 0, 0, 0]);
 }
+
+fn numbered(side: u32) -> Image {
+    let pixels = (0..side)
+        .flat_map(|line| {
+            (0..side).flat_map(move |column| {
+                let ([low, high, ..], [near, far, ..]) = (line.to_le_bytes(), column.to_le_bytes());
+                [low, near, high << 4 | far, 255]
+            })
+        })
+        .collect();
+    Image {
+        width: side,
+        height: side,
+        pixels,
+    }
+}
+
+fn wrong_lines(found: &[u8], expected: &[u8], width: usize) -> Vec<usize> {
+    assert_eq!(found.len(), expected.len());
+    found
+        .chunks_exact(width * 4)
+        .zip(expected.chunks_exact(width * 4))
+        .enumerate()
+        .filter(|(_, (found, expected))| found != expected)
+        .map(|(line, _)| line)
+        .collect()
+}
+
+#[test]
+fn every_line_of_a_large_image_keeps_its_place() {
+    let source = numbered(512);
+    let found = source.premultiplied([0, 0, 512, 512], 512, 512);
+    assert_eq!(wrong_lines(&found, &source.pixels, 512), [0; 0]);
+}
+
+#[test]
+fn a_large_enlarged_image_repeats_each_line_and_column() {
+    let source = numbered(256);
+    let expected: Vec<u8> = source
+        .pixels
+        .as_chunks::<{ 256 * 4 }>()
+        .0
+        .iter()
+        .flat_map(|line| [line, line])
+        .flat_map(|line| line.as_chunks::<4>().0)
+        .flat_map(|&pixel| [pixel, pixel])
+        .flatten()
+        .collect();
+    let found = source.scaled(512, 512).pixels;
+    assert_eq!(wrong_lines(&found, &expected, 512), [0; 0]);
+}
