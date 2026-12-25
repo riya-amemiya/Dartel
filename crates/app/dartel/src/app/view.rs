@@ -155,6 +155,8 @@ impl View {
             drift: None,
             quiet: None,
             echo: None,
+            echoed: None,
+            load: Arc::default(),
             grip: None,
             caret: None,
             clicks: None,

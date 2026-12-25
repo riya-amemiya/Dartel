@@ -216,7 +216,7 @@ fn reading(id: u64, options: &Options<'_>) -> Result<Request, String> {
 
 fn grammar(name: &str) -> Result<(&'static [&'static str], usize), String> {
     match name {
-        "list" | "history" | "screenshot" | "focus" | "close" | "connect" => {
+        "list" | "stats" | "history" | "screenshot" | "focus" | "close" | "connect" => {
             Ok((&["socket"], usize::MAX))
         }
         "read" => Ok((
@@ -263,6 +263,7 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
     let options = options(name, rest, allowed, fixed)?;
     let request = match (name, options.words.as_slice()) {
         ("list", []) => Request::List,
+        ("stats", []) => Request::Stats,
         ("read", _) if parts(&options) > 1 => {
             return Err(
                 "read takes only one of --lines, --since, --output, --command, --json, --visible, and --selection"
@@ -332,7 +333,7 @@ pub(super) fn parse(arguments: &[OsString], session: Option<&OsStr>) -> Result<C
             })
         }
         ("connect", _) => return Err("connect takes one host".to_owned()),
-        ("list", _) => return Err("list takes no arguments".to_owned()),
+        ("list" | "stats", _) => return Err(format!("{name} takes no arguments")),
         ("split", _) => return Err("split takes a tab id and the command to type".to_owned()),
         ("run", _) => return Err("run takes a tab id and the command to run".to_owned()),
         ("screenshot", _) => {
@@ -381,6 +382,12 @@ mod tests {
     fn list_takes_no_arguments() {
         assert_eq!(request(&["list"]), Request::List);
         assert_eq!(refusal(&["list", "1"]), "list takes no arguments");
+    }
+
+    #[test]
+    fn stats_takes_no_arguments() {
+        assert_eq!(request(&["stats"]), Request::Stats);
+        assert_eq!(refusal(&["stats", "1"]), "stats takes no arguments");
     }
 
     #[test]
@@ -1361,6 +1368,7 @@ mod tests {
     fn every_command_takes_a_socket() {
         for arguments in [
             ["list", "--socket", "/tmp/s.sock"].as_slice(),
+            &["stats", "--socket", "/tmp/s.sock"],
             &["read", "1", "--socket", "/tmp/s.sock"],
             &["history", "1", "--socket", "/tmp/s.sock"],
             &["screenshot", "1", "--socket", "/tmp/s.sock", "a.png"],

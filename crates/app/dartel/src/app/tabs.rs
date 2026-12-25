@@ -11,6 +11,7 @@ use dartel_term::{Modes, Progress, Term};
 use super::draw::Settle;
 use super::{Ask, Pane, Tab, View};
 use crate::crash;
+use crate::load;
 use crate::session::{Ending, Session};
 use crate::words::{Words, words};
 
@@ -224,8 +225,10 @@ impl View {
         let tab = &mut self.tabs[index];
         tab.panes[pane].stir();
         if index == self.active && tab.span().contains(&pane) {
-            if self.echo == Some(tab.panes[pane].session.id()) {
-                self.echo = None;
+            let id = tab.panes[pane].session.id();
+            if let Some(echo) = self.echo.take_if(|echo| echo.id == id) {
+                self.echoed = echo.since.and(load::now());
+                self.load.answer.span(echo.since, self.echoed, 0);
                 self.quiet = None;
                 self.window.request_redraw();
             } else if self.quiet.is_none() {

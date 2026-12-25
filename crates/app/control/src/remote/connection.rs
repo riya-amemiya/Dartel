@@ -1,6 +1,6 @@
 use std::ffi::OsString;
 use std::fs;
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, ErrorKind, Write};
 use std::net::Shutdown;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
@@ -57,26 +57,64 @@ pub(super) fn socket(
         })
 }
 
-pub(super) fn exchange(path: &Path, request: &Request) -> Result<Reply, String> {
-    let failed =
-        |error: io::Error| format!("the control socket {} failed: {error}", path.display());
+fn failed(path: &Path, error: &io::Error) -> String {
+    format!("the control socket {} failed: {error}", path.display())
+}
+
+fn malformed() -> String {
+    "the reply of the control socket is malformed".to_owned()
+}
+
+fn ask(path: &Path, request: &Request) -> Result<BufReader<UnixStream>, String> {
     let mut stream = UnixStream::connect(path).map_err(|error| {
         format!(
             "the control socket {} is not open ({error}), so turn on control.enabled in the settings",
             path.display()
         )
     })?;
-    stream.write_all(&request.encode()).map_err(failed)?;
-    stream.shutdown(Shutdown::Write).map_err(failed)?;
-    receive(BufReader::new(stream))
-        .map_err(failed)?
-        .ok_or_else(|| "the reply of the control socket is malformed".to_owned())
+    stream
+        .write_all(&request.encode())
+        .and_then(|()| stream.shutdown(Shutdown::Write))
+        .map_err(|error| failed(path, &error))?;
+    Ok(BufReader::new(stream))
+}
+
+pub(super) fn exchange(path: &Path, request: &Request) -> Result<Reply, String> {
+    receive(ask(path, request)?)
+        .map_err(|error| failed(path, &error))?
+        .ok_or_else(malformed)
+}
+
+pub(super) fn follow(
+    path: &Path,
+    request: &Request,
+    out: &mut impl Write,
+) -> Result<Reply, String> {
+    let mut stream = ask(path, request)?;
+    let reply = head(&mut stream)
+        .map_err(|error| failed(path, &error))?
+        .ok_or_else(malformed)?;
+    if matches!(reply, Reply::Success(_)) {
+        pour(&mut stream, out).map_err(|error| error.to_string())?;
+    }
+    Ok(reply)
+}
+
+fn pour(stream: &mut impl BufRead, out: &mut impl Write) -> io::Result<()> {
+    match io::copy(stream, out) {
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => Err(error),
+        _ => Ok(()),
+    }
+}
+
+fn head(stream: &mut impl BufRead) -> io::Result<Option<Reply>> {
+    let mut line = Vec::new();
+    stream.read_until(b'\n', &mut line)?;
+    Ok(Reply::decode(&line))
 }
 
 fn receive(mut stream: impl BufRead) -> io::Result<Option<Reply>> {
-    let mut head = Vec::new();
-    stream.read_until(b'\n', &mut head)?;
-    let mut reply = Reply::decode(&head);
+    let mut reply = head(&mut stream)?;
     match &mut reply {
         Some(
             Reply::Success(payload)
@@ -136,6 +174,47 @@ mod tests {
     fn receive_refuses_a_reply_without_a_first_line() {
         assert_eq!(receive(b"".as_slice()).unwrap(), None);
         assert_eq!(receive(b"ok".as_slice()).unwrap(), None);
+    }
+
+    struct Refusing(ErrorKind);
+
+    impl Write for Refusing {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(self.0.into())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn pour_copies_everything_after_the_first_line() {
+        let mut stream = b"ok\none\ntwo\n".as_slice();
+        let mut out = Vec::new();
+        assert_eq!(head(&mut stream).unwrap(), Some(Reply::Success(Vec::new())));
+        pour(&mut stream, &mut out).unwrap();
+        assert_eq!(out, b"one\ntwo\n");
+    }
+
+    #[test]
+    fn pour_ends_without_an_error_when_nothing_reads_its_lines() {
+        assert!(
+            pour(
+                &mut b"one\n".as_slice(),
+                &mut Refusing(ErrorKind::BrokenPipe)
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn pour_fails_when_the_lines_cannot_be_written() {
+        let error = pour(
+            &mut b"one\n".as_slice(),
+            &mut Refusing(ErrorKind::StorageFull),
+        );
+        assert_eq!(error.unwrap_err().kind(), ErrorKind::StorageFull);
     }
 
     #[test]

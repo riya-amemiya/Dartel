@@ -8,11 +8,13 @@ use winit::window::WindowId;
 use super::draw::Settle;
 use super::panes::cell_size;
 use super::{App, Grip, View, early};
+use crate::load;
 use crate::session::Signal;
 use crate::settings::{Request, Settings};
 
 impl ApplicationHandler<Signal> for App {
     fn new_events(&mut self, _event_loop: &ActiveEventLoop, cause: StartCause) {
+        self.turn = load::now();
         if matches!(cause, StartCause::ResumeTimeReached { .. }) {
             for view in &mut self.views {
                 if view.drift.is_some_and(|due| due <= Instant::now()) {
@@ -145,5 +147,6 @@ impl ApplicationHandler<Signal> for App {
                 .min()
                 .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
         );
+        load::TURNS.span(self.turn.take(), load::now(), 0);
     }
 }

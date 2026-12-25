@@ -233,6 +233,7 @@ open, `DARTEL_SOCKET` set to the socket path:
 
 ```sh
 cargo run -p dartel -- list
+cargo run -p dartel -- stats
 cargo run -p dartel -- read ID [--lines N] [--position]
 cargo run -p dartel -- read ID --since POSITION
 cargo run -p dartel -- read ID [--output | --command N | --json | --visible]

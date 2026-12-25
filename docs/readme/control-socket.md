@@ -1,6 +1,6 @@
 # Control socket
 
-Programs such as coding agents can list the tabs, read their text, save them as images, type into them, open new ones, split them into panes, run a command in them and get its output, wait for their commands, list the commands that ran in them, bring them to the front, close them, and name them, from a shell inside Dartel or from anywhere else on the machine. The `list`, `read`, `history`, `screenshot`, `send`, `open`, `split`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
+Programs such as coding agents can list the tabs, log what Dartel and the programs in its tabs cost, read their text, save them as images, type into them, open new ones, split them into panes, run a command in them and get its output, wait for their commands, list the commands that ran in them, bring them to the front, close them, and name them, from a shell inside Dartel or from anywhere else on the machine. The `list`, `stats`, `read`, `history`, `screenshot`, `send`, `open`, `split`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands of `dartel` talk to the running Dartel through a Unix domain socket. The socket is closed by default. Turn on Control socket under General in the settings window, or load a settings file with this table:
 
 ```toml
 [control]
@@ -12,13 +12,13 @@ A change in the settings window or a load opens or closes the socket in the runn
 
 While the socket is open, any program that runs as your user can use it. `scope`, Socket access under General in the settings window, says what the socket allows:
 
-| `control.scope` | `list`, `read`, `history`, `screenshot`, `wait` | `send`, `split`, `run`, `focus`, `close`, `title` | `open`, `connect` |
+| `control.scope` | `list`, `stats`, `read`, `history`, `screenshot`, `wait` | `send`, `split`, `run`, `focus`, `close`, `title` | `open`, `connect` |
 | --- | --- | --- | --- |
 | `"read"` | Every tab | Refused | Refused |
 | `"opened"` | The tabs opened through the socket | The tabs opened through the socket | Allowed |
 | `"all"`, the default | Every tab | Every tab | Allowed |
 
-A tab counts as opened through the socket when `dartel open` or `dartel connect` opened it, whoever types into it later, and until it closes. Each [pane](tabs-and-windows.md#panes) of a split tab counts for itself, so a pane that `dartel split` opened counts, and a pane that you split off from it does not. With `"opened"`, `dartel list` prints only those tabs, and `dartel read --selection` without an id finds text selected in those tabs alone. With `"all"`, a program can type commands into every shell you have open, so turn the socket off when you do not use it. A change applies at once, to every later command, and a `wait` that has started goes on. A refused command prints the setting that refuses it and exits with status 1:
+A tab counts as opened through the socket when `dartel open` or `dartel connect` opened it, whoever types into it later, and until it closes. Each [pane](tabs-and-windows.md#panes) of a split tab counts for itself, so a pane that `dartel split` opened counts, and a pane that you split off from it does not. With `"opened"`, `dartel list` and `dartel stats` print only those tabs, and `dartel read --selection` without an id finds text selected in those tabs alone. With `"all"`, a program can type commands into every shell you have open, so turn the socket off when you do not use it. A change applies at once, to every later command, and a `wait` that has started goes on. A refused command prints the setting that refuses it and exits with status 1:
 
 ```console
 $ dartel send 3 --enter make
@@ -37,6 +37,7 @@ A tab that got text or keys through the socket, by `dartel send`, by `dartel run
 
 ```sh
 dartel list
+dartel stats
 dartel read ID [--lines N] [--position]
 dartel read ID --since POSITION
 dartel read ID [--output | --command N | --json | --visible]
@@ -87,6 +88,37 @@ $ dartel list
 3	1	2	1	1	/Users/me/src/app	make test	1	101-150/900	4
 5	1	2	0	1	/Users/me/src/app	npm run dev	1	1-50/50	
 ```
+
+`dartel stats` prints what the running Dartel and the programs in its tabs cost, as a few lines for every second until you stop it with Ctrl+C. Send the lines to a file while something feels slow, and look afterwards at what was busy at that time:
+
+```sh
+dartel stats > load.log
+```
+
+```console
+$ dartel stats
+2026-12-25T07:20:31Z dartel cpu=31.4% memory=312MB busy=196.2ms busy_max=11.8ms
+2026-12-25T07:20:31Z window=1 frames=58 compose=48.7ms compose_max=2.1ms draw=121.0ms draw_max=9.6ms answer_max=34.9ms echo_max=6.2ms
+2026-12-25T07:20:31Z tab=0 window=1 reads=61 output=184.3KB parse=9.9ms parse_max=0.8ms cpu=102.5% memory=841MB top=97.3% claude
+2026-12-25T07:20:31Z tab=3 window=1 reads=44 output=96.0KB parse=5.1ms parse_max=0.6ms cpu=64.0% memory=790MB top=61.8% claude
+2026-12-25T07:20:31Z others cpu=88.2% memory=9120MB top=41.5% WindowServer
+```
+
+Each line starts with the time in UTC and names what it is about. The values are those of the last second, and a name that ends in `_max` gives the longest single run in it.
+
+| Line | Values |
+| --- | --- |
+| `dartel` | `cpu` and `memory` of the process of Dartel. `busy` is the time that the thread of the windows worked. Close to 1000 ms means that keys and frames wait for that thread. |
+| `window=N` | `N` is the number of the window in `dartel list`. `frames` counts the frames drawn, `compose` is the time to lay them out, and `draw` is the time to hand them to the GPU, with the wait for the display. After you typed a key in that second, `answer_max` is the longest wait for the output of a program after a key, and `echo_max` the longest time from that output to its frame. |
+| `tab=ID` | One line for each tab, or for each pane of a split tab. `reads` and `output` count what its programs printed, and `parse` is the time that Dartel took to read it. `cpu`, `memory`, and `top` are about the shell of the tab and every program started from it. |
+| `others` | `cpu`, `memory`, and `top` of every other program of the computer. |
+
+- `cpu` is 100% for one core in full use. `memory` adds up the resident memory of the processes, so memory that they share counts more than once. `top` is the program that used the most CPU, with its share.
+- A high `answer_max` with a low `echo_max` means that the program took the time, and a high `echo_max`, `compose_max`, or `draw_max` means that Dartel did. A key that a program answers with nothing, as a password prompt does, counts until the next output of the tab.
+- A program that starts and ends between two lines is not counted. A tab opened with `dartel connect` has no `cpu`, `memory`, and `top`, because its programs run on the other machine, and the programs inside [`dartel mux`](mux.md) count as `others`, because its server runs them.
+- When the windows do not answer for 10 seconds, the line `the window did not answer` stands in place of the values.
+- Dartel measures its own work only while `dartel stats` runs. On macOS it runs `/bin/ps` once a second for the values of the processes, and on Linux it reads `/proc`. Several `dartel stats` can run at the same time.
+- `dartel stats` ends with status 0 when Dartel or the socket closes.
 
 `dartel read ID` prints the last lines of the tab, as many as the screen has, and `--lines N` prints the last `N` lines, reaching into the scrollback. Blank lines at the bottom of the screen are left out. `N` counts rows, and a line that wraps onto the next row is printed without a break. `--output` prints the output of the last command instead, as the copy output shortcut copies it while the view is at the bottom, and fails when the tab has none. It needs [shell integration](shell-integration.md).
 

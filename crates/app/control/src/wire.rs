@@ -55,6 +55,7 @@ impl Request {
     pub fn encode(&self) -> Vec<u8> {
         let fields = match self {
             Request::List => vec![b"list".to_vec()],
+            Request::Stats => vec![b"stats".to_vec()],
             Request::Read { id, lines } => {
                 vec![b"read".to_vec(), digits(Some(id)), digits(lines.as_ref())]
             }
@@ -146,6 +147,7 @@ impl Request {
         let fields: Vec<&[u8]> = bytes.split(|byte| *byte == 0).collect();
         Some(match fields.as_slice() {
             [b"list"] => Request::List,
+            [b"stats"] => Request::Stats,
             [b"read", id, lines] => Request::Read {
                 id: number(id)?,
                 lines: optional(lines).ok()?,
