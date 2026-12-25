@@ -392,7 +392,7 @@ impl Server {
             path,
             settings,
         } = self;
-        settings.starter.prepare();
+        settings.starter.prepare_first();
         let (events, inbox) = mpsc::channel();
         let stopped = Arc::new(AtomicBool::new(false));
         let accepting = {

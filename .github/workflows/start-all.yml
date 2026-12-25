@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest]
+        os: [macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -48,7 +48,7 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         run: |
-          for round in 1 2; do
+          for round in 1 2 3; do
             for size in 0 100 1000; do
               printf 'base '
               out-start/release/start-base $size 60
@@ -71,6 +71,6 @@ jobs:
         continue-on-error: true
         run: python3 .github/start/app.py 40 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel
       - name: dartel mux
-        timeout-minutes: 5
+        timeout-minutes: 12
         continue-on-error: true
-        run: python3 .github/start/tools.py 40 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel
+        run: for round in 1 2; do python3 .github/start/tools.py 80 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel; done

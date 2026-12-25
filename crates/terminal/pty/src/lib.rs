@@ -44,6 +44,11 @@ const FALLBACK_LANG: Option<&str> = Some("en_US.UTF-8");
 #[cfg(not(target_os = "macos"))]
 const FALLBACK_LANG: Option<&str> = None;
 
+#[cfg(target_os = "macos")]
+const FORKS: bool = true;
+#[cfg(not(target_os = "macos"))]
+const FORKS: bool = false;
+
 const LOCALE_VARIABLES: [&str; 3] = ["LC_ALL", "LC_CTYPE", "LANG"];
 
 pub const MODE: &str = "start-in-pty";
@@ -241,6 +246,12 @@ impl Starter {
         self.keep(&[]);
     }
 
+    pub fn prepare_first(&self) {
+        if !FORKS {
+            self.prepare();
+        }
+    }
+
     fn keep(&self, variables: &[(&OsStr, Option<&OsStr>)]) {
         if self.waiting().is_some() {
             return;
@@ -327,12 +338,7 @@ impl Starter {
     fn raise(&self, variables: &[(&OsStr, Option<&OsStr>)]) -> io::Result<Waiting> {
         let (link, end) = UnixStream::pair()?;
         let mut helper = self.helper();
-        for (key, value) in variables {
-            match value {
-                Some(value) => helper.env(key, value),
-                None => helper.env_remove(key),
-            };
-        }
+        change(&mut helper, variables.iter().copied());
         let mut child = helper
             .stdin(OwnedFd::from(end))
             .stdout(Stdio::null())
@@ -385,6 +391,12 @@ impl Program {
         self.starter.keep(&self.variables());
     }
 
+    pub fn prepare_first(&self) {
+        if !FORKS {
+            self.prepare();
+        }
+    }
+
     fn variables(&self) -> Vec<(&OsStr, Option<&OsStr>)> {
         self.command.get_envs().collect()
     }
@@ -419,6 +431,32 @@ impl Program {
         Ok(bytes)
     }
 
+    fn fork(&self, size: Size) -> io::Result<Pty> {
+        let (master, slave) = open()?;
+        size.apply(&slave)?;
+        let mut command = Command::new(self.command.get_program());
+        command.arg0(&self.first).args(self.command.get_args());
+        change(&mut command, self.command.get_envs());
+        if let Some(directory) = self.command.get_current_dir() {
+            command.current_dir(directory);
+        }
+        command
+            .stdin(slave.try_clone()?)
+            .stdout(slave.try_clone()?)
+            .stderr(slave);
+        unsafe {
+            command.pre_exec(|| {
+                setsid()?;
+                ioctl_tiocsctty(stdin())?;
+                Ok(())
+            });
+        }
+        Ok(Pty {
+            child: command.spawn()?,
+            master,
+        })
+    }
+
     fn hand(&self, request: &[u8], size: Size) -> Option<(Pty, UnixStream)> {
         let waiting = self.starter.waiting().take()?;
         if waiting
@@ -430,6 +468,18 @@ impl Program {
         }
         waiting.dismiss();
         None
+    }
+}
+
+fn change<'a>(
+    command: &mut Command,
+    variables: impl IntoIterator<Item = (&'a OsStr, Option<&'a OsStr>)>,
+) {
+    for (key, value) in variables {
+        match value {
+            Some(value) => command.env(key, value),
+            None => command.env_remove(key),
+        };
     }
 }
 
@@ -450,8 +500,10 @@ fn notice(program: &OsStr, error: &io::Error) -> String {
 
 fn failure(program: &Program, error: &io::Error) -> Command {
     let mut name = program.command.get_program().to_owned();
-    name.push(" through ");
-    name.push(program.starter.helper().get_program());
+    if !FORKS {
+        name.push(" through ");
+        name.push(program.starter.helper().get_program());
+    }
     let mut command = Command::new("/bin/sh");
     command
         .arg("-c")
@@ -538,12 +590,7 @@ fn through_shell(command: &Command) -> Command {
         .arg("exec \"$0\" \"$@\"")
         .arg(command.get_program())
         .args(command.get_args());
-    for (key, value) in command.get_envs() {
-        match value {
-            Some(value) => shell.env(key, value),
-            None => shell.env_remove(key),
-        };
-    }
+    change(&mut shell, command.get_envs());
     shell
 }
 
@@ -669,6 +716,9 @@ impl Pty {
         if let Some(outcome) = program.hand(&request, size).and_then(answer) {
             return outcome;
         }
+        if FORKS {
+            return program.fork(size);
+        }
         program
             .raise()?
             .hand(&request, size)
@@ -681,11 +731,18 @@ impl Pty {
         if let Some((pty, _)) = program.hand(&request, size) {
             return Ok(pty);
         }
-        let error = match program.raise() {
-            Ok(waiting) => match waiting.hand(&request, size) {
-                Some((pty, _)) => return Ok(pty),
-                None => ErrorKind::BrokenPipe.into(),
-            },
+        let started = if FORKS {
+            program.fork(size)
+        } else {
+            program.raise().and_then(|waiting| {
+                waiting
+                    .hand(&request, size)
+                    .map(|(pty, _)| pty)
+                    .ok_or_else(|| ErrorKind::BrokenPipe.into())
+            })
+        };
+        let error = match started {
+            Ok(pty) => return Ok(pty),
             Err(error) => error,
         };
         let (master, slave) = open()?;

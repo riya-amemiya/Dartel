@@ -135,7 +135,7 @@ impl Server {
     }
 
     pub fn run(self) -> io::Result<()> {
-        self.host.settings.starter.prepare();
+        self.host.settings.starter.prepare_first();
         let result = self.serve();
         self.host.shutdown();
         result

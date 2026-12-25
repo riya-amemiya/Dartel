@@ -66,8 +66,10 @@ fn scratch(name: &str) -> PathBuf {
     directory
 }
 
-fn idle() -> Starter {
-    Starter::new("/bin/sh", ["-c", "sleep 30"])
+fn idle() -> Pty {
+    let program = Starter::new("/bin/sh", ["-c", "sleep 30"]).command("/bin/sh");
+    program.prepare();
+    Pty::begin(&program, SIZE).unwrap()
 }
 
 fn shell(script: &str) -> Program {
@@ -281,12 +283,14 @@ fn spawn_fails_for_a_program_that_cannot_run() {
     );
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn spawn_fails_for_a_missing_helper() {
     let starter = Starter::new("/nonexistent/dartel", [MODE]);
     assert_eq!(refused(&starter.command("/bin/sh")), ErrorKind::NotFound);
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn spawn_fails_for_a_helper_that_starts_no_program() {
     let starter = Starter::new("/bin/sh", ["-c", "exit 2"]);
@@ -449,6 +453,7 @@ fn prepare_starts_no_second_helper_beside_a_waiting_one() {
     assert_eq!(counted.runs(), 1);
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn start_without_a_waiting_helper_runs_a_helper_of_its_own() {
     let counted = Counted::new("own", "");
@@ -460,6 +465,7 @@ fn start_without_a_waiting_helper_runs_a_helper_of_its_own() {
     assert_eq!(counted.runs(), 2);
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn spawn_runs_another_helper_when_the_waiting_one_ended() {
     let counted = Counted::new("ended", "[ \"$(wc -l <\"$2/runs\")\" -gt 1 ] || exit 2;");
@@ -467,6 +473,34 @@ fn spawn_runs_another_helper_when_the_waiting_one_ended() {
     let pty = Pty::spawn(&counted.shell("printf done"), SIZE).unwrap();
     assert!(shown(&pty).contains("done"));
     assert_eq!(counted.runs(), 2);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn start_without_a_waiting_helper_runs_no_helper() {
+    let counted = Counted::new("none", "");
+    let pty = Pty::spawn(&counted.shell("printf done"), SIZE).unwrap();
+    assert!(shown(&pty).contains("done"));
+    assert_eq!(counted.runs(), 0);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn spawn_runs_no_other_helper_when_the_waiting_one_ended() {
+    let counted = Counted::new("ended", "exit 2;");
+    counted.starter.prepare();
+    let pty = Pty::spawn(&counted.shell("printf done"), SIZE).unwrap();
+    assert!(shown(&pty).contains("done"));
+    assert_eq!(counted.runs(), 1);
+}
+
+#[test]
+fn prepare_first_keeps_a_helper_only_where_a_start_without_one_takes_longer() {
+    let counted = Counted::new("first", "");
+    counted.starter.prepare_first();
+    let pty = Pty::spawn(&counted.shell("printf done"), SIZE).unwrap();
+    assert!(shown(&pty).contains("done"));
+    assert_eq!(counted.runs(), usize::from(!cfg!(target_os = "macos")));
 }
 
 #[test]
@@ -522,6 +556,7 @@ fn waiting_helper_ends_when_the_starter_goes_away() {
 #[test]
 fn terminal_ends_with_a_helper_that_never_takes_it() {
     let program = Starter::new("/bin/sh", ["-c", "sleep 0.2"]).command("/bin/sh");
+    program.prepare();
     let pty = Pty::begin(&program, SIZE).unwrap();
     let mut output = String::new();
     let _ = pty.reader().unwrap().read_to_string(&mut output);
@@ -858,6 +893,7 @@ fn begin_shows_a_program_that_cannot_run_and_exits_with_126() {
     assert_eq!(code, Some(126));
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn begin_shows_a_missing_helper_and_exits_with_127() {
     let (output, code) = ended(&Starter::new("/nonexistent/dartel", [MODE]).command("/bin/sh"));
@@ -865,6 +901,7 @@ fn begin_shows_a_missing_helper_and_exits_with_127() {
     assert_eq!(code, Some(127));
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn begin_shows_a_helper_that_cannot_run_and_exits_with_126() {
     let (output, code) = ended(&Starter::new(env::temp_dir(), [MODE]).command("/bin/sh"));
@@ -886,15 +923,14 @@ fn hangup_ends_the_child_with_a_signal() {
 
 #[test]
 fn hangup_ends_a_helper_that_has_not_started_the_program_yet() {
-    let mut pty = Pty::begin(&idle().command("/bin/sh"), SIZE).unwrap();
+    let mut pty = idle();
     pty.hangup().unwrap();
     assert_eq!(pty.wait().unwrap().signal(), Some(1));
 }
 
 #[test]
 fn terminal_is_not_busy_before_the_helper_starts_the_program() {
-    let pty = Pty::begin(&idle().command("/bin/sh"), SIZE).unwrap();
-    assert!(!pty.busy());
+    assert!(!idle().busy());
 }
 
 fn interactive_shell(job: &str) -> Pty {

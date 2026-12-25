@@ -251,7 +251,7 @@ pub fn record(
         .split_first()
         .ok_or_else(|| Error::Usage("record needs a file".into()))?;
     let program = command(starter, words, env::var_os("SHELL"));
-    program.prepare();
+    program.prepare_first();
     let tty = open().map_err(Error::Terminal)?;
     let size = Size::of(&tty)?;
     let target = OpenOptions::new()

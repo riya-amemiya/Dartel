@@ -48,8 +48,9 @@ state = {name: prepare(binary) for name, binary in sides}
 times = {name: [] for name, _ in sides}
 for name, binary in sides:
     once(binary, *state[name])
-for _ in range(rounds):
-    for name, binary in sides:
+for n in range(rounds):
+    for name, binary in sides[n % len(sides):] + sides[:n % len(sides)]:
         times[name].append(once(binary, *state[name]))
 for name, _ in sides:
-    print(f"{name:6} first shell runs best {min(times[name]):7.2f} median {statistics.median(times[name]):7.2f} ms")
+    quarter, middle, _ = statistics.quantiles(times[name], n=4)
+    print(f"{name:6} first shell runs best {min(times[name]):7.2f} quarter {quarter:7.2f} median {middle:7.2f} ms", flush=True)

@@ -28,7 +28,7 @@ impl Early {
     pub fn prepare(starter: &Starter) {
         starter
             .login_shell(None, env::current_exe().ok(), 0, None, None)
-            .prepare();
+            .prepare_first();
     }
 
     pub fn start(starter: Starter, config: &Config, locations: Option<&Locations>) -> Early {
