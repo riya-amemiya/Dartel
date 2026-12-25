@@ -14,6 +14,11 @@ use nix::sys::stat::Mode;
 use nix::sys::wait::waitpid;
 use nix::unistd::{Pid, ttyname};
 
+#[cfg(target_os = "macos")]
+const SETSID: libc::c_int = 0x0400;
+#[cfg(not(target_os = "macos"))]
+const SETSID: libc::c_int = libc::POSIX_SPAWN_SETSID as libc::c_int;
+
 fn start(script: &str) -> (File, Pid) {
     let ends = openpty(None, None).unwrap();
     let name = ttyname(ends.slave.as_fd()).unwrap();
@@ -23,7 +28,7 @@ fn start(script: &str) -> (File, Pid) {
     let mut attributes = PosixSpawnAttr::init().unwrap();
     attributes
         .set_flags(
-            PosixSpawnFlags::from_bits_retain(libc::POSIX_SPAWN_SETSID as libc::c_int)
+            PosixSpawnFlags::from_bits_retain(SETSID)
                 | PosixSpawnFlags::POSIX_SPAWN_SETSIGDEF
                 | PosixSpawnFlags::POSIX_SPAWN_SETSIGMASK,
         )

@@ -1,4 +1,4 @@
-name: Spawn
+name: Spawn on macOS
 
 on:
   push:
