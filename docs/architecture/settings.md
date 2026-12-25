@@ -413,6 +413,13 @@ flowchart LR
 - `Locations::resolve` places the TOML file under `XDG_CONFIG_HOME` and the
   state file under `XDG_STATE_HOME`, with `~/.config` and `~/.local/state` as
   fallbacks on both platforms.
+- `cell.txt` next to the state file is no setting. It holds the size of a cell
+  in pixels of the last start with the `font.size`, `font.cell-width`,
+  `font.cell-height`, and `font.family` it belongs to, and `Early::start` reads
+  it to start the first shell before a font is loaded, as
+  [Threads and data flow](threads-and-data-flow.md) describes. A file that is
+  missing or belongs to other settings only makes that shell start later, and
+  the next first window writes it again.
 - `save` is the only writer of the TOML file. The `dartel config save`
   subcommand and the save prompt call it, `dartel config load` calls `load`,
   and the load prompt calls `read` and `keep`, the two halves of `load`, so

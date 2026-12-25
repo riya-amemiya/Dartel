@@ -47,6 +47,29 @@ pub enum Signal {
     Context(usize),
 }
 
+#[derive(Clone, Default)]
+pub struct Waker(Arc<OnceLock<EventLoopProxy<Signal>>>);
+
+impl Waker {
+    pub fn connect(&self, proxy: EventLoopProxy<Signal>) {
+        let _ = self.0.set(proxy);
+    }
+
+    pub fn wake(&self, id: u64) {
+        if let Some(proxy) = self.0.get() {
+            let _ = proxy.send_event(Signal::Wake(id));
+        }
+    }
+
+    pub fn control(&self) -> bool {
+        self.0.wait().send_event(Signal::Control).is_ok()
+    }
+
+    fn exit(&self, id: u64) {
+        let _ = self.0.wait().send_event(Signal::Exit(id));
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ending {
     Exited(Exit),
@@ -278,7 +301,7 @@ impl Shared {
         parser: &mut Parser,
         bytes: &[u8],
         input: &Sender<Vec<u8>>,
-        proxy: &EventLoopProxy<Signal>,
+        waker: &Waker,
     ) {
         let mut index = 0;
         let mut decoded = None;
@@ -318,7 +341,7 @@ impl Shared {
                 clipboard::submit(Job::Query(query, input.clone()));
             }
             if !self.wake_pending.swap(true, Ordering::AcqRel) {
-                let _ = proxy.send_event(Signal::Wake(id));
+                waker.wake(id);
             }
             let Some(decode) = decode else {
                 return;
@@ -327,7 +350,7 @@ impl Shared {
         }
     }
 
-    fn finish(&self, id: u64, exit: Option<Exit>, proxy: &EventLoopProxy<Signal>) {
+    fn finish(&self, id: u64, exit: Option<Exit>, waker: &Waker) {
         lock(&self.term).end_command(exit.map(exit_code));
         if let Some(exit) = exit
             && Hold::ALL[usize::from(self.hold.load(Ordering::Acquire))].keeps(exit.success())
@@ -335,7 +358,7 @@ impl Shared {
             let _ = self.held.set(Ending::Exited(exit));
         }
         self.ended.store(true, Ordering::Release);
-        let _ = proxy.send_event(Signal::Exit(id));
+        waker.exit(id);
     }
 
     fn panicked(&self, read: impl FnOnce()) -> bool {
@@ -348,7 +371,7 @@ impl Shared {
         panicked
     }
 
-    fn fail(&self, id: u64, text: &str, proxy: &EventLoopProxy<Signal>) {
+    fn fail(&self, id: u64, text: &str, waker: &Waker) {
         while self.frame_waiting.load(Ordering::Acquire) {
             thread::yield_now();
         }
@@ -357,7 +380,7 @@ impl Shared {
             term.end_command(None);
             report(&mut term, text);
         }
-        self.finish(id, Some(FAILURE), proxy);
+        self.finish(id, Some(FAILURE), waker);
     }
 }
 
@@ -367,7 +390,7 @@ fn pump(
     leader: Leader,
     shared: &Shared,
     input: &Sender<Vec<u8>>,
-    proxy: &EventLoopProxy<Signal>,
+    waker: &Waker,
 ) {
     let mut parser = Parser::new();
     let mut buffer = vec![0; READ_BUFFER];
@@ -378,9 +401,9 @@ fn pump(
             Err(error) if error.kind() == ErrorKind::Interrupted => continue,
             Err(_) => break,
         };
-        shared.feed(id, &mut parser, &buffer[..count], input, proxy);
+        shared.feed(id, &mut parser, &buffer[..count], input, waker);
     }
-    shared.finish(id, leader.wait(), proxy);
+    shared.finish(id, leader.wait(), waker);
 }
 
 struct Remote {
@@ -391,7 +414,7 @@ struct Remote {
     input: Sender<Vec<u8>>,
     outgoing: Receiver<Out>,
     due: Instant,
-    proxy: EventLoopProxy<Signal>,
+    waker: Waker,
 }
 
 fn pressed(entries: &[Entry], bytes: &[u8]) -> Option<Choice> {
@@ -428,7 +451,7 @@ impl Remote {
             &mut Parser::new(),
             text.as_bytes(),
             &self.input,
-            &self.proxy,
+            &self.waker,
         );
     }
 
@@ -501,47 +524,41 @@ impl Remote {
 
     fn run(mut self, directory: Option<&Path>) {
         let Some(directory) = directory else {
-            return self.shared.fail(self.id, HOMELESS, &self.proxy);
+            return self.shared.fail(self.id, HOMELESS, &self.waker);
         };
         match self.attach(directory) {
             Ok(Some((reader, writer))) => {
                 let spawned = thread::Builder::new().name("dartel-read".into()).spawn({
-                    let (id, shared, input, proxy) = (
+                    let (id, shared, input, waker) = (
                         self.id,
                         Arc::clone(&self.shared),
                         self.input.clone(),
-                        self.proxy.clone(),
+                        self.waker.clone(),
                     );
                     move || {
-                        if shared.panicked(|| receive(id, reader, &shared, &input, &proxy)) {
-                            let _ = proxy.send_event(Signal::Exit(id));
+                        if shared.panicked(|| receive(id, reader, &shared, &input, &waker)) {
+                            waker.exit(id);
                         }
                     }
                 });
                 match spawned {
                     Ok(_) => self.send(writer),
-                    Err(error) => self.shared.fail(self.id, &error.to_string(), &self.proxy),
+                    Err(error) => self.shared.fail(self.id, &error.to_string(), &self.waker),
                 }
             }
             Ok(None) => self.shared.ended.store(true, Ordering::Release),
-            Err(error) => self.shared.fail(self.id, &error.to_string(), &self.proxy),
+            Err(error) => self.shared.fail(self.id, &error.to_string(), &self.waker),
         }
     }
 }
 
-fn receive(
-    id: u64,
-    mut reader: Reader,
-    shared: &Shared,
-    input: &Sender<Vec<u8>>,
-    proxy: &EventLoopProxy<Signal>,
-) {
+fn receive(id: u64, mut reader: Reader, shared: &Shared, input: &Sender<Vec<u8>>, waker: &Waker) {
     let mut parser = Parser::new();
     loop {
         match client::next(&mut reader) {
-            Ok(Event::Output(bytes)) => shared.feed(id, &mut parser, &bytes, input, proxy),
-            Ok(Event::Exit(status)) => return shared.finish(id, Some(Exit::Code(status)), proxy),
-            Err(error) => return shared.fail(id, &error.to_string(), proxy),
+            Ok(Event::Output(bytes)) => shared.feed(id, &mut parser, &bytes, input, waker),
+            Ok(Event::Exit(status)) => return shared.finish(id, Some(Exit::Code(status)), waker),
+            Err(error) => return shared.fail(id, &error.to_string(), waker),
         }
     }
 }
@@ -582,7 +599,7 @@ impl Session {
         directory: Option<PathBuf>,
         socket: Option<&Path>,
         config: &Config,
-        proxy: EventLoopProxy<Signal>,
+        waker: Waker,
     ) -> io::Result<(Session, bool)> {
         let (command, missing) = launch(directory, id, socket, config);
         let name = command.get_program().to_owned();
@@ -608,8 +625,8 @@ impl Session {
             let shared = Arc::clone(&shared);
             let input = input.clone();
             move || {
-                if shared.panicked(|| pump(id, reader, leader, &shared, &input, &proxy)) {
-                    let _ = proxy.send_event(Signal::Exit(id));
+                if shared.panicked(|| pump(id, reader, leader, &shared, &input, &waker)) {
+                    waker.exit(id);
                 }
             }
         })?;
@@ -631,7 +648,7 @@ impl Session {
         target: Target,
         directory: Option<PathBuf>,
         config: &Config,
-        proxy: EventLoopProxy<Signal>,
+        waker: Waker,
     ) -> io::Result<Session> {
         let shared = Shared::open(size, cell, config, None);
         let (input, pending) = mpsc::channel::<Vec<u8>>();
@@ -654,7 +671,7 @@ impl Session {
             input: input.clone(),
             outgoing,
             due: Instant::now() + ALIVE,
-            proxy,
+            waker,
         };
         thread::Builder::new()
             .name("dartel-remote".into())
