@@ -25,7 +25,7 @@ flowchart TD
     quads --> draw["Gpu draws each Picture from its own texture"]
 ```
 
-- The crates under `crates/image` depend on nothing outside it, except
+- The decoders under `crates/image` depend on nothing outside it, except
   `dartel-png`, which inflates the image data with `inflate::zlib` of
   `hc-internal` up to an output limit. Each decoder is a crate named after its
   format, such as `dartel-png`, and returns the `Image` of `dartel-image`.
@@ -88,6 +88,13 @@ flowchart TD
   grows from one placement to the next. `Image::premultiplied` crops the
   source rectangle and scales it by averaging the source pixels under each
   output pixel.
+- `Image::premultiplied` and `Image::scaled` share `Image::resampled`, which
+  hands out the output lines one at a time to the calling thread and to the
+  helper threads of `hc_internal::par`. It asks for one thread per 65,536
+  pixels of the source rectangle and the output together, so a small image
+  stays on the calling thread, and `par` holds the threads of all callers to
+  the number of CPUs. A line depends only on the source, so the pixels are the
+  same for any number of threads.
 - A `Tile` is the part of a `Picture` that one row shows. It holds the first
   column, the offset inside the cell, the source rectangle, the cell size
   at placement, the image id, and the depth. The depth is the `z` of a kitty

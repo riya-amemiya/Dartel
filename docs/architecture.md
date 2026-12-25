@@ -137,7 +137,7 @@ flowchart TD
 | `dartel-vt` | `lib`, `ground`, `machine`, `strings`, `params`, `scan` | VT state machine that calls a `Perform` implementation, and the length of the leading run of printable ASCII with NEON, SSE2, and scalar implementations |
 | `dartel-search` | `lib` | Literal and regex search over a byte buffer or the pieces of a text, and the URL around a byte offset |
 | `dartel-width` | `lib`, `tables` | The cell width of a character, with the characters of ambiguous East Asian Width as one cell or as two |
-| `dartel-image` | `lib`, `scale` | RGBA pixels of an image, the frames of an animation, and scaling into premultiplied pixels or pixels with straight alpha |
+| `dartel-image` | `lib`, `scale` | RGBA pixels of an image, the frames of an animation, and scaling into premultiplied pixels or pixels with straight alpha, on several threads for a large image |
 | `dartel-gif` | `lib`, `draw`, `lzw`, `reader` | GIF decoding into RGBA pixels, and the frames of an animated GIF |
 | `dartel-jpeg` | `lib`, `coefficients`, `decoder`, `frame`, `huffman`, `idct`, `orient`, `output`, `reader`, `tables`, `upsample` | JPEG decoding into RGBA pixels |
 | `dartel-png` | `lib` | PNG decoding into RGBA pixels, and PNG encoding of RGBA pixels |

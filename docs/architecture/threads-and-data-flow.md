@@ -45,7 +45,9 @@ sequenceDiagram
   reader thread takes the `Decode` with `Term::take_decode`, unlocks, runs
   `Decode::run`, and locks again to hand the `Decoded` to `Term::complete`
   before it parses the rest of the buffer. A large image is therefore
-  decoded while frames are drawn and the control socket is answered. While the
+  decoded while frames are drawn and the control socket is answered.
+  `Decode::run` scales a large image on the helper threads of
+  `hc_internal::par` too, and they end before it returns. While the
   control socket is on, a shell mark ends a parse too, and the reader thread goes
   on in the same lock after `Keeper::collect` took the bytes before it. Each
   part of a buffer counts in `fed`, and the replies, the clipboard jobs, and
