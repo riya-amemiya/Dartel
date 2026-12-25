@@ -240,6 +240,10 @@ fn foreground_job(master: &File, shell: Pid) -> Option<Pid> {
     tcgetpgrp(master).ok().filter(|group| *group != shell)
 }
 
+fn noncanonical(master: &File) -> bool {
+    tcgetattr(master).is_ok_and(|attributes| !attributes.local_modes.contains(LocalModes::ICANON))
+}
+
 impl Pty {
     pub fn spawn(mut command: Command, size: Size) -> io::Result<Pty> {
         let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
@@ -318,8 +322,7 @@ impl Pty {
 
     #[must_use]
     pub fn noncanonical(&self) -> bool {
-        tcgetattr(&self.master)
-            .is_ok_and(|attributes| !attributes.local_modes.contains(LocalModes::ICANON))
+        noncanonical(&self.master)
     }
 
     pub fn kill_job(&self) -> io::Result<()> {
@@ -338,6 +341,11 @@ impl Foreground {
     #[must_use]
     pub fn busy(&self) -> bool {
         foreground_job(&self.master, self.shell).is_some()
+    }
+
+    #[must_use]
+    pub fn noncanonical(&self) -> bool {
+        noncanonical(&self.master)
     }
 
     #[must_use]

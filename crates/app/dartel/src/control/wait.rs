@@ -1,9 +1,9 @@
 use std::mem;
 use std::sync::atomic::Ordering;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use dartel_control::Until;
+use dartel_term::Term;
 
 use super::link::lined;
 use super::{Link, Reply};
@@ -50,12 +50,13 @@ impl Link {
         let start = Instant::now();
         let deadline = timeout.and_then(|timeout| start.checked_add(timeout));
         let close = |ending: Ending| over(until, Some(exit_code(ending.exit())));
-        let (sent, mut watch, mut quiet) = {
+        let (finished, sent, mut watch, mut quiet) = {
             let mut term = handle.term();
             if until.text.is_some() {
                 term.rewrap();
             }
             (
+                term.finished(),
                 !handle.settled(term.finished()),
                 until
                     .text
@@ -68,6 +69,14 @@ impl Link {
                 },
             )
         };
+        let free = |term: &Term| {
+            let running = if sent {
+                term.running()
+            } else {
+                handle.running(term)
+            };
+            !running && handle.settled(term.finished())
+        };
         let mut hidden = false;
         loop {
             let ended = handle.ended();
@@ -77,7 +86,7 @@ impl Link {
             {
                 return Ok(close(ending));
             }
-            let (fed, found, running, status, finished) = {
+            let (fed, found, done, status) = {
                 let mut term = handle.term();
                 if watch.is_some() {
                     term.rewrap();
@@ -88,13 +97,8 @@ impl Link {
                     watch
                         .as_mut()
                         .is_some_and(|(text, viewed)| viewed.look(&term, fed, text)),
-                    if sent {
-                        term.running()
-                    } else {
-                        handle.running(&term)
-                    },
+                    free(&term),
                     term.last_status(),
-                    term.finished(),
                 )
             };
             if let Some((_, viewed)) = watch.take_if(|_| found) {
@@ -104,7 +108,7 @@ impl Link {
             if let Some(ending) = ending {
                 return Ok(close(ending));
             }
-            if !running && handle.settled(finished) {
+            if done {
                 return Ok(over(until, status));
             }
             if ended {
@@ -126,7 +130,10 @@ impl Link {
             if left.is_some_and(|left| left.is_zero()) {
                 return Ok(Reply::Timeout(Vec::new()));
             }
-            thread::sleep([left, rest].into_iter().flatten().fold(POLL, Duration::min));
+            let pause = [left, rest].into_iter().flatten().fold(POLL, Duration::min);
+            handle.rest(pause, !sent, |term| {
+                free(term) && (term.finished() != finished || handle.reads_keys())
+            });
         }
     }
 }
