@@ -14,6 +14,7 @@ crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-png`,
 | `re::Regex` | URL detection of `dartel_search::url_at` |
 | `inflate::zlib` | zlib payloads of kitty graphics in `dartel-term` and the image data of `dartel-png`, each up to an output limit |
 | `inflate::zlib_deflate` | The image data of the PNG that `dartel_png::encode` writes for `dartel screenshot` |
+| `crc32::checksum` | The checksum of every chunk that `dartel-png` reads or writes |
 | `walker::tree_threads` | `dartel-search` worker count and `dartel grep` walker threads, at most 6 on macOS |
 | `walker::WalkBuilder` | Parallel walk of `dartel grep` through `build_parallel`, with the default ignore rules |
 | `grep::regex::RegexMatcherBuilder` | Matcher of `dartel grep`, with `-i` as `case_insensitive` and `-F` as `fixed_strings` |
