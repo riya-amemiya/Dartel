@@ -21,30 +21,5 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --no-self-update
-      - name: Build
-        run: |
-          mkdir old
-          git archive 039df20 | tar -x -C old
-          (cd old && cargo build --release -p dartel --target-dir ../out-old)
-          cargo build --release -p dartel --target-dir out
-          for name in base head; do
-            cargo build --release --manifest-path .github/start/$name/Cargo.toml --target-dir out-start
-          done
-      - name: Compare with the same pause before each start
-        timeout-minutes: 8
-        continue-on-error: true
-        run: |
-          for round in 1 2 3 4 5; do
-            for size in 0 100; do
-              printf 'base '
-              out-start/release/start-base $size 60
-              printf 'cold '
-              out-start/release/start-head $size 60 "$PWD/out/release/dartel-start"
-              printf 'ready '
-              out-start/release/start-head $size 60 "$PWD/out/release/dartel-start" ready
-            done
-          done
-      - name: dartel mux
-        timeout-minutes: 12
-        continue-on-error: true
-        run: for round in 1 2 3; do python3 .github/start/tools.py 150 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel; done
+      - run: cargo test --no-fail-fast -p dartel-pty -p dartel-record -p dartel-mux -p dartel-tty -p dartel-icat -p dartel-remote
+        timeout-minutes: 20
