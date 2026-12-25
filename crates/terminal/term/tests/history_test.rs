@@ -98,6 +98,10 @@ fn varied(count: usize) -> String {
     input
 }
 
+fn pack(term: &mut Term) {
+    while term.pack(256) {}
+}
+
 #[test]
 fn long_history_reads_the_same_as_a_short_one() {
     let input = varied(1200);
@@ -291,6 +295,86 @@ fn short_history_takes_new_rows_after_a_resize() {
 }
 
 #[test]
+fn packing_a_short_history_keeps_its_rows() {
+    let mut term = fed(CELLS, 5, 20, &varied(1200));
+    let rows = described(&term);
+    pack(&mut term);
+    assert_eq!(described(&term), rows);
+}
+
+#[test]
+fn pack_tells_whether_rows_are_left_to_pack() {
+    let mut term = numbered(CELLS, 100);
+    assert_eq!(
+        [60, 60, 60].map(|count| term.pack(count)),
+        [true, false, false]
+    );
+}
+
+#[test]
+fn rows_after_a_pack_push_out_the_oldest_ones_at_the_limit() {
+    let [mut term, mut twin] = [CELLS, CELLS].map(|limit| numbered(limit, 11_000));
+    pack(&mut term);
+    for count in [300, 9_600, 600] {
+        let input = varied(count);
+        feed(&mut term, &input);
+        feed(&mut twin, &input);
+        assert_eq!(term.grid().history(), CELLS);
+        assert_eq!(text(&term), text(&twin));
+    }
+}
+
+#[test]
+fn scrolled_since_counts_the_lines_dropped_after_a_pack() {
+    let mut term = numbered(CELLS, 11_000);
+    let stamp = term.grid().stamp();
+    pack(&mut term);
+    feed(&mut term, &"\r\n".repeat(600));
+    let scrolled = term.grid().scrolled_since(stamp).unwrap();
+    assert_eq!((scrolled.added, scrolled.dropped), (600, 600));
+}
+
+#[test]
+fn unread_line_that_left_a_packed_short_history_is_lost() {
+    let mut term = Term::new(2, 20, CELLS);
+    let position = term.position();
+    feed(&mut term, "first\r\n\r\n");
+    pack(&mut term);
+    assert!(!term.since(position).unwrap().lost);
+    feed(&mut term, &"\r\n".repeat(CELLS));
+    assert!(term.since(position).unwrap().lost);
+}
+
+#[test]
+fn pack_reaches_the_primary_screen_under_the_alternate_one() {
+    let mut term = numbered(CELLS, 700);
+    let lines = text(&term);
+    feed(&mut term, "\x1b[?1049h");
+    assert!(term.pack(256));
+    pack(&mut term);
+    feed(&mut term, "\x1b[?1049l");
+    assert_eq!(text(&term), lines);
+}
+
+#[test]
+fn pack_leaves_rows_of_an_earlier_width_to_the_rewrap() {
+    let mut term = numbered(CELLS, 700);
+    term.resize_view(4, 5);
+    assert!(!term.pack(256));
+    assert!(term.is_stale());
+}
+
+#[test]
+fn packed_short_history_rewraps_its_rows_after_a_resize() {
+    let input = varied(1200);
+    let [mut term, mut twin] = [CELLS, CELLS].map(|limit| fed(limit, 5, 20, &input));
+    pack(&mut term);
+    term.resize(9, 7);
+    twin.resize(9, 7);
+    assert_eq!(described(&term), described(&twin));
+}
+
+#[test]
 fn styles_of_a_long_history_outlive_a_reclaim_of_the_unused_ones() {
     let mut term = packed("\x1b[38;2;1;2;3mkept\x1b[m");
     let mut input = String::new();
@@ -357,6 +441,25 @@ fn finder_follows_a_long_history_that_grows_past_its_limit() {
     assert_eq!(
         finder.spans(&term, 0..term.grid().total()),
         search(&term, Query::literal("line 9", Case::Smart).unwrap())
+    );
+}
+
+#[test]
+fn finder_keeps_its_matches_when_the_history_is_packed() {
+    let mut term = numbered(CELLS, 9_000);
+    let mut finder = Finder::default();
+    term.follow(&mut finder);
+    finder.set_query(Some(Query::literal("line 8", Case::Smart).unwrap()));
+    finder.scan(usize::MAX);
+    for number in 0..12 {
+        term.pack(1_000);
+        feed(&mut term, &format!("line 8 again {number}\r\n").repeat(97));
+        term.follow(&mut finder);
+        finder.scan(usize::MAX);
+    }
+    assert_eq!(
+        finder.spans(&term, 0..term.grid().total()),
+        search(&term, Query::literal("line 8", Case::Smart).unwrap())
     );
 }
 

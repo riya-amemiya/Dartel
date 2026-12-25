@@ -22,6 +22,7 @@ impl ApplicationHandler<Signal> for App {
                 }
                 view.rest();
                 view.rewrap();
+                view.pack();
                 if view.deadline().is_some_and(|due| due <= Instant::now()) {
                     view.animation = None;
                     view.window.request_redraw();
@@ -129,6 +130,7 @@ impl ApplicationHandler<Signal> for App {
                     view.deadline()
                         .into_iter()
                         .chain(view.quiet.as_ref().map(Settle::due))
+                        .chain(view.idle())
                         .min()
                 })
                 .chain(self.settings.as_ref().and_then(Settings::deadline))

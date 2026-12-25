@@ -217,6 +217,7 @@ impl View {
 
     pub(super) fn wake(&mut self, (index, pane): (usize, usize)) {
         let tab = &mut self.tabs[index];
+        tab.panes[pane].stir();
         if index == self.active && tab.span().contains(&pane) {
             if self.echo == Some(tab.panes[pane].session.id()) {
                 self.echo = None;
