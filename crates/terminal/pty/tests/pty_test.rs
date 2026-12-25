@@ -584,6 +584,19 @@ fn foreground_keeps_answering_after_the_pty_is_dropped() {
 }
 
 #[test]
+fn foreground_of_a_terminal_that_hands_over_lines_is_canonical() {
+    let pty = Pty::spawn(shell("read line"), SIZE).unwrap();
+    assert!(!pty.foreground().unwrap().noncanonical());
+}
+
+#[test]
+fn foreground_of_a_terminal_that_hands_over_characters_is_noncanonical() {
+    let pty = Pty::spawn(shell("stty -icanon; sleep 30"), SIZE).unwrap();
+    let foreground = pty.foreground().unwrap();
+    assert!(becomes(true, || foreground.noncanonical()));
+}
+
+#[test]
 fn foreground_hides_input_while_a_line_is_read_without_echo() {
     let pty = Pty::spawn(shell("stty -echo; read line"), SIZE).unwrap();
     let foreground = pty.foreground().unwrap();

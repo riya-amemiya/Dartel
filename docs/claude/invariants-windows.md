@@ -373,6 +373,17 @@
   thread. A command that prints nothing therefore shows its dot at the next
   frame or wake-up of its tab, and no timer wakes an idle process to find it
   sooner.
+- `run` and `wait` rest in `Handle::rest`, which waits on `Shared::changed`
+  with the lock of the `Term`. A change that can end their rest is made under
+  that lock and followed by `notify_all`, or the rest lasts its 100 ms.
+  `Shared::tell` does this for the output that `Shared::feed` parses, and
+  `Shared::end` for the end of a session, so set `ended` only through it.
+  `notify_all` is a system call even when nobody waits, so the reader thread
+  calls it only when a shell mark moved or `Shared::awaited` was set, never for
+  every read. A `wait` that wakes for output that carries no mark returns only
+  when `Handle::reads_keys` finds the shell at its command line, because a
+  loop of the shell prints between two programs while none holds the
+  foreground.
 - `dartel run` types only at an input line that `Term::input_line` calls
   empty, and `Link::enter` arms the trace under the same lock as that check.
   Keep the check before every byte that it types, because the user may be
