@@ -6,8 +6,8 @@ import sys
 
 line = [l for l in open(sys.argv[1]) if "-o" in l and "-arch" in l][-1]
 words = shlex.split(line)
-while "=" in words[0] or words[0] == "env":
-    words.pop(0)
+words = words[words.index("cc"):]
+print([w for w in words if not w.endswith((".o", ".rlib"))], flush=True)
 helper = sys.argv[2]
 KEEP = {"CoreFoundation", "Foundation"}
 
