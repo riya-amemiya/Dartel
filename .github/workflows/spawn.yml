@@ -1,0 +1,45 @@
+name: Spawn
+
+on:
+  push:
+    branches: [claude/project-thread-662djo]
+    paths: [.github/workflows/spawn.yml]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  spawn:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - name: Build
+        run: |
+          mkdir old
+          git archive 039df20 | tar -x -C old
+          cargo build --release -p dartel --bin dartel-start --target-dir out
+          for name in base head nix; do
+            cargo build --release --manifest-path .github/start/$name/Cargo.toml --target-dir out-start
+          done
+      - name: Compare
+        timeout-minutes: 8
+        run: |
+          for round in 1 2 3; do
+            for size in 0 100 1000; do
+              printf 'base '
+              out-start/release/start-base $size 60
+              printf 'cold '
+              out-start/release/start-head $size 60 "$PWD/out/release/dartel-start"
+              printf 'ready '
+              out-start/release/start-head $size 60 "$PWD/out/release/dartel-start" ready
+              out-start/release/start-nix $size 60
+            done
+          done
