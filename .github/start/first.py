@@ -1,4 +1,5 @@
 import os
+import random
 import statistics
 import subprocess
 import sys
@@ -49,7 +50,7 @@ times = {name: [] for name, _ in sides}
 for name, binary in sides:
     once(binary, *state[name])
 for n in range(rounds):
-    for name, binary in sides[n % len(sides):] + sides[:n % len(sides)]:
+    for name, binary in random.sample(sides, len(sides)):
         times[name].append(once(binary, *state[name]))
 for name, _ in sides:
     quarter, middle, _ = statistics.quantiles(times[name], n=4)

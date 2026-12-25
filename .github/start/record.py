@@ -1,4 +1,5 @@
 import os
+import random
 import pty
 import statistics
 import sys
@@ -33,13 +34,12 @@ def once(binary, n):
 times = {name: [] for name, _ in sides}
 count = 0
 for n in range(rounds + 2):
-    turn = n % len(sides)
-    for name, binary in sides[turn:] + sides[:turn]:
+    for name, binary in random.sample(sides, len(sides)):
         count += 1
         t = once(binary, count)
         if n >= 2:
             times[name].append(t)
-        time.sleep(0.01)
+        time.sleep(0.12)
 for name, _ in sides:
     text = []
     for values in zip(*times[name]):

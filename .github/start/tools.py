@@ -29,7 +29,7 @@ homes = {name: tempfile.mkdtemp(prefix="t", dir="/tmp") for name, _ in sides}
 for label, run, gap in (("server and pane", first, 0.05), ("another pane", mux, 0.35)):
     times = {name: [] for name, _ in sides}
     for n in range(rounds + 2):
-        for name, binary in sides[n % len(sides):] + sides[:n % len(sides)]:
+        for name, binary in random.sample(sides, len(sides)):
             t = run(binary, homes[name], n)
             if n >= 2:
                 times[name].append(t)
