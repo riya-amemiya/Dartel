@@ -265,9 +265,11 @@ Dartel/
 │   │   │           └── webp_test.rs
 │   │   └── icat/                 # dartel-icat, image files as kitty graphics commands, Unix only
 │   │       ├── src/
-│   │       │   └── lib.rs        # Window size of a terminal, choice between the PNG as it is and RGBA pixels, animation commands, chunked escape codes
+│   │       │   ├── lib.rs        # Window size of a terminal, choice between the PNG as it is and RGBA pixels, animation commands, chunked escape codes
+│   │       │   └── spool.rs      # Large images in temporary files, and the probe file that tells whether the terminal opens them
 │   │       └── tests/
-│   │           └── icat_test.rs
+│   │           ├── icat_test.rs
+│   │           └── spool_test.rs
 │   ├── terminal/             # Parser, terminal state, colors, search, character widths, and the PTY
 │   │   ├── vt/                   # dartel-vt, the VT parser, depends on hc-internal
 │   │   │   ├── src/

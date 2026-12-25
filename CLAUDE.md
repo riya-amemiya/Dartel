@@ -126,7 +126,9 @@ it, so open the one whose work matches the change.
   records format by editing the records of an encoded `Config`.
 - `lib.rs` of `dartel-icat` unit-tests the frame limit of `animate` with a
   small quota, because `render` reaches that limit only with frames of
-  256 MiB.
+  256 MiB. `spool_test.rs` gives `Spool` a scratch directory and a writer in
+  the test file that acts as the terminal, which reads and deletes the files
+  that the commands name, leaves them alone, or refuses every write.
 - `lib.rs` of `dartel-tty` unit-tests `tenths`, which turns the time left
   before a timeout into the tenths of a second that one read waits.
   `tty_test.rs` and `showkey_test.rs` open a pseudo terminal with `rustix`

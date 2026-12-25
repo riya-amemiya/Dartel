@@ -22,14 +22,14 @@ use std::error::Error;
 use std::ffi::OsString;
 use std::fmt::Display;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use dartel_config::{Config, Locations, Parsed};
 use dartel_control::remote;
-use dartel_icat::Window;
+use dartel_icat::{Spool, Window};
 use dartel_mux::Outcome;
 use dartel_remote::autostart;
 use dartel_remote::serve::{self, Action, Refusal};
@@ -173,11 +173,22 @@ fn print(text: &str) -> Result<(), Box<dyn Error>> {
 
 fn icat(files: &[OsString]) -> Result<(), Box<dyn Error>> {
     let window = Window::of(io::stdout());
+    let shares_files = io::stdout().is_terminal()
+        && dartel_icat::shares_files(
+            env::var_os("DARTEL_SESSION").as_deref(),
+            env::var_os("DARTEL_BIN").as_deref(),
+            env::var_os(dartel_record::VARIABLE).as_deref(),
+        );
+    let mut spool = shares_files.then(|| Spool::new(PathBuf::from("/tmp"), io::stdout()));
     for file in files {
         let named = |error: &dyn Display| format!("{}: {error}", Path::new(file).display());
         let data = fs::read(file).map_err(|error| named(&error))?;
-        io::stdout()
-            .write_all(&dartel_icat::render(&data, window).map_err(|error| named(&error))?)?;
+        if let Some(spool) = &mut spool {
+            spool.show(&data, window).map_err(|error| named(&error))?;
+        } else {
+            io::stdout()
+                .write_all(&dartel_icat::render(&data, window).map_err(|error| named(&error))?)?;
+        }
     }
     Ok(())
 }
