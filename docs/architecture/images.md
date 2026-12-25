@@ -29,9 +29,9 @@ flowchart TD
   `dartel-png`, which inflates the image data with `inflate::zlib` of
   `hc-internal` up to an output limit. Each decoder is a crate named after its
   format, such as `dartel-png`, and returns the `Image` of `dartel-image`.
-  `png` checks the checksum of
-  every chunk and reads every color type and bit depth, the five filters, and
-  Adam7 interlacing, and it keeps the high byte of 16-bit samples. It undoes
+  `png` checks the checksum of every chunk with `crc32::checksum` of
+  `hc-internal`, reads every color type and bit depth, the five filters, and
+  Adam7 interlacing, and keeps the high byte of 16-bit samples. It undoes
   a filter one whole pixel at a time, in a copy of `unfilter` for each number
   of bytes in a pixel, so the compiler works on the channels of a pixel at
   once. It copies the rows of an 8-bit RGBA image, adds the opaque alpha to

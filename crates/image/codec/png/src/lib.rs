@@ -1,4 +1,5 @@
 use dartel_image::{Image, MAX_SIDE};
+use hc_internal::crc32::checksum;
 use hc_internal::inflate::{zlib, zlib_deflate};
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
@@ -12,25 +13,6 @@ const ADAM7: [[usize; 4]; 7] = [
     [1, 0, 2, 2],
     [0, 1, 1, 2],
 ];
-const CRC: [u32; 256] = {
-    let mut table = [0; 256];
-    let mut index = 0;
-    while index < 256 {
-        let mut value = index as u32;
-        let mut bit = 0;
-        while bit < 8 {
-            value = if value & 1 == 1 {
-                0xEDB8_8320 ^ (value >> 1)
-            } else {
-                value >> 1
-            };
-            bit += 1;
-        }
-        table[index] = value;
-        index += 1;
-    }
-    table
-};
 
 #[derive(Clone, Copy)]
 struct Header {
@@ -182,12 +164,6 @@ fn opacity(key: &[u8], samples: &[u16]) -> u8 {
     }
 }
 
-fn crc(kind: [u8; 4], data: &[u8]) -> u32 {
-    !kind.iter().chain(data).fold(u32::MAX, |sum, &byte| {
-        CRC[usize::from(sum as u8 ^ byte)] ^ (sum >> 8)
-    })
-}
-
 fn paeth(left: u8, above: u8, corner: u8) -> u8 {
     let (low, high) = (left.min(above), left.max(above));
     let bend = 3 * i16::from(corner) - i16::from(left) - i16::from(above);
@@ -246,9 +222,11 @@ fn unfilter<const STEP: usize>(kind: u8, previous: &[u8], line: &mut [u8]) -> Op
 
 fn chunk(file: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
     file.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    let start = file.len();
     file.extend_from_slice(&kind);
     file.extend_from_slice(data);
-    file.extend_from_slice(&crc(kind, data).to_be_bytes());
+    let sum = checksum(&file[start..]);
+    file.extend_from_slice(&sum.to_be_bytes());
 }
 
 fn scanlines<const CHANNELS: usize>(pixels: &[[u8; 4]], width: usize) -> Vec<u8> {
@@ -325,12 +303,13 @@ pub fn decode_within(data: &[u8], side: u32) -> Option<Image> {
     let mut body = Vec::new();
     loop {
         let (length, tail) = rest.split_first_chunk::<4>()?;
-        let (kind, tail) = tail.split_first_chunk::<4>()?;
-        let (payload, tail) = tail.split_at_checked(u32::from_be_bytes(*length) as usize)?;
+        let length = u32::from_be_bytes(*length) as usize;
+        let (chunk, tail) = tail.split_at_checked(length.checked_add(4)?)?;
         let (sum, tail) = tail.split_first_chunk::<4>()?;
-        if crc(*kind, payload) != u32::from_be_bytes(*sum) {
+        if checksum(chunk) != u32::from_be_bytes(*sum) {
             return None;
         }
+        let (kind, payload) = chunk.split_first_chunk::<4>()?;
         rest = tail;
         match kind {
             b"IHDR" => header = Some(Header::parse(payload, side)?),
