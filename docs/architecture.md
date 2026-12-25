@@ -143,7 +143,7 @@ flowchart TD
 | `dartel-png` | `lib` | PNG decoding into RGBA pixels, and PNG encoding of RGBA pixels |
 | `dartel-sixel` | `lib` | Sixel decoding into RGBA pixels |
 | `dartel-webp` | `lib`, `alpha`, `filter`, `lossless`, `lossy`, `predict`, `tables`, `yuv` | WebP decoding into RGBA pixels, and the frames of an animated WebP |
-| `dartel-icat` | `lib` | The kitty graphics commands that show an image file, the width of the terminal window in columns and pixels, and the shrinking of an image the terminal would refuse |
+| `dartel-icat` | `lib`, `spool` | The kitty graphics commands that show an image file, the temporary files that pass a large image to Dartel, the width of the terminal window in columns and pixels, and the shrinking of an image the terminal would refuse |
 | `dartel-tty` | `lib` | The controlling terminal, its raw mode behind a guard that restores the saved attributes when dropped, and reads with an optional timeout |
 | `dartel-showkey` | `lib` | The `show-key` subcommand, the readable form of the bytes of one read, the end on a lone Ctrl+C or Ctrl+D, and the push and pop of the kitty keyboard flags |
 | `dartel-record` | `lib`, `cast`, `reader`, `play`, `relay` | The `record` and `replay` subcommands, the asciicast v2 header and event lines with their JSON strings, the reader of a recording, which parses each line with `hc-internal`, and its refusals, the pauses of a replay, and the relay between the terminal, the pseudo terminal of the shell, and the recording with its resize events |
