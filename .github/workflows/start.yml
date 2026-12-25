@@ -3,7 +3,7 @@ name: Shell Start
 on:
   push:
     branches: [claude/project-thread-662djo]
-    paths: [.github/start/relink.py]
+    paths: [.github/start/**]
 
 permissions:
   contents: read
@@ -12,7 +12,16 @@ env:
   CARGO_TERM_COLOR: never
 
 jobs:
-  mac:
+  helpers:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - run: bash .github/start/helpers.sh
+  trace:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -21,49 +30,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --no-self-update
-      - name: Tools
-        run: |
-          sw_vers
-          xcodebuild -version
-          ld -v 2>&1 | head -3
-          man ld | col -b | sed -n '/delay/,+4p' | head -60 || true
       - name: Build
         run: |
-          mkdir old
+          mkdir old new
           git archive 3035b18 | tar -x -C old
+          git archive HEAD | tar -x -C new
+          python3 .github/start/marks.py old old
+          python3 .github/start/marks.py new new
           (cd old && cargo build --release -p dartel --target-dir ../out-old)
-          cargo build --release -p dartel --target-dir out
-          touch crates/app/dartel/src/main.rs
-          cargo rustc --release -p dartel --bin dartel --target-dir out -- -C save-temps --print link-args > link.txt
-          printf 'int main(void){return 0;}' > empty.c
-          cc -O2 empty.c -o empty
-          python3 .github/start/relink.py link.txt out/release/dartel-start
-          otool -L out/release/dartel-start
-      - name: Start and end of each executable
+          (cd new && cargo build --release -p dartel --target-dir ../out-new)
+          touch new/crates/app/dartel/src/main.rs
+          (cd new && cargo rustc --release -p dartel --bin dartel --target-dir ../out-new -- -C save-temps --print link-args > ../link.txt)
+          cc -O2 .github/start/stamp.c -o stamp
+      - name: Trace
         run: |
-          python3 .github/start/exec.py 150 empty=$PWD/empty helper=$PWD/out/release/dartel-start "base=$PWD/out-old/release/dartel --help" "same=$PWD/links/same/dartel --help"
-          for name in strip delay both; do
-            if [ -x links/$name/dartel ]; then
-              python3 .github/start/exec.py 150 "same=$PWD/links/same/dartel --help" "$name=$PWD/links/$name/dartel --help"
-            fi
-          done
-      - name: Start and end of an empty program with the frameworks
-        run: python3 .github/start/frameworks.py out/release/dartel empty.c
-      - name: dartel record and dartel mux open
-        timeout-minutes: 8
-        run: |
-          sides="base=$PWD/out-old/release/dartel"
-          for name in same strip delay both; do
-            if [ -x links/$name/dartel ]; then sides="$sides $name=$PWD/links/$name/dartel"; fi
-          done
-          python3 .github/start/tools.py 60 $sides
-      - name: First shell of a window
-        timeout-minutes: 8
-        run: |
-          sides="base=$PWD/out-old/release/dartel"
-          for name in same strip delay both; do
-            if [ -x links/$name/dartel ]; then sides="$sides $name=$PWD/links/$name/dartel"; fi
-          done
-          python3 .github/start/first.py 15 $sides
-          python3 .github/start/first.py 15 $sides
-
+          python3 .github/start/trace.py 80 $PWD/stamp old=$PWD/out-old/release/dartel new=$PWD/out-new/release/dartel
+          python3 .github/start/trace.py 80 $PWD/stamp old=$PWD/out-old/release/dartel new=$PWD/out-new/release/dartel
+      - name: Symbols that cannot be delayed
+        run: python3 .github/start/delay.py link.txt
