@@ -56,7 +56,7 @@ impl App {
                     directory,
                     self.config.control_scope,
                     self.common.caller.clone(),
-                    self.proxy.clone(),
+                    self.common.waker.clone(),
                 )
                 .map_err(|error| format!("the control socket could not be opened: {error}"))?,
             );

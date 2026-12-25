@@ -95,9 +95,28 @@
   otherwise. Both set it through
   `View::rename` with `named`. `Pane::title` follows the shell while `Tab::named` is
   set, so clearing it shows the current title of the shell.
+- `Early::start` spawns the shell of the first tab before the event loop, the
+  GPU thread, and the font scan exist, so nothing it calls takes the event
+  loop proxy, a window, or a font. A thread that can run before `App::new`
+  sends its signals through the `Waker`. `Waker::wake` drops a wake-up while
+  the proxy is missing, and `App::new` sends one for the early session after
+  `Waker::connect`, while `Waker::exit` and `Waker::control` wait for the
+  proxy, so the end of a shell and a request are never lost. Neither is called
+  on the UI thread before `App::new`. The signals arrive after `App::resumed`,
+  because winit delivers no user event before it, so `App::locate` finds the
+  tab of the session.
+- The early session gets the grid of the settings and the cell size of
+  `cell.txt`, which `recall` accepts only while the font settings beside it
+  equal those of the `Config`. A new setting that changes the size of a cell
+  goes into `early::record`. `View::open` takes the session from
+  `Common::first` with the size it was spawned with as its `Pane::fit`, so
+  `View::fit` corrects a wrong size, and a program in the start-up files of
+  the shell never sees a size of 0 pixels.
 - `App` holds a `Control` exactly while `Config::control` is on and the socket
-  could be opened, and `App::steer` runs in `App::new` and after every
-  `App::apply`. Dropping a `Control` connects to its own socket to wake the
+  could be opened. `Early::start` opens it first, because the shell of the first
+  tab needs its path, and `App::steer` runs in `App::new` and after every
+  `App::apply`. When the first attempt fails, no shell starts early, and
+  `App::steer` tries again and reports the reason. Dropping a `Control` connects to its own socket to wake the
   accept and then removes the file, so a `Control` is never replaced while
   another one lives at the same path. `App::finish` drops it before the event
   loop exits. `Common::socket` holds its path, which every new shell gets as
@@ -158,6 +177,11 @@
   reflowed, get their `SIGWINCH`, and
   are searched again only when they are shown. `Pane::fit` starts as the size the
   session was spawned or connected with, so a new tab or pane is not resized twice.
+  `View::fit` does nothing while `View::resized` holds a size, because the next
+  frame fits the panes to that size. `View::new` puts the size of the window
+  there when it does not hold the grid of the settings yet, as under a window
+  manager of X11 that resizes the window a moment later, so the early session
+  gets one size of the window and not the one before it too.
   `Scene::invalidate` runs when the active tab changes, because `Scene`
   caches the rows of the shown `Term`s.
 - `View::lay` is the one place that calls `Scene::arrange` and sets

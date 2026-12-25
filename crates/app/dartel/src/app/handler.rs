@@ -6,7 +6,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::window::WindowId;
 
 use super::draw::Settle;
-use super::{App, Grip, View};
+use super::panes::cell_size;
+use super::{App, Grip, View, early};
 use crate::session::Signal;
 use crate::settings::{Request, Settings};
 
@@ -42,7 +43,14 @@ impl ApplicationHandler<Signal> for App {
             return;
         }
         match self.view(event_loop, None) {
-            Ok(view) => self.views.push(view),
+            Ok(view) => {
+                early::remember(
+                    self.locations.as_ref(),
+                    &self.config,
+                    cell_size(&view.scene),
+                );
+                self.views.push(view);
+            }
             Err(error) => {
                 eprintln!("dartel: {error}");
                 event_loop.exit();
