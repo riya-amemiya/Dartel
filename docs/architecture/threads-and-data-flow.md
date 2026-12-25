@@ -66,9 +66,16 @@ sequenceDiagram
   left the way `View::wake` reads a background tab. Without that read the
   flag would stay set and the tab would send no wake-up again. `View::enlarge`
   reads the panes that it hides for the same reason.
+- `changed` is a `Condvar` of the lock of the `Term`, on which a `run` or a
+  `wait` of the control socket rests in `Handle::rest`. The reader thread
+  notifies it after it unlocks, and only when the shell marks in a part of the
+  output moved `Term::stage`, `Term::running`, or `Term::finished`, or when
+  `awaited` is set, which a `wait` in a tab without shell integration does to
+  hear of the next output.
 - `ended` is set by the reader thread when the PTY closes, or when a remote
   session gets `Exit` or fails, before it sends `Signal::Exit`, so the threads of the control socket can tell a tab whose
   shell is gone from a live one before the UI thread has removed it.
+  `Shared::end` sets it under the lock of the `Term` and notifies `changed`.
 - `hold` is the `shell.hold` setting as a byte, which `View::apply` stores in
   every session after a load, and `held` is a `OnceLock<Ending>`. When the read
   loop ends, the reader thread calls `Leader::wait`, which blocks in `waitid`
