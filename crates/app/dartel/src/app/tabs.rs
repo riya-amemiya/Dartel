@@ -86,8 +86,13 @@ impl View {
 
     pub(super) fn open(&mut self, directory: Option<PathBuf>, place: Place) -> io::Result<usize> {
         self.scene.show_tabs(!self.tabs.is_empty());
-        let fit = self.fitting(None);
-        let opened = self.spawn(directory, fit);
+        let (opened, fit) = self.common.first.take().map_or_else(
+            || {
+                let fit = self.fitting(None);
+                (self.spawn(directory, fit), fit)
+            },
+            |first| (Ok((first.session, first.missing)), first.fit),
+        );
         self.adopt(opened, String::new(), None, place, fit)
     }
 
@@ -103,7 +108,7 @@ impl View {
             directory,
             self.common.socket.borrow().as_deref(),
             &self.config,
-            self.proxy.clone(),
+            self.common.waker.clone(),
         )
     }
 
@@ -126,7 +131,7 @@ impl View {
                 .and_then(|locations| locations.state.parent())
                 .map(Path::to_path_buf),
             &self.config,
-            self.proxy.clone(),
+            self.common.waker.clone(),
         )
         .map(|session| (session, false));
         self.adopt(opened, title, remote, Place::Beside, fit)
