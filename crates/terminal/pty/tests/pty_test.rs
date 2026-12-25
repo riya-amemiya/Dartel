@@ -4,7 +4,7 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
 use std::os::unix::process::ExitStatusExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -12,10 +12,7 @@ use std::fs::{File, OpenOptions};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 
-use dartel_pty::{
-    Exit, Pty, Size, failure, host_name, login_shell, missing_locale, program, start_directory,
-    user_shell,
-};
+use dartel_pty::{Exit, Pty, Size, host_name, missing_locale, start_directory, user_shell};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::tcsetwinsize;
 
@@ -50,6 +47,27 @@ fn shell(script: &str) -> Command {
     let mut command = Command::new("/bin/sh");
     command.arg("-c").arg(script);
     command
+}
+
+fn login_shell(
+    directory: Option<PathBuf>,
+    executable: Option<PathBuf>,
+    session: u64,
+    socket: Option<&Path>,
+    lang: Option<&str>,
+) -> Command {
+    dartel_pty::login_shell(directory, executable, session, socket, lang).command
+}
+
+fn program(
+    program: &OsStr,
+    directory: Option<PathBuf>,
+    executable: Option<PathBuf>,
+    session: u64,
+    socket: Option<&Path>,
+    lang: Option<&str>,
+) -> Command {
+    dartel_pty::program(program, directory, executable, session, socket, lang).command
 }
 
 fn variable(command: &Command, name: &str) -> Option<OsString> {
@@ -474,24 +492,6 @@ fn program_reaches_the_child_with_its_session_and_directory() {
 }
 
 #[test]
-fn failure_reports_a_missing_program_and_exits_with_127() {
-    let missing = OsStr::new("/nonexistent/dartel-shell");
-    let error = Pty::spawn(Command::new(missing), SIZE).err().unwrap();
-    let (output, code) = ended(failure(missing, &error));
-    assert!(output.starts_with("dartel: cannot start /nonexistent/dartel-shell: "));
-    assert_eq!(code, Some(127));
-}
-
-#[test]
-fn failure_reports_a_program_that_cannot_run_and_exits_with_126() {
-    let directory = env::temp_dir();
-    let error = Pty::spawn(Command::new(&directory), SIZE).err().unwrap();
-    let (output, code) = ended(failure(directory.as_os_str(), &error));
-    assert!(output.starts_with(&format!("dartel: cannot start {}: ", directory.display())));
-    assert_eq!(code, Some(126));
-}
-
-#[test]
 fn host_name_is_not_empty() {
     assert_ne!(host_name(), "");
 }
@@ -715,4 +715,11 @@ fn size_of_a_terminal_is_its_window_size() {
 #[test]
 fn size_of_a_file_that_is_not_a_terminal_is_an_error() {
     assert!(Size::of(File::open("/dev/null").unwrap()).is_err());
+}
+
+#[test]
+fn applied_size_is_the_window_size_of_the_terminal() {
+    let (master, slave) = pair();
+    SIZE.apply(&slave).unwrap();
+    assert_eq!(Size::of(&master).unwrap(), SIZE);
 }

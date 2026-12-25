@@ -1,11 +1,10 @@
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::Path;
-use std::process::Command;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use dartel_pty::{Pty, Size};
+use dartel_pty::{Program, Pty, Size, Starter};
 use dartel_term::Term;
 use dartel_vt::Parser;
 
@@ -70,18 +69,19 @@ fn read(id: u32, mut reader: impl Read, events: &Sender<Event>) {
 impl Pane {
     pub(crate) fn start(
         id: u32,
-        command: Command,
+        starter: &Starter,
+        launched: Program,
         cols: u16,
         lines: u16,
         scrollback: usize,
         events: &Sender<Event>,
     ) -> io::Result<Pane> {
-        let program = Path::new(command.get_program())
+        let program = Path::new(launched.command.get_program())
             .file_name()
             .map_or_default(|name| name.to_string_lossy().into_owned());
-        let pty = Pty::spawn(command, size(cols, lines))?;
+        let pty = starter.spawn(launched, size(cols, lines))?;
         let (input, inbox) = mpsc::channel::<Vec<u8>>();
-        let started = pty.reader().and_then(|reader| {
+        let opened = pty.reader().and_then(|reader| {
             let mut writer = pty.writer()?;
             let leader = pty.leader();
             let events = events.clone();
@@ -101,7 +101,7 @@ impl Pane {
                     }
                 })
         });
-        if let Err(error) = started {
+        if let Err(error) = opened {
             let _ = pty.hangup();
             return Err(error);
         }

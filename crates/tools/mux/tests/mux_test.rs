@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use dartel_mux::server::{Server, Settings};
 use dartel_mux::wire::Take;
 use dartel_mux::{Error, HELP, NAME, Outcome, Place, Request, SCROLLBACK, alone, directory, help};
+use dartel_pty::{MODE, Starter};
 use dartel_tty::Tty;
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 
@@ -33,11 +34,16 @@ fn scratch() -> PathBuf {
     directory
 }
 
+fn starter() -> Starter {
+    Starter::new(env!("CARGO_BIN_EXE_dartel-mux"), [MODE])
+}
+
 fn place(directory: &Path) -> Place {
     Place {
         directory: directory.to_path_buf(),
         scrollback: 100,
         executable: None,
+        starter: starter(),
         here: directory.to_path_buf(),
         nested: false,
     }
@@ -48,6 +54,7 @@ fn serve(directory: &Path) -> JoinHandle<io::Result<()>> {
         scrollback: 100,
         shell: Some("/bin/sh".into()),
         executable: None,
+        starter: starter(),
     };
     let server = Server::bind(&dartel_mux::socket(directory), settings).unwrap();
     thread::spawn(move || server.run())

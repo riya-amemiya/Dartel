@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use dartel_mux::server::{Server, Settings};
 use dartel_mux::wire::{self, Ending, Message, Take};
+use dartel_pty::{MODE, Starter};
 use dartel_term::{Modes, Term};
 use dartel_vt::Parser;
 
@@ -46,6 +47,7 @@ fn host() -> Host {
         scrollback: 100,
         shell: Some("/bin/sh".into()),
         executable: None,
+        starter: Starter::new(env!("CARGO_BIN_EXE_dartel-mux"), [MODE]),
     };
     let server = Server::bind(&socket, settings).unwrap();
     Host {

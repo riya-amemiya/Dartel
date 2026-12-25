@@ -3,8 +3,8 @@
 use std::collections::VecDeque;
 use std::io::{self, Cursor, Read, Write};
 use std::process::Command;
-use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -30,16 +30,17 @@ struct Gate(Receiver<()>);
 
 impl Read for Gate {
     fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
-        self.0.recv().ok();
+        while self.0.recv().is_ok() {}
         Ok(0)
     }
 }
 
-struct Failing(Sender<()>);
+struct Failing {
+    _held: Sender<()>,
+}
 
 impl Write for Failing {
     fn write(&mut self, _: &[u8]) -> io::Result<usize> {
-        self.0.send(()).ok();
         Err(io::Error::other("closed"))
     }
 
@@ -129,43 +130,45 @@ struct Run {
 
 fn run(script: &str, pressed: &[&[u8]], now: Size) -> Run {
     let pty = shell(script);
-    let resizes = Mutex::new(Vec::new());
+    let window = pty.writer().unwrap();
+    let resizes = Arc::new(Mutex::new(Vec::new()));
     let mut display = Vec::new();
-    let mut cast = Cast::new(Vec::new(), &header()).unwrap();
-    relay(
+    let cast = relay(
         Outer {
             keys: keys(pressed),
             display: &mut display,
-            size: || Ok(now),
+            size: move || Ok(now),
             known: SIZE,
         },
         Inner {
             output: pty.reader().unwrap(),
             input: pty.writer().unwrap(),
-            resize: |size| {
-                resizes.lock().unwrap().push(size);
-                pty.resize(size)
+            resize: {
+                let resizes = Arc::clone(&resizes);
+                move |size: Size| {
+                    resizes.lock().unwrap().push(size);
+                    size.apply(&window)
+                }
             },
         },
-        &mut cast,
+        Cast::new(Vec::new(), &header()).unwrap(),
         Instant::now(),
     )
     .unwrap();
     Run {
         display: String::from_utf8(display).unwrap(),
         cast: String::from_utf8(cast.finish(Duration::ZERO).unwrap()).unwrap(),
-        resizes: resizes.into_inner().unwrap(),
+        resizes: resizes.lock().unwrap().clone(),
     }
 }
 
-fn fake<R: Read, W: Write + Send>(
-    keys: impl FnMut(&mut [u8]) -> io::Result<usize> + Send,
-    size: impl FnMut() -> io::Result<Size> + Send,
+fn fake<R: Read, W: Write + Send + 'static>(
+    keys: impl FnMut(&mut [u8]) -> io::Result<usize> + Send + 'static,
+    size: impl FnMut() -> io::Result<Size> + Send + 'static,
     output: R,
     input: W,
-    resize: impl FnMut(Size) -> io::Result<()> + Send,
-) -> io::Result<()> {
-    let mut cast = Cast::new(Vec::new(), &header()).unwrap();
+    resize: impl FnMut(Size) -> io::Result<()> + Send + 'static,
+) -> io::Result<Cast<Vec<u8>>> {
     relay(
         Outer {
             keys,
@@ -178,7 +181,7 @@ fn fake<R: Read, W: Write + Send>(
             input,
             resize,
         },
-        &mut cast,
+        Cast::new(Vec::new(), &header()).unwrap(),
         Instant::now(),
     )
 }
@@ -252,6 +255,25 @@ fn end_of_the_inner_output_ends_the_relay() {
 }
 
 #[test]
+fn end_of_the_inner_output_ends_the_relay_while_it_waits_for_a_key() {
+    let (_held, gate) = mpsc::channel::<()>();
+    let keys = move |_: &mut [u8]| {
+        gate.recv().ok();
+        Ok(0)
+    };
+    assert!(
+        fake(
+            keys,
+            || Ok(SIZE),
+            Cursor::new(b"done"),
+            io::sink(),
+            |_| Ok(())
+        )
+        .is_ok()
+    );
+}
+
+#[test]
 fn hangup_of_the_inner_terminal_ends_the_relay() {
     assert!(fake(idle(), || Ok(SIZE), Hangup, io::sink(), |_| Ok(())).is_ok());
 }
@@ -263,7 +285,6 @@ fn failed_read_of_the_inner_output_is_reported() {
 
 #[test]
 fn failed_write_to_the_display_is_reported() {
-    let mut cast = Cast::new(Vec::new(), &header()).unwrap();
     let outcome = relay(
         Outer {
             keys: idle(),
@@ -276,7 +297,7 @@ fn failed_write_to_the_display_is_reported() {
             input: io::sink(),
             resize: |_| Ok(()),
         },
-        &mut cast,
+        Cast::new(Vec::new(), &header()).unwrap(),
         Instant::now(),
     );
     assert!(outcome.is_err());
@@ -284,7 +305,6 @@ fn failed_write_to_the_display_is_reported() {
 
 #[test]
 fn failed_write_to_the_recording_is_reported() {
-    let mut cast = Cast::new(Full(256), &header()).unwrap();
     let outcome = relay(
         Outer {
             keys: idle(),
@@ -297,7 +317,7 @@ fn failed_write_to_the_recording_is_reported() {
             input: io::sink(),
             resize: |_| Ok(()),
         },
-        &mut cast,
+        Cast::new(Full(256), &header()).unwrap(),
         Instant::now(),
     );
     assert!(outcome.is_err());
@@ -307,17 +327,28 @@ fn failed_write_to_the_recording_is_reported() {
 fn failed_read_of_the_keys_is_reported() {
     let (opened, gate) = mpsc::channel();
     let keys = move |_: &mut [u8]| {
-        opened.send(()).ok();
+        let _held = &opened;
         Err(io::Error::other("no keys"))
     };
     assert!(fake(keys, || Ok(SIZE), Gate(gate), io::sink(), |_| Ok(())).is_err());
 }
 
 #[test]
+#[should_panic(expected = "no keys")]
+fn panic_while_reading_the_keys_reaches_the_caller() {
+    let (opened, gate) = mpsc::channel();
+    let keys = move |_: &mut [u8]| {
+        let _held = &opened;
+        panic!("no keys")
+    };
+    let _ = fake(keys, || Ok(SIZE), Gate(gate), io::sink(), |_| Ok(()));
+}
+
+#[test]
 fn failed_size_query_is_reported() {
     let (opened, gate) = mpsc::channel();
     let size = move || {
-        opened.send(()).ok();
+        let _held = &opened;
         Err(io::Error::other("no size"))
     };
     assert!(fake(idle(), size, Gate(gate), io::sink(), |_| Ok(())).is_err());
@@ -327,7 +358,7 @@ fn failed_size_query_is_reported() {
 fn failed_resize_is_reported() {
     let (opened, gate) = mpsc::channel();
     let resize = move |_| {
-        opened.send(()).ok();
+        let _held = &opened;
         Err(io::Error::other("no resize"))
     };
     assert!(fake(idle(), || Ok(BIG), Gate(gate), io::sink(), resize).is_err());
@@ -340,7 +371,7 @@ fn failed_write_to_the_inner_terminal_ends_the_forwarding_quietly() {
         keys(&[b"a", b"b"]),
         || Ok(SIZE),
         Gate(gate),
-        Failing(opened),
+        Failing { _held: opened },
         |_| Ok(()),
     );
     assert!(outcome.is_ok());

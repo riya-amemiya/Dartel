@@ -149,6 +149,29 @@ fn read_with_a_zero_timeout_returns_at_once() {
 }
 
 #[test]
+fn file_of_the_keys_returns_the_bytes_that_arrived() {
+    let (mut master, slave) = pair();
+    let tty = Tty::new(slave).unwrap();
+    let raw = tty.raw().unwrap();
+    let mut keys = raw.keys(Duration::from_secs(5)).unwrap();
+    master.write_all(b"x").unwrap();
+    let mut buffer = [0; 16];
+    let count = keys.read(&mut buffer).unwrap();
+    assert_eq!(&buffer[..count], b"x");
+}
+
+#[test]
+fn file_of_the_keys_returns_nothing_after_the_tick() {
+    let (_master, slave) = pair();
+    let tty = Tty::new(slave).unwrap();
+    let raw = tty.raw().unwrap();
+    let mut keys = raw.keys(Duration::from_millis(300)).unwrap();
+    let start = Instant::now();
+    assert_eq!(keys.read(&mut [0; 16]).unwrap(), 0);
+    assert!(start.elapsed() >= Duration::from_millis(250));
+}
+
+#[test]
 fn bytes_written_through_the_guard_reach_the_terminal() {
     let (mut master, slave) = pair();
     let tty = Tty::new(slave).unwrap();

@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+mod starter;
+
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, OpenOptions};
@@ -13,7 +15,8 @@ use std::process::{Child, Command, ExitStatus};
 
 use rustix::io::{Errno, FdFlags, fcntl_setfd};
 use rustix::process::{
-    Pid, Signal, WaitId, WaitIdOptions, ioctl_tiocsctty, kill_process_group, setsid, waitid,
+    Pid, Signal, WaitId, WaitIdOptions, ioctl_tiocsctty, kill_process, kill_process_group, setsid,
+    waitid,
 };
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::stdio::stdin;
@@ -22,6 +25,8 @@ use rustix::termios::{
     InputModes, LocalModes, OptionalActions, Winsize, tcgetattr, tcgetpgrp, tcgetwinsize,
     tcsetattr, tcsetwinsize,
 };
+
+pub use starter::{HELPER, MODE, Starter, start};
 
 #[cfg(target_os = "macos")]
 const DEFAULT_SHELL: &str = "/bin/zsh";
@@ -68,6 +73,10 @@ impl From<Winsize> for Size {
 impl Size {
     pub fn of(terminal: impl AsFd) -> io::Result<Size> {
         Ok(tcgetwinsize(terminal)?.into())
+    }
+
+    pub fn apply(self, terminal: impl AsFd) -> io::Result<()> {
+        Ok(tcsetwinsize(terminal, self.into())?)
     }
 }
 
@@ -145,6 +154,21 @@ pub fn user_shell(value: Option<OsString>) -> OsString {
         .unwrap_or_else(|| DEFAULT_SHELL.into())
 }
 
+#[derive(Debug)]
+pub struct Program {
+    first: OsString,
+    pub command: Command,
+}
+
+impl From<Command> for Program {
+    fn from(command: Command) -> Program {
+        Program {
+            first: command.get_program().to_owned(),
+            command,
+        }
+    }
+}
+
 #[must_use]
 pub fn login_shell(
     directory: Option<PathBuf>,
@@ -152,17 +176,16 @@ pub fn login_shell(
     session: u64,
     socket: Option<&Path>,
     lang: Option<&str>,
-) -> Command {
+) -> Program {
     let shell = user_shell(env::var_os("SHELL"));
+    let mut first = OsString::from("-");
+    first.push(Path::new(&shell).file_name().unwrap_or(&shell));
     let mut command = Command::new(&shell);
-    command.arg0(format!(
-        "-{}",
-        Path::new(&shell)
-            .file_name()
-            .unwrap_or(shell.as_os_str())
-            .to_string_lossy()
-    ));
-    prepare(command, directory, executable, session, socket, lang)
+    command.arg0(&first);
+    Program {
+        first,
+        command: prepare(command, directory, executable, session, socket, lang),
+    }
 }
 
 #[must_use]
@@ -173,7 +196,7 @@ pub fn program(
     session: u64,
     socket: Option<&Path>,
     lang: Option<&str>,
-) -> Command {
+) -> Program {
     prepare(
         Command::new(program),
         directory,
@@ -182,24 +205,32 @@ pub fn program(
         socket,
         lang,
     )
+    .into()
 }
 
-#[must_use]
-pub fn failure(program: &OsStr, error: &io::Error) -> Command {
+fn status(error: &io::Error) -> u8 {
+    if error.kind() == ErrorKind::NotFound {
+        127
+    } else {
+        126
+    }
+}
+
+fn notice(program: &OsStr, error: &io::Error) -> String {
+    format!(
+        "dartel: cannot start {}: {error}",
+        program.to_string_lossy()
+    )
+}
+
+fn failure(program: &OsStr, error: &io::Error) -> Command {
     let mut command = Command::new("/bin/sh");
     command
         .arg("-c")
         .arg("printf '%s\\n' \"$1\" >&2; exit \"$2\"")
         .arg("dartel")
-        .arg(format!(
-            "dartel: cannot start {}: {error}",
-            program.to_string_lossy()
-        ))
-        .arg(if error.kind() == ErrorKind::NotFound {
-            "127"
-        } else {
-            "126"
-        });
+        .arg(notice(program, error))
+        .arg(status(error).to_string());
     command
 }
 
@@ -236,6 +267,22 @@ fn prepare(
     command
 }
 
+fn open() -> io::Result<(File, File)> {
+    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+    fcntl_setfd(&master, FdFlags::CLOEXEC)?;
+    grantpt(&master)?;
+    unlockpt(&master)?;
+    let slave = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(OpenptFlags::NOCTTY.bits() as i32)
+        .open(OsStr::from_bytes(ptsname(&master, Vec::new())?.as_bytes()))?;
+    let mut attributes = tcgetattr(&slave)?;
+    attributes.input_modes |= InputModes::IUTF8;
+    tcsetattr(&slave, OptionalActions::Now, &attributes)?;
+    Ok((File::from(master), slave))
+}
+
 fn foreground_job(master: &File, shell: Pid) -> Option<Pid> {
     tcgetpgrp(master).ok().filter(|group| *group != shell)
 }
@@ -246,19 +293,8 @@ fn noncanonical(master: &File) -> bool {
 
 impl Pty {
     pub fn spawn(mut command: Command, size: Size) -> io::Result<Pty> {
-        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
-        fcntl_setfd(&master, FdFlags::CLOEXEC)?;
-        grantpt(&master)?;
-        unlockpt(&master)?;
-        let slave = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .custom_flags(OpenptFlags::NOCTTY.bits() as i32)
-            .open(OsStr::from_bytes(ptsname(&master, Vec::new())?.as_bytes()))?;
-        tcsetwinsize(&slave, size.into())?;
-        let mut attributes = tcgetattr(&slave)?;
-        attributes.input_modes |= InputModes::IUTF8;
-        tcsetattr(&slave, OptionalActions::Now, &attributes)?;
+        let (master, slave) = open()?;
+        size.apply(&slave)?;
         command
             .stdin(slave.try_clone()?)
             .stdout(slave.try_clone()?)
@@ -272,12 +308,12 @@ impl Pty {
         }
         Ok(Pty {
             child: command.spawn()?,
-            master: File::from(master),
+            master,
         })
     }
 
     pub fn resize(&self, size: Size) -> io::Result<()> {
-        Ok(tcsetwinsize(&self.master, size.into())?)
+        size.apply(&self.master)
     }
 
     pub fn reader(&self) -> io::Result<File> {
@@ -309,10 +345,8 @@ impl Pty {
     }
 
     pub fn hangup(&self) -> io::Result<()> {
-        Ok(kill_process_group(
-            Pid::from_child(&self.child),
-            Signal::HUP,
-        )?)
+        let shell = Pid::from_child(&self.child);
+        Ok(kill_process_group(shell, Signal::HUP).or_else(|_| kill_process(shell, Signal::HUP))?)
     }
 
     #[must_use]

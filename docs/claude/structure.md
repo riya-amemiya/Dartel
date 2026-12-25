@@ -5,7 +5,7 @@ Dartel/
 ├── Cargo.toml                # Workspace manifest, pinned dependencies, lint table
 ├── rustfmt.toml              # Formatting options that stable rustfmt accepts
 ├── .cargo/
-│   └── config.toml           # Builds x86_64-unknown-linux-gnu with target-cpu x86-64-v3, so AVX2 is on at compile time
+│   └── config.toml           # Builds x86_64-unknown-linux-gnu with target-cpu x86-64-v3, so AVX2 is on at compile time, and links aarch64-apple-darwin without unused frameworks and with chained fixups
 ├── .mergify.yml              # Merge protection and merge queue rules
 ├── .claude/
 │   ├── settings.json         # Hooks of Claude Code for this repository
@@ -149,6 +149,8 @@ Dartel/
 │   │       ├── skill/
 │   │       │   └── SKILL.md      # Claude Code skill on the dartel subcommands, embedded in the binary
 │   │       └── src/
+│   │           ├── bin/
+│   │           │   └── dartel-start.rs # The dartel-start command, which gives a shell its session and its terminal and becomes it
 │   │           ├── main.rs       # config, shell, icat, show-key, record, replay, clipboard, grep, mux, find, key, serve, and control subcommands, GPU thread, font scan, and event loop start
 │   │           ├── app/          # winit handler, windows, tabs, and panes
 │   │           │   ├── mod.rs    # App, View, Tab, Pane, and the types of prompts and requests
@@ -380,9 +382,11 @@ Dartel/
 │   │   │       └── width_test.rs
 │   │   └── pty/                  # dartel-pty, Unix only
 │   │       ├── src/
-│   │       │   └── lib.rs        # PTY allocation, login shell or program spawn with DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and the LANG of the language or a UTF-8 LANG on macOS, the /bin/sh that reports a program that cannot start, the shell named by SHELL, window size of a terminal, resize, hangup, foreground job check and kill, Foreground that checks the job through a copy of the master, exit status of the shell without reaping it, host name
+│   │       │   ├── lib.rs        # PTY allocation, login shell or program and its DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and the LANG of the language or a UTF-8 LANG on macOS, spawn with a fork, the /bin/sh that reports a program that cannot start, the shell named by SHELL, window size of a terminal and its change, resize, hangup, foreground job check and kill, Foreground that checks the job through a copy of the master, exit status of the shell without reaping it, host name
+│   │       │   └── starter.rs    # Starter, which hands a program to the dartel-start or the mode of the executable that waits, starts a dartel-start of its own on Linux, or falls back to the fork of spawn, prepare and prepare_next, which keep a helper waiting for the next program, the PTY that is opened while the helper loads and passed to it over the socket, start, which takes the terminal, sets the session, reads the request, and becomes the program, or /bin/sh for a script without an interpreter line, spawn that returns the error of a program and begin that leaves it in the PTY
 │   │       └── tests/
-│   │           └── pty_test.rs
+│   │           ├── pty_test.rs
+│   │           └── starter_test.rs
 │   └── tools/                # Crates of subcommands that talk to the terminal they run in
 │       ├── tty/                  # dartel-tty, Unix only
 │       │   ├── src/
@@ -437,7 +441,7 @@ Dartel/
 │           │   ├── cast.rs       # asciicast v2 header and event lines, JSON string encoding, characters split between reads
 │           │   ├── play.rs       # Pauses of a replay with the speed and the idle limit
 │           │   ├── reader.rs     # Recording from asciicast v2 lines, skipped events, refusals with the line number
-│           │   └── relay.rs      # Relay between the terminal, the pseudo terminal, and the recording, resize events
+│           │   └── relay.rs      # Relay between the terminal, the pseudo terminal, and the recording, resize events, the thread for the keys that the end does not wait for
 │           └── tests/
 │               ├── cast_test.rs
 │               ├── play_test.rs

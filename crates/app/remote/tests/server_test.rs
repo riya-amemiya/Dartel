@@ -1,6 +1,7 @@
 #![cfg(unix)]
 
 use std::env;
+use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -11,6 +12,7 @@ use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use dartel_pty::{HELPER, Starter};
 use dartel_remote::frame::{self, Entry, Frame};
 use dartel_remote::keys::{self, Identity};
 use dartel_remote::server::{HANDSHAKES, Server, Settings, Stopper};
@@ -57,6 +59,18 @@ fn host(handshakes: usize) -> Host {
     host_with(|settings| settings.handshakes = handshakes)
 }
 
+fn starter() -> Starter {
+    Starter::new(
+        "/bin/sh",
+        [
+            OsString::from("-c"),
+            "exec \"$0\" --exact starts_the_program_of_another_test -- \"$@\" >/dev/null".into(),
+            env::current_exe().unwrap().into_os_string(),
+            HELPER.into(),
+        ],
+    )
+}
+
 fn quick() -> Host {
     host_with(|settings| {
         settings.alive = BEAT;
@@ -72,6 +86,7 @@ fn host_with(change: impl FnOnce(&mut Settings)) -> Host {
         authorized: directory.join(keys::AUTHORIZED),
         scrollback: 1000,
         shell: Some("/bin/sh".into()),
+        starter: starter(),
         handshakes: HANDSHAKES,
         alive: ALIVE,
         silence: SILENCE,
@@ -311,6 +326,16 @@ fn reply_while_detached(size: (u16, u16), query: &str, count: usize) -> String {
     guest.send(&Frame::Attach { id, cols, rows });
     let (_, mut screen) = guest.attached(cols, rows);
     guest.row_until(&mut screen, "reply [", ".")
+}
+
+#[test]
+fn starts_the_program_of_another_test() {
+    if env::args_os()
+        .next_back()
+        .is_some_and(|last| last == HELPER)
+    {
+        process::exit(dartel_pty::start().into());
+    }
 }
 
 #[test]
