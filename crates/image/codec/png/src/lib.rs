@@ -189,45 +189,54 @@ fn crc(kind: [u8; 4], data: &[u8]) -> u32 {
 }
 
 fn paeth(left: u8, above: u8, corner: u8) -> u8 {
-    let estimate = i16::from(left) + i16::from(above) - i16::from(corner);
-    let distance = |value: u8| (estimate - i16::from(value)).abs();
-    if distance(left) <= distance(above) && distance(left) <= distance(corner) {
-        left
-    } else if distance(above) <= distance(corner) {
-        above
+    let (low, high) = (left.min(above), left.max(above));
+    let bend = 3 * i16::from(corner) - i16::from(left) - i16::from(above);
+    if bend <= i16::from(low) {
+        high
+    } else if bend >= i16::from(high) {
+        low
     } else {
         corner
     }
 }
 
-fn unfilter(kind: u8, step: usize, previous: &[u8], line: &mut [u8]) -> Option<()> {
+fn unfilter<const STEP: usize>(kind: u8, previous: &[u8], line: &mut [u8]) -> Option<()> {
+    let above = previous.as_chunks::<STEP>().0;
+    let line = line.as_chunks_mut::<STEP>().0;
+    let mut left = [0; STEP];
     match kind {
         0 => {}
         1 => {
-            for index in step..line.len() {
-                line[index] = line[index].wrapping_add(line[index - step]);
+            for pixel in line {
+                for (byte, left) in pixel.iter_mut().zip(&mut left) {
+                    *byte = byte.wrapping_add(*left);
+                    *left = *byte;
+                }
             }
         }
         2 => {
-            for (byte, &above) in line.iter_mut().zip(previous) {
+            for (byte, &above) in line.as_flattened_mut().iter_mut().zip(previous) {
                 *byte = byte.wrapping_add(above);
             }
         }
         3 => {
-            for index in 0..line.len() {
-                let left = if index < step { 0 } else { line[index - step] };
-                line[index] = line[index]
-                    .wrapping_add(u16::midpoint(u16::from(left), u16::from(previous[index])) as u8);
+            for (pixel, above) in line.iter_mut().zip(above) {
+                for ((byte, left), &above) in pixel.iter_mut().zip(&mut left).zip(above) {
+                    *byte = byte.wrapping_add(left.midpoint(above));
+                    *left = *byte;
+                }
             }
         }
         4 => {
-            for index in 0..line.len() {
-                let (left, corner) = if index < step {
-                    (0, 0)
-                } else {
-                    (line[index - step], previous[index - step])
-                };
-                line[index] = line[index].wrapping_add(paeth(left, previous[index], corner));
+            let mut corner = [0; STEP];
+            for (pixel, above) in line.iter_mut().zip(above) {
+                for (((byte, left), &corner), &above) in
+                    pixel.iter_mut().zip(&mut left).zip(&corner).zip(above)
+                {
+                    *byte = byte.wrapping_add(paeth(*left, above, corner));
+                    *left = *byte;
+                }
+                corner = *above;
             }
         }
         _ => return None,
@@ -352,6 +361,14 @@ pub fn decode_within(data: &[u8], side: u32) -> Option<Image> {
         ];
     }
     let entries = palette.len() / 3;
+    let unfilter = match header.step() {
+        1 => unfilter::<1>,
+        2 => unfilter::<2>,
+        3 => unfilter::<3>,
+        4 => unfilter::<4>,
+        6 => unfilter::<6>,
+        _ => unfilter::<8>,
+    };
     let blank = vec![0; header.stride(header.width)];
     let mut pixels = vec![0; header.width * header.height * 4];
     let mut rest = raw.as_mut_slice();
@@ -362,10 +379,15 @@ pub fn decode_within(data: &[u8], side: u32) -> Option<Image> {
         for row in 0..rows {
             let (scanline, tail) = std::mem::take(&mut rest).split_at_mut_checked(1 + stride)?;
             let (kind, line) = scanline.split_first_mut()?;
-            unfilter(*kind, header.step(), previous, line)?;
+            unfilter(*kind, previous, line)?;
             let start = ((pass[1] + row * pass[3]) * header.width + pass[0]) * 4;
             if header.color == 6 && header.depth == 8 && pass[2] == 1 {
                 pixels[start..start + line.len()].copy_from_slice(line);
+            } else if header.color == 2 && header.depth == 8 && pass[2] == 1 && alpha.is_empty() {
+                let row = pixels[start..start + columns * 4].as_chunks_mut::<4>().0;
+                for (pixel, &[red, green, blue]) in row.iter_mut().zip(line.as_chunks::<3>().0) {
+                    *pixel = [red, green, blue, u8::MAX];
+                }
             } else if header.color == 3 && header.depth == 8 && pass[2] == 1 {
                 if usize::from(line.iter().copied().fold(0, u8::max)) >= entries {
                     return None;
