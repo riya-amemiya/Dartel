@@ -14,7 +14,7 @@ env:
 jobs:
   spawn:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,21 +25,26 @@ jobs:
         run: |
           mkdir old
           git archive 039df20 | tar -x -C old
-          cargo build --release -p dartel --bin dartel-start --target-dir out
-          for name in base head nix; do
+          (cd old && cargo build --release -p dartel --target-dir ../out-old)
+          cargo build --release -p dartel --target-dir out
+          for name in base head; do
             cargo build --release --manifest-path .github/start/$name/Cargo.toml --target-dir out-start
           done
-      - name: Compare
+      - name: Compare with the same pause before each start
         timeout-minutes: 8
+        continue-on-error: true
         run: |
-          for round in 1 2 3; do
-            for size in 0 100 1000; do
+          for round in 1 2 3 4 5; do
+            for size in 0 100; do
               printf 'base '
               out-start/release/start-base $size 60
               printf 'cold '
               out-start/release/start-head $size 60 "$PWD/out/release/dartel-start"
               printf 'ready '
               out-start/release/start-head $size 60 "$PWD/out/release/dartel-start" ready
-              out-start/release/start-nix $size 60
             done
           done
+      - name: dartel mux
+        timeout-minutes: 12
+        continue-on-error: true
+        run: for round in 1 2 3; do python3 .github/start/tools.py 150 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel; done

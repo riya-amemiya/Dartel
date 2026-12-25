@@ -26,8 +26,8 @@ fn main() {
         }
         if ready {
             starter.prepare();
-            std::thread::sleep(std::time::Duration::from_millis(30));
         }
+        std::thread::sleep(std::time::Duration::from_millis(30));
         let start = Instant::now();
         let mut pty: Pty = open(&starter, SIZE);
         let call = start.elapsed();

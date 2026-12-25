@@ -20,6 +20,7 @@ fn main() {
         for page in memory.chunks_mut(4096) {
             page[1] = round as u8;
         }
+        std::thread::sleep(std::time::Duration::from_millis(30));
         let start = Instant::now();
         let mut pty: Pty = open(arguments.get(2).map(String::as_str), SIZE);
         let call = start.elapsed();
