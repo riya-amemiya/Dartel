@@ -26,6 +26,7 @@ pub use reader::{Event, Kind, Recording, read};
 pub use relay::{Inner, Outer, relay};
 
 pub const TICK: Duration = Duration::from_millis(100);
+pub const VARIABLE: &str = "DARTEL_RECORD";
 const CAPTURED: [&str; 2] = ["SHELL", "TERM"];
 
 pub const RECORD_HELP: &str = r"Usage: dartel record FILE [COMMAND...]
@@ -39,6 +40,9 @@ While the shell runs, this terminal is in raw mode. Every key goes to the
 shell, Ctrl+C and Ctrl+Z included, and everything the shell prints goes to this
 terminal and to FILE. The recording ends when the shell exits, and a resize of
 this terminal reaches the shell and FILE. The keys are not recorded.
+
+DARTEL_RECORD is 1 in the shell, and dartel icat then sends each image in the
+output, so that FILE holds the image itself.
 
 FILE is in the asciicast v2 format of asciinema, so asciinema plays it too, and
 dartel replay plays it in a terminal. An existing FILE is never replaced.
@@ -134,14 +138,14 @@ pub fn captured(values: [Option<OsString>; 2]) -> Vec<(String, String)> {
 
 #[must_use]
 pub fn command(words: &[OsString], shell: Option<OsString>) -> Command {
-    match words.split_first() {
-        Some((program, arguments)) => {
-            let mut command = Command::new(program);
-            command.args(arguments);
-            command
-        }
-        None => Command::new(user_shell(shell)),
-    }
+    let (program, arguments) = words
+        .split_first()
+        .map_or((user_shell(shell), &[][..]), |(program, arguments)| {
+            (program.clone(), arguments)
+        });
+    let mut command = Command::new(program);
+    command.args(arguments).env(VARIABLE, "1");
+    command
 }
 
 fn number(option: &str, value: Option<&OsStr>) -> Result<f64, Error> {

@@ -41,7 +41,7 @@
   `Gpu::draw` and `Gpu` writes the new pixels into its texture. Keep every
   reference to the old `Picture`, such as a row of `Scene`, dropped by the
   frame that shows the new one, or `Gpu` creates a new texture for it.
-- `dartel_icat::render` reads no reply, so every command it writes carries
+- `dartel icat` reads no reply, so every command it writes carries
   `q=2`. It sends a PNG as it is while both sides are at most `MAX_SIDE`, with
   `c` set to the columns of the window when the image is wider. Every other
   image is decoded with a side limit of `LARGEST` and sent as RGBA pixels,
@@ -52,6 +52,16 @@
   reader and its decoder as a crate under `crates/image/codec` and takes the
   RGBA path, and it adds an arm for its signature to `decoded` in
   `graphics/inline.rs` so that iTerm2 inline images read it too.
+- `Spool` of `dartel-icat` passes a large payload in a file of `/tmp` with
+  `t=t` once Dartel has deleted its probe file, and in the escape code
+  otherwise. It takes the deletion as the answer, so a `t=t` transfer, a query
+  with `a=q` included, keeps deleting the file that it could open, and the
+  rules on the directory and on `tty-graphics-protocol` in the name stay the
+  same on both sides. `shares_files` admits only a shell whose output reaches
+  the window alone. A `Term` that parses the output of a shell for someone
+  else, such as the host of `dartel serve`, would delete the files that the
+  window shows, so its shells get no `DARTEL_BIN`, and a program that keeps the
+  output, such as `dartel record`, sets `DARTEL_RECORD`.
 - An animation goes through `animate` in `dartel-icat`, which takes any
   `Animation` and holds one frame at a time. `QUOTA` there equals `QUOTA` in
   `graphics/mod.rs`, because the terminal refuses the frame that passes it and

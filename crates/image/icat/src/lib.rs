@@ -1,8 +1,11 @@
 #![cfg(unix)]
 
+mod spool;
+
 use std::borrow::Cow;
+use std::ffi::OsStr;
 use std::fmt;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::os::fd::AsFd;
 
 use dartel_gif as gif;
@@ -12,6 +15,8 @@ use dartel_png as png;
 use dartel_webp as webp;
 use hc_internal::base64;
 use rustix::termios::tcgetwinsize;
+
+pub use spool::{PATIENCE, SMALLEST, Spool, WORTHWHILE};
 
 pub const LARGEST: u32 = 16384;
 const CHUNK: usize = 4096;
@@ -50,15 +55,19 @@ pub enum Error {
     Format,
     Large,
     Damaged,
+    Output(ErrorKind),
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Error::Format => "the file is not in an image format that icat reads",
-            Error::Large => "the image is larger than 16384 pixels on a side",
-            Error::Damaged => "the image data is damaged",
-        })
+        match self {
+            Error::Format => {
+                formatter.write_str("the file is not in an image format that icat reads")
+            }
+            Error::Large => formatter.write_str("the image is larger than 16384 pixels on a side"),
+            Error::Damaged => formatter.write_str("the image data is damaged"),
+            Error::Output(kind) => write!(formatter, "the image cannot be written: {kind}"),
+        }
     }
 }
 
@@ -75,29 +84,48 @@ fn fit([width, height]: [u32; 2], room: u32) -> [u32; 2] {
     }
 }
 
-fn transmit(bytes: &mut Vec<u8>, keys: &str, payload: &[u8]) {
-    let text = base64::encode(payload);
-    let last = text.len().saturating_sub(1) / CHUNK;
-    bytes.reserve(text.len() + keys.len() + (last + 1) * 12 + 16);
-    for (index, chunk) in text.chunks(CHUNK).enumerate() {
-        let more = u8::from(index < last);
-        let _ = if index == 0 {
-            write!(bytes, "\x1b_G{keys},m={more};")
-        } else {
-            write!(bytes, "\x1b_Gm={more};")
-        };
-        bytes.extend_from_slice(chunk);
-        bytes.extend_from_slice(b"\x1b\\");
+trait Wire {
+    fn announce(&mut self, size: usize, count: usize) -> Result<(), Error>;
+
+    fn text(&mut self, text: &[u8]);
+
+    fn transmit(&mut self, keys: &str, payload: &[u8]) -> Result<(), Error>;
+}
+
+impl Wire for Vec<u8> {
+    fn announce(&mut self, _: usize, _: usize) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn text(&mut self, text: &[u8]) {
+        self.extend_from_slice(text);
+    }
+
+    fn transmit(&mut self, keys: &str, payload: &[u8]) -> Result<(), Error> {
+        let text = base64::encode(payload);
+        let last = text.len().saturating_sub(1) / CHUNK;
+        self.reserve(text.len() + keys.len() + (last + 1) * 12 + 16);
+        for (index, chunk) in text.chunks(CHUNK).enumerate() {
+            let more = u8::from(index < last);
+            let _ = if index == 0 {
+                write!(self, "\x1b_G{keys},m={more};")
+            } else {
+                write!(self, "\x1b_Gm={more};")
+            };
+            self.extend_from_slice(chunk);
+            self.extend_from_slice(b"\x1b\\");
+        }
+        Ok(())
     }
 }
 
-fn escape(keys: &str, payload: &[u8], trails: bool) -> Vec<u8> {
-    let mut bytes = vec![b'\r'];
-    transmit(&mut bytes, &format!("a=T,q=2,{keys}"), payload);
+fn escape(wire: &mut impl Wire, keys: &str, payload: &[u8], trails: bool) -> Result<(), Error> {
+    wire.text(b"\r");
+    wire.transmit(&format!("a=T,q=2,{keys}"), payload)?;
     if trails {
-        bytes.push(b'\n');
+        wire.text(b"\n");
     }
-    bytes
+    Ok(())
 }
 
 fn shrunk(image: &Image, [across, down]: [u32; 2]) -> Cow<'_, [u8]> {
@@ -109,56 +137,52 @@ fn shrunk(image: &Image, [across, down]: [u32; 2]) -> Cow<'_, [u8]> {
 }
 
 fn animate(
+    wire: &mut impl Wire,
     animation: &mut impl Animation,
     [across, down]: [u32; 2],
     quota: usize,
     trails: bool,
-) -> Option<Vec<u8>> {
-    let mut bytes = vec![b'\r'];
-    let first = animation.advance()?;
-    transmit(
-        &mut bytes,
+) -> Result<(), Error> {
+    let first = animation.advance().ok_or(Error::Damaged)?;
+    wire.text(b"\r");
+    wire.transmit(
         &format!("a=T,q=2,f=32,s={across},v={down},I={NUMBER}"),
         &shrunk(first.image, [across, down]),
-    );
-    let _ = write!(
-        bytes,
-        "\x1b_Ga=a,q=2,I={NUMBER},r=1,z={}\x1b\\",
-        first.delay
-    );
+    )?;
+    wire.text(format!("\x1b_Ga=a,q=2,I={NUMBER},r=1,z={}\x1b\\", first.delay).as_bytes());
     let size = across as usize * down as usize * 4;
     let mut held = size;
     while held + size <= quota
         && let Some(frame) = animation.advance()
     {
-        transmit(
-            &mut bytes,
+        wire.transmit(
             &format!(
                 "a=f,q=2,f=32,s={across},v={down},I={NUMBER},X=1,z={}",
                 frame.delay
             ),
             &shrunk(frame.image, [across, down]),
-        );
+        )?;
         held += size;
     }
     let loops = match animation.repeat() {
         Repeat::Forever => 1,
         Repeat::Times(count) => u64::from(count) + 1,
     };
-    let _ = write!(bytes, "\x1b_Ga=a,q=2,I={NUMBER},s=3,v={loops}\x1b\\");
+    wire.text(format!("\x1b_Ga=a,q=2,I={NUMBER},s=3,v={loops}\x1b\\").as_bytes());
     if trails {
-        bytes.push(b'\n');
+        wire.text(b"\n");
     }
-    Some(bytes)
+    Ok(())
 }
 
-pub fn render(data: &[u8], window: Option<Window>) -> Result<Vec<u8>, Error> {
+fn compose(data: &[u8], window: Option<Window>, wire: &mut impl Wire) -> Result<(), Error> {
     let trails = |shown: u32| window.is_none_or(|window| shown.div_ceil(window.cell) < window.cols);
     if let Some([width, _]) = png::size(data).filter(|size| size[0].max(size[1]) <= MAX_SIDE) {
-        return Ok(match window.filter(|window| width > window.width()) {
-            Some(window) => escape(&format!("f=100,c={}", window.cols), data, false),
-            None => escape("f=100", data, trails(width)),
-        });
+        wire.announce(data.len(), 1)?;
+        return match window.filter(|window| width > window.width()) {
+            Some(window) => escape(wire, &format!("f=100,c={}", window.cols), data, false),
+            None => escape(wire, "f=100", data, trails(width)),
+        };
     }
     let [width, height] = png::size(data)
         .or_else(|| gif::size(data))
@@ -174,22 +198,48 @@ pub fn render(data: &[u8], window: Option<Window>) -> Result<Vec<u8>, Error> {
     } else {
         [width, height]
     };
-    if let Some(mut frames) = gif::frames(data, LARGEST).filter(|frames| frames.count() > 1) {
-        return animate(&mut frames, [across, down], QUOTA, trails(across)).ok_or(Error::Damaged);
+    let size = across as usize * down as usize * 4;
+    if let Some((count, mut frames)) = gif::frames(data, LARGEST)
+        .map(|frames| (frames.count(), frames))
+        .filter(|(count, _)| *count > 1)
+    {
+        wire.announce(size, count)?;
+        return animate(wire, &mut frames, [across, down], QUOTA, trails(across));
     }
-    if let Some(mut frames) = webp::frames(data, LARGEST).filter(|frames| frames.count() > 1) {
-        return animate(&mut frames, [across, down], QUOTA, trails(across)).ok_or(Error::Damaged);
+    if let Some((count, mut frames)) = webp::frames(data, LARGEST)
+        .map(|frames| (frames.count(), frames))
+        .filter(|(count, _)| *count > 1)
+    {
+        wire.announce(size, count)?;
+        return animate(wire, &mut frames, [across, down], QUOTA, trails(across));
     }
+    wire.announce(size, 1)?;
     let image = png::decode_within(data, LARGEST)
         .or_else(|| gif::decode(data, LARGEST))
         .or_else(|| jpeg::decode(data, LARGEST))
         .or_else(|| webp::decode(data, LARGEST))
         .ok_or(Error::Damaged)?;
-    Ok(escape(
+    escape(
+        wire,
         &format!("f=32,s={across},v={down}"),
         &shrunk(&image, [across, down]),
         trails(across),
-    ))
+    )
+}
+
+pub fn render(data: &[u8], window: Option<Window>) -> Result<Vec<u8>, Error> {
+    let mut bytes = Vec::new();
+    compose(data, window, &mut bytes)?;
+    Ok(bytes)
+}
+
+#[must_use]
+pub fn shares_files(
+    session: Option<&OsStr>,
+    executable: Option<&OsStr>,
+    recording: Option<&OsStr>,
+) -> bool {
+    session.is_some() && executable.is_some() && recording.is_none()
 }
 
 #[cfg(test)]
@@ -226,9 +276,9 @@ mod tests {
             },
             left: 5,
         };
-        String::from_utf8_lossy(&animate(&mut film, [1, 1], quota, true).unwrap())
-            .matches("a=f")
-            .count()
+        let mut bytes = Vec::new();
+        animate(&mut bytes, &mut film, [1, 1], quota, true).unwrap();
+        String::from_utf8_lossy(&bytes).matches("a=f").count()
     }
 
     #[test]

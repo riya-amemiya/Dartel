@@ -177,6 +177,15 @@ fn command_without_words_or_a_shell_is_the_default_shell() {
 }
 
 #[test]
+fn command_tells_its_programs_that_the_output_is_recorded() {
+    let command = command(&[], None);
+    assert_eq!(
+        command.get_envs().collect::<Vec<_>>(),
+        [(OsStr::new("DARTEL_RECORD"), Some(OsStr::new("1")))]
+    );
+}
+
+#[test]
 fn replay_options_take_the_file() {
     assert_eq!(
         replay_options(&words(&["demo.cast"])).unwrap(),
