@@ -322,7 +322,7 @@ Dartel/
 │   │   │   │   │   ├── store.rs  # Stored images, their ids, and the quota
 │   │   │   │   │   └── transmit.rs # Image data of a transmission
 │   │   │   │   ├── grid.rs       # Rows, scrollback, scrolling, resize, reflow of the view and later of the older rows, scrolled rows since a stamp, epochs of the rows
-│   │   │   │   ├── history/      # Packed rows of a scrollback over 10,000 lines
+│   │   │   │   ├── history/      # Packed rows of a scrollback over 10,000 lines or without output
 │   │   │   │   │   ├── mod.rs    # History, its blocks, the rows that leave it, the rewrap of packed rows
 │   │   │   │   │   ├── block.rs  # Block and Open, text and style runs of up to 512 rows, the packing of a row
 │   │   │   │   │   ├── line.rs   # Line, a row of the ring or a packed one, and the cells of a packed row
@@ -354,7 +354,7 @@ Dartel/
 │   │   │       ├── find_test.rs  # Term::search, Finder, words, link targets, prompt rows
 │   │   │       ├── fresh_test.rs # Term::position and Term::since
 │   │   │       ├── graphics_test.rs
-│   │   │       ├── history_test.rs # Rows, search, rewrap, and snapshot of a scrollback over 10,000 lines
+│   │   │       ├── history_test.rs # Rows, search, rewrap, and snapshot of a packed scrollback
 │   │   │       ├── json_test.rs  # Term::screen_json, its cursor, rows, runs, and colors
 │   │   │       ├── replay_test.rs # Term::take_mark, Replay, Term::output_after_cut
 │   │   │       ├── snapshot_test.rs # Term::snapshot fed into a new Term

@@ -237,8 +237,9 @@ sequenceDiagram
 
 The UI thread sleeps in `ControlFlow::Wait`. It switches to
 `ControlFlow::WaitUntil` only while the wait of a `Settle`, a cursor blink,
-a synchronized-update timeout, a notice, the next frame of a running animation on the screen, or the
-next scroll of a selecting drag past the text is pending. A frame is skipped
+a synchronized-update timeout, a notice, the next frame of a running animation on the screen, the
+next scroll of a selecting drag past the text, or the packing of a scrollback
+whose output has stopped is pending. A frame is skipped
 while the application holds synchronized update mode, for at most 150 ms. In a
 split tab, only the pane of that application keeps its last picture, and the
 frame draws the others.
@@ -361,7 +362,10 @@ frame of the first window. `app::Fonts` keeps a second clone of the `Library`
 in `unindexed` when the join returns it, and the first `RedrawRequested` takes
 that clone and moves it into the thread. The thread calls `Library::index`,
 which maps every font file, reads its character map, and puts the finished
-`Coverage` into a `OnceLock` of the shared `Database`, and then ends. Every
+`Coverage` into a `OnceLock` of the shared `Database`, and then ends. `Survey`
+collects the faces in pages of 4,096 characters, because glibc raises the size
+at which it gives memory back to twice the largest block that was freed, and
+one table of all characters raised it to 17 MiB, above the scrollback of a tab. Every
 window reads the table through its own clone of the `Library`, so a character
 that no loaded face has costs a frame one lookup instead of a map of every
 font file. Until the table is there, and when the thread failed or panicked,

@@ -4,7 +4,8 @@ use super::database::Database;
 use super::face::Tables;
 use super::map;
 
-const CHARS: usize = 0x11_0000;
+const PAGES: usize = 0x110;
+const PAGE: usize = 0x1000;
 
 #[derive(Clone, Copy, Debug)]
 struct Run {
@@ -19,14 +20,14 @@ pub(crate) struct Coverage {
 
 struct Survey {
     order: Vec<usize>,
-    ranks: Vec<[u32; 2]>,
+    pages: Vec<Vec<[u32; 2]>>,
 }
 
 impl Survey {
     fn new() -> Survey {
         Survey {
             order: Vec::new(),
-            ranks: vec![[0; 2]; CHARS],
+            pages: vec![Vec::new(); PAGES],
         }
     }
 
@@ -38,7 +39,11 @@ impl Survey {
         let rank = self.order.len() as u32;
         let kind = usize::from(tables.colored(data));
         for c in tables.chars(data) {
-            let slot = &mut self.ranks[c as usize][kind];
+            let page = &mut self.pages[c as usize / PAGE];
+            if page.is_empty() {
+                page.resize(PAGE, [0; 2]);
+            }
+            let slot = &mut page[c as usize % PAGE][kind];
             if *slot == 0 && tables.glyph(data, c) != 0 {
                 *slot = rank;
             }
@@ -47,9 +52,16 @@ impl Survey {
 
     fn finish(self) -> Coverage {
         let mut runs: Vec<Run> = Vec::new();
-        for (start, ranks) in (0..).zip(self.ranks) {
-            if runs.last().is_none_or(|run| run.ranks != ranks) {
-                runs.push(Run { start, ranks });
+        for (first, page) in (0..).step_by(PAGE).zip(&self.pages) {
+            let page = if page.is_empty() {
+                &[[0; 2]]
+            } else {
+                &page[..]
+            };
+            for (start, &ranks) in (first..).zip(page) {
+                if runs.last().is_none_or(|run| run.ranks != ranks) {
+                    runs.push(Run { start, ranks });
+                }
             }
         }
         runs.shrink_to_fit();
@@ -237,6 +249,15 @@ mod tests {
         assert_eq!(holders(&coverage, 'A'), [(0, false)]);
         assert_eq!(holders(&coverage, '\u{F042}'), [(0, false)]);
         assert_eq!(holders(&coverage, 'C'), NOTHING);
+    }
+
+    #[test]
+    fn range_over_two_pages_is_one_run() {
+        let coverage = survey(&[(0, font(UNICODE, &groups(&[(0xFFE, 0x1001, 1)]), false))]);
+        assert_eq!(holders(&coverage, '\u{FFE}'), [(0, false)]);
+        assert_eq!(holders(&coverage, '\u{1001}'), [(0, false)]);
+        assert_eq!(holders(&coverage, '\u{1002}'), NOTHING);
+        assert_eq!(coverage.runs.len(), 3);
     }
 
     #[test]

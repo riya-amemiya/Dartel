@@ -210,6 +210,11 @@
   `list` does, or compares rows with an earlier look, as `wait --text` does,
   calls `Term::rewrap` first. `View::fit` rewraps a pane with a `Pane::mode`
   at once, because search and copy mode hold row numbers.
+- `Pane::idle` is the time at which `View::pack` packs the scrollback of a pane
+  without output, and it stays out of `View::deadline`, because `new_events`
+  draws a frame for a deadline that is due. `Session::pack` takes the lock with
+  `Session::frame`, so the next output sends a `Signal::Wake` also from a
+  window that draws no frames, and the wake sets `Pane::idle` again.
 - A `Signal::Wake` of a shown pane never asks for a frame directly.
   `View::wake` puts a `Settle` in `View::quiet`, and `View::rest`, which
   `new_events` runs when a timer is reached, asks for the frame once

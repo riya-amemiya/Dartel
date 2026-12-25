@@ -204,7 +204,7 @@ impl Term {
         }
     }
 
-    fn primary_mut(&mut self) -> &mut Grid {
+    pub(super) fn primary_mut(&mut self) -> &mut Grid {
         if self.modes.contains(Modes::ALTERNATE) {
             &mut self.inactive
         } else {
