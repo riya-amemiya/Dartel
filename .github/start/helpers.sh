@@ -19,23 +19,24 @@ codegen-units = 1
 [workspace]
 END
 cp Cargo.lock helpers/
-build() {
-  (cd helpers && cargo build --release --target-dir "../out-$1" 2>&1 | tail -1)
-  for bin in start nothing; do
-    otool -L "out-$1/release/$bin" | tail -n +2 | awk '{print $1}' | tr '\n' ' '
-    ls -l "out-$1/release/$bin" | awk '{print $5}'
-  done
-}
-build plain
-RUSTFLAGS="-C link-arg=-Wl,-dead_strip_dylibs" build strip
-export CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_PANIC=abort CARGO_PROFILE_RELEASE_STRIP=true
-build small
-RUSTFLAGS="-C link-arg=-Wl,-dead_strip_dylibs" build both
 printf 'int main(void){return 0;}' > empty.c
 cc -O2 empty.c -o empty
-sides="empty=$root/empty"
-for name in plain strip small both; do
+cc -O2 -mmacosx-version-min=11.0 empty.c -o empty11
+cc -O2 -mmacosx-version-min=11.0 -Wl,-no_fixup_chains empty.c -o emptyinfo
+sides="empty=$root/empty empty11=$root/empty11 emptyinfo=$root/emptyinfo"
+build() {
+  name=$1
+  shift
+  (cd helpers && RUSTFLAGS="$*" cargo build --release --target-dir "../out-$name" 2>&1 | tail -1)
+  otool -l "out-$name/release/start" | awk '/FIXUPS|DYLD_INFO|minos/' | tr '\n' ' '
+  ls -l "out-$name/release/start" | awk '{print $5}'
   sides="$sides start-$name=$root/out-$name/release/start nothing-$name=$root/out-$name/release/nothing"
-done
-python3 .github/start/exec.py 300 $sides
-python3 .github/start/exec.py 300 $sides
+}
+build plain
+build chained -C link-arg=-Wl,-fixup_chains
+build both -C link-arg=-Wl,-fixup_chains -C link-arg=-Wl,-dead_strip_dylibs
+MACOSX_DEPLOYMENT_TARGET=26.0 build new -C link-arg=-Wl,-dead_strip_dylibs
+export CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_PANIC=abort CARGO_PROFILE_RELEASE_STRIP=true
+MACOSX_DEPLOYMENT_TARGET=26.0 build small -C link-arg=-Wl,-dead_strip_dylibs
+python3 .github/start/exec.py 400 $sides
+python3 .github/start/exec.py 400 $sides
