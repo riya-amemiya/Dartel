@@ -1,48 +1,54 @@
 import os
 import shlex
-import shutil
 import subprocess
 import sys
 
 line = [l for l in open(sys.argv[1]) if "-o" in l and "-arch" in l][-1]
 words = shlex.split(line)
 words = words[words.index("cc"):]
-print([w for w in words if not w.endswith((".o", ".rlib"))], flush=True)
-helper = sys.argv[2]
-KEEP = {"CoreFoundation", "Foundation"}
-
-
-def delayed(words, names=None):
-    out = []
-    rest = iter(words)
-    for word in rest:
-        if word == "-framework":
-            name = next(rest)
-            if name not in KEEP and (names is None or name in names):
-                out.append(f"-Wl,-delay_framework,{name}")
-            else:
-                out += ["-framework", name]
-        else:
-            out.append(word)
-    return out
-
-
+STRIP = "-Wl,-dead_strip_dylibs"
 variants = {
-    "same": words,
-    "strip": words + ["-Wl,-dead_strip_dylibs"],
-    "delay": delayed(words),
-    "both": delayed(words) + ["-Wl,-dead_strip_dylibs"],
+    "same": ([], None),
+    "dylibs": ([STRIP], None),
+    "symbols": (["-Wl,-x", "-Wl,-S"], None),
+    "pages": ([], ["--pagesize", "16384"]),
+    "nochain": (["-Wl,-no_fixup_chains"], None),
+    "hardened": ([], ["--options", "runtime"]),
+    "every": ([STRIP, "-Wl,-x", "-Wl,-S"], ["--pagesize", "16384"]),
 }
-for name, command in variants.items():
+
+
+def show(*command):
+    done = subprocess.run(command, capture_output=True, text=True)
+    return (done.stdout + done.stderr).strip()
+
+
+for name, (extra, sign) in variants.items():
     folder = os.path.abspath(os.path.join("links", name))
     os.makedirs(folder, exist_ok=True)
     target = os.path.join(folder, "dartel")
-    command = list(command)
+    command = words + extra
     command[command.index("-o") + 1] = target
     done = subprocess.run(command, capture_output=True, text=True)
-    print(name, done.returncode, done.stderr[-1500:], flush=True)
-    if done.returncode == 0:
-        shutil.copy(helper, os.path.join(folder, "dartel-start"))
-        print(subprocess.run(["otool", "-L", target], capture_output=True, text=True).stdout, flush=True)
-        shown = subprocess.run([target, "--help"], capture_output=True, text=True)
-        print(name, "help", shown.returncode, len(shown.stdout), shown.stderr[-500:], flush=True)
+    print("==", name, done.returncode, done.stderr[-600:], flush=True)
+    if done.returncode:
+        continue
+    if sign:
+        print(show("codesign", "-f", "-s", "-", *sign, target))
+    print(os.path.getsize(target), " ".join(l for l in show("codesign", "-dvvv", target).splitlines() if "CodeDirectory" in l or "Page" in l))
+    if name == "same":
+        print(show("size", "-m", target))
+        print(show("otool", "-l", target)[-6000:])
+        print("fixups", len(show("dyld_info", "-fixups", target).splitlines()))
+        print("initializers", show("dyld_info", "-inits", target)[:1500], flush=True)
+sides = [f"{name}={os.path.abspath('links/' + name)}/dartel start-in-pty" for name in variants if os.path.exists(f"links/{name}/dartel")]
+names = ["Carbon", "AppKit", "QuartzCore", "CoreGraphics", "Metal", "Foundation", "CoreFoundation", "ApplicationServices", "CoreVideo", "ColorSync", "CoreServices"]
+open("empty.c", "w").write("int main(void){return 0;}")
+open("large.c", "w").write("static const char bytes[16 << 20] = {1};\nstatic const char *volatile kept = bytes;\nint main(void){return kept[0] == 0;}")
+for source in ("empty", "large"):
+    target = os.path.abspath(source)
+    subprocess.run(["cc", "-O2", source + ".c", "-o", target, *[f"-Wl,-needed_framework,{n}" for n in names]], check=True)
+    sides.append(f"{source}={target}")
+script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "exec.py")
+for _ in range(2):
+    subprocess.run([sys.executable, script, "200", *sides], check=True)
