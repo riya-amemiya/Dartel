@@ -4,6 +4,7 @@ mod command_palette;
 mod context_menu;
 mod copy_mode;
 mod draw;
+mod early;
 mod handler;
 mod keyboard;
 mod mouse;
@@ -44,10 +45,12 @@ use winit::window::{CursorIcon, Window};
 use self::copy_mode::CopyMode;
 pub use self::draw::SYNC_TIMEOUT;
 use self::draw::Settle;
+pub use self::early::Early;
+use self::early::First;
 use crate::control::{Call, Control};
 use crate::hosting::Job;
 use crate::reload::Reload;
-use crate::session::{Session, Signal};
+use crate::session::{Session, Signal, Waker};
 use crate::settings::Settings;
 
 const BLINK: Duration = Duration::from_millis(500);
@@ -81,6 +84,8 @@ struct Fonts {
 }
 
 struct Common {
+    waker: Waker,
+    first: Cell<Option<First>>,
     caller: Sender<Call>,
     pastes: Cell<u64>,
     spawned: Cell<u64>,

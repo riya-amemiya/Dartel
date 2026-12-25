@@ -274,7 +274,10 @@ sequenceDiagram
 - The client reads the first line of a reply and then the payload into memory
   until EOF before it prints anything, so a pager that stops reading the
   output of `dartel read` does not run into the write timeout of the socket.
-- The socket opens in `App::new` and after every `App::apply`, the path of a
+- The socket opens in `Early::start`, before the shell of the first tab and
+  the event loop, because that shell gets its path as `DARTEL_SOCKET`. A
+  request that arrives before the event loop runs waits in `Waker::control`.
+  It also opens in `App::new` and after every `App::apply`, the path of a
   load and of a change in the settings window, when the setting is on and no
   `Control` exists, and closes when the setting is off. Dropping `Control`
   sets its stop flag, connects to the socket once so that the blocked accept
