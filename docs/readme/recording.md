@@ -9,7 +9,7 @@ dartel replay FILE [--speed N] [--idle SECONDS]
 
 ## Recording a session
 
-`dartel record demo.cast` starts the shell named by `SHELL` in a pseudo terminal of its own, with the size of the terminal that runs the command. Without `SHELL`, it starts `/bin/zsh` on macOS and `/bin/sh` on Linux. `dartel record demo.cast vim notes.txt` starts the command after the file name, with its arguments, instead of the shell. The shell gets the environment of the command, so `DARTEL_SESSION` and `DARTEL_SOCKET` still name the tab it runs in.
+`dartel record demo.cast` starts the shell named by `SHELL` in a pseudo terminal of its own, with the size of the terminal that runs the command. Without `SHELL`, it starts `/bin/zsh` on macOS and `/bin/sh` on Linux. `dartel record demo.cast vim notes.txt` starts the command after the file name, with its arguments, instead of the shell. The shell gets the environment of the command, so `DARTEL_SESSION` and `DARTEL_SOCKET` still name the tab it runs in. `DARTEL_RECORD` is `1` in it, and `dartel icat` then puts each image into the output, so the file holds the image itself.
 
 - While the shell runs, the terminal is in raw mode. Every key goes to the shell, Ctrl+C and Ctrl+Z included, and everything the shell prints goes to the terminal as it is and to the file.
 - The recording ends when the shell exits and its output ends. The terminal gets back the settings it had before the command, and the command prints `recording saved to FILE`.

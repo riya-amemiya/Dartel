@@ -73,6 +73,7 @@ $ dartel icat photo.png diagram.png
 ```
 
 - Each file is sent with the kitty graphics protocol inside the escape code, so the command works in Dartel and in other terminals that read image data that way. It reads no reply, and a terminal without the protocol shows nothing.
+- In a tab of Dartel, a large image goes through a temporary file in `/tmp` that only you can read, which Dartel deletes as soon as it has read it. The image stays in the escape code over ssh, in `dartel mux`, in `dartel record`, and wherever Dartel cannot open the file, such as in a container. When another program records the terminal, `env -u DARTEL_SESSION dartel icat FILE` keeps the image in the output.
 - An image starts in the first column. One wider than the window is scaled to the width of the window, and its height follows its aspect ratio.
 - A PNG of at most 4096 pixels on each side is sent as it is. Every other image is decoded by the command and sent as RGBA pixels, shrunk to at most the width of the window and 4096 pixels on each side when it is larger. An image larger than 16384 pixels on a side is refused.
 - A GIF with several frames plays as an animation. A delay under 20 ms becomes 100 ms. A file without a loop count plays once, a loop count of 0 plays forever, and a loop count of `n` plays `n + 1` times. Frames are sent until the next one would pass the 256 MiB that the terminal keeps for one image, and a damaged frame ends the animation with the frame before it.

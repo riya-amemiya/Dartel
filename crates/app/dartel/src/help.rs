@@ -128,6 +128,10 @@ runs the command, with the kitty graphics protocol. The command reads no reply,
 so it works in any terminal that reads image data in the escape code, and a
 terminal without the protocol shows nothing. No running Dartel is needed.
 
+In a tab of Dartel, a large image goes through a temporary file in /tmp, which
+Dartel deletes after reading it. Over ssh, in dartel mux, in dartel record, and
+where Dartel cannot open the file, the image stays in the escape code.
+
 An image starts in the first column, and one wider than the window is scaled
 to the width of the window. A PNG of at most 4096 pixels on each side is sent
 as it is, and every other image is decoded and sent as RGBA pixels. An image

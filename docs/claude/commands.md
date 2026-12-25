@@ -118,7 +118,9 @@ cargo run -p dartel -- shell fish
 ```
 
 Show PNG, GIF, JPEG, and WebP files in the terminal that runs the command. The
-command writes kitty graphics commands to standard output and reads no reply:
+command writes kitty graphics commands to standard output and reads no reply.
+In a tab of Dartel it passes a large image in a temporary file, and
+`env -u DARTEL_SESSION` in front keeps the image in the escape code:
 
 ```sh
 cargo run -p dartel -- icat FILE...
