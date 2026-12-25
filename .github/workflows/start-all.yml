@@ -46,34 +46,15 @@ jobs:
           Xvfb :99 -screen 0 1280x800x24 &
           sleep 2
           echo DISPLAY=:99 >> "$GITHUB_ENV"
-      - name: Start in a program that holds memory
-        timeout-minutes: 8
+      - name: Start with a fork and with a helper in turns
+        timeout-minutes: 12
         continue-on-error: true
         run: |
           for round in 1 2 3; do
             for size in 0 100 1000; do
-              printf 'base '
-              out-start/release/start-base $size 60
-              printf 'head '
-              out-start/release/start-head $size 60 "$PWD/out-new/release/dartel-start" ready
-              printf 'cold '
-              out-start/release/start-head $size 60 "$PWD/out-new/release/dartel-start"
+              out-start/release/start-head $size 100 "$PWD/out-new/release/dartel-start" both
             done
           done
-      - name: dartel record
-        timeout-minutes: 20
-        continue-on-error: true
-        run: |
-          for round in 1 2 3; do python3 .github/start/record.py 200 base=$PWD/out-old/release/dartel same=$PWD/out-two/release/dartel head=$PWD/out-new/release/dartel; done
-      - name: First shell of a window
-        timeout-minutes: 18
-        continue-on-error: true
-        run: |
-          for round in 1 2 3; do python3 .github/start/first.py 40 base=$PWD/out-old/release/dartel same=$PWD/out-two/release/dartel head=$PWD/out-new/release/dartel; done
-      - name: Open tabs in the window
-        timeout-minutes: 12
-        continue-on-error: true
-        run: python3 .github/start/app.py 40 base=$PWD/out-old/release/dartel same=$PWD/out-two/release/dartel head=$PWD/out-new/release/dartel
       - name: dartel mux
         timeout-minutes: 25
         continue-on-error: true

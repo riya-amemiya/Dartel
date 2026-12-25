@@ -1,4 +1,4 @@
-import os, pty, statistics, subprocess, sys, tempfile, time
+import os, pty, random, statistics, subprocess, sys, tempfile, time
 
 def mux(binary, home, n):
     env = {"HOME": home, "PATH": os.environ["PATH"], "SHELL": "/bin/sh"}
