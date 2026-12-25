@@ -9,12 +9,12 @@ words = words[words.index("cc"):]
 STRIP = "-Wl,-dead_strip_dylibs"
 variants = {
     "same": ([], None),
-    "dylibs": ([STRIP], None),
-    "symbols": (["-Wl,-x", "-Wl,-S"], None),
-    "pages": ([], ["--pagesize", "16384"]),
-    "nochain": (["-Wl,-no_fixup_chains"], None),
-    "hardened": ([], ["--options", "runtime"]),
-    "every": ([STRIP, "-Wl,-x", "-Wl,-S"], ["--pagesize", "16384"]),
+    "chained": (["-Wl,-fixup_chains"], None),
+    "min12": (["-mmacosx-version-min=12.0"], None),
+    "min13": (["-mmacosx-version-min=13.0"], None),
+    "min15": (["-mmacosx-version-min=15.0"], None),
+    "min26": (["-mmacosx-version-min=26.0"], None),
+    "min15strip": (["-mmacosx-version-min=15.0", STRIP], None),
 }
 
 
@@ -36,9 +36,8 @@ for name, (extra, sign) in variants.items():
     if sign:
         print(show("codesign", "-f", "-s", "-", *sign, target))
     print(os.path.getsize(target), " ".join(l for l in show("codesign", "-dvvv", target).splitlines() if "CodeDirectory" in l or "Page" in l))
+    print([l.strip() for l in show("otool", "-l", target).splitlines() if "FIXUPS" in l or "DYLD_INFO" in l or "minos" in l])
     if name == "same":
-        print(show("size", "-m", target))
-        print(show("otool", "-l", target)[-6000:])
         print("fixups", len(show("dyld_info", "-fixups", target).splitlines()))
         print("initializers", show("dyld_info", "-inits", target)[:1500], flush=True)
 sides = [f"{name}={os.path.abspath('links/' + name)}/dartel start-in-pty" for name in variants if os.path.exists(f"links/{name}/dartel")]
