@@ -17,7 +17,7 @@ use super::{Call, Entry, Link, Picked, Reply, Request, Snapshot};
 use crate::app::SYNC_TIMEOUT;
 use crate::input;
 use crate::output::Output;
-use crate::session::{Ending, Handle, Signal};
+use crate::session::{Ending, Handle};
 
 const REQUEST_LIMIT: u64 = 1 << 24;
 const STREAM_TIMEOUT: Duration = Duration::from_secs(10);
@@ -180,9 +180,9 @@ impl Link {
     fn ask<T>(&self, call: impl FnOnce(Sender<T>) -> Call) -> Result<T, String> {
         let (reply, answer) = mpsc::channel();
         self.calls.send(call(reply)).map_err(|_| closing())?;
-        self.proxy
-            .send_event(Signal::Control)
-            .map_err(|_| closing())?;
+        if !self.waker.control() {
+            return Err(closing());
+        }
         answer
             .recv_timeout(ANSWER_TIMEOUT)
             .map_err(|_| "the window did not answer".to_owned())
@@ -198,7 +198,7 @@ impl Link {
         let marked = handle.typed();
         if handle.send(bytes) {
             if !marked {
-                let _ = self.proxy.send_event(Signal::Wake(handle.id()));
+                self.waker.wake(handle.id());
             }
             Ok(Reply::Success(Vec::new()))
         } else {

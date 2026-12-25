@@ -2,7 +2,6 @@ use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
-use std::sync::mpsc;
 use std::thread::JoinHandle;
 
 #[cfg(target_os = "macos")]
@@ -11,7 +10,7 @@ use dartel_config::{Config, FONT_SIZE, Locations};
 use dartel_render::{Hardware, Library};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 
-use super::{App, Common, Fonts, Request, View};
+use super::{App, Common, Early, Fonts, Request, View};
 #[cfg(target_os = "macos")]
 use super::{Ask, Entry};
 use crate::clipboard;
@@ -29,14 +28,20 @@ impl App {
         locations: Option<Locations>,
         library: JoinHandle<Library>,
         hardware: Option<JoinHandle<Option<Hardware>>>,
+        early: Early,
     ) -> App {
-        let (caller, calls) = mpsc::channel();
+        early.waker.connect(proxy.clone());
+        if let Some(first) = &early.first {
+            early.waker.wake(first.session.id());
+        }
         let mut app = App {
             proxy,
             common: Rc::new(Common {
-                caller,
+                waker: early.waker,
+                spawned: Cell::new(u64::from(early.first.is_some())),
+                first: Cell::new(early.first),
+                caller: early.caller,
                 pastes: Cell::new(0),
-                spawned: Cell::new(0),
                 socket: RefCell::new(None),
                 font_size: Cell::new(config.font_size),
                 graphics: RefCell::new(Weak::new()),
@@ -51,8 +56,8 @@ impl App {
             },
             views: Vec::new(),
             settings: None,
-            calls,
-            control: None,
+            calls: early.calls,
+            control: early.control,
             reload: None,
             #[cfg(target_os = "macos")]
             menu: None,
