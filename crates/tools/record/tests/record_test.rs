@@ -8,11 +8,10 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
-use std::process::{self, ExitStatus};
+use std::process::ExitStatus;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use dartel_pty::{HELPER, Starter, start};
 use dartel_record::{
     Error, Kind, Pace, RECORD_HELP, REPLAY_HELP, Replay, captured, command, exit_code, read,
     record, replay, replay_options,
@@ -52,7 +51,7 @@ fn modes(attributes: &Termios) -> String {
 }
 
 fn scratch(name: &str) -> PathBuf {
-    let directory = env::temp_dir().join(format!("dartel-record-test-{}", process::id()));
+    let directory = env::temp_dir().join(format!("dartel-record-test-{}", std::process::id()));
     fs::create_dir_all(&directory).unwrap();
     let file = directory.join(name);
     fs::remove_file(&file).ok();
@@ -73,18 +72,6 @@ fn read_until(master: &mut File, needle: &[u8]) -> Vec<u8> {
         }
     }
     output
-}
-
-fn starter() -> Starter {
-    Starter::new(
-        "/bin/sh",
-        [
-            OsString::from("-c"),
-            "exec \"$0\" --exact starts_the_program_of_another_test -- \"$@\" >/dev/null".into(),
-            env::current_exe().unwrap().into_os_string(),
-            HELPER.into(),
-        ],
-    )
 }
 
 struct Recorded {
@@ -116,7 +103,7 @@ fn recorded(name: &str, script: &str) -> Recorded {
         script.into(),
     ];
     let terminal = slave.try_clone().unwrap();
-    let worker = thread::spawn(move || record(&arguments, &starter(), || Tty::new(terminal)));
+    let worker = thread::spawn(move || record(&arguments, || Tty::new(terminal)));
     let shown = read_until(&mut master, b"recording saved to ");
     let code = worker.join().unwrap().unwrap();
     Recorded {
@@ -125,16 +112,6 @@ fn recorded(name: &str, script: &str) -> Recorded {
         file: fs::read_to_string(&file).unwrap(),
         before,
         after: modes(&tcgetattr(&slave).unwrap()),
-    }
-}
-
-#[test]
-fn starts_the_program_of_another_test() {
-    if env::args_os()
-        .next_back()
-        .is_some_and(|last| last == HELPER)
-    {
-        process::exit(start().into());
     }
 }
 
@@ -182,32 +159,26 @@ fn variable_that_is_not_utf8_is_captured_with_replacement_characters() {
 
 #[test]
 fn command_words_name_the_program_and_its_arguments() {
-    let command = command(
-        &starter(),
-        &words(&["vim", "-u", "NONE"]),
-        Some("/bin/zsh".into()),
-    )
-    .command;
+    let command = command(&words(&["vim", "-u", "NONE"]), Some("/bin/zsh".into()));
     assert_eq!(command.get_program(), "vim");
     assert_eq!(command.get_args().collect::<Vec<_>>(), ["-u", "NONE"]);
 }
 
 #[test]
 fn command_without_words_is_the_shell_of_the_user() {
-    let command = command(&starter(), &[], Some("/usr/bin/fish".into())).command;
+    let command = command(&[], Some("/usr/bin/fish".into()));
     assert_eq!(command.get_program(), "/usr/bin/fish");
     assert_eq!(command.get_args().count(), 0);
 }
 
 #[test]
 fn command_without_words_or_a_shell_is_the_default_shell() {
-    let command = command(&starter(), &[], None).command;
-    assert_eq!(command.get_program(), DEFAULT_SHELL);
+    assert_eq!(command(&[], None).get_program(), DEFAULT_SHELL);
 }
 
 #[test]
 fn command_tells_its_programs_that_the_output_is_recorded() {
-    let command = command(&starter(), &[], None).command;
+    let command = command(&[], None);
     assert_eq!(
         command.get_envs().collect::<Vec<_>>(),
         [(OsStr::new("DARTEL_RECORD"), Some(OsStr::new("1")))]
@@ -449,7 +420,7 @@ fn replay_refuses_bad_options_before_reading_the_file() {
 #[test]
 fn record_needs_a_file() {
     assert!(matches!(
-        record(&[], &starter(), || panic!("the terminal was opened")),
+        record(&[], || panic!("the terminal was opened")),
         Err(Error::Usage(_))
     ));
 }
@@ -457,9 +428,7 @@ fn record_needs_a_file() {
 #[test]
 fn record_reports_a_terminal_that_cannot_be_opened() {
     assert!(matches!(
-        record(&words(&["x.cast"]), &starter(), || Err(io::Error::other(
-            "no terminal"
-        ))),
+        record(&words(&["x.cast"]), || Err(io::Error::other("no terminal"))),
         Err(Error::Terminal(_))
     ));
 }
@@ -467,9 +436,7 @@ fn record_reports_a_terminal_that_cannot_be_opened() {
 #[test]
 fn record_reports_a_file_that_cannot_be_created_with_its_name() {
     let (_master, slave) = pair();
-    let outcome = record(&words(&["/nonexistent/dir/x.cast"]), &starter(), || {
-        Tty::new(slave)
-    });
+    let outcome = record(&words(&["/nonexistent/dir/x.cast"]), || Tty::new(slave));
     assert!(
         outcome
             .unwrap_err()
@@ -483,9 +450,7 @@ fn record_refuses_an_existing_file_and_keeps_it() {
     let (_master, slave) = pair();
     let file = scratch("existing.cast");
     fs::write(&file, "keep").unwrap();
-    let outcome = record(&[file.clone().into_os_string()], &starter(), || {
-        Tty::new(slave)
-    });
+    let outcome = record(&[file.clone().into_os_string()], || Tty::new(slave));
     assert!(matches!(outcome, Err(Error::Exists(_))));
     assert_eq!(fs::read_to_string(&file).unwrap(), "keep");
 }
@@ -496,7 +461,6 @@ fn record_reports_a_command_that_does_not_start() {
     let file = scratch("missing.cast");
     let outcome = record(
         &[file.into_os_string(), "/nonexistent/program".into()],
-        &starter(),
         || Tty::new(slave),
     );
     assert!(
@@ -513,7 +477,6 @@ fn record_removes_the_file_when_the_command_does_not_start() {
     let file = scratch("removed.cast");
     let outcome = record(
         &[file.clone().into_os_string(), "/nonexistent/program".into()],
-        &starter(),
         || Tty::new(slave),
     );
     assert!(matches!(outcome, Err(Error::Start(..))));
@@ -553,16 +516,6 @@ fn record_writes_the_output_of_the_command_to_the_file() {
 }
 
 #[test]
-fn record_sets_the_variable_of_a_recording_for_the_command() {
-    assert!(
-        recorded("variable.cast", "printf \"[$DARTEL_RECORD]\"")
-            .shown
-            .windows(3)
-            .any(|window| window == b"[1]")
-    );
-}
-
-#[test]
 fn record_writes_the_size_of_the_terminal_in_the_header() {
     let file = recorded("size.cast", "true").file;
     assert!(file.starts_with("{\"version\": 2, \"width\": 80, \"height\": 24, \"timestamp\": "));
@@ -585,7 +538,7 @@ fn record_reports_a_failure_of_the_relay() {
         "-c".into(),
         "sleep 0.5".into(),
     ];
-    let worker = thread::spawn(move || record(&arguments, &starter(), || Tty::new(slave)));
+    let worker = thread::spawn(move || record(&arguments, || Tty::new(slave)));
     let deadline = Instant::now() + Duration::from_secs(10);
     while tcgetattr(&watcher)
         .unwrap()
@@ -609,7 +562,7 @@ fn record_names_the_file_when_it_ends() {
         "-c".into(),
         "true".into(),
     ];
-    let worker = thread::spawn(move || record(&arguments, &starter(), || Tty::new(slave)));
+    let worker = thread::spawn(move || record(&arguments, || Tty::new(slave)));
     let line = format!("recording saved to {}\r\n", file.display());
     let shown = read_until(&mut master, line.as_bytes());
     worker.join().unwrap().unwrap();

@@ -1,38 +1,32 @@
 #![cfg(unix)]
 
+mod starter;
+
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, OpenOptions};
-use std::io::{self, ErrorKind, IoSlice, IoSliceMut, Read, Write};
-use std::mem::MaybeUninit;
-use std::net::Shutdown;
-use std::os::fd::{AsFd, OwnedFd};
+use std::io::{self, ErrorKind};
+use std::os::fd::AsFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::thread;
-use std::time::Duration;
+use std::process::{Child, Command, ExitStatus};
 
-use rustix::io::{Errno, FdFlags, fcntl_dupfd_cloexec, fcntl_setfd};
-use rustix::net::{
-    RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer,
-    SendAncillaryMessage, SendFlags, recvmsg, sendmsg,
-};
+use rustix::io::{Errno, FdFlags, fcntl_setfd};
 use rustix::process::{
     Pid, Signal, WaitId, WaitIdOptions, ioctl_tiocsctty, kill_process, kill_process_group, setsid,
     waitid,
 };
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
-use rustix::stdio::{dup2_stderr, dup2_stdin, dup2_stdout, stdin};
+use rustix::stdio::stdin;
 use rustix::system::uname;
 use rustix::termios::{
     InputModes, LocalModes, OptionalActions, Winsize, tcgetattr, tcgetpgrp, tcgetwinsize,
     tcsetattr, tcsetwinsize,
 };
+
+pub use starter::{HELPER, MODE, Starter, start};
 
 #[cfg(target_os = "macos")]
 const DEFAULT_SHELL: &str = "/bin/zsh";
@@ -44,20 +38,7 @@ const FALLBACK_LANG: Option<&str> = Some("en_US.UTF-8");
 #[cfg(not(target_os = "macos"))]
 const FALLBACK_LANG: Option<&str> = None;
 
-#[cfg(target_os = "macos")]
-const FORKS: bool = true;
-#[cfg(not(target_os = "macos"))]
-const FORKS: bool = false;
-
 const LOCALE_VARIABLES: [&str; 3] = ["LC_ALL", "LC_CTYPE", "LANG"];
-
-pub const MODE: &str = "start-in-pty";
-pub const HELPER: &str = "dartel-start";
-
-const PAUSE: Duration = Duration::from_millis(200);
-const NOTICE: &str = "notice";
-const REPORT: &str = "report";
-const TAKEN: &str = "+";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
@@ -174,313 +155,57 @@ pub fn user_shell(value: Option<OsString>) -> OsString {
 }
 
 #[derive(Debug)]
-struct Waiting {
-    master: File,
-    child: Child,
-    link: UnixStream,
-    given: Vec<OsString>,
-}
-
-#[derive(Clone, Debug)]
-pub struct Starter {
-    helper: PathBuf,
-    arguments: Vec<OsString>,
-    small: Option<PathBuf>,
-    waiting: Arc<Mutex<Option<Waiting>>>,
-}
-
-#[derive(Debug)]
 pub struct Program {
-    starter: Starter,
     first: OsString,
     pub command: Command,
 }
 
-#[cfg(target_os = "macos")]
-fn own(executable: &Path) -> PathBuf {
-    executable.to_path_buf()
-}
-#[cfg(not(target_os = "macos"))]
-fn own(_: &Path) -> PathBuf {
-    "/proc/self/exe".into()
-}
-
-impl Starter {
-    #[must_use]
-    pub fn new(
-        helper: impl Into<PathBuf>,
-        arguments: impl IntoIterator<Item = impl Into<OsString>>,
-    ) -> Starter {
-        Starter {
-            helper: helper.into(),
-            arguments: arguments.into_iter().map(Into::into).collect(),
-            small: None,
-            waiting: Arc::default(),
-        }
-    }
-
-    pub fn current() -> io::Result<Starter> {
-        let executable = std::path::absolute(env::current_exe()?)?;
-        Ok(Starter::new(own(&executable), [MODE]).beside(&executable))
-    }
-
-    #[must_use]
-    pub fn beside(self, executable: &Path) -> Starter {
-        Starter {
-            small: Some(executable.with_file_name(HELPER)),
-            ..self
-        }
-    }
-
-    #[must_use]
-    pub fn helper(&self) -> Command {
-        if let Some(small) = self.small.as_ref().filter(|small| small.is_file()) {
-            return Command::new(small);
-        }
-        let mut command = Command::new(&self.helper);
-        command.args(&self.arguments);
-        command
-    }
-
-    pub fn prepare(&self) {
-        self.keep(&[]);
-    }
-
-    pub fn prepare_first(&self) {
-        if !FORKS {
-            self.prepare();
-        }
-    }
-
-    fn keep(&self, variables: &[(&OsStr, Option<&OsStr>)]) {
-        if self.waiting().is_some() {
-            return;
-        }
-        let Ok(waiting) = self.raise(variables) else {
-            return;
-        };
-        let other = self.waiting().replace(waiting);
-        if let Some(other) = other {
-            other.dismiss();
-        }
-    }
-
-    pub fn prepare_next(&self) {
-        let starter = self.clone();
-        let _ = thread::Builder::new()
-            .name("dartel-start".into())
-            .spawn(move || {
-                thread::sleep(PAUSE);
-                starter.prepare();
-            });
-    }
-
-    #[must_use]
-    pub fn command(&self, program: impl Into<OsString>) -> Program {
-        let name = program.into();
-        self.named(name.clone(), &name)
-    }
-
-    #[must_use]
-    pub fn login_shell(
-        &self,
-        directory: Option<PathBuf>,
-        executable: Option<PathBuf>,
-        session: u64,
-        socket: Option<&Path>,
-        lang: Option<&str>,
-    ) -> Program {
-        let shell = user_shell(env::var_os("SHELL"));
-        let mut login = OsString::from("-");
-        login.push(Path::new(&shell).file_name().unwrap_or(&shell));
-        furnish(
-            self.named(login, &shell),
-            directory,
-            executable,
-            session,
-            socket,
-            lang,
-        )
-    }
-
-    #[must_use]
-    pub fn program(
-        &self,
-        program: &OsStr,
-        directory: Option<PathBuf>,
-        executable: Option<PathBuf>,
-        session: u64,
-        socket: Option<&Path>,
-        lang: Option<&str>,
-    ) -> Program {
-        furnish(
-            self.command(program),
-            directory,
-            executable,
-            session,
-            socket,
-            lang,
-        )
-    }
-
-    fn named(&self, first: OsString, name: &OsStr) -> Program {
+impl From<Command> for Program {
+    fn from(command: Command) -> Program {
         Program {
-            starter: self.clone(),
-            first,
-            command: Command::new(name),
-        }
-    }
-
-    fn waiting(&self) -> MutexGuard<'_, Option<Waiting>> {
-        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn raise(&self, variables: &[(&OsStr, Option<&OsStr>)]) -> io::Result<Waiting> {
-        let (link, end) = UnixStream::pair()?;
-        let mut helper = self.helper();
-        change(&mut helper, variables.iter().copied());
-        let mut child = helper
-            .stdin(OwnedFd::from(end))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
-        match open() {
-            Ok((master, slave)) => {
-                let _ = pass(&link, &slave);
-                Ok(Waiting {
-                    master,
-                    child,
-                    link,
-                    given: variables.iter().map(|(key, _)| (*key).into()).collect(),
-                })
-            }
-            Err(error) => {
-                let _ = child.kill().and_then(|()| child.wait());
-                Err(error)
-            }
+            first: command.get_program().to_owned(),
+            command,
         }
     }
 }
 
-impl Waiting {
-    fn hand(mut self, request: &[u8], size: Size) -> Option<(Pty, UnixStream)> {
-        let handed = size
-            .apply(&self.master)
-            .and_then(|()| self.link.write_all(request))
-            .and_then(|()| self.link.shutdown(Shutdown::Write));
-        if handed.is_err() {
-            self.dismiss();
-            return None;
-        }
-        Some((
-            Pty {
-                master: self.master,
-                child: self.child,
-            },
-            self.link,
-        ))
-    }
-
-    fn dismiss(mut self) {
-        let _ = self.child.kill().and_then(|()| self.child.wait());
+#[must_use]
+pub fn login_shell(
+    directory: Option<PathBuf>,
+    executable: Option<PathBuf>,
+    session: u64,
+    socket: Option<&Path>,
+    lang: Option<&str>,
+) -> Program {
+    let shell = user_shell(env::var_os("SHELL"));
+    let mut first = OsString::from("-");
+    first.push(Path::new(&shell).file_name().unwrap_or(&shell));
+    let mut command = Command::new(&shell);
+    command.arg0(&first);
+    Program {
+        first,
+        command: prepare(command, directory, executable, session, socket, lang),
     }
 }
 
-impl Program {
-    pub fn prepare(&self) {
-        self.starter.keep(&self.variables());
-    }
-
-    pub fn prepare_first(&self) {
-        if !FORKS {
-            self.prepare();
-        }
-    }
-
-    fn variables(&self) -> Vec<(&OsStr, Option<&OsStr>)> {
-        self.command.get_envs().collect()
-    }
-
-    fn raise(&self) -> io::Result<Waiting> {
-        self.starter.raise(&self.variables())
-    }
-
-    fn request(&self, answer: &str) -> io::Result<Vec<u8>> {
-        let directory = self.command.get_current_dir().map(Path::as_os_str);
-        let mut fields: Vec<OsString> = vec![answer.into(), directory.unwrap_or_default().into()];
-        fields.extend(self.command.get_envs().map(|(key, value)| {
-            let mut variable = key.to_owned();
-            if let Some(value) = value {
-                variable.push("=");
-                variable.push(value);
-            }
-            variable
-        }));
-        fields.push(OsString::new());
-        fields.push(self.first.clone());
-        fields.push(self.command.get_program().into());
-        fields.extend(self.command.get_args().map(OsStr::to_owned));
-        let mut bytes = Vec::new();
-        for field in &fields {
-            if field.as_bytes().contains(&0) {
-                return Err(ErrorKind::InvalidInput.into());
-            }
-            bytes.extend_from_slice(field.as_bytes());
-            bytes.push(0);
-        }
-        Ok(bytes)
-    }
-
-    fn fork(&self, size: Size) -> io::Result<Pty> {
-        let (master, slave) = open()?;
-        size.apply(&slave)?;
-        let mut command = Command::new(self.command.get_program());
-        command.arg0(&self.first).args(self.command.get_args());
-        change(&mut command, self.command.get_envs());
-        if let Some(directory) = self.command.get_current_dir() {
-            command.current_dir(directory);
-        }
-        command
-            .stdin(slave.try_clone()?)
-            .stdout(slave.try_clone()?)
-            .stderr(slave);
-        unsafe {
-            command.pre_exec(|| {
-                setsid()?;
-                ioctl_tiocsctty(stdin())?;
-                Ok(())
-            });
-        }
-        Ok(Pty {
-            child: command.spawn()?,
-            master,
-        })
-    }
-
-    fn hand(&self, request: &[u8], size: Size) -> Option<(Pty, UnixStream)> {
-        let waiting = self.starter.waiting().take()?;
-        if waiting
-            .given
-            .iter()
-            .all(|given| self.command.get_envs().any(|(key, _)| key == given))
-        {
-            return waiting.hand(request, size);
-        }
-        waiting.dismiss();
-        None
-    }
-}
-
-fn change<'a>(
-    command: &mut Command,
-    variables: impl IntoIterator<Item = (&'a OsStr, Option<&'a OsStr>)>,
-) {
-    for (key, value) in variables {
-        match value {
-            Some(value) => command.env(key, value),
-            None => command.env_remove(key),
-        };
-    }
+#[must_use]
+pub fn program(
+    program: &OsStr,
+    directory: Option<PathBuf>,
+    executable: Option<PathBuf>,
+    session: u64,
+    socket: Option<&Path>,
+    lang: Option<&str>,
+) -> Program {
+    prepare(
+        Command::new(program),
+        directory,
+        executable,
+        session,
+        socket,
+        lang,
+    )
+    .into()
 }
 
 fn status(error: &io::Error) -> u8 {
@@ -498,152 +223,25 @@ fn notice(program: &OsStr, error: &io::Error) -> String {
     )
 }
 
-fn failure(program: &Program, error: &io::Error) -> Command {
-    let mut name = program.command.get_program().to_owned();
-    if !FORKS {
-        name.push(" through ");
-        name.push(program.starter.helper().get_program());
-    }
+fn failure(program: &OsStr, error: &io::Error) -> Command {
     let mut command = Command::new("/bin/sh");
     command
         .arg("-c")
         .arg("printf '%s\\n' \"$1\" >&2; exit \"$2\"")
         .arg("dartel")
-        .arg(notice(&name, error))
+        .arg(notice(program, error))
         .arg(status(error).to_string());
     command
 }
 
-fn pass(link: &UnixStream, terminal: &File) -> rustix::io::Result<usize> {
-    let files = [terminal.as_fd()];
-    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
-    let mut control = SendAncillaryBuffer::new(&mut space);
-    control.push(SendAncillaryMessage::ScmRights(&files));
-    sendmsg(
-        link,
-        &[IoSlice::new(&[0])],
-        &mut control,
-        SendFlags::empty(),
-    )
-}
-
-fn receive(link: &UnixStream) -> Option<OwnedFd> {
-    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
-    let mut control = RecvAncillaryBuffer::new(&mut space);
-    recvmsg(
-        link,
-        &mut [IoSliceMut::new(&mut [0])],
-        &mut control,
-        RecvFlags::empty(),
-    )
-    .ok()?;
-    control.drain().find_map(|message| match message {
-        RecvAncillaryMessage::ScmRights(mut files) => files.next(),
-        _ => None,
-    })
-}
-
-fn enter(terminal: &OwnedFd) -> rustix::io::Result<()> {
-    setsid()?;
-    ioctl_tiocsctty(terminal)?;
-    dup2_stdin(terminal)?;
-    dup2_stdout(terminal)?;
-    dup2_stderr(terminal)
-}
-
-fn asked(request: &[u8]) -> Option<(bool, Command)> {
-    let mut fields = request
-        .strip_suffix(&[0])?
-        .split(|byte| *byte == 0)
-        .map(OsStr::from_bytes);
-    let report = fields.next()? == REPORT;
-    let directory = fields.next()?;
-    let variables: Vec<&OsStr> = fields
-        .by_ref()
-        .take_while(|field| !field.is_empty())
-        .collect();
-    let first = fields.next()?;
-    let mut command = Command::new(fields.next()?);
-    command.arg0(first).args(fields);
-    if !directory.is_empty() {
-        command.current_dir(directory);
-    }
-    for variable in variables {
-        let mut halves = variable.as_bytes().splitn(2, |byte| *byte == b'=');
-        let key = OsStr::from_bytes(halves.next()?);
-        let value = halves.next().map(OsStr::from_bytes);
-        if env::var_os(key).as_deref() == value {
-            continue;
-        }
-        match value {
-            Some(value) => command.env(key, value),
-            None => command.env_remove(key),
-        };
-    }
-    Some((report, command))
-}
-
-fn through_shell(command: &Command) -> Command {
-    let mut shell = Command::new("/bin/sh");
-    shell
-        .arg("-c")
-        .arg("exec \"$0\" \"$@\"")
-        .arg(command.get_program())
-        .args(command.get_args());
-    change(&mut shell, command.get_envs());
-    shell
-}
-
-fn become_program(command: &mut Command) -> io::Error {
-    let error = command.exec();
-    if error.raw_os_error() == Some(Errno::NOEXEC.raw_os_error()) {
-        through_shell(command).exec()
-    } else {
-        error
-    }
-}
-
-#[must_use]
-pub fn start() -> u8 {
-    let Ok(mut link) = fcntl_dupfd_cloexec(stdin(), 3).map(UnixStream::from) else {
-        return 126;
-    };
-    let Some(terminal) = receive(&link) else {
-        return 0;
-    };
-    let entered = enter(&terminal);
-    drop(terminal);
-    let mut request = Vec::with_capacity(4096);
-    if link.read_to_end(&mut request).is_err() {
-        return 126;
-    }
-    let Some((report, mut command)) = asked(&request) else {
-        return 0;
-    };
-    if report {
-        let _ = link.write_all(TAKEN.as_bytes());
-    }
-    let error = match entered {
-        Ok(()) => become_program(&mut command),
-        Err(error) => error.into(),
-    };
-    let _ = match error.raw_os_error() {
-        Some(code) if report => write!(link, "{code}"),
-        _ if report => write!(link, "{error}"),
-        _ => writeln!(io::stderr(), "{}", notice(command.get_program(), &error)),
-    };
-    status(&error)
-}
-
-fn furnish(
-    mut program: Program,
+fn prepare(
+    mut command: Command,
     directory: Option<PathBuf>,
     executable: Option<PathBuf>,
     session: u64,
     socket: Option<&Path>,
     lang: Option<&str>,
-) -> Program {
-    let command = &mut program.command;
+) -> Command {
     command
         .env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor");
@@ -666,7 +264,7 @@ fn furnish(
     {
         command.current_dir(directory);
     }
-    program
+    command
 }
 
 fn open() -> io::Result<(File, File)> {
@@ -685,23 +283,6 @@ fn open() -> io::Result<(File, File)> {
     Ok((File::from(master), slave))
 }
 
-fn answer((mut pty, mut link): (Pty, UnixStream)) -> Option<io::Result<Pty>> {
-    let mut report = String::new();
-    let _ = link.read_to_string(&mut report);
-    let Some(reason) = report.strip_prefix(TAKEN) else {
-        let _ = pty.child.kill().and_then(|()| pty.child.wait());
-        return None;
-    };
-    if reason.is_empty() {
-        return Some(Ok(pty));
-    }
-    let _ = pty.child.wait();
-    Some(Err(reason.parse().map_or_else(
-        |_| io::Error::other(reason),
-        io::Error::from_raw_os_error,
-    )))
-}
-
 fn foreground_job(master: &File, shell: Pid) -> Option<Pid> {
     tcgetpgrp(master).ok().filter(|group| *group != shell)
 }
@@ -711,46 +292,24 @@ fn noncanonical(master: &File) -> bool {
 }
 
 impl Pty {
-    pub fn spawn(program: &Program, size: Size) -> io::Result<Pty> {
-        let request = program.request(REPORT)?;
-        if let Some(outcome) = program.hand(&request, size).and_then(answer) {
-            return outcome;
-        }
-        if FORKS {
-            return program.fork(size);
-        }
-        program
-            .raise()?
-            .hand(&request, size)
-            .and_then(answer)
-            .unwrap_or_else(|| Err(io::Error::other("the helper started no program")))
-    }
-
-    pub fn begin(program: &Program, size: Size) -> io::Result<Pty> {
-        let request = program.request(NOTICE)?;
-        if let Some((pty, _)) = program.hand(&request, size) {
-            return Ok(pty);
-        }
-        let started = if FORKS {
-            program.fork(size)
-        } else {
-            program.raise().and_then(|waiting| {
-                waiting
-                    .hand(&request, size)
-                    .map(|(pty, _)| pty)
-                    .ok_or_else(|| ErrorKind::BrokenPipe.into())
-            })
-        };
-        let error = match started {
-            Ok(pty) => return Ok(pty),
-            Err(error) => error,
-        };
+    pub fn spawn(mut command: Command, size: Size) -> io::Result<Pty> {
         let (master, slave) = open()?;
-        let child = failure(program, &error)
+        size.apply(&slave)?;
+        command
             .stdin(slave.try_clone()?)
-            .stderr(slave)
-            .spawn()?;
-        Ok(Pty { master, child })
+            .stdout(slave.try_clone()?)
+            .stderr(slave);
+        unsafe {
+            command.pre_exec(|| {
+                setsid()?;
+                ioctl_tiocsctty(stdin())?;
+                Ok(())
+            });
+        }
+        Ok(Pty {
+            child: command.spawn()?,
+            master,
+        })
     }
 
     pub fn resize(&self, size: Size) -> io::Result<()> {

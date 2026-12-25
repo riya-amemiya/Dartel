@@ -18,7 +18,7 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,22 +30,24 @@ jobs:
           mkdir old
           git archive 039df20 | tar -x -C old
           (cd old && cargo build --release -p dartel --target-dir ../out-old)
-          cargo build --release -p dartel --target-dir out
+          mkdir -p out-two/release
+          cp out-old/release/dartel out-two/release/
+          cargo build --release -p dartel --target-dir out-new
           cargo build --release --manifest-path .github/start/head/Cargo.toml --target-dir out-start
           cargo build --release --manifest-path .github/start/base/Cargo.toml --target-dir out-start
       - name: Static helper and display
         if: runner.os == 'Linux'
         run: |
           rustup target add --toolchain stable x86_64-unknown-linux-musl
-          cargo build --release -p dartel --bin dartel-start --target x86_64-unknown-linux-musl --target-dir out
-          cp out/x86_64-unknown-linux-musl/release/dartel-start out/release/
+          cargo build --release -p dartel --bin dartel-start --target x86_64-unknown-linux-musl --target-dir out-new
+          cp out-new/x86_64-unknown-linux-musl/release/dartel-start out-new/release/
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libxkbcommon-x11-0 libxcursor1 libxi6 mesa-vulkan-drivers > /dev/null
           Xvfb :99 -screen 0 1280x800x24 &
           sleep 2
           echo DISPLAY=:99 >> "$GITHUB_ENV"
       - name: Start in a program that holds memory
-        timeout-minutes: 5
+        timeout-minutes: 8
         continue-on-error: true
         run: |
           for round in 1 2 3; do
@@ -53,24 +55,26 @@ jobs:
               printf 'base '
               out-start/release/start-base $size 60
               printf 'head '
-              out-start/release/start-head $size 60 "$PWD/out/release/dartel-start" ready
+              out-start/release/start-head $size 60 "$PWD/out-new/release/dartel-start" ready
+              printf 'cold '
+              out-start/release/start-head $size 60 "$PWD/out-new/release/dartel-start"
             done
           done
       - name: dartel record
-        timeout-minutes: 15
+        timeout-minutes: 20
         continue-on-error: true
         run: |
-          for round in 1 2 3; do python3 .github/start/record.py 200 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel; done
+          for round in 1 2 3; do python3 .github/start/record.py 200 base=$PWD/out-old/release/dartel same=$PWD/out-two/release/dartel head=$PWD/out-new/release/dartel; done
       - name: First shell of a window
-        timeout-minutes: 12
+        timeout-minutes: 18
         continue-on-error: true
         run: |
-          for round in 1 2 3; do python3 .github/start/first.py 40 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel; done
+          for round in 1 2 3; do python3 .github/start/first.py 40 base=$PWD/out-old/release/dartel same=$PWD/out-two/release/dartel head=$PWD/out-new/release/dartel; done
       - name: Open tabs in the window
-        timeout-minutes: 8
-        continue-on-error: true
-        run: python3 .github/start/app.py 40 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel
-      - name: dartel mux
         timeout-minutes: 12
         continue-on-error: true
-        run: for round in 1 2; do python3 .github/start/tools.py 80 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel; done
+        run: python3 .github/start/app.py 40 base=$PWD/out-old/release/dartel same=$PWD/out-two/release/dartel head=$PWD/out-new/release/dartel
+      - name: dartel mux
+        timeout-minutes: 25
+        continue-on-error: true
+        run: for round in 1 2 3; do python3 .github/start/tools.py 80 base=$PWD/out-old/release/dartel same=$PWD/out-two/release/dartel head=$PWD/out-new/release/dartel; done

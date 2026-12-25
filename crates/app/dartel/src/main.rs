@@ -91,8 +91,6 @@ fn locations() -> Result<Locations, Box<dyn Error>> {
 }
 
 fn run() -> Result<(), Box<dyn Error>> {
-    let starter = Starter::current()?;
-    Early::prepare(&starter);
     let locations = Locations::from_env();
     if let Some(locations) = &locations {
         crash::install(crash::log(locations));
@@ -100,7 +98,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let config = locations
         .as_ref()
         .map_or_default(|locations| dartel_config::active(&locations.state));
-    let early = Early::start(starter, &config, locations.as_ref());
+    let early = Early::start(Starter::current()?, &config, locations.as_ref());
     let hardware = app::prepare().ok();
     let library = app::scan()?;
     let event_loop = EventLoop::<Signal>::with_user_event().build()?;
@@ -210,10 +208,7 @@ fn show_key(kitty: bool) -> Result<(), Box<dyn Error>> {
 }
 
 fn record(arguments: &[OsString]) -> ExitCode {
-    let starter = Starter::current().map_err(dartel_record::Error::Io);
-    match starter
-        .and_then(|starter| dartel_record::record(arguments, &starter, dartel_tty::Tty::open))
-    {
+    match dartel_record::record(arguments, dartel_tty::Tty::open) {
         Ok(code) => ExitCode::from(code),
         Err(error) => {
             eprintln!("dartel: {error}");

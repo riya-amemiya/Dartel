@@ -12,11 +12,11 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::ExitStatus;
+use std::process::{Command, ExitStatus};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use dartel_pty::{Program, Pty, Size, Starter, user_shell};
+use dartel_pty::{Pty, Size, user_shell};
 use dartel_tty::{Raw, Tty};
 use hc_internal::args::{Reader, Token};
 
@@ -137,15 +137,15 @@ pub fn captured(values: [Option<OsString>; 2]) -> Vec<(String, String)> {
 }
 
 #[must_use]
-pub fn command(starter: &Starter, words: &[OsString], shell: Option<OsString>) -> Program {
-    let (name, arguments) = words
+pub fn command(words: &[OsString], shell: Option<OsString>) -> Command {
+    let (program, arguments) = words
         .split_first()
         .map_or((user_shell(shell), &[][..]), |(program, arguments)| {
             (program.clone(), arguments)
         });
-    let mut program = starter.command(name);
-    program.command.args(arguments).env(VARIABLE, "1");
-    program
+    let mut command = Command::new(program);
+    command.args(arguments).env(VARIABLE, "1");
+    command
 }
 
 fn number(option: &str, value: Option<&OsStr>) -> Result<f64, Error> {
@@ -227,12 +227,13 @@ fn begin<'a>(
     tty: &'a Tty,
     target: File,
     header: &Header,
-    program: &Program,
+    words: &[OsString],
     size: Size,
 ) -> Result<Started<'a>, Error> {
     let cast = Cast::new(target, header)?;
-    let pty = Pty::spawn(program, size)
-        .map_err(|error| Error::Start(program.command.get_program().into(), error))?;
+    let command = command(words, env::var_os("SHELL"));
+    let name = command.get_program().to_owned();
+    let pty = Pty::spawn(command, size).map_err(|error| Error::Start(name, error))?;
     Ok(Started {
         cast,
         output: pty.reader()?,
@@ -242,16 +243,10 @@ fn begin<'a>(
     })
 }
 
-pub fn record(
-    arguments: &[OsString],
-    starter: &Starter,
-    open: impl FnOnce() -> io::Result<Tty>,
-) -> Result<u8, Error> {
+pub fn record(arguments: &[OsString], open: impl FnOnce() -> io::Result<Tty>) -> Result<u8, Error> {
     let (file, words) = arguments
         .split_first()
         .ok_or_else(|| Error::Usage("record needs a file".into()))?;
-    let program = command(starter, words, env::var_os("SHELL"));
-    program.prepare_first();
     let tty = open().map_err(Error::Terminal)?;
     let size = Size::of(&tty)?;
     let target = OpenOptions::new()
@@ -276,7 +271,7 @@ pub fn record(
         output,
         input,
         raw,
-    } = begin(&tty, target, &header, &program, size).inspect_err(|_| {
+    } = begin(&tty, target, &header, words, size).inspect_err(|_| {
         fs::remove_file(file).ok();
     })?;
     let start = Instant::now();

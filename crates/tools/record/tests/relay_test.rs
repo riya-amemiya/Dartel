@@ -1,16 +1,14 @@
 #![cfg(unix)]
 
 use std::collections::VecDeque;
-use std::env;
-use std::ffi::OsString;
 use std::io::{self, Cursor, Read, Write};
-use std::process;
+use std::process::Command;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use dartel_pty::{HELPER, Pty, Size, Starter, start};
+use dartel_pty::{Pty, Size};
 use dartel_record::{Cast, Header, Inner, Outer, relay};
 use rustix::io::Errno;
 
@@ -102,22 +100,10 @@ fn header() -> Header {
     }
 }
 
-fn starter() -> Starter {
-    Starter::new(
-        "/bin/sh",
-        [
-            OsString::from("-c"),
-            "exec \"$0\" --exact starts_the_program_of_another_test -- \"$@\" >/dev/null".into(),
-            env::current_exe().unwrap().into_os_string(),
-            HELPER.into(),
-        ],
-    )
-}
-
 fn shell(script: &str) -> Pty {
-    let mut program = starter().command("/bin/sh");
-    program.command.arg("-c").arg(script);
-    Pty::spawn(&program, SIZE).unwrap()
+    let mut command = Command::new("/bin/sh");
+    command.arg("-c").arg(script);
+    Pty::spawn(command, SIZE).unwrap()
 }
 
 fn keys(pressed: &[&[u8]]) -> impl FnMut(&mut [u8]) -> io::Result<usize> + Send + use<> {
@@ -198,16 +184,6 @@ fn fake<R: Read, W: Write + Send + 'static>(
         Cast::new(Vec::new(), &header()).unwrap(),
         Instant::now(),
     )
-}
-
-#[test]
-fn starts_the_program_of_another_test() {
-    if env::args_os()
-        .next_back()
-        .is_some_and(|last| last == HELPER)
-    {
-        process::exit(start().into());
-    }
 }
 
 #[test]

@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 #[cfg(target_os = "macos")]
 use dartel_config::Action;
 use dartel_config::{Ambiguous, Config, CursorShape, Hold, Locations};
-use dartel_pty::{Exit, Foreground, Leader, Program, Pty, Size, Starter};
+use dartel_pty::{Exit, Foreground, Leader, Program, Pty, Size, Starter, login_shell, program};
 use dartel_remote::client::{self, Choice, Event, Target};
 use dartel_remote::frame::{self, Entry, Frame};
 use dartel_remote::transport::{ALIVE, Reader, Writer};
@@ -598,7 +598,6 @@ fn receive(id: u64, mut reader: Reader, shared: &Shared, input: &Sender<Vec<u8>>
 }
 
 fn launch(
-    starter: &Starter,
     directory: Option<PathBuf>,
     id: u64,
     socket: Option<&Path>,
@@ -610,10 +609,10 @@ fn launch(
     let directory = directory.or_else(|| config.start_directory(home.as_deref()));
     let executable = env::current_exe().ok();
     let lang = config.language.locale();
-    let mut program = if config.program.is_empty() {
-        starter.login_shell(directory, executable, id, socket, lang)
+    let mut launched = if config.program.is_empty() {
+        login_shell(directory, executable, id, socket, lang)
     } else {
-        starter.program(
+        program(
             OsStr::new(&config.program),
             directory,
             executable,
@@ -622,8 +621,8 @@ fn launch(
             lang,
         )
     };
-    program.command.args(&config.arguments);
-    (program, missing)
+    launched.command.args(&config.arguments);
+    (launched, missing)
 }
 
 impl Session {
@@ -636,8 +635,8 @@ impl Session {
         config: &Config,
         waker: Waker,
     ) -> io::Result<(Session, bool)> {
-        let (program, missing) = launch(starter, directory, id, socket, config);
-        let pty = Pty::begin(&program, size)?;
+        let (program, missing) = launch(directory, id, socket, config);
+        let pty = starter.begin(program, size)?;
         starter.prepare_next();
         let shared = Shared::open(size, cell, config, Some(pty.foreground()?));
         let (input, pending) = mpsc::channel::<Vec<u8>>();
@@ -981,17 +980,15 @@ impl Handle {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
-    use std::env;
-    use std::ffi::OsString;
     use std::io::{self, ErrorKind, Write};
-    use std::process;
+    use std::process::Command;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{self, Receiver};
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use dartel_pty::{Exit, HELPER, Pty, Size, Starter, start};
+    use dartel_pty::{Exit, Pty, Size};
     use dartel_remote::client::{self, Choice};
     use dartel_remote::frame::{self, Entry, Frame};
     use dartel_remote::transport::ALIVE;
@@ -1009,34 +1006,10 @@ mod tests {
         height: 480,
     };
 
-    #[test]
-    fn starts_the_program_of_another_test() {
-        if env::args_os()
-            .next_back()
-            .is_some_and(|last| last == HELPER)
-        {
-            process::exit(start().into());
-        }
-    }
-
-    fn starter() -> Starter {
-        Starter::new(
-            "/bin/sh",
-            [
-                OsString::from("-c"),
-                "exec \"$0\" --exact session::tests::starts_the_program_of_another_test -- \"$@\" \
-                 >/dev/null"
-                    .into(),
-                env::current_exe().unwrap().into_os_string(),
-                HELPER.into(),
-            ],
-        )
-    }
-
     fn shell(arguments: &[&str]) -> (Pty, Shared) {
-        let mut program = starter().command("/bin/sh");
-        program.command.args(arguments);
-        let pty = Pty::spawn(&program, SIZE).unwrap();
+        let mut command = Command::new("/bin/sh");
+        command.args(arguments);
+        let pty = Pty::spawn(command, SIZE).unwrap();
         let shared = Shared::new(Term::new(24, 80, 0), Some(pty.foreground().unwrap()));
         (pty, shared)
     }

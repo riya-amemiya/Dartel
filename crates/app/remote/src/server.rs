@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use dartel_pty::{Exit, Foreground, Leader, Pty, Size, Starter};
+use dartel_pty::{Exit, Foreground, Leader, Pty, Size, Starter, login_shell, program};
 use dartel_term::Term;
 use dartel_vt::Parser;
 
@@ -135,7 +135,6 @@ impl Server {
     }
 
     pub fn run(self) -> io::Result<()> {
-        self.host.settings.starter.prepare_first();
         let result = self.serve();
         self.host.shutdown();
         result
@@ -392,12 +391,10 @@ impl Session {
         table: &Arc<Mutex<Table>>,
     ) -> io::Result<Arc<Session>> {
         let program = match &settings.shell {
-            Some(shell) => settings
-                .starter
-                .program(shell.as_os_str(), None, None, id, None, None),
-            None => settings.starter.login_shell(None, None, id, None, None),
+            Some(shell) => program(shell.as_os_str(), None, None, id, None, None),
+            None => login_shell(None, None, id, None, None),
         };
-        let pty = Pty::spawn(&program, size)?;
+        let pty = settings.starter.spawn(program, size)?;
         settings.starter.prepare_next();
         let parts = pty
             .writer()

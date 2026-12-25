@@ -16,7 +16,7 @@ fn main() {
     }
     let helper = arguments[2].as_str();
     let mode = (!helper.ends_with(dartel_pty::HELPER)).then_some(dartel_pty::MODE);
-    let starter = dartel_pty::Starter::new(helper, mode);
+    let starter = dartel_pty::Starter::new(helper, mode).beside(helper.as_ref());
     let ready = arguments.get(3).is_some();
     let mut calls = Vec::new();
     let mut totals = Vec::new();
@@ -53,7 +53,7 @@ fn main() {
 }
 
 fn open(starter: &dartel_pty::Starter, size: Size) -> Pty {
-    let mut program = starter.program("/bin/sh".as_ref(), None, None, 1, None, None);
+    let mut program = dartel_pty::program("/bin/sh".as_ref(), None, None, 1, None, None);
     program.command.arg("-c").arg("printf x; read line");
-    Pty::begin(&program, size).unwrap()
+    starter.begin(program, size).unwrap()
 }

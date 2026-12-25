@@ -1,9 +1,10 @@
 #![cfg(unix)]
 
 use std::fs::File;
+use std::process::Command;
 
 use dartel_icat::{Error, LARGEST, Window, render};
-use dartel_pty::{Pty, Size, Starter};
+use dartel_pty::{Pty, Size};
 use hc_internal::base64;
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
@@ -363,8 +364,10 @@ fn file_that_is_no_terminal_has_no_window() {
 
 #[test]
 fn terminal_reports_its_window() {
-    let pty = Pty::begin(
-        &Starter::new("/bin/sh", ["-c", "read line <&2"]).command("/bin/sh"),
+    let mut command = Command::new("/bin/sh");
+    command.arg("-c").arg("read line");
+    let pty = Pty::spawn(
+        command,
         Size {
             lines: 24,
             cols: 80,

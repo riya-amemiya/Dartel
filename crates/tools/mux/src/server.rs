@@ -392,7 +392,6 @@ impl Server {
             path,
             settings,
         } = self;
-        settings.starter.prepare_first();
         let (events, inbox) = mpsc::channel();
         let stopped = Arc::new(AtomicBool::new(false));
         let accepting = {
@@ -543,8 +542,8 @@ impl State {
         let starter = &self.settings.starter;
         let executable = self.settings.executable.clone();
         let mut program = match &self.settings.shell {
-            Some(shell) => starter.program(shell, directory, executable, 0, None, None),
-            None => starter.login_shell(directory, executable, 0, None, None),
+            Some(shell) => dartel_pty::program(shell, directory, executable, 0, None, None),
+            None => dartel_pty::login_shell(directory, executable, 0, None, None),
         };
         program
             .command
@@ -552,7 +551,8 @@ impl State {
             .env(VARIABLE, &self.socket);
         let pane = Pane::start(
             id,
-            &program,
+            starter,
+            program,
             cols,
             lines,
             self.settings.scrollback,
