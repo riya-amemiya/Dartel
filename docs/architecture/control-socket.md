@@ -187,8 +187,9 @@ sequenceDiagram
   so the shell takes several lines as one command line and runs no completion
   for a tab character. While the shell has bracketed paste off, a command with
   a newline or a tab is not typed. `Link::follow` then reads `Term::stage`
-  after 5 ms and doubles the pause up to 100 ms, until the trace is settled,
-  the timeout passes, the shell exits, or the socket closes. A command that
+  until the trace is settled, the timeout passes, the shell exits, or the
+  socket closes, and rests in `Handle::rest` between two looks, so it looks
+  again as soon as the stage changes. A command that
   has printed no `C` after 5 seconds, or whose shell shows a new prompt
   without one, as for a syntax error, is an error. The output comes from the
   trace, which
@@ -209,7 +210,17 @@ sequenceDiagram
   through `Term::end_command`, by `Shared::finish` with the exit status of the
   shell, or 128 plus the signal, and without a code when the reader thread
   panicked or a remote session failed.
-- `Link::wait` in `control/wait.rs` locks the `Term` every 100 ms to read the
+- `Handle::rest` is the pause between two looks of `Link::follow` and
+  `Link::wait`. It waits on the `Condvar` `Shared::changed`, which belongs to
+  the lock of the `Term`, for at most 100 ms, and returns early when the
+  condition of its caller holds or the session has ended. The reader thread
+  compares `Term::stage`, `Term::running`, and `Term::finished` before and
+  after each part of the output that it parses, and notifies `changed` when
+  one of them moved, and `Shared::end` notifies it with the end of a session.
+  So `run` and `wait` answer when the mark that ends the command arrives. The
+  100 ms remain for everything that no output tells: the closing of the
+  socket, and a foreground process group that changes in silence.
+- `Link::wait` in `control/wait.rs` locks the `Term` at each look to read the
   running state, `Term::last_status`, and `Term::finished`, the count of
   `OSC 133 ; D` marks, and stops when the command ends, a condition of its
   `Until` is met, the timeout passes, the shell exits, or the socket closes.
@@ -232,6 +243,16 @@ sequenceDiagram
   and a shell started inside the tab holds it until that shell exits. Without
   shell integration the count never moves, so a `wait` after `send`, or after
   `open` or `split` with a command, lasts until its timeout.
+- Without shell integration no mark tells the end of a program, but the shell
+  prints its prompt right after it. A `wait` that reads `Handle::running`
+  therefore sets `Shared::awaited`, which makes the reader thread notify
+  `changed` for the next output as well and clears itself with that. It is
+  set again only after 5 ms, so a flood of output wakes the request thread at
+  most once in that time. Such a wake-up ends the `wait` only when no command
+  runs and either `Term::finished` has moved or `Handle::reads_keys` finds the
+  terminal with `ICANON` off, as bash, zsh, and fish turn it while they read a
+  command line. A loop of the shell that prints between two programs leaves
+  `ICANON` on, so only a look after 100 ms can find it without a program.
 - `Until` holds the conditions of `wait`, `--text`, `--idle`, and
   `--password`. A met condition answers `Reply::Success` with its name. The
   end of the command answers `Reply::Success` without a condition and
@@ -249,7 +270,7 @@ sequenceDiagram
     thread raises `fed` while it still holds the lock of the `Term`, so the
     rows and the count of one look belong together.
   - `--idle` ends when `fed` has not moved for the given time, counted from the
-    start of the `wait`. The sleep between two looks is cut to the time left.
+    start of the `wait`. The rest between two looks is cut to the time left.
   - `--password` asks `Foreground::hides_input`, which reads the attributes of
     the terminal with `tcgetattr` from the master side. It is true while
     `ECHO` is off and either `ICANON` or `ECHONL` is on. `sudo`, `ssh`, and
