@@ -3,6 +3,7 @@ name: Shell Start
 on:
   push:
     branches: [claude/project-thread-662djo]
+    paths: [.github/start/relink.py]
 
 permissions:
   contents: read
