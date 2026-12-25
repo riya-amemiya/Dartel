@@ -49,6 +49,7 @@ pub use self::early::Early;
 use self::early::First;
 use crate::control::{Call, Control};
 use crate::hosting::Job;
+use crate::load::Frames;
 use crate::reload::Reload;
 use crate::session::{Session, Signal, Waker};
 use crate::settings::Settings;
@@ -69,6 +70,7 @@ pub struct App {
     calls: Receiver<Call>,
     control: Option<Control>,
     reload: Option<Reload>,
+    turn: Option<Instant>,
     #[cfg(target_os = "macos")]
     menu: Option<crate::menu::Bar>,
     #[cfg(target_os = "macos")]
@@ -255,6 +257,11 @@ struct Tab {
     named: Option<String>,
 }
 
+struct Echo {
+    id: u64,
+    since: Option<Instant>,
+}
+
 struct View {
     window: Arc<Window>,
     gpu: Gpu,
@@ -300,7 +307,9 @@ struct View {
     animation: Option<Instant>,
     drift: Option<Instant>,
     quiet: Option<Settle>,
-    echo: Option<u64>,
+    echo: Option<Echo>,
+    echoed: Option<Instant>,
+    load: Arc<Frames>,
     grip: Option<Grip>,
     caret: Option<(i32, i32)>,
     clicks: Option<(Instant, Point, u8)>,

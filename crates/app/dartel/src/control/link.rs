@@ -28,6 +28,7 @@ const UPDATE_POLL: Duration = Duration::from_millis(5);
 enum Answer {
     Whole(Reply),
     Output(Output),
+    Stats(Link),
 }
 
 struct Record<'a> {
@@ -154,6 +155,10 @@ impl Answer {
                 out.write_all(&Reply::Success(Vec::new()).encode())?;
                 output.write(out)
             }
+            Answer::Stats(link) => {
+                out.write_all(&Reply::Success(Vec::new()).encode())?;
+                link.stats(out)
+            }
         }
     }
 }
@@ -177,7 +182,7 @@ fn state(handle: &Handle) -> (Modes, u8) {
 }
 
 impl Link {
-    fn ask<T>(&self, call: impl FnOnce(Sender<T>) -> Call) -> Result<T, String> {
+    pub(super) fn ask<T>(&self, call: impl FnOnce(Sender<T>) -> Call) -> Result<T, String> {
         let (reply, answer) = mpsc::channel();
         self.calls.send(call(reply)).map_err(|_| closing())?;
         if !self.waker.control() {
@@ -306,6 +311,7 @@ impl Link {
     fn serve(&self, admitted: Admitted) -> Result<Answer, String> {
         let reply = match admitted.request() {
             Request::List => self.list(),
+            Request::Stats => return Ok(Answer::Stats(self.clone())),
             Request::Read { id, lines } => {
                 let handle = self.tab(id)?;
                 let text = {

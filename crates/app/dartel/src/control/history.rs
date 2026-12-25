@@ -3,7 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use dartel_control::wire::field;
 use dartel_term::Command;
 
-fn utc(time: SystemTime) -> String {
+pub(super) fn utc(time: SystemTime) -> String {
     let seconds = time
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

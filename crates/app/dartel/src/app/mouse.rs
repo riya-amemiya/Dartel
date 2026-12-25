@@ -8,7 +8,7 @@ use winit::event::{ElementState, Modifiers, MouseButton, MouseScrollDelta};
 use winit::window::CursorIcon;
 
 use super::tabs::Place;
-use super::{Grip, HOLD, Hiding, MULTI_CLICK, Opening, View};
+use super::{Echo, Grip, HOLD, Hiding, MULTI_CLICK, Opening, View};
 use crate::{input, opener};
 
 const WHEEL_LINES: f64 = 3.0;
@@ -282,7 +282,10 @@ impl View {
                 None => return,
             }
         };
-        self.echo = Some(self.session().id());
+        self.echo = Some(Echo {
+            id: self.session().id(),
+            since: None,
+        });
         self.session().send(bytes);
     }
 

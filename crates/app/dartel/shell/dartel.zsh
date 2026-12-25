@@ -59,6 +59,7 @@ __dartel_complete() {
     'key:Print the public key of this machine'
     'serve:Host shells of this machine for the remote mode'
     'list:Print the tabs of every window'
+    'stats:Print what Dartel and the programs in its tabs cost, every second'
     'read:Print the text of a tab'
     'history:Print the commands that ran in a tab'
     'screenshot:Save a tab to a PNG file'
@@ -118,7 +119,7 @@ __dartel_complete() {
             '1:pattern: ' '*:path:_files'
           ;;
         find) _arguments $help '1:pattern: ' '*:path:_files' ;;
-        list) _arguments $socket ;;
+        list|stats) _arguments $socket ;;
         read)
           _arguments $socket \
             '(--since --output --command --json --visible --selection)--lines[Print the last N rows]:N: ' \

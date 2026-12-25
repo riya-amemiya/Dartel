@@ -57,7 +57,7 @@ __dartel_complete() {
     --socket|--cwd|--lines|--since|--command|--timeout|--text|--speed|--idle|--name) return ;;
   esac
   if (( COMP_CWORD == 1 )); then
-    words='config shell icat show-key record replay clipboard grep mux find key serve list read history screenshot send open split run wait focus close title connect --help --version'
+    words='config shell icat show-key record replay clipboard grep mux find key serve list stats read history screenshot send open split run wait focus close title connect --help --version'
   elif [[ $current == -* ]]; then
     case ${COMP_WORDS[1]} in
       config|shell|icat|clipboard|key|find) words='--help' ;;
@@ -76,7 +76,7 @@ __dartel_complete() {
       replay) words='--speed --idle --help' ;;
       grep) words='-i -F --help' ;;
       read) words='--lines --position --since --output --command --json --visible --selection --socket --help' ;;
-      list|history|screenshot|focus|close|title|connect) words='--socket --help' ;;
+      list|stats|history|screenshot|focus|close|title|connect) words='--socket --help' ;;
       send) words='--keys --paste --enter --socket --help' ;;
       open) words='--background --cwd --socket --help' ;;
       split) words='--below --background --cwd --socket --help' ;;

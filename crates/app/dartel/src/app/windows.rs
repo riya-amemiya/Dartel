@@ -59,6 +59,7 @@ impl App {
             calls: early.calls,
             control: early.control,
             reload: None,
+            turn: None,
             #[cfg(target_os = "macos")]
             menu: None,
             #[cfg(target_os = "macos")]

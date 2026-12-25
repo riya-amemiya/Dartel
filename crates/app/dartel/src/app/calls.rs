@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Instant;
 
 use dartel_control::wire::field;
@@ -156,6 +157,7 @@ impl App {
                         title: tab.named.clone(),
                         picked,
                         handle: tab.panes[pane].session.handle(),
+                        load: Arc::clone(&view.load),
                     });
                 }
             }

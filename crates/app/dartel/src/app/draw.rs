@@ -9,6 +9,7 @@ use super::search::SEARCH_LIMIT;
 use super::tabs::{caption, label, take_progress};
 use super::{Ask, BLINK, CommandPalette, ContextMenu, Grip, Mode, PROGRESS_TIMEOUT, Search, View};
 use crate::control::Snapshot;
+use crate::load;
 use crate::words::words;
 
 pub const SYNC_TIMEOUT: Duration = Duration::from_millis(150);
@@ -193,6 +194,7 @@ impl View {
     }
 
     pub(super) fn redraw(&mut self) {
+        let start = load::now();
         self.reshape();
         self.tug();
         self.slide();
@@ -399,11 +401,16 @@ impl View {
             );
         }
         self.scene.flush(self.gpu.graphics());
+        let composed = load::now();
+        self.load.compose.span(start, composed, 0);
         self.window.pre_present_notify();
         let clear = clear.unwrap_or_default();
         if !self.gpu.draw(&self.scene.batches(), filling(clear)) {
             self.window.request_redraw();
         }
+        let drawn = load::now();
+        self.load.draw.span(composed, drawn, 0);
+        self.load.echo.span(self.echoed.take(), drawn, 0);
     }
 
     pub(super) fn deadline(&self) -> Option<Instant> {

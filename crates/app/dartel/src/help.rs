@@ -23,6 +23,7 @@ Commands:
 
 Commands for a running Dartel, while its control socket is open:
   list        Print the tabs of every window
+  stats       Print what Dartel and the programs in its tabs cost, every second
   read        Print the text of a tab
   history     Print the commands that ran in a tab
   screenshot  Save a tab to a PNG file

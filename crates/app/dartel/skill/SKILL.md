@@ -23,6 +23,7 @@ A subcommand that fails prints one line that starts with `dartel:` on standard e
 
 ```sh
 "$DARTEL_BIN" list [--socket PATH]
+"$DARTEL_BIN" stats [--socket PATH]
 "$DARTEL_BIN" read ID [--lines N] [--position] [--socket PATH]
 "$DARTEL_BIN" read ID --since POSITION [--socket PATH]
 "$DARTEL_BIN" read ID [--output | --command N | --json | --visible] [--socket PATH]
@@ -45,8 +46,8 @@ These talk to the running Dartel through a Unix domain socket, which is closed b
 The user chooses in `control.scope`, Socket access in the settings window, what these commands can do:
 
 - `"all"`, the default, allows every command on every tab.
-- `"read"` allows `list`, `read`, `history`, `screenshot`, and `wait` on every tab. `send`, `open`, `split`, `run`, `connect`, `focus`, `close`, and `title` fail with `the setting control.scope is "read", which refuses commands that open or change a tab`.
-- `"opened"` allows every command, but only on the tabs that `open` and `connect` opened and the panes that `split` opened. `list` prints only those, and `read --selection` without an id finds text selected in those alone. `split` works there only on a tab or pane that was opened that way, so not on the one of `DARTEL_SESSION`. For another tab, a command fails with `the setting control.scope is "opened", and tab 3 was not opened through the control socket`. Open a tab with `open --background` and work in that one.
+- `"read"` allows `list`, `stats`, `read`, `history`, `screenshot`, and `wait` on every tab. `send`, `open`, `split`, `run`, `connect`, `focus`, `close`, and `title` fail with `the setting control.scope is "read", which refuses commands that open or change a tab`.
+- `"opened"` allows every command, but only on the tabs that `open` and `connect` opened and the panes that `split` opened. `list` and `stats` print only those, and `read --selection` without an id finds text selected in those alone. `split` works there only on a tab or pane that was opened that way, so not on the one of `DARTEL_SESSION`. For another tab, a command fails with `the setting control.scope is "opened", and tab 3 was not opened through the control socket`. Open a tab with `open --background` and work in that one.
 
 The setting is the limit that the user has set for you. When it refuses a command, do the work within it or tell the user what you need, and never change it with `config set`, `config load`, or an edit of the settings file unless the user asks for that change.
 
@@ -57,6 +58,15 @@ The setting is the limit that the user has set for you. When it refuses a comman
 `list` prints one line per tab of every window, with fields separated by tabs: the tab id, the window number counted from 1, the tab number in its window counted from 1, `1` for the active tab of its window or `0`, `1` while a command runs in the tab or `0`, the working directory the shell reported with OSC 7 or nothing, the title, `1` for every tab of the window that has the focus or had it last or `0`, the rows the tab shows as `FIRST-LAST/TOTAL` counted from 1 at the oldest row of the scrollback, and the whole seconds since the user selected text in the tab or nothing. The tab with `1` in both the fourth and the eighth field is the one the user looks at, and `LAST` is less than `TOTAL` while the user has scrolled back by a row or more. A command runs while the foreground process group of the terminal is not the shell, so a program such as `vim` counts without shell integration, and with shell integration also from `OSC 133 ; C` to the next `OSC 133 ; D` or `OSC 133 ; A`. A tab whose shell has exited and that stays open shows `0` there.
 
 A tab can be split into panes, each with a shell and an id of its own. `list` prints one line per pane, with the same window number and tab number, and only the pane with the focus in the active tab has `1` in the fourth field. Every command that takes the id of a tab takes the id of a pane and works on that pane alone.
+
+`stats` prints what the running Dartel and the programs in its tabs cost, as a few lines for every second until it is stopped, so run it in the background with its output in a file, or with a time limit, and use it to find out why the terminal or a tab is slow. Each line starts with the time in UTC, and a name that ends in `_max` gives the longest single run in that second.
+
+- `dartel` has the `cpu` and `memory` of Dartel and `busy`, the time that the thread of the windows worked. Close to 1000 ms means that keys and frames wait for it.
+- `window=N` has `frames`, the time `compose` to lay them out, and the time `draw` to hand them to the GPU with the wait for the display. After a key was typed, `answer_max` is the longest wait for the output of a program and `echo_max` the longest time from that output to its frame, so a high `answer_max` with a low `echo_max` means that the program is slow and not Dartel.
+- `tab=ID` has the `reads` and the `output` of a tab or pane, the time `parse` that Dartel took to read it, and the `cpu`, `memory`, and busiest program `top` of the programs in it. A tab of `connect` has no values of programs.
+- `others` has the `cpu`, `memory`, and `top` of every other program of the computer, with the programs in `mux` among them.
+
+`cpu` is 100% for one core in full use. The line `the window did not answer` stands in place of the values when the windows gave no answer for 10 seconds.
 
 `read ID` prints the last lines of the tab, as many as the screen has, without blank lines at the bottom. `--lines N` prints the last `N` rows, reaching into the scrollback, and a wrapped line is printed without a break. `--output` prints the output of the last command instead and fails when the tab has none. It needs shell integration.
 

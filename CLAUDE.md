@@ -220,7 +220,9 @@ it, so open the one whose work matches the change.
   `control/run.rs` the bytes that `run` types, the commands and the tabs that it
   refuses, and the report it answers
   with, `control/wait.rs` the time that `--idle` has left and the reply to the
-  end of a command with and without a condition, `app/calls.rs`
+  end of a command with and without a condition, `control/stats.rs` the lines of
+  `dartel stats` for Dartel, a window, a tab, and more than one second,
+  `app/calls.rs`
   the title that `dartel title` sets, `input/mod.rs` the escaping of dropped
   paths, the bytes of a paste, and the arrow keys that a click on a prompt
   sends, `input/press.rs` the bytes of a named key with and without the kitty
@@ -285,7 +287,13 @@ it, so open the one whose work matches the change.
   scrollback, also with a small limit and after a new size, the mode and the
   missing name of its file in a scratch directory, the end of the file with the
   next command and when keeping is turned off, and the reason of a file that
-  cannot be created.
+  cannot be created. `load.rs` unit-tests the sums of a `Meter` for one and for
+  several seconds, the second that takes the place of an old one, the seconds
+  that a late `dartel stats` still gets, and `now` without a `Watch`, which only
+  its test starts. `processes.rs` unit-tests the CPU and the memory that
+  processes give to Dartel, to the tab of a shell, and to the rest, with tables
+  that the tests build, and the reading of one line of `/proc` on Linux and of
+  `ps` on macOS.
   `skill.rs` unit-tests the path of the skill file under a
   home directory, the export into missing directories, over an existing
   file, and to a destination that cannot be created, the refusal of a

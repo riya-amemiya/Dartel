@@ -89,6 +89,7 @@ fn report(outcome: Outcome, cut: bool, output: &[u8]) -> Reply {
 fn every_request_decodes_to_itself() {
     for request in [
         Request::List,
+        Request::Stats,
         Request::Read { id: 3, lines: None },
         Request::Read {
             id: 3,
@@ -180,7 +181,11 @@ fn every_request_decodes_to_itself() {
 
 #[test]
 fn request_without_a_tab_that_reads_reaches_the_list_of_tabs() {
-    for request in [Request::List, Request::Selection { id: None }] {
+    for request in [
+        Request::List,
+        Request::Stats,
+        Request::Selection { id: None },
+    ] {
         assert_eq!(request.reach(), Reach::Tabs);
     }
 }
