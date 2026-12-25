@@ -6,9 +6,10 @@ use dartel_render::Preedit;
 use dartel_term::Modes;
 use winit::event::{ElementState, Ime, KeyEvent};
 
-use super::{Ask, BLINK, Mode, View};
+use super::{Ask, BLINK, Echo, Mode, View};
 use crate::clipboard::{Done, Job};
 use crate::input;
+use crate::load;
 use crate::session::Session;
 
 fn unsafe_lines(text: &str) -> Option<usize> {
@@ -106,10 +107,26 @@ impl View {
     pub(super) fn pour(&mut self, (index, pane): (usize, usize), text: &str, after: Vec<Vec<u8>>) {
         self.settle_pane((index, pane));
         let session = &self.tabs[index].panes[pane].session;
-        self.echo = Some(session.id());
+        self.echo = Some(Echo {
+            id: session.id(),
+            since: None,
+        });
         session.term().reset_display();
         session.pass(iter::once(typed(session, text)).chain(after));
         self.window.request_redraw();
+    }
+
+    fn await_echo(&mut self) {
+        let id = self.session().id();
+        self.echo = Some(Echo {
+            id,
+            since: self
+                .echo
+                .take()
+                .filter(|echo| echo.id == id)
+                .and_then(|echo| echo.since)
+                .or_else(load::now),
+        });
     }
 
     pub(super) fn type_text(&self, text: &str) {
@@ -183,7 +200,7 @@ impl View {
                 if scrolled {
                     self.session().term().reset_display();
                 }
-                self.echo = Some(self.session().id());
+                self.await_echo();
                 if self.pane_mut().selection.take().is_some() || scrolled || hidden {
                     self.window.request_redraw();
                 }
@@ -245,7 +262,7 @@ impl View {
                         self.close(self.here());
                     } else {
                         self.conceal();
-                        self.echo = Some(self.session().id());
+                        self.await_echo();
                         self.session().send(text.into_bytes());
                     }
                 }

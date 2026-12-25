@@ -22,7 +22,7 @@ fn main() -> ExitCode {
 }
 ```
 
-`Starter::current` then names that executable. While a `dartel-start` executable, whose `main` calls `dartel_pty::start`, lies beside it, the shells start through that one, which is faster when the program links large libraries. `Starter::prepare` starts the helper before a shell is needed and keeps it for the next start, and `Starter::prepare_next` does so a moment after a start. `Pty::spawn` waits until the program runs and returns the error of one that cannot start, and `Pty::begin` returns at once and leaves the message in the PTY.
+`Starter::current` then names that executable. While a `dartel-start` executable, whose `main` calls `dartel_pty::start`, lies beside it, the shells start through that one, which is faster when the program links large libraries. `Starter::prepare` starts the helper before a shell is needed and keeps it for the next start, `Program::prepare` does so with the variables of that program already set, and `Starter::prepare_next` does so a moment after a start. `Pty::spawn` waits until the program runs and returns the error of one that cannot start, and `Pty::begin` returns at once and leaves the message in the PTY.
 
 It depends on `rustix`.
 

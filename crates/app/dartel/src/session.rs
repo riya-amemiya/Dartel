@@ -4,6 +4,7 @@ use std::env;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
+use std::ops::Range;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
@@ -24,6 +25,7 @@ use dartel_vt::Parser;
 use winit::event_loop::EventLoopProxy;
 
 use crate::clipboard::{self, Job};
+use crate::load::{self, Meter, Tally};
 use crate::output::{Keeper, Output};
 
 const READ_BUFFER: usize = 1 << 20;
@@ -126,6 +128,7 @@ struct Shared {
     opened: AtomicBool,
     typed: AtomicBool,
     output: Keeper,
+    load: Meter,
 }
 
 enum Out {
@@ -275,6 +278,7 @@ impl Shared {
                 Locations::from_env()
                     .and_then(|locations| locations.state.parent().map(Path::to_path_buf)),
             ),
+            load: Meter::default(),
         }
     }
 
@@ -336,6 +340,7 @@ impl Shared {
             }
             let (decode, reply, copied, query) = {
                 let mut term = lock(&self.term);
+                let (start, from) = (index, load::now());
                 let seen = marks(&term);
                 if let Some(decoded) = decoded.take() {
                     term.complete(decoded);
@@ -357,6 +362,7 @@ impl Shared {
                     term.take_clipboard_query(),
                 );
                 self.tell(term, seen);
+                self.load.span(from, load::now(), index - start);
                 taken
             };
             if !reply.is_empty() {
@@ -932,6 +938,14 @@ impl Handle {
 
     pub fn hides_input(&self) -> Option<bool> {
         self.shared.foreground.as_ref().map(Foreground::hides_input)
+    }
+
+    pub fn shell(&self) -> Option<u32> {
+        self.shared.foreground.as_ref().map(Foreground::shell)
+    }
+
+    pub fn load(&self, seconds: &Range<u64>) -> Tally {
+        self.shared.load.sum(seconds)
     }
 
     pub fn typed(&self) -> bool {

@@ -11,14 +11,15 @@ use std::{env, fs};
 use dartel_config::Locations;
 
 use crate::{Outcome, Reply, Report, Request};
-use connection::{exchange, socket};
+use connection::{exchange, follow, socket};
 use parse::parse;
 
 const FAILED: u8 = 125;
 const UNFINISHED: u8 = 124;
 
-pub const COMMANDS: [&str; 13] = [
+pub const COMMANDS: [&str; 14] = [
     "list",
+    "stats",
     "read",
     "history",
     "screenshot",
@@ -114,15 +115,17 @@ pub fn run(arguments: &[OsString]) -> ExitCode {
     }
     let failure = failure(arguments);
     let reply = parse(arguments, env::var_os("DARTEL_SESSION").as_deref()).and_then(|command| {
-        let reply = exchange(
-            &socket(
-                command.socket,
-                env::var_os("DARTEL_SOCKET"),
-                Locations::from_env().as_ref(),
-            )?,
-            &command.request,
+        let path = socket(
+            command.socket,
+            env::var_os("DARTEL_SOCKET"),
+            Locations::from_env().as_ref(),
         )?;
-        Ok((reply, command.file))
+        let reply = if command.request == Request::Stats {
+            follow(&path, &command.request, &mut io::stdout())
+        } else {
+            exchange(&path, &command.request)
+        };
+        Ok((reply?, command.file))
     });
     match reply {
         Ok((Reply::Success(payload), Some(file))) => save(&file, &payload),

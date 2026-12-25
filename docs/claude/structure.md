@@ -47,7 +47,7 @@ Dartel/
 │   │   ├── control/              # dartel-control, the protocol and the clients of the control socket, depends on hc-internal, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Requests and replies
-│   │   │   │   ├── remote/       # list, read, history, screenshot, send, open, split, run, wait, focus, close, title, and connect subcommands
+│   │   │   │   ├── remote/       # list, stats, read, history, screenshot, send, open, split, run, wait, focus, close, title, and connect subcommands
 │   │   │   │   │   ├── mod.rs    # Run of a subcommand, its output, and the file of screenshot
 │   │   │   │   │   ├── connection.rs # Socket discovery and the exchange with the socket
 │   │   │   │   │   ├── help.rs   # Help of each subcommand
@@ -179,6 +179,7 @@ Dartel/
 │   │           │   ├── history.rs # Lines of dartel history, the time of a command in UTC
 │   │           │   ├── link.rs   # Listener and request threads, the lines of list, the visible rows, the selected text, the output of a command, the PNG of screenshot, the keys and the paste of send
 │   │           │   ├── run.rs    # Link::run, the check of the input line, the typed bytes, and the report of the command
+│   │           │   ├── stats.rs  # Link::stats, the lines of dartel stats for each second
 │   │           │   └── wait.rs   # Link::wait, the end of a command, a text, a pause of the output, a password prompt, and the timeout
 │   │           ├── crash.rs      # Panic hook that appends a report to crash.log, the path of that file
 │   │           ├── help.rs       # Overview, the version line, and the help of config, shell, icat, show-key, record, clipboard, mux, key, and serve
@@ -188,9 +189,11 @@ Dartel/
 │   │           │   ├── kitty.rs  # Stroke of the kitty keyboard protocol from a key event
 │   │           │   ├── legacy.rs # Encoding without the protocol
 │   │           │   └── press.rs  # Bytes of a key named by a Shortcut, for dartel send --keys and the arrow keys of a click on a prompt, the symbols of a US keyboard
+│   │           ├── load.rs       # Times of the reader threads, the frames, the keys, and the event loop for each second, measured only while dartel stats runs
 │   │           ├── menu.rs       # macOS menu bar, one item per action, and the context menu at the pointer
 │   │           ├── opener.rs     # Links and paths through the platform opener, local paths of file URLs
 │   │           ├── output.rs     # Bytes of the last output, their file without a name, the dartel-output thread that writes it, and the text of a request
+│   │           ├── processes.rs  # CPU time and memory of every process from /proc on Linux and ps on macOS, their sums for Dartel, each tab, and the rest
 │   │           ├── reload.rs     # Reload socket and its listener thread, the connections after a load or a settings change
 │   │           ├── secure.rs     # Secure Input of macOS through Carbon, held while Dartel is active, macOS only
 │   │           ├── session.rs    # Reader and writer threads around the PTY or the connection of a remote session, the choice of a remote session, the Alive of a remote session, handles for the control socket, the marks of a session that the socket opened or typed into, the check of a running command that sessions and handles share, OSC 52 jobs sent after each read, the end of a session whose reader thread panics, the end of the command that runs when a session ends
@@ -379,7 +382,7 @@ Dartel/
 │   │   │       └── width_test.rs
 │   │   └── pty/                  # dartel-pty, Unix only
 │   │       ├── src/
-│   │       │   └── lib.rs        # PTY allocation, Starter with the login shell or program and its DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and the LANG of the language or a UTF-8 LANG on macOS, the choice between dartel-start beside the executable and the mode of the executable, prepare and prepare_next, which keep a helper waiting for the next program, start, which sets the session and the terminal, reads the request, and becomes the program, spawn that returns the error of a program and begin that leaves it in the PTY, the shell named by SHELL, window size of a terminal, resize, hangup, foreground job check and kill, Foreground that checks the job through a copy of the master, exit status of the shell without reaping it, host name
+│   │       │   └── lib.rs        # PTY allocation, Starter with the login shell or program and its DARTEL_BIN, DARTEL_SESSION, DARTEL_SOCKET, and the LANG of the language or a UTF-8 LANG on macOS, the choice between dartel-start beside the executable and the mode of the executable, prepare and prepare_next, which keep a helper waiting for the next program, and prepare of a program, which gives that helper its variables, the PTY that is opened while the helper loads and passed to it over the socket, start, which takes the terminal, sets the session, reads the request, and becomes the program, or /bin/sh for a script without an interpreter line, spawn that returns the error of a program and begin that leaves it in the PTY, the shell named by SHELL, window size of a terminal and its change, resize, hangup, foreground job check and kill, Foreground that checks the job through a copy of the master, exit status of the shell without reaping it, host name
 │   │       └── tests/
 │   │           └── pty_test.rs
 │   └── tools/                # Crates of subcommands that talk to the terminal they run in
@@ -436,7 +439,7 @@ Dartel/
 │           │   ├── cast.rs       # asciicast v2 header and event lines, JSON string encoding, characters split between reads
 │           │   ├── play.rs       # Pauses of a replay with the speed and the idle limit
 │           │   ├── reader.rs     # Recording from asciicast v2 lines, skipped events, refusals with the line number
-│           │   └── relay.rs      # Relay between the terminal, the pseudo terminal, and the recording, resize events
+│           │   └── relay.rs      # Relay between the terminal, the pseudo terminal, and the recording, resize events, the thread for the keys that the end does not wait for
 │           └── tests/
 │               ├── cast_test.rs
 │               ├── play_test.rs

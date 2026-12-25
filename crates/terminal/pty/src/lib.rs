@@ -566,7 +566,7 @@ pub fn start() -> u8 {
     };
     let entered = enter(&terminal);
     drop(terminal);
-    let mut request = Vec::new();
+    let mut request = Vec::with_capacity(4096);
     if link.read_to_end(&mut request).is_err() {
         return 126;
     }
@@ -756,6 +756,11 @@ impl Pty {
 }
 
 impl Foreground {
+    #[must_use]
+    pub fn shell(&self) -> u32 {
+        self.shell.as_raw_pid().cast_unsigned()
+    }
+
     #[must_use]
     pub fn busy(&self) -> bool {
         foreground_job(&self.master, self.shell).is_some()

@@ -2,6 +2,7 @@ mod gate;
 mod history;
 mod link;
 mod run;
+mod stats;
 mod wait;
 
 use std::fs::{self, DirBuilder, Permissions};
@@ -23,6 +24,7 @@ use dartel_term::Selection;
 use winit::window::WindowId;
 
 use crate::hosting::Outcome;
+use crate::load::Frames;
 use crate::session::{Handle, Waker};
 use gate::Gate;
 
@@ -42,6 +44,7 @@ pub struct Entry {
     pub title: Option<String>,
     pub picked: Option<Picked>,
     pub handle: Handle,
+    pub load: Arc<Frames>,
 }
 
 pub enum Snapshot {
@@ -77,10 +80,6 @@ struct Link {
     stopped: Arc<AtomicBool>,
 }
 
-pub fn path(directory: &Path) -> PathBuf {
-    directory.join(format!("control-{}.sock", process::id()))
-}
-
 impl Control {
     pub fn start(
         directory: &Path,
@@ -92,7 +91,7 @@ impl Control {
             .recursive(true)
             .mode(0o700)
             .create(directory)?;
-        let path = path(directory);
+        let path = directory.join(format!("control-{}.sock", process::id()));
         if let Err(error) = fs::remove_file(&path)
             && error.kind() != ErrorKind::NotFound
         {

@@ -6,7 +6,7 @@ use dartel_config::{Config, Locations};
 use dartel_pty::{Size, Starter};
 
 use super::panes::pty_size;
-use crate::control::{self, Call, Control};
+use crate::control::{Call, Control};
 use crate::session::{Session, Waker};
 
 pub(super) struct First {
@@ -25,12 +25,9 @@ pub struct Early {
 }
 
 impl Early {
-    pub fn prepare(starter: &Starter, locations: Option<&Locations>) {
-        let socket = locations
-            .and_then(|locations| locations.state.parent())
-            .map(control::path);
+    pub fn prepare(starter: &Starter) {
         starter
-            .login_shell(None, env::current_exe().ok(), 0, socket.as_deref(), None)
+            .login_shell(None, env::current_exe().ok(), 0, None, None)
             .prepare();
     }
 

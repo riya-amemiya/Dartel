@@ -5,10 +5,12 @@ mod crash;
 mod help;
 mod hosting;
 mod input;
+mod load;
 #[cfg(target_os = "macos")]
 mod menu;
 mod opener;
 mod output;
+mod processes;
 mod reload;
 #[cfg(target_os = "macos")]
 mod secure;
@@ -62,6 +64,7 @@ const USAGE: &str = "usage: dartel
        dartel serve stop | install
        dartel serve allow KEY [NAME]
        dartel list [--socket PATH]
+       dartel stats [--socket PATH]
        dartel read ID [--lines N] [--position] [--socket PATH]
        dartel read ID --since POSITION [--socket PATH]
        dartel read ID [--output | --command N | --json | --visible] [--socket PATH]
@@ -89,8 +92,8 @@ fn locations() -> Result<Locations, Box<dyn Error>> {
 
 fn run() -> Result<(), Box<dyn Error>> {
     let starter = Starter::current()?;
+    Early::prepare(&starter);
     let locations = Locations::from_env();
-    Early::prepare(&starter, locations.as_ref());
     if let Some(locations) = &locations {
         crash::install(crash::log(locations));
     }

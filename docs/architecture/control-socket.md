@@ -3,7 +3,7 @@
 While `Config::control` is set, `App` holds a `Control`, which owns the
 socket file `control-PID.sock` in the directory of the state file and a
 `dartel-control` thread that accepts connections on it. Each connection gets
-a short-lived `dartel-request` thread. The `list`, `read`, `history`,
+a short-lived `dartel-request` thread. The `list`, `stats`, `read`, `history`,
 `screenshot`, `send`, `open`, `split`, `run`, `wait`, `focus`, `close`,
 `title`, and `connect` subcommands of the same binary are the clients. `dartel-control`
 holds `Request`, `Reply`, their wire format in `wire`, and the clients in
@@ -73,7 +73,7 @@ sequenceDiagram
   an atomic byte with the `Scope`, and `App::steer` stores a new value in it
   with `Control::limit`, so a change applies to the next request without
   closing the socket. `Request::reach` in `dartel-control` classifies a
-  request as `Reach::Tabs` for `list` and for `read --selection` without an
+  request as `Reach::Tabs` for `list`, `stats`, and `read --selection` without an
   id, `Reach::Read` or `Reach::Change` with the id of the tab, which `split`
   is with the id of the pane that it splits, or `Reach::Open` for a new tab. It
   matches every variant without a wildcard arm, so a new request does not
@@ -81,7 +81,7 @@ sequenceDiagram
   error, or wraps the request in an `Admitted`, whose field is private to
   `gate.rs`, and `Link::serve` takes nothing else, so no request reaches a
   tab without the check. The entries of `Tabs` are private there too.
-  `Gate::entries` returns the ones that the scope shows, for `list` and for
+  `Gate::entries` returns the ones that the scope shows, for `list`, `stats`, and
   `read --selection` without an id, and `Tabs::entry` returns the one tab that
   a request names.
 - `Shared::opened` marks a session that the socket opened. `Handle::claim`
@@ -107,6 +107,24 @@ sequenceDiagram
   until `SYNC_TIMEOUT` has passed and the call says that it is late. The call
   leaves `Damage`, `wake_pending`, and the bell of the `Term` to the next
   frame of the window.
+- `stats` answers with `ok` and then, in `Link::stats`, with a block of lines
+  for each second until a write fails or the socket closes, so its request
+  thread lives as long as its client, and the client copies the lines to
+  standard output as they arrive. While a `load::Watch` exists, `load::now`
+  gives the time, and otherwise `None`, which records nothing. The `Meter` of
+  `Shared` gets the time of each lock in which the reader thread parsed, with
+  the bytes, the `Frames` of a `View`, which every `Entry` carries, the times of
+  `View::redraw` up to `Scene::flush` and from there to the end of `Gpu::draw`,
+  the time from a key to the next `Signal::Wake` of its pane, and the time from
+  there to the end of the frame, and `load::TURNS` the time from `new_events` to
+  the end of `about_to_wait`. A `Meter` is a ring of 16 sums, one for each
+  second since the first measurement, and `Meter::sum` reads the seconds that
+  ended since the last block without clearing them, so several clients read the
+  same values. `processes::Table::read` lists every process with its parent, its
+  CPU time, and its resident memory, from `/proc` on Linux and from `ps` on
+  macOS. `Table::shares` takes the CPU time that each process used since the
+  table before, and adds it to Dartel, to the tab whose shell, named by
+  `Foreground::shell`, is the process or one of its ancestors, or to the rest.
 - `focus` selects the tab, and in a split tab the pane, through `View::visit`
   and calls `focus_window` on its window. `close` sends its reply first and then closes the tab through
   `View::close`, which closes one pane of a split tab, and `App::finish`, as the
@@ -323,12 +341,12 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    cli["dartel list, read, history, screenshot, send, open, split, run, wait, focus, close, title, or connect"] --> parse["Parse the arguments into a Request"]
+    cli["dartel list, stats, read, history, screenshot, send, open, split, run, wait, focus, close, title, or connect"] --> parse["Parse the arguments into a Request"]
     parse --> find{"--socket, DARTEL_SOCKET, or one control-*.sock in the state directory"}
     find -- none or several --> fail["One line on standard error, exit 1, or 125 for run"]
     find -- found --> connect["Connect, write the Request, shut down the write side"]
     connect --> reply{"First line of the reply"}
-    reply -- ok --> out["Payload to standard output, or to the file of screenshot, exit 0"]
+    reply -- ok --> out["Payload to standard output, for stats as it arrives, or to the file of screenshot, exit 0"]
     reply -- lost --> gone["Payload to standard output, a warning on standard error, exit 0"]
     reply -- timeout --> late["Payload to standard output, exit 2"]
     reply -- ended --> early["Payload to standard output, exit 3"]

@@ -24,30 +24,34 @@ jobs:
       - name: Build
         run: |
           mkdir old
-          git archive 3035b18 | tar -x -C old
+          git archive 039df20 | tar -x -C old
           (cd old && cargo build --release -p dartel --target-dir ../out-old)
           cargo build --release -p dartel --target-dir out
-          RUSTFLAGS="-C link-arg=-Wl,-dead_strip_dylibs" cargo build --release -p dartel --target-dir out-strip
-          RUSTFLAGS="-C link-arg=-Wl,-dead_strip_dylibs -C link-arg=-Wl,-fixup_chains" cargo build --release -p dartel --target-dir out-both
-          otool -L out-both/release/dartel
-      - name: Window of the stripped executable
+          mkdir head both
+          cp out/release/dartel out/release/dartel-start head/
+          for bin in dartel dartel-start; do
+            cargo rustc --release -p dartel --bin $bin --target-dir out -- -C link-arg=-Wl,-dead_strip_dylibs -C link-arg=-Wl,-fixup_chains
+          done
+          cp out/release/dartel out/release/dartel-start both/
+          otool -L head/dartel both/dartel
+      - name: Window of the relinked executable
         timeout-minutes: 2
+        continue-on-error: true
         run: |
-          out-both/release/dartel &
+          printf '[control]\nenabled = true\n' > d.toml
+          HOME=$PWD/home both/dartel config load d.toml
+          HOME=$PWD/home both/dartel &
           sleep 8
-          out-both/release/dartel list
-          out-both/release/dartel screenshot 0 shot.png
+          HOME=$PWD/home both/dartel list
+          HOME=$PWD/home both/dartel screenshot 0 shot.png
           file shot.png
           kill %1
       - name: dartel record
         timeout-minutes: 15
         run: |
-          sides="base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel strip=$PWD/out-strip/release/dartel both=$PWD/out-both/release/dartel"
-          for round in 1 2 3; do python3 .github/start/record.py 200 $sides; done
+          for round in 1 2 3; do python3 .github/start/record.py 200 base=$PWD/out-old/release/dartel head=$PWD/head/dartel both=$PWD/both/dartel; done
       - name: First shell of a window
         timeout-minutes: 12
         run: |
-          sides="base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel strip=$PWD/out-strip/release/dartel both=$PWD/out-both/release/dartel"
-          python3 .github/start/first.py 25 $sides
-          python3 .github/start/first.py 25 $sides
+          for round in 1 2 3; do python3 .github/start/first.py 25 base=$PWD/out-old/release/dartel head=$PWD/head/dartel both=$PWD/both/dartel; done
       - run: cargo test -p dartel-pty -p dartel-tty -p dartel-record

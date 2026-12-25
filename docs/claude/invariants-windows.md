@@ -27,6 +27,8 @@
 - `dartel-start` uses `dartel-pty` and no other crate, because the loader maps
   every library that an executable links before the shell can start, and the
   frameworks that `dartel` links take several milliseconds on macOS.
+- The `dartel-start` of the Linux packages is a static musl executable, so code
+  that `dartel_pty::start` runs must do the same with musl as with glibc.
 - The output of a command can hold secrets, so the file of `output.rs` is
   created with mode 0600 and loses its name before the first byte is written.
   No other code writes the text of a tab to a file on its own.
@@ -80,6 +82,14 @@
   names takes its tabs from `Gate::entries`, which leaves out the tabs that
   the scope `"opened"` hides, and never reads the entries of `Tabs` in another
   way.
+- `load::now` returns `None` while no `dartel stats` runs, and `Meter::span`
+  then records nothing, so the reader threads, the frames, and the event loop
+  pay one read of an atomic for each measurement. A new measurement takes both
+  of its times from `load::now` and never from `Instant::now`. A `Meter` keeps
+  sums for each of the last 16 seconds and `Meter::sum` clears nothing, so
+  several `dartel stats` read the same seconds.
+- `processes::Table::read` runs on the `dartel-request` thread of a
+  `dartel stats`, never on the UI thread, because it waits for `ps` on macOS.
 - Every path on which the control socket opens a tab or a pane calls `Handle::claim`
   before it sends the id, because `"opened"` allows nothing on a tab without
   it. Every input that the control socket gives a tab goes through

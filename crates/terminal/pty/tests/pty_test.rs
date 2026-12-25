@@ -951,6 +951,15 @@ fn terminal_that_hands_over_characters_is_noncanonical() {
 }
 
 #[test]
+fn foreground_names_the_process_of_the_shell() {
+    let pty = Pty::spawn(&shell("echo $$"), SIZE).unwrap();
+    assert_eq!(
+        read_until(&mut pty.reader().unwrap(), "\n").trim_end(),
+        pty.foreground().unwrap().shell().to_string()
+    );
+}
+
+#[test]
 fn foreground_of_a_shell_without_a_job_is_not_busy() {
     let pty = Pty::spawn(&shell("read line"), SIZE).unwrap();
     assert!(!pty.foreground().unwrap().busy());

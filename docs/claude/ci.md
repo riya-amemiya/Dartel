@@ -45,7 +45,9 @@
 - `release.yml` runs when a tag shaped like `1.2.3` is pushed. It packages
   `Dartel.app` for `aarch64-apple-darwin` and the `dartel` and `dartel-start`
   binaries for `x86_64-unknown-linux-gnu` on `ubuntu-latest` and for
-  `aarch64-unknown-linux-gnu` on `ubuntu-26.04-arm`. Its `sign` job, in the
+  `aarch64-unknown-linux-gnu` on `ubuntu-26.04-arm`. The `dartel-start` of the
+  Linux packages comes from a second build for the musl target of the same
+  architecture, because a static executable starts faster. Its `sign` job, in the
   `release` environment, then signs `Dartel.app` with a Developer ID
   certificate and has Apple notarize it, or leaves the ad-hoc signature while
   the environment holds no Apple credentials.

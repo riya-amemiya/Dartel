@@ -24,7 +24,7 @@ jobs:
       - name: Build
         run: |
           mkdir old
-          git archive 3035b18 | tar -x -C old
+          git archive 039df20 | tar -x -C old
           (cd old && cargo build --release -p dartel --target-dir ../out-old)
           cargo build --release -p dartel --target-dir out
           cargo build --release -p dartel --bin dartel-start --target x86_64-unknown-linux-musl --target-dir out-musl

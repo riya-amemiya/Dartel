@@ -9,11 +9,12 @@ starts has while the socket is open, and otherwise as the only control-*.sock
 in $XDG_STATE_HOME/dartel or ~/.local/state/dartel.
 
 control.scope in the settings says what the socket allows. "all", the default,
-allows every command on every tab. "read" allows only list, read, history,
-screenshot, and wait, on every tab. "opened" allows every command, but only on
-tabs that dartel open or dartel connect opened and on panes that dartel split
-opened, and list and a read --selection without ID know only those. A command
-that it does not allow fails with a message that names the setting.
+allows every command on every tab. "read" allows only list, stats, read,
+history, screenshot, and wait, on every tab. "opened" allows every command, but
+only on tabs that dartel open or dartel connect opened and on panes that dartel
+split opened, and list, stats, and a read --selection without ID know only
+those. A command that it does not allow fails with a message that names the
+setting.
 "#
     };
 }
@@ -71,6 +72,55 @@ Options:
     r"
 Exit status:
   0  The tabs were printed
+  1  The socket was not found or did not answer, or an argument is wrong, with
+     one line on standard error
+"
+);
+
+const STATS: &str = concat!(
+    r"Usage: dartel stats [--socket PATH]
+
+Print what the running Dartel and the programs in its tabs cost, as a few lines
+for every second until the command is stopped, for example with Ctrl+C. Each
+line starts with the time in UTC and names what it is about. The values are
+those of the last second, and a name that ends in _max gives the longest single
+run in it. Dartel measures its own work only while dartel stats runs.
+
+  dartel    The process of Dartel. busy is the time that the thread of the
+            windows worked, so close to 1000 ms means that keys and frames
+            wait for it.
+  window=N  A window, with the number that dartel list prints. frames counts
+            the frames drawn. compose is the time to lay them out, and draw the
+            time to hand them to the GPU, with the wait for the display. After
+            a key was typed in the last second, answer_max is the longest wait
+            for the output of a program after a key, and echo_max the longest
+            time from that output to its frame.
+  tab=ID    A tab, or a pane of a split tab. reads and output count what its
+            programs printed, and parse is the time that Dartel took to read
+            it. cpu, memory, and top are about the shell of the tab and every
+            program started from it.
+  others    Every other program of the computer
+
+cpu is 100% for one core in full use. memory adds up the resident memory of the
+processes, so memory that they share counts more than once. top is the program
+that used the most CPU, with its share. A program that starts and ends between
+two lines is not counted, and a tab opened with dartel connect has no cpu,
+memory, and top, because its programs run on the other machine. Programs in
+dartel mux count as others, because its server runs them.
+
+When the windows do not answer for 10 seconds, a line says so instead.
+
+Options:
+  --socket PATH  Talk to the control socket at PATH
+  --help         Print this help
+
+Example:
+  dartel stats > load.log
+",
+    socket!(),
+    r"
+Exit status:
+  0  Dartel closed, or nothing reads the lines anymore
   1  The socket was not found or did not answer, or an argument is wrong, with
      one line on standard error
 "
@@ -581,6 +631,7 @@ Exit status:
 pub(super) fn text(command: &str) -> Option<&'static str> {
     match command {
         "list" => Some(LIST),
+        "stats" => Some(STATS),
         "read" => Some(READ),
         "history" => Some(HISTORY),
         "screenshot" => Some(SCREENSHOT),

@@ -63,6 +63,7 @@ pub struct Report {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     List,
+    Stats,
     Read {
         id: u64,
         lines: Option<usize>,
@@ -143,7 +144,7 @@ impl Request {
     #[must_use]
     pub fn reach(&self) -> Reach {
         match *self {
-            Request::List | Request::Selection { id: None } => Reach::Tabs,
+            Request::List | Request::Stats | Request::Selection { id: None } => Reach::Tabs,
             Request::Read { id, .. }
             | Request::Output { id }
             | Request::Command { id, .. }
