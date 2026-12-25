@@ -351,4 +351,6 @@ chafa --format kitty image.png
 kitten icat image.png
 kitten icat animation.gif
 "$DARTEL_BIN" icat image.png
+env -u DARTEL_SESSION "$DARTEL_BIN" icat image.png
+"$DARTEL_BIN" record image.cast "$DARTEL_BIN" icat image.png
 ```
