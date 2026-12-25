@@ -182,26 +182,32 @@ fn variable_that_is_not_utf8_is_captured_with_replacement_characters() {
 
 #[test]
 fn command_words_name_the_program_and_its_arguments() {
-    let command = command(&words(&["vim", "-u", "NONE"]), Some("/bin/zsh".into()));
+    let command = command(
+        &starter(),
+        &words(&["vim", "-u", "NONE"]),
+        Some("/bin/zsh".into()),
+    )
+    .command;
     assert_eq!(command.get_program(), "vim");
     assert_eq!(command.get_args().collect::<Vec<_>>(), ["-u", "NONE"]);
 }
 
 #[test]
 fn command_without_words_is_the_shell_of_the_user() {
-    let command = command(&[], Some("/usr/bin/fish".into()));
+    let command = command(&starter(), &[], Some("/usr/bin/fish".into())).command;
     assert_eq!(command.get_program(), "/usr/bin/fish");
     assert_eq!(command.get_args().count(), 0);
 }
 
 #[test]
 fn command_without_words_or_a_shell_is_the_default_shell() {
-    assert_eq!(command(&[], None).get_program(), DEFAULT_SHELL);
+    let command = command(&starter(), &[], None).command;
+    assert_eq!(command.get_program(), DEFAULT_SHELL);
 }
 
 #[test]
 fn command_tells_its_programs_that_the_output_is_recorded() {
-    let command = command(&[], None);
+    let command = command(&starter(), &[], None).command;
     assert_eq!(
         command.get_envs().collect::<Vec<_>>(),
         [(OsStr::new("DARTEL_RECORD"), Some(OsStr::new("1")))]
@@ -543,6 +549,16 @@ fn record_writes_the_output_of_the_command_to_the_file() {
             })
             .collect::<String>(),
         "hello\r\n"
+    );
+}
+
+#[test]
+fn record_sets_the_variable_of_a_recording_for_the_command() {
+    assert!(
+        recorded("variable.cast", "printf \"[$DARTEL_RECORD]\"")
+            .shown
+            .windows(3)
+            .any(|window| window == b"[1]")
     );
 }
 

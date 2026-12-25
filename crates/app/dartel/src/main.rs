@@ -89,8 +89,8 @@ fn locations() -> Result<Locations, Box<dyn Error>> {
 
 fn run() -> Result<(), Box<dyn Error>> {
     let starter = Starter::current()?;
-    starter.prepare();
     let locations = Locations::from_env();
+    Early::prepare(&starter, locations.as_ref());
     if let Some(locations) = &locations {
         crash::install(crash::log(locations));
     }

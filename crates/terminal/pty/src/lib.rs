@@ -173,6 +173,7 @@ struct Waiting {
     master: File,
     child: Child,
     link: UnixStream,
+    given: Vec<OsString>,
 }
 
 #[derive(Clone, Debug)]
@@ -237,10 +238,14 @@ impl Starter {
     }
 
     pub fn prepare(&self) {
+        self.keep(&[]);
+    }
+
+    fn keep(&self, variables: &[(&OsStr, Option<&OsStr>)]) {
         if self.waiting().is_some() {
             return;
         }
-        let Ok(waiting) = self.raise() else {
+        let Ok(waiting) = self.raise(variables) else {
             return;
         };
         let other = self.waiting().replace(waiting);
@@ -319,10 +324,16 @@ impl Starter {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn raise(&self) -> io::Result<Waiting> {
+    fn raise(&self, variables: &[(&OsStr, Option<&OsStr>)]) -> io::Result<Waiting> {
         let (link, end) = UnixStream::pair()?;
-        let mut child = self
-            .helper()
+        let mut helper = self.helper();
+        for (key, value) in variables {
+            match value {
+                Some(value) => helper.env(key, value),
+                None => helper.env_remove(key),
+            };
+        }
+        let mut child = helper
             .stdin(OwnedFd::from(end))
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -334,6 +345,7 @@ impl Starter {
                     master,
                     child,
                     link,
+                    given: variables.iter().map(|(key, _)| (*key).into()).collect(),
                 })
             }
             Err(error) => {
@@ -369,6 +381,18 @@ impl Waiting {
 }
 
 impl Program {
+    pub fn prepare(&self) {
+        self.starter.keep(&self.variables());
+    }
+
+    fn variables(&self) -> Vec<(&OsStr, Option<&OsStr>)> {
+        self.command.get_envs().collect()
+    }
+
+    fn raise(&self) -> io::Result<Waiting> {
+        self.starter.raise(&self.variables())
+    }
+
     fn request(&self, answer: &str) -> io::Result<Vec<u8>> {
         let directory = self.command.get_current_dir().map(Path::as_os_str);
         let mut fields: Vec<OsString> = vec![answer.into(), directory.unwrap_or_default().into()];
@@ -397,7 +421,15 @@ impl Program {
 
     fn hand(&self, request: &[u8], size: Size) -> Option<(Pty, UnixStream)> {
         let waiting = self.starter.waiting().take()?;
-        waiting.hand(request, size)
+        if waiting
+            .given
+            .iter()
+            .all(|given| self.command.get_envs().any(|(key, _)| key == given))
+        {
+            return waiting.hand(request, size);
+        }
+        waiting.dismiss();
+        None
     }
 }
 
@@ -487,8 +519,12 @@ fn asked(request: &[u8]) -> Option<(bool, Command)> {
     for variable in variables {
         let mut halves = variable.as_bytes().splitn(2, |byte| *byte == b'=');
         let key = OsStr::from_bytes(halves.next()?);
-        match halves.next() {
-            Some(value) => command.env(key, OsStr::from_bytes(value)),
+        let value = halves.next().map(OsStr::from_bytes);
+        if env::var_os(key).as_deref() == value {
+            continue;
+        }
+        match value {
+            Some(value) => command.env(key, value),
             None => command.env_remove(key),
         };
     }
@@ -634,7 +670,6 @@ impl Pty {
             return outcome;
         }
         program
-            .starter
             .raise()?
             .hand(&request, size)
             .and_then(answer)
@@ -646,7 +681,7 @@ impl Pty {
         if let Some((pty, _)) = program.hand(&request, size) {
             return Ok(pty);
         }
-        let error = match program.starter.raise() {
+        let error = match program.raise() {
             Ok(waiting) => match waiting.hand(&request, size) {
                 Some((pty, _)) => return Ok(pty),
                 None => ErrorKind::BrokenPipe.into(),

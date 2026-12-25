@@ -41,3 +41,9 @@ jobs:
           for round in 1 2 3; do
             python3 .github/start/first.py 30 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel musl=$PWD/musl/dartel
           done
+      - name: dartel record
+        timeout-minutes: 10
+        run: |
+          for round in 1 2 3; do
+            python3 .github/start/record.py 200 base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel musl=$PWD/musl/dartel
+          done

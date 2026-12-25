@@ -77,6 +77,10 @@ struct Link {
     stopped: Arc<AtomicBool>,
 }
 
+pub fn path(directory: &Path) -> PathBuf {
+    directory.join(format!("control-{}.sock", process::id()))
+}
+
 impl Control {
     pub fn start(
         directory: &Path,
@@ -88,7 +92,7 @@ impl Control {
             .recursive(true)
             .mode(0o700)
             .create(directory)?;
-        let path = directory.join(format!("control-{}.sock", process::id()));
+        let path = path(directory);
         if let Err(error) = fs::remove_file(&path)
             && error.kind() != ErrorKind::NotFound
         {

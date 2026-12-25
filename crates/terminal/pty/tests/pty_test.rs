@@ -470,6 +470,40 @@ fn spawn_runs_another_helper_when_the_waiting_one_ended() {
 }
 
 #[test]
+fn prepared_program_starts_in_the_helper_that_waits() {
+    let counted = Counted::new("prepared", "");
+    let mut program = counted.shell("printf \"$DARTEL_TEST\"; printf done");
+    program.command.env("DARTEL_TEST", "set");
+    program.prepare();
+    let pty = Pty::spawn(&program, SIZE).unwrap();
+    assert!(shown(&pty).contains("setdone"));
+    assert_eq!(counted.runs(), 1);
+}
+
+#[test]
+fn helper_of_a_prepared_program_takes_the_other_value_of_the_next_one() {
+    let counted = Counted::new("value", "");
+    let mut program = counted.shell("printf \"$DARTEL_TEST\"; printf done");
+    program.command.env("DARTEL_TEST", "first");
+    program.prepare();
+    program.command.env("DARTEL_TEST", "second");
+    let pty = Pty::spawn(&program, SIZE).unwrap();
+    assert!(shown(&pty).contains("seconddone"));
+    assert_eq!(counted.runs(), 1);
+}
+
+#[test]
+fn variables_of_a_prepared_program_reach_no_other_program() {
+    let counted = Counted::new("other", "");
+    let mut program = counted.shell("printf done");
+    program.command.env("DARTEL_TEST", "set");
+    program.prepare();
+    let other = counted.shell("printf \"${DARTEL_TEST-unset}\"; printf done");
+    let pty = Pty::spawn(&other, SIZE).unwrap();
+    assert!(shown(&pty).contains("unsetdone"));
+}
+
+#[test]
 fn prepare_next_starts_a_helper_for_the_next_program() {
     let counted = Counted::new("next", "");
     counted.starter.prepare_next();
@@ -483,6 +517,15 @@ fn waiting_helper_ends_when_the_starter_goes_away() {
     assert!(counted.reaches(1));
     counted.starter = starter();
     assert!(counted.reaches(2));
+}
+
+#[test]
+fn terminal_ends_with_a_helper_that_never_takes_it() {
+    let program = Starter::new("/bin/sh", ["-c", "sleep 0.2"]).command("/bin/sh");
+    let pty = Pty::begin(&program, SIZE).unwrap();
+    let mut output = String::new();
+    let _ = pty.reader().unwrap().read_to_string(&mut output);
+    assert_eq!(output, "");
 }
 
 #[test]

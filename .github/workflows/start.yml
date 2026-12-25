@@ -23,23 +23,31 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --no-self-update
       - name: Build
         run: |
-          mkdir old before
+          mkdir old
           git archive 3035b18 | tar -x -C old
-          git archive 60c74677902cfc261940f4495379ef91f6b87888 | tar -x -C before
           (cd old && cargo build --release -p dartel --target-dir ../out-old)
-          (cd before && cargo build --release -p dartel --target-dir ../out-before)
           cargo build --release -p dartel --target-dir out
-          RUSTFLAGS="-C link-arg=-Wl,-dead_strip_dylibs -C link-arg=-Wl,-fixup_chains" cargo build --release -p dartel --target-dir out-link
-      - name: dartel record and dartel mux open
-        timeout-minutes: 12
+          RUSTFLAGS="-C link-arg=-Wl,-dead_strip_dylibs" cargo build --release -p dartel --target-dir out-strip
+          RUSTFLAGS="-C link-arg=-Wl,-dead_strip_dylibs -C link-arg=-Wl,-fixup_chains" cargo build --release -p dartel --target-dir out-both
+          otool -L out-both/release/dartel
+      - name: Window of the stripped executable
+        timeout-minutes: 2
         run: |
-          sides="base=$PWD/out-old/release/dartel before=$PWD/out-before/release/dartel scm=$PWD/out/release/dartel link=$PWD/out-link/release/dartel"
-          python3 .github/start/tools.py 80 $sides
-          python3 .github/start/tools.py 80 $sides
+          out-both/release/dartel &
+          sleep 8
+          out-both/release/dartel list
+          out-both/release/dartel screenshot 0 shot.png
+          file shot.png
+          kill %1
+      - name: dartel record
+        timeout-minutes: 15
+        run: |
+          sides="base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel strip=$PWD/out-strip/release/dartel both=$PWD/out-both/release/dartel"
+          for round in 1 2 3; do python3 .github/start/record.py 200 $sides; done
       - name: First shell of a window
         timeout-minutes: 12
         run: |
-          sides="base=$PWD/out-old/release/dartel before=$PWD/out-before/release/dartel scm=$PWD/out/release/dartel link=$PWD/out-link/release/dartel"
+          sides="base=$PWD/out-old/release/dartel head=$PWD/out/release/dartel strip=$PWD/out-strip/release/dartel both=$PWD/out-both/release/dartel"
           python3 .github/start/first.py 25 $sides
           python3 .github/start/first.py 25 $sides
       - run: cargo test -p dartel-pty -p dartel-tty -p dartel-record

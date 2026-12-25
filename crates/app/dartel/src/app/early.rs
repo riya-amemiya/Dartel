@@ -1,12 +1,12 @@
-use std::fs;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::{env, fs};
 
 use dartel_config::{Config, Locations};
 use dartel_pty::{Size, Starter};
 
 use super::panes::pty_size;
-use crate::control::{Call, Control};
+use crate::control::{self, Call, Control};
 use crate::session::{Session, Waker};
 
 pub(super) struct First {
@@ -25,6 +25,15 @@ pub struct Early {
 }
 
 impl Early {
+    pub fn prepare(starter: &Starter, locations: Option<&Locations>) {
+        let socket = locations
+            .and_then(|locations| locations.state.parent())
+            .map(control::path);
+        starter
+            .login_shell(None, env::current_exe().ok(), 0, socket.as_deref(), None)
+            .prepare();
+    }
+
     pub fn start(starter: Starter, config: &Config, locations: Option<&Locations>) -> Early {
         let waker = Waker::default();
         let (caller, calls) = mpsc::channel();
