@@ -1017,6 +1017,28 @@ fn spawned_child_runs_in_the_command_directory() {
 }
 
 #[test]
+fn script_without_an_interpreter_line_runs_in_the_shell() {
+    let directory = scratch("script");
+    let written = Command::new("/bin/sh")
+        .arg("-c")
+        .arg("printf 'printf \"%%s in %%s.\" \"$1\" \"$PLACE\"' >script; chmod 755 script")
+        .current_dir(&directory)
+        .status()
+        .unwrap();
+    assert!(written.success());
+    let mut program = starter().command("./script");
+    program
+        .command
+        .arg("run")
+        .env("PLACE", "sh")
+        .current_dir(&directory);
+    let pty = Pty::spawn(&program, SIZE).unwrap();
+    let output = read_until(&mut pty.reader().unwrap(), "sh.");
+    fs::remove_dir_all(&directory).unwrap();
+    assert!(output.contains("run in sh."), "{output}");
+}
+
+#[test]
 fn login_shell_starts_with_a_dash_prefixed_name() {
     let mut program = starter().login_shell(None, None, 0, None, None);
     let name = Path::new(program.command.get_program())
@@ -1052,6 +1074,18 @@ fn size_of_a_terminal_is_its_window_size() {
     let (master, slave) = pair();
     tcsetwinsize(&master, SIZE.into()).unwrap();
     assert_eq!(Size::of(&slave).unwrap(), SIZE);
+}
+
+#[test]
+fn applied_size_is_the_window_size_of_the_terminal() {
+    let (_master, slave) = pair();
+    SIZE.apply(&slave).unwrap();
+    assert_eq!(Size::of(&slave).unwrap(), SIZE);
+}
+
+#[test]
+fn size_applied_to_a_file_that_is_not_a_terminal_is_an_error() {
+    assert!(SIZE.apply(File::open("/dev/null").unwrap()).is_err());
 }
 
 #[test]

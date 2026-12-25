@@ -83,6 +83,10 @@ impl Size {
     pub fn of(terminal: impl AsFd) -> io::Result<Size> {
         Ok(tcgetwinsize(terminal)?.into())
     }
+
+    pub fn apply(self, terminal: impl AsFd) -> io::Result<()> {
+        Ok(tcsetwinsize(terminal, self.into())?)
+    }
 }
 
 #[derive(Debug)]
@@ -328,8 +332,8 @@ impl Starter {
 
 impl Waiting {
     fn hand(mut self, request: &[u8], size: Size) -> Option<(Pty, UnixStream)> {
-        let handed = tcsetwinsize(&self.master, size.into())
-            .map_err(io::Error::from)
+        let handed = size
+            .apply(&self.master)
             .and_then(|()| self.link.write_all(request))
             .and_then(|()| self.link.shutdown(Shutdown::Write));
         if handed.is_err() {
@@ -447,6 +451,31 @@ fn asked(request: &[u8]) -> Option<(bool, Command)> {
     Some((report, command))
 }
 
+fn through_shell(command: &Command) -> Command {
+    let mut shell = Command::new("/bin/sh");
+    shell
+        .arg("-c")
+        .arg("exec \"$0\" \"$@\"")
+        .arg(command.get_program())
+        .args(command.get_args());
+    for (key, value) in command.get_envs() {
+        match value {
+            Some(value) => shell.env(key, value),
+            None => shell.env_remove(key),
+        };
+    }
+    shell
+}
+
+fn become_program(command: &mut Command) -> io::Error {
+    let error = command.exec();
+    if error.raw_os_error() == Some(Errno::NOEXEC.raw_os_error()) {
+        through_shell(command).exec()
+    } else {
+        error
+    }
+}
+
 #[must_use]
 pub fn start() -> u8 {
     let Ok(mut link) = fcntl_dupfd_cloexec(stdin(), 3).map(UnixStream::from) else {
@@ -464,7 +493,7 @@ pub fn start() -> u8 {
         let _ = link.write_all(TAKEN.as_bytes());
     }
     let error = match entered {
-        Ok(()) => command.exec(),
+        Ok(()) => become_program(&mut command),
         Err(error) => error.into(),
     };
     let _ = match error.raw_os_error() {
@@ -589,7 +618,7 @@ impl Pty {
     }
 
     pub fn resize(&self, size: Size) -> io::Result<()> {
-        Ok(tcsetwinsize(&self.master, size.into())?)
+        size.apply(&self.master)
     }
 
     pub fn reader(&self) -> io::Result<File> {

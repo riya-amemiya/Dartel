@@ -1,9 +1,10 @@
 use std::io::{self, Read, Write};
-use std::panic;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use dartel_pty::Size;
 use rustix::io::Errno;
@@ -25,24 +26,33 @@ pub struct Inner<R, W, S> {
     pub resize: S,
 }
 
-struct Shared<'a, F> {
-    cast: Mutex<&'a mut Cast<F>>,
+struct Shared<F> {
+    cast: Mutex<Option<Cast<F>>>,
     done: AtomicBool,
     start: Instant,
 }
 
-impl<'a, F: Write> Shared<'a, F> {
-    fn cast(&self) -> MutexGuard<'_, &'a mut Cast<F>> {
+impl<F: Write> Shared<F> {
+    fn cast(&self) -> MutexGuard<'_, Option<Cast<F>>> {
         self.cast.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn write(
+        &self,
+        event: impl FnOnce(&mut Cast<F>, Duration) -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.cast()
+            .as_mut()
+            .map_or(Ok(()), |cast| event(cast, self.start.elapsed()))
     }
 }
 
 fn forward<F: Write>(
-    shared: &Shared<'_, F>,
-    mut keys: impl FnMut(&mut [u8]) -> io::Result<usize>,
-    mut input: impl Write,
-    mut size: impl FnMut() -> io::Result<Size>,
-    mut resize: impl FnMut(Size) -> io::Result<()>,
+    shared: &Shared<F>,
+    keys: &mut impl FnMut(&mut [u8]) -> io::Result<usize>,
+    input: &mut impl Write,
+    size: &mut impl FnMut() -> io::Result<Size>,
+    resize: &mut impl FnMut(Size) -> io::Result<()>,
     mut known: Size,
 ) -> io::Result<()> {
     let mut buffer = [0; 4096];
@@ -52,9 +62,7 @@ fn forward<F: Write>(
         if now != known {
             resize(now)?;
             if (now.cols, now.lines) != (known.cols, known.lines) {
-                shared
-                    .cast()
-                    .resize(shared.start.elapsed(), now.cols, now.lines)?;
+                shared.write(|cast, time| cast.resize(time, now.cols, now.lines))?;
             }
             known = now;
         }
@@ -71,7 +79,7 @@ fn forward<F: Write>(
 }
 
 fn copy<F: Write>(
-    shared: &Shared<'_, F>,
+    shared: &Shared<F>,
     output: &mut impl Read,
     display: &mut impl Write,
 ) -> io::Result<()> {
@@ -85,52 +93,66 @@ fn copy<F: Write>(
         };
         display.write_all(&buffer[..count])?;
         display.flush()?;
-        shared
-            .cast()
-            .output(shared.start.elapsed(), &buffer[..count])?;
+        shared.write(|cast, time| cast.output(time, &buffer[..count]))?;
     }
 }
 
 pub fn relay<K, D, Z, R, W, S, F>(
     outer: Outer<K, D, Z>,
     inner: Inner<R, W, S>,
-    cast: &mut Cast<F>,
+    cast: Cast<F>,
     start: Instant,
-) -> io::Result<()>
+) -> io::Result<Cast<F>>
 where
-    K: FnMut(&mut [u8]) -> io::Result<usize> + Send,
+    K: FnMut(&mut [u8]) -> io::Result<usize> + Send + 'static,
     D: Write,
-    Z: FnMut() -> io::Result<Size> + Send,
+    Z: FnMut() -> io::Result<Size> + Send + 'static,
     R: Read,
-    W: Write + Send,
-    S: FnMut(Size) -> io::Result<()> + Send,
-    F: Write + Send,
+    W: Write + Send + 'static,
+    S: FnMut(Size) -> io::Result<()> + Send + 'static,
+    F: Write + Send + 'static,
 {
     let Outer {
-        keys,
+        mut keys,
         mut display,
-        size,
+        mut size,
         known,
     } = outer;
     let Inner {
         mut output,
-        input,
-        resize,
+        mut input,
+        mut resize,
     } = inner;
-    let shared = Shared {
-        cast: Mutex::new(cast),
+    let shared = Arc::new(Shared {
+        cast: Mutex::new(Some(cast)),
         done: AtomicBool::new(false),
         start,
-    };
-    thread::scope(|scope| {
-        let forwarding = thread::Builder::new()
-            .name("dartel-record-keys".into())
-            .spawn_scoped(scope, || forward(&shared, keys, input, size, resize, known))?;
-        let copied = copy(&shared, &mut output, &mut display);
-        shared.done.store(true, Ordering::Release);
-        let forwarded = forwarding
-            .join()
-            .unwrap_or_else(|payload| panic::resume_unwind(payload));
-        copied.and(forwarded)
-    })
+    });
+    let (ended, forwarded) = mpsc::channel();
+    thread::Builder::new()
+        .name("dartel-record-keys".into())
+        .spawn({
+            let shared = Arc::clone(&shared);
+            move || {
+                let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
+                    forward(
+                        &shared,
+                        &mut keys,
+                        &mut input,
+                        &mut size,
+                        &mut resize,
+                        known,
+                    )
+                }));
+                ended.send(outcome).ok();
+            }
+        })?;
+    let copied = copy(&shared, &mut output, &mut display);
+    shared.done.store(true, Ordering::Release);
+    let cast = shared.cast().take();
+    copied?;
+    if let Ok(outcome) = forwarded.try_recv() {
+        outcome.unwrap_or_else(|payload| panic::resume_unwind(payload))?;
+    }
+    cast.ok_or_else(|| io::ErrorKind::BrokenPipe.into())
 }

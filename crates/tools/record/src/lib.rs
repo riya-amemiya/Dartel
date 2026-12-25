@@ -9,7 +9,7 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
@@ -254,8 +254,8 @@ pub fn record(
     let (file, words) = arguments
         .split_first()
         .ok_or_else(|| Error::Usage("record needs a file".into()))?;
-    let tty = open().map_err(Error::Terminal)?;
     starter.prepare();
+    let tty = open().map_err(Error::Terminal)?;
     let size = Size::of(&tty)?;
     let target = OpenOptions::new()
         .write(true)
@@ -274,7 +274,7 @@ pub fn record(
         env: captured(CAPTURED.map(env::var_os)),
     };
     let Started {
-        mut cast,
+        cast,
         mut pty,
         output,
         input,
@@ -283,19 +283,22 @@ pub fn record(
         fs::remove_file(file).ok();
     })?;
     let start = Instant::now();
-    relay(
+    let mut keys = raw.keys(TICK)?;
+    let window = keys.try_clone()?;
+    let inner = pty.writer()?;
+    let cast = relay(
         Outer {
-            keys: |buffer: &mut [u8]| raw.read_timeout(buffer, Some(TICK)),
+            keys: move |buffer: &mut [u8]| keys.read(buffer),
             display: &raw,
-            size: || Size::of(&tty),
+            size: move || Size::of(&window),
             known: size,
         },
         Inner {
             output,
             input,
-            resize: |size| pty.resize(size),
+            resize: move |size: Size| size.apply(&inner),
         },
-        &mut cast,
+        cast,
         start,
     )?;
     drop(raw);
