@@ -69,8 +69,8 @@ dartel-webp = { path = "crates/image/codec/webp", version = "=1.2.0" }
 dartel-width = { path = "crates/terminal/width", version = "=1.2.0" }
 hc-internal = "=2.2.0"
 memmap2 = "=0.9.12"
-muda = { version = "=0.22.2", default-features = false }
-rustix = { version = "=1.1.6", features = ["net", "process", "pty", "stdio", "system", "termios"] }
+muda = { version = "=0.22.3", default-features = false }
+rustix = { version = "=1.1.7", features = ["net", "process", "pty", "stdio", "system", "termios"] }
 wgpu = { version = "=30.0.2", default-features = false, features = [
     "gles",
     "metal",
