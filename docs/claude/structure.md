@@ -5,7 +5,7 @@ Dartel/
 ├── Cargo.toml                # Workspace manifest, pinned dependencies, lint table
 ├── rustfmt.toml              # Formatting options that stable rustfmt accepts
 ├── .cargo/
-│   └── config.toml           # Builds x86_64-unknown-linux-gnu with target-cpu x86-64-v3, so AVX2 is on at compile time
+│   └── config.toml           # Builds x86_64-unknown-linux-gnu with target-cpu x86-64-v3, so AVX2 is on at compile time, and links aarch64-apple-darwin without unused frameworks and with chained fixups
 ├── .mergify.yml              # Merge protection and merge queue rules
 ├── .claude/
 │   ├── settings.json         # Hooks of Claude Code for this repository

@@ -40,6 +40,13 @@ cargo clippy --workspace --all-targets -- -D warnings
 path on x86_64 Linux. A `RUSTFLAGS` variable replaces those flags, so
 add `-C target-cpu=x86-64-v3` to it when setting it on that target.
 
+For `aarch64-apple-darwin` the same file passes `-dead_strip_dylibs` and
+`-fixup_chains` to the linker. The first leaves out the frameworks that the
+macOS crates name but no code of the executable uses, and the second writes the
+addresses that the loader fills in as chains, so `dartel` reaches its `main`
+earlier. AppKit loads QuartzCore, whose classes the Metal surface looks up by
+name.
+
 Run the terminal, or build the optimized binary:
 
 ```sh

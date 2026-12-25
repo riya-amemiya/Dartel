@@ -1,0 +1,13 @@
+[package]
+name = "start-head"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+dartel-pty = { path = "../../../crates/terminal/pty" }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
+[workspace]

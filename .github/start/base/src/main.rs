@@ -1,0 +1,49 @@
+use std::env;
+use std::io::{Read, Write};
+use std::time::Instant;
+
+use dartel_pty::{Pty, Size};
+
+const SIZE: Size = Size { lines: 24, cols: 80, width: 0, height: 0 };
+
+fn main() {
+    let arguments: Vec<String> = env::args().skip(1).collect();
+    let mebibytes: usize = arguments[0].parse().unwrap();
+    let rounds: usize = arguments[1].parse().unwrap();
+    let mut memory = vec![0u8; mebibytes << 20];
+    for page in memory.chunks_mut(4096) {
+        page[0] = 1;
+    }
+    let mut calls = Vec::new();
+    let mut totals = Vec::new();
+    for round in 0..rounds + 2 {
+        for page in memory.chunks_mut(4096) {
+            page[1] = round as u8;
+        }
+        let start = Instant::now();
+        let mut pty: Pty = open(arguments.get(2).map(String::as_str), SIZE);
+        let call = start.elapsed();
+        let mut byte = [0u8];
+        pty.reader().unwrap().read_exact(&mut byte).unwrap();
+        let total = start.elapsed();
+        assert_eq!(byte[0], b'x');
+        pty.writer().unwrap().write_all(b"\n").unwrap();
+        pty.wait().unwrap();
+        if round >= 2 {
+            calls.push(call.as_secs_f64() * 1000.0);
+            totals.push(total.as_secs_f64() * 1000.0);
+        }
+    }
+    calls.sort_by(f64::total_cmp);
+    totals.sort_by(f64::total_cmp);
+    println!(
+        "{mebibytes:>5} MiB  call best {:7.3} median {:7.3}   first byte best {:7.3} median {:7.3}",
+        calls[0], calls[rounds / 2], totals[0], totals[rounds / 2]
+    );
+}
+
+fn open(_: Option<&str>, size: Size) -> Pty {
+    let mut command = dartel_pty::program("/bin/sh".as_ref(), None, None, 1, None, None);
+    command.arg("-c").arg("printf x; read line");
+    Pty::spawn(command, size).unwrap()
+}

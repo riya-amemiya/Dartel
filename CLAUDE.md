@@ -86,13 +86,14 @@ it, so open the one whose work matches the change.
   variants of a constant or function next to each other.
 - `unsafe` appears in five files: `scan/neon.rs` and `scan/sse2.rs` in
   `dartel-vt`, which call their `#[target_feature]` function with it and load
-  each chunk without it, `lib.rs` in `dartel-font`, and `menu.rs` and `secure.rs` in the `dartel` crate. `gpu.rs` in
-  `dartel-render` writes the fields of each `Quad` into a byte buffer of `Gpu`
-  instead of reading the slice of quads as bytes. The context menu of macOS in
-  `menu.rs` calls `show_context_menu_for_nsview` of `muda` with the `NSView`
-  of the window, and `secure.rs`, which is built only on macOS, declares the
-  Secure Input functions of Carbon as `safe fn` in an `unsafe extern` block.
-  Keep new code safe.
+  each chunk without it, `lib.rs` in `dartel-font`, and `menu.rs` and
+  `secure.rs` in the `dartel` crate. `gpu.rs` in `dartel-render` writes the
+  fields of each `Quad` into a byte buffer of `Gpu` instead of reading the
+  slice of quads as bytes. The context menu of macOS in `menu.rs` calls
+  `show_context_menu_for_nsview` of `muda` with the `NSView` of the window, and
+  `secure.rs`, which is built only on macOS, declares the Secure Input
+  functions of Carbon as `safe fn` in an `unsafe extern` block. Keep new code
+  safe.
 - A library crate has no dependency on the window. `dartel-render` is the only
   library crate that depends on `wgpu` and `winit`.
 - Code, tests, commit messages, and documentation are written in English.
