@@ -418,15 +418,17 @@ const WAIT: &str = concat!(
     r"Usage: dartel wait ID [--text TEXT] [--idle SECONDS] [--password]
                       [--timeout SECONDS] [--socket PATH]
 
-Wait until no command runs in the tab ID, looking every 100 ms, and print the
-exit code that the shell reported for the last command, or nothing when it
-reported none. A command runs as the fifth field of dartel list says: while the
-foreground process group of the terminal is not the shell, and with shell
-integration, which dartel shell --help explains, also from OSC 133 ; C to the
-next OSC 133 ; D or OSC 133 ; A. Without shell integration, wait waits for a
-program such as vim to exit and prints nothing, because only shell integration
-reports exit codes. A program that keeps the terminal, such as a shell started
-inside the tab or ssh, holds such a wait until it exits.
+Wait until no command runs in the tab ID, and print the exit code that the
+shell reported for the last command, or nothing when it reported none. wait
+returns as soon as the command ends, and up to 100 ms later in a tab without
+shell integration whose shell does not edit its command line, such as dash. A
+command runs as the fifth field of dartel list says: while the foreground
+process group of the terminal is not the shell, and with shell integration,
+which dartel shell --help explains, also from OSC 133 ; C to the next
+OSC 133 ; D or OSC 133 ; A. Without shell integration, wait waits for a program
+such as vim to exit and prints nothing, because only shell integration reports
+exit codes. A program that keeps the terminal, such as a shell started inside
+the tab or ssh, holds such a wait until it exits.
 
 A wait that starts after a send, or after an open or split with a command,
 before a command ended after that input, waits instead for a command to end

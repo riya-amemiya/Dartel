@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[cfg(target_os = "macos")]
 use dartel_config::Action;
@@ -20,7 +20,7 @@ use dartel_pty::{Exit, Foreground, Leader, Pty, Size, failure, login_shell, prog
 use dartel_remote::client::{self, Choice, Event, Target};
 use dartel_remote::frame::{self, Entry, Frame};
 use dartel_remote::transport::{ALIVE, Reader, Writer};
-use dartel_term::{Modes, Seen, Term};
+use dartel_term::{Modes, Seen, Stage, Term};
 use dartel_vt::Parser;
 use winit::event_loop::EventLoopProxy;
 
@@ -30,6 +30,7 @@ use crate::output::{Keeper, Output};
 const READ_BUFFER: usize = 1 << 20;
 const PACKED_ROWS: usize = 1024;
 const UNSENT: u64 = u64::MAX;
+const GAP: Duration = Duration::from_millis(5);
 const FAILURE: Exit = Exit::Code(1);
 const CLEAR: &str = "\x1b[H\x1b[2J\x1b[3J";
 const HOMELESS: &str = "the home directory is unknown, so the key files have no place";
@@ -112,6 +113,8 @@ pub fn exit_code(exit: Exit) -> i32 {
 
 struct Shared {
     term: Mutex<Term>,
+    changed: Condvar,
+    awaited: AtomicBool,
     foreground: Option<Foreground>,
     frame_waiting: AtomicBool,
     wake_pending: AtomicBool,
@@ -158,6 +161,10 @@ pub struct Handle {
 
 fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn marks(term: &Term) -> (Stage, bool, u32) {
+    (term.stage(), term.running(), term.finished())
 }
 
 pub fn style_cursor(term: &mut Term, config: &Config) {
@@ -252,6 +259,8 @@ impl Shared {
     fn new(term: Term, foreground: Option<Foreground>) -> Shared {
         Shared {
             term: Mutex::new(term),
+            changed: Condvar::new(),
+            awaited: AtomicBool::new(false),
             foreground,
             frame_waiting: AtomicBool::new(false),
             wake_pending: AtomicBool::new(false),
@@ -296,6 +305,22 @@ impl Shared {
             && (term.running() || self.foreground.as_ref().is_some_and(Foreground::busy))
     }
 
+    fn tell(&self, term: MutexGuard<'_, Term>, seen: (Stage, bool, u32)) {
+        let told = self.awaited.swap(false, Ordering::AcqRel) || marks(&term) != seen;
+        drop(term);
+        if told {
+            self.changed.notify_all();
+        }
+    }
+
+    fn end(&self) {
+        {
+            let _term = lock(&self.term);
+            self.ended.store(true, Ordering::Release);
+        }
+        self.changed.notify_all();
+    }
+
     fn feed(
         &self,
         id: u64,
@@ -312,6 +337,7 @@ impl Shared {
             }
             let (decode, reply, copied, query) = {
                 let mut term = lock(&self.term);
+                let seen = marks(&term);
                 if let Some(decoded) = decoded.take() {
                     term.complete(decoded);
                 }
@@ -325,12 +351,14 @@ impl Shared {
                     }
                 };
                 self.fed.fetch_add(1, Ordering::Release);
-                (
+                let taken = (
                     decode,
                     term.take_reply(),
                     term.take_clipboard(),
                     term.take_clipboard_query(),
-                )
+                );
+                self.tell(term, seen);
+                taken
             };
             if !reply.is_empty() {
                 let _ = input.send(reply);
@@ -358,7 +386,7 @@ impl Shared {
         {
             let _ = self.held.set(Ending::Exited(exit));
         }
-        self.ended.store(true, Ordering::Release);
+        self.end();
         waker.exit(id);
     }
 
@@ -367,7 +395,7 @@ impl Shared {
         if panicked {
             lock(&self.term).end_command(None);
             let _ = self.held.set(Ending::Panicked);
-            self.ended.store(true, Ordering::Release);
+            self.end();
         }
         panicked
     }
@@ -547,7 +575,7 @@ impl Remote {
                     Err(error) => self.shared.fail(self.id, &error.to_string(), &self.waker),
                 }
             }
-            Ok(None) => self.shared.ended.store(true, Ordering::Release),
+            Ok(None) => self.shared.end(),
             Err(error) => self.shared.fail(self.id, &error.to_string(), &self.waker),
         }
     }
@@ -833,6 +861,31 @@ impl Handle {
         lock(&self.shared.term)
     }
 
+    pub fn rest(&self, time: Duration, output: bool, over: impl Fn(&Term) -> bool) {
+        let start = Instant::now();
+        let mut armed = false;
+        let mut term = self.term();
+        while !self.ended() && !over(&term) {
+            let left = time.saturating_sub(start.elapsed());
+            if left.is_zero() {
+                return;
+            }
+            self.shared.awaited.fetch_or(armed, Ordering::AcqRel);
+            let pause = if output && !armed {
+                left.min(GAP)
+            } else {
+                left
+            };
+            term = self
+                .shared
+                .changed
+                .wait_timeout(term, pause)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+            armed = output && !armed;
+        }
+    }
+
     pub fn output(&self) -> Option<Output> {
         self.shared.output.read(&mut self.term())
     }
@@ -873,6 +926,13 @@ impl Handle {
         *lock(&self.shared.viewed) = Some(Viewed { fed: None, seen });
     }
 
+    pub fn reads_keys(&self) -> bool {
+        self.shared
+            .foreground
+            .as_ref()
+            .is_some_and(Foreground::noncanonical)
+    }
+
     pub fn hides_input(&self) -> Option<bool> {
         self.shared.foreground.as_ref().map(Foreground::hides_input)
     }
@@ -909,10 +969,11 @@ impl Handle {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::io::{self, ErrorKind, Write};
     use std::process::Command;
     use std::sync::Arc;
-    use std::sync::atomic::Ordering;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{self, Receiver};
     use std::thread;
     use std::time::{Duration, Instant};
@@ -924,7 +985,9 @@ mod tests {
     use dartel_term::Term;
     use dartel_vt::Parser;
 
-    use super::{Ending, Handle, Out, Shared, exit_code, lock, pressed, recover, report, wait};
+    use super::{
+        Ending, Handle, Out, Shared, exit_code, lock, marks, pressed, recover, report, wait,
+    };
 
     const SIZE: Size = Size {
         lines: 24,
@@ -1047,6 +1110,109 @@ mod tests {
         assert!(!viewed.look(&handle.term(), fed, "ready"));
         let fed = write(&handle, "\r\nmore");
         assert!(!viewed.look(&handle.term(), fed, "ready"));
+    }
+
+    const LONG: Duration = Duration::from_secs(60);
+
+    fn arrive(handle: &Handle, text: &str) {
+        let mut term = handle.term();
+        let seen = marks(&term);
+        Parser::new().advance(&mut *term, text.as_bytes());
+        handle.shared.tell(term, seen);
+    }
+
+    fn ends_early(
+        handle: &Handle,
+        output: bool,
+        over: impl Fn(&Term) -> bool,
+        change: impl FnOnce() + Send,
+    ) -> bool {
+        let start = Instant::now();
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_millis(50));
+                change();
+            });
+            handle.rest(LONG, output, over);
+        });
+        start.elapsed() < LONG
+    }
+
+    #[test]
+    fn rest_ends_with_the_mark_that_ends_a_command() {
+        let (handle, _pending) = handle(remote());
+        arrive(&handle, "\x1b]133;C\x07");
+        assert!(ends_early(
+            &handle,
+            false,
+            |term| !term.running(),
+            || arrive(&handle, "\x1b]133;D;0\x07"),
+        ));
+    }
+
+    #[test]
+    fn rest_ends_with_the_session() {
+        let (handle, _pending) = handle(remote());
+        assert!(ends_early(
+            &handle,
+            false,
+            |_| false,
+            || handle.shared.end()
+        ));
+    }
+
+    #[test]
+    fn rest_that_waits_for_output_looks_again_when_some_arrives() {
+        let (handle, _pending) = handle(remote());
+        let prompted = AtomicBool::new(false);
+        assert!(ends_early(
+            &handle,
+            true,
+            |_| prompted.load(Ordering::Acquire),
+            || {
+                prompted.store(true, Ordering::Release);
+                arrive(&handle, "$ ");
+            },
+        ));
+    }
+
+    #[test]
+    fn rest_without_a_change_lasts_for_its_time() {
+        let (handle, _pending) = handle(remote());
+        let start = Instant::now();
+        handle.rest(Duration::from_millis(20), true, |_| false);
+        assert!(start.elapsed() >= Duration::from_millis(20));
+    }
+
+    #[test]
+    fn steady_output_wakes_a_rest_only_a_few_times() {
+        let (handle, _pending) = handle(remote());
+        let looks = Cell::new(0);
+        let rested = AtomicBool::new(false);
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                while !rested.load(Ordering::Acquire) {
+                    arrive(&handle, "y\r\n");
+                }
+            });
+            handle.rest(Duration::from_millis(100), true, |_| {
+                looks.set(looks.get() + 1);
+                false
+            });
+            rested.store(true, Ordering::Release);
+        });
+        assert!(looks.get() <= 60);
+    }
+
+    #[test]
+    fn shell_that_reads_lines_reads_no_keys() {
+        let (_pty, shared) = shell(&["-c", "read line"]);
+        assert!(!handle(shared).0.reads_keys());
+    }
+
+    #[test]
+    fn session_without_a_foreground_reads_no_keys() {
+        assert!(!handle(remote()).0.reads_keys());
     }
 
     #[test]
