@@ -227,7 +227,9 @@ it, so open the one whose work matches the change.
   the shape of the pointer over a link, the text,
   the parts of the tab bar, and a border between panes, `app/draw.rs` the wait
   of a frame for output to pause, which a pause without output and the limit
-  end, and the next frame of two panes with an animation, `app/panes.rs` the
+  end, and the next frame of two panes with an animation, `app/early.rs` the
+  cell size that `cell.txt` gives for the font settings it was written with and
+  for other ones, in a scratch directory, `app/panes.rs` the
   state and the progress that a tab shows for its panes, the pane that gets
   the focus when another closes, and the reach of a border for the pointer,
   `app/tabs.rs` the tab that leaves the

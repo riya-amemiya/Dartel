@@ -38,8 +38,11 @@ flowchart TD
   finds the tab of a signal by its id across all windows. `Common` also holds
   the path of the open control socket for the shells of new tabs, the font
   size in use, which a `View` reads whenever it builds or rescales its
-  `Scene`, a weak reference to the `Graphics` of the open windows, and the
-  handle of the `dartel-gpu` thread until the first window joins it.
+  `Scene`, a weak reference to the `Graphics` of the open windows, the
+  handle of the `dartel-gpu` thread until the first window joins it, the
+  `Waker` that every session gets, and the session that `Early::start`
+  spawned before the event loop until the first `View::open` takes it, as
+  [Threads and data flow](threads-and-data-flow.md) describes.
 - `View::seen` is the time the window was created or last gained the focus,
   and `dartel open` without a known session picks the window where it is
   latest.

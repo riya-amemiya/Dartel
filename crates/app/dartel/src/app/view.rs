@@ -107,6 +107,8 @@ impl View {
             ))
             .unwrap_or_else(|| window.inner_size());
         gpu.resize(size.width, size.height);
+        let settled = scene.grid_size(size.width, size.height)
+            == (config.lines.into(), config.columns.into());
         let mut view = View {
             window,
             gpu,
@@ -117,7 +119,7 @@ impl View {
             home: env::var_os("HOME").map(PathBuf::from),
             host: dartel_pty::host_name(),
             size,
-            resized: None,
+            resized: (!settled).then_some(size),
             tabs: Vec::new(),
             labels: Vec::new(),
             states: Vec::new(),

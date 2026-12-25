@@ -81,13 +81,13 @@ fn grabbed(border: (Side, Rect), reach: i32, x: i32, y: i32) -> Option<i32> {
         .then_some(along.0)
 }
 
-fn cell_size(scene: &Scene) -> [u16; 2] {
+pub(super) fn cell_size(scene: &Scene) -> [u16; 2] {
     [scene.metrics().width, scene.metrics().height]
         .map(|side| u16::try_from(side).unwrap_or(u16::MAX))
 }
 
-fn pty_size(scene: &Scene, (lines, cols): (usize, usize)) -> Size {
-    let [width, height] = cell_size(scene).map(usize::from);
+pub(super) fn pty_size(cell: [u16; 2], (lines, cols): (usize, usize)) -> Size {
+    let [width, height] = cell.map(usize::from);
     let clamp = |value: usize| u16::try_from(value).unwrap_or(u16::MAX);
     Size {
         lines: clamp(lines),
@@ -338,10 +338,14 @@ impl View {
                 .pane_size(i32::from(rect.cols), i32::from(rect.lines)),
             None => self.scene.grid_size(self.size.width, self.size.height),
         };
-        (pty_size(&self.scene, grid), cell_size(&self.scene))
+        let cell = cell_size(&self.scene);
+        (pty_size(cell, grid), cell)
     }
 
     fn fit(&mut self, index: usize) {
+        if self.resized.is_some() {
+            return;
+        }
         let fit = self.fitting(self.arrangement.panes.get(index).map(|(_, rect)| *rect));
         let pane = &mut self.tabs[self.active].panes[index];
         let stale = if pane.fit == fit {

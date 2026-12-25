@@ -97,7 +97,7 @@ key of another size. The `Debug` form of `SecretKey` is `SecretKey(..)`, so its
 bytes never reach a log or a panic message.
 
 The three files sit in the directory of the state file, the parent of
-`Locations::state`, as `control-PID.sock`, `reload-PID.sock`, and `crash.log`
+`Locations::state`, as `control-PID.sock`, `reload-PID.sock`, `cell.txt`, and `crash.log`
 do. Every function that touches them takes that directory as an argument, so
 the tests run in a scratch directory.
 

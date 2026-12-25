@@ -269,19 +269,56 @@ directories. The walk of the directories sends each font file to them
 through a channel, they parse the files while the walk goes on, and the
 `dartel-fonts` thread parses the files left after the walk.
 
+The shell of the first tab starts before both of them. `Early::start` in
+`app/early.rs` runs right after the state file is read. It opens the control
+socket when `Config::control` is on, spawns the session with id 0, and hands
+both to `App::new`, so the shell reads its start-up files while winit connects
+to the display, the device opens, and the fonts are scanned. The `dartel-read`
+thread parses what the shell prints into its `Term` in the meantime, and
+`View::open` takes the session from `Common::first` for the first tab, so the
+first frame already shows a prompt that was printed by then.
+
+The session needs the size of its grid and of a cell in pixels before a font
+is loaded. The grid is `window.lines` by `window.columns`, and the cell comes
+from `cell.txt` next to the state file, which `early::remember` writes after
+the first window opened, with the font size, the cell adjustments, and the
+family that the cell belongs to. The shell starts early only when these lines
+match the settings of the start. Without the file, after a change of one of
+these settings, and when the control socket is on but could not be opened,
+`View::open` spawns the shell after the window exists. The early session
+becomes the first pane with the size it was spawned with as `Pane::fit`, so
+`View::fit` resizes it, and the shell gets a `SIGWINCH`, only when the window
+got another size, as on a display with another scale factor. While the window
+does not have the size of the settings yet, `View::resized` holds the size it
+has, and the first frame fits the session to the last size that arrived.
+
+The threads of a session and of the control socket reach the event loop
+through a `Waker`, which holds the event loop proxy in a `OnceLock` that
+`App::new` fills. Until then a wake-up is dropped, and `App::new` sends one
+for the early session instead, while the end of a shell and a call of the
+control socket wait for the proxy. The event loop delivers these signals only
+after `App::resumed` has built the first window, so each finds its tab.
+
 ```mermaid
 sequenceDiagram
     participant Main as UI thread
+    participant Shell as Shell of the first tab
+    participant Read as dartel-read thread
     participant Device as dartel-gpu thread
     participant Fonts as dartel-fonts thread
     participant Helpers as par helper threads
     participant Coverage as dartel-coverage thread
 
+    Main->>Main: read the state file and cell.txt
+    Main->>Shell: Early start
+    Shell->>Shell: start-up files
     Main->>Device: app prepare
     Main->>Fonts: app scan
     Device->>Device: instance, adapter, device, shader, atlas textures
     Fonts->>Helpers: start
-    Main->>Main: read the state file, build the event loop, create the window
+    Main->>Main: build the event loop, create the window
+    Shell->>Read: prompt
+    Read->>Read: parse into the Term
     Fonts->>Helpers: each font file of the walk
     Helpers->>Helpers: parse the name, OS/2, and post tables
     Fonts->>Fonts: parse the files left after the walk
@@ -289,7 +326,7 @@ sequenceDiagram
     Device-->>Main: Hardware on join
     Main->>Main: Graphics from the Hardware, Gpu new with the surface of the window
     Fonts-->>Main: Library on join
-    Main->>Main: Scene new, first frame
+    Main->>Main: Scene new, View open takes the early session, first frame
     Main->>Coverage: Library index after the first frame
     Coverage->>Coverage: character maps of every font file
     Coverage-->>Main: Coverage in the OnceLock of the Database
@@ -353,8 +390,8 @@ sequenceDiagram
     UI->>UI: App apply when the Config differs
 ```
 
-`run` calls `crash::install` before it starts the `dartel-gpu` thread and
-the font scan, so the panic hook
+`run` calls `crash::install` before it starts the shell of the first tab, the
+`dartel-gpu` thread, and the font scan, so the panic hook
 covers every thread above. A panic appends a report to `crash.log` next to the
 state file, with the version, the platform, the Unix time, the thread name,
 the panic message and location, and a backtrace, and then the previous hook

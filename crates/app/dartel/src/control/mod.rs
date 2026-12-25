@@ -20,11 +20,10 @@ use dartel_config::Scope;
 use dartel_control::{Connecting, Opening, Reply, Request, Splitting};
 use dartel_render::Shot;
 use dartel_term::Selection;
-use winit::event_loop::EventLoopProxy;
 use winit::window::WindowId;
 
 use crate::hosting::Outcome;
-use crate::session::{Handle, Signal};
+use crate::session::{Handle, Waker};
 use gate::Gate;
 
 pub use gate::Tabs;
@@ -73,7 +72,7 @@ pub struct Control {
 #[derive(Clone)]
 struct Link {
     calls: Sender<Call>,
-    proxy: EventLoopProxy<Signal>,
+    waker: Waker,
     gate: Gate,
     stopped: Arc<AtomicBool>,
 }
@@ -83,7 +82,7 @@ impl Control {
         directory: &Path,
         scope: Scope,
         calls: Sender<Call>,
-        proxy: EventLoopProxy<Signal>,
+        waker: Waker,
     ) -> io::Result<Control> {
         DirBuilder::new()
             .recursive(true)
@@ -106,7 +105,7 @@ impl Control {
         fs::set_permissions(&control.path, Permissions::from_mode(0o600))?;
         let link = Link {
             calls,
-            proxy,
+            waker,
             gate: control.gate.clone(),
             stopped: Arc::clone(&control.stopped),
         };

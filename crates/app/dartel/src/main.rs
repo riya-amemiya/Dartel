@@ -35,7 +35,7 @@ use dartel_remote::autostart;
 use dartel_remote::serve::{self, Action, Refusal};
 use winit::event_loop::EventLoop;
 
-use app::App;
+use app::{App, Early};
 use session::Signal;
 
 const USAGE: &str = "usage: dartel
@@ -91,11 +91,12 @@ fn run() -> Result<(), Box<dyn Error>> {
     if let Some(locations) = &locations {
         crash::install(crash::log(locations));
     }
-    let hardware = app::prepare().ok();
-    let library = app::scan()?;
     let config = locations
         .as_ref()
         .map_or_default(|locations| dartel_config::active(&locations.state));
+    let early = Early::start(&config, locations.as_ref());
+    let hardware = app::prepare().ok();
+    let library = app::scan()?;
     let event_loop = EventLoop::<Signal>::with_user_event().build()?;
     let mut app = App::new(
         event_loop.create_proxy(),
@@ -103,6 +104,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         locations,
         library,
         hardware,
+        early,
     );
     event_loop.run_app(&mut app)?;
     drop(app);
