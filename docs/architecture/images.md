@@ -31,9 +31,13 @@ flowchart TD
   format, such as `dartel-png`, and returns the `Image` of `dartel-image`.
   `png` checks the checksum of
   every chunk and reads every color type and bit depth, the five filters, and
-  Adam7 interlacing, and it keeps the high byte of 16-bit samples. It turns
-  the rows of an 8-bit palette image into colors through a table of the
-  palette and its transparency. `dartel_png::encode` writes an `Image` as RGB,
+  Adam7 interlacing, and it keeps the high byte of 16-bit samples. It undoes
+  a filter one whole pixel at a time, in a copy of `unfilter` for each number
+  of bytes in a pixel, so the compiler works on the channels of a pixel at
+  once. It copies the rows of an 8-bit RGBA image, adds the opaque alpha to
+  the rows of an 8-bit RGB image without transparency, and turns the rows of
+  an 8-bit palette image into colors through a table of the palette and its
+  transparency. `dartel_png::encode` writes an `Image` as RGB,
   or as RGBA when a pixel is not opaque, and compresses the rows with
   `inflate::zlib_deflate` of `hc-internal`. Every row has filter 0, because
   the other filters took longer and made most pictures of a terminal larger.

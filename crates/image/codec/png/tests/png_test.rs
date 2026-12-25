@@ -164,6 +164,60 @@ fn filtered(kind: u8, line: [u8; 3]) -> Option<Vec<u8>> {
     .map(|image| image.pixels)
 }
 
+fn nearest(left: u8, above: u8, corner: u8) -> u8 {
+    let estimate = i32::from(left) + i32::from(above) - i32::from(corner);
+    [left, above, corner]
+        .into_iter()
+        .min_by_key(|&value| (estimate - i32::from(value)).abs())
+        .unwrap_or(left)
+}
+
+fn noise(length: usize) -> Vec<u8> {
+    (0..length)
+        .scan(1_u32, |state, _| {
+            *state ^= *state << 13;
+            *state ^= *state >> 17;
+            *state ^= *state << 5;
+            Some((*state >> 24) as u8)
+        })
+        .collect()
+}
+
+fn undone(depth: u8, color: u8, step: usize) -> bool {
+    let stride = 17 * step;
+    let samples = noise(10 * stride);
+    let blank = vec![0; stride];
+    let rows = || std::iter::once(&blank[..]).chain(samples.chunks_exact(stride));
+    let plain = samples
+        .chunks_exact(stride)
+        .flat_map(|line| [&[0], line].concat())
+        .collect::<Vec<_>>();
+    let filtered = rows()
+        .zip(rows().skip(1))
+        .zip((0..5).cycle())
+        .flat_map(|((above, line), kind)| {
+            let byte = move |index: usize| {
+                let (left, corner) = if index < step {
+                    (0, 0)
+                } else {
+                    (line[index - step], above[index - step])
+                };
+                line[index].wrapping_sub(match kind {
+                    0 => 0,
+                    1 => left,
+                    2 => above[index],
+                    3 => left.midpoint(above[index]),
+                    _ => nearest(left, above[index], corner),
+                })
+            };
+            std::iter::once(kind).chain((0..stride).map(byte))
+        })
+        .collect::<Vec<_>>();
+    let header = header(17, 10, depth, color, [0; 3]);
+    let image = decode(&picture(&header, &filtered));
+    image.is_some() && image == decode(&picture(&header, &plain))
+}
+
 fn rejected(header: &[u8]) -> bool {
     decode(&file(&[
         (b"IHDR", header),
@@ -332,6 +386,36 @@ fn paeth_filter_adds_the_closest_of_left_above_and_corner() {
 }
 
 #[test]
+fn filters_of_gray_pixels_are_undone() {
+    assert!(undone(8, 0, 1));
+}
+
+#[test]
+fn filters_of_gray_pixels_with_alpha_are_undone() {
+    assert!(undone(8, 4, 2));
+}
+
+#[test]
+fn filters_of_rgb_pixels_are_undone() {
+    assert!(undone(8, 2, 3));
+}
+
+#[test]
+fn filters_of_rgba_pixels_are_undone() {
+    assert!(undone(8, 6, 4));
+}
+
+#[test]
+fn filters_of_sixteen_bit_rgb_pixels_are_undone() {
+    assert!(undone(16, 2, 6));
+}
+
+#[test]
+fn filters_of_sixteen_bit_rgba_pixels_are_undone() {
+    assert!(undone(16, 6, 8));
+}
+
+#[test]
 fn unknown_filter_type_is_rejected() {
     assert_eq!(filtered(5, [0, 0, 0]), None);
 }
@@ -361,6 +445,18 @@ fn rgb_color_named_by_the_transparency_chunk_is_transparent() {
     assert_eq!(
         image.map(|image| image.pixels),
         Some(vec![10, 20, 30, 255, 40, 50, 60, 0])
+    );
+}
+
+#[test]
+fn rgb_pixels_without_a_transparency_chunk_are_opaque() {
+    assert_eq!(
+        decode(&picture(
+            &header(2, 1, 8, 2, [0; 3]),
+            &[0, 10, 20, 30, 40, 50, 60]
+        ))
+        .map(|image| image.pixels),
+        Some(vec![10, 20, 30, 255, 40, 50, 60, 255])
     );
 }
 
