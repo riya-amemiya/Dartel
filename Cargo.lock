@@ -831,170 +831,140 @@ dependencies = [
 ]
 
 [[package]]
-name = "hc-args"
-version = "2.2.0"
+name = "haymdall"
+version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9abac61a8b87d719cbbaed183e5d1f2df9ba61b2a1418643dbac31f3acd2aa9e"
+checksum = "ce69814a36aa47886430ba5cd40fcec4d3ee2eeffbc693c853aa4ee446b228e6"
 
 [[package]]
-name = "hc-base64"
-version = "2.2.0"
+name = "hc-args"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "58567bce51ae27b8e2633685e7ae3b494d1e5b7d74a8ee2e3498be00cac6dc5c"
+checksum = "fc2b529b4d3ef74300a6e1210d141a666d552c25f7703bf74aef67cd47d8a5fd"
 
 [[package]]
 name = "hc-charset"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a14cc78b4584c0e7eb99932d10969feac6e42c43a02da2456bb71d63be3a392b"
+checksum = "cd96deb8ae4d7548e07e557895ebf76e320a58ebc0b669fc9fe5bb51b3f0fcc7"
+
+[[package]]
+name = "hc-crc32"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "959e27f34305c46b8b50b731368ab17074f4b41e95922cf91677f76619c7204a"
 
 [[package]]
 name = "hc-find"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ab2648127b703c4498d94d39c477e1a99b79051038af1389007d354f3df675b9"
+checksum = "24f343034a74a0acd7ce8845d8137e6d629d631e6d092cfed2c946e7aa09d375"
 dependencies = [
  "hc-args",
  "hc-fs",
  "hc-gnu",
- "hc-re",
  "hc-walker",
+ "matchador",
  "rustix 1.1.7",
 ]
 
 [[package]]
 name = "hc-fs"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c801a7f3ae50b580f3e2a0fc128369b4f2ba3eb789e88bc9300d854a0b85441"
+checksum = "410917e1ffb491a9abeef7d1b3a34d9956d660a30b4d94cb0e8e60c7e2ed264d"
 dependencies = [
- "hc-memchr",
- "hc-re",
- "hc-ucd",
+ "haymdall",
+ "matchador",
+ "runicode",
 ]
 
 [[package]]
 name = "hc-gnu"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e388fda2bf606218e6b27831e9e4281a8259b48b7bc3927eb7ec3994b68c0b95"
+checksum = "f818f1d2d7f78e1cf253a1d69c765f3f5eedcb163eca253fa91154791e83f71a"
 dependencies = [
- "hc-memchr",
- "hc-re",
+ "haymdall",
+ "matchador",
 ]
 
 [[package]]
 name = "hc-grep"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ccd70ef70e32d43659c9df09d51928de38a93c2b1b020274554edabf9eece69"
+checksum = "43104a0230af174c71539beee4d2a3871a0f30fb468a2f6ba7a97c592abfcf07"
 dependencies = [
- "hc-json",
- "hc-memchr",
+ "haymdall",
  "hc-par",
- "hc-re",
+ "matchador",
  "memmap2",
+ "ninjson",
 ]
 
 [[package]]
 name = "hc-inflate"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f7646bce5b33baa724b04bf03c3b3d4f493b62bd7b0ecbe1e7c07aa1efd361f"
+checksum = "3b0a481d8dba89e6048a5a265bc7815d071a3d6cf87d75a56f2c0c6fe65928b1"
 
 [[package]]
 name = "hc-internal"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bdf746dc334b2baf5ff9337e7277870efb645d874a332cc3a41fc7077b0ef2c7"
+checksum = "86b7273b181423d437429ab0e599b437f56c74b545fa41ef6b23e290255a95ed"
 dependencies = [
+ "haymdall",
  "hc-args",
- "hc-base64",
  "hc-charset",
+ "hc-crc32",
  "hc-find",
  "hc-fs",
  "hc-gnu",
  "hc-grep",
  "hc-inflate",
- "hc-json",
- "hc-memchr",
  "hc-noise",
  "hc-par",
  "hc-pcre",
- "hc-re",
- "hc-ucd",
- "hc-url",
  "hc-walker",
+ "matchador",
+ "ninjson",
+ "radixty",
+ "runicode",
+ "uriel",
 ]
-
-[[package]]
-name = "hc-json"
-version = "2.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a497cb2b29296068eb2b9ed20bb356cec188ef30201151a241774636e8343cf9"
-
-[[package]]
-name = "hc-memchr"
-version = "2.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bcbb263a2fb07adae84d77b82bfc5e091eb28940465fcba8e05d4e2d8c563d54"
 
 [[package]]
 name = "hc-noise"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d21494ec9dc18cec3a3a9b50197880902a25cc2a5550b026b987031a412422bd"
+checksum = "0e069bd0608798c8e89331241204bc73186a218a11bec454be7d83dae02fba50"
 
 [[package]]
 name = "hc-par"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "576161187f5e4f2f4de34d0df615a612fe1f050ecc81711757fe308103448053"
+checksum = "a15fffc39e2d88d865f170626a79ebb73c9b0744472b481005335907205a64f6"
 
 [[package]]
 name = "hc-pcre"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03923e7bdcc4ccbf70717acc3d0b476d23ba0b94be811550e393d6ca93cbe2e6"
+checksum = "f7bca33130f64c757171e7cd893df0d4f0cc9bcebd8dea61cf2ae5f51b602de4"
 dependencies = [
- "hc-memchr",
- "hc-re",
- "hc-ucd",
-]
-
-[[package]]
-name = "hc-re"
-version = "2.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dee22d9e3cac415a8297767728953beaa0d9f99549ededd5c1030af3c432276d"
-dependencies = [
- "hc-memchr",
- "hc-ucd",
-]
-
-[[package]]
-name = "hc-ucd"
-version = "2.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "670e349475417637ddf5db0f59386a0d9df9a0fa328be23c99738cf703d588a5"
-
-[[package]]
-name = "hc-url"
-version = "2.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d11a5a52eb56c91b393ec10e06c4c3f7bd642769bf52e8daebe5464a8dbded7"
-dependencies = [
- "hc-ucd",
+ "haymdall",
+ "matchador",
+ "runicode",
 ]
 
 [[package]]
 name = "hc-walker"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e15f6bb02c425b78f99b86b5c5144926193857846496332344fe2f4f830e1270"
+checksum = "24a33e338ecd9318f6f4ab1cd215259ed3c979950bf9635722e8270669ea77b0"
 dependencies = [
- "hc-memchr",
- "hc-re",
+ "haymdall",
+ "matchador",
 ]
 
 [[package]]
@@ -1187,6 +1157,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "matchador"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8182d979a72642039547a383ab27471b33e62c8b7226875e003b23fe90433d5e"
+dependencies = [
+ "haymdall",
+ "runicode",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1308,6 +1288,12 @@ checksum = "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873"
 dependencies = [
  "jni-sys 0.3.1",
 ]
+
+[[package]]
+name = "ninjson"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "211c8554e6e6f560c63aca6cae6c63031f6f7cd9485d38684a2184a1067ad980"
 
 [[package]]
 name = "num-traits"
@@ -1839,6 +1825,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
+name = "radixty"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cce677a0ccacce06081aac343352712858374504e2859121cad5d07fa422e29d"
+
+[[package]]
 name = "raw-window-handle"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1888,6 +1880,12 @@ name = "renderdoc-sys"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
+
+[[package]]
+name = "runicode"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6dfb57f495dbba6b11cd5800c49e5f4123d8e15eecce2984fbabd21f52836f6d"
 
 [[package]]
 name = "rustc-hash"
@@ -2225,6 +2223,15 @@ name = "unicode-width"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
+
+[[package]]
+name = "uriel"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4b78829d5e2179ad141d1ac4543e02141e36fc345f38028e49d068c8d12653e"
+dependencies = [
+ "runicode",
+]
 
 [[package]]
 name = "version_check"
