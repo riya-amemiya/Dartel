@@ -286,17 +286,11 @@ fn dial_to_a_closed_port_is_unreachable() {
 #[test]
 fn dial_to_a_host_that_never_answers_times_out() {
     let directory = scratch("silent-host");
-    let (listener, address) = listener();
-    let thread = thread::spawn(move || {
-        let stream = listener.accept().unwrap().0;
-        thread::sleep(SHORT * 2);
-        drop(stream);
-    });
+    let (_listener, address) = listener();
     assert!(matches!(
         dial_within(&target(address), &directory, SHORT, LONG),
         Err(Error::Timeout)
     ));
-    thread.join().unwrap();
 }
 
 #[test]

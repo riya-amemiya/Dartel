@@ -372,16 +372,17 @@ the test from `transport::accept` on loopback TCP.
   `Load::Read`, `Load::Generate`, and `Load::Write` into `Error::Identity`,
   `Error::Generate`, and `Error::Save`.
 - `dial` runs `dial_within` with `transport::DEADLINE` and
-  `transport::SILENCE`. It resolves the host, connects to each address in
-  turn with the time that is left, and runs
-  `transport::connect_within` with the rest of the 10 seconds. `verify` then
-  looks the key of the host up before any frame is written: `Unknown` is
-  remembered, `Same` goes on, and `Changed` returns `Error::Changed` with
-  both keys, which drops the channel unused. After the key check it sets the
-  read timeout and the write timeout of the socket, through a clone taken
-  before the handshake, to `transport::SILENCE`. `dial_within` takes the
-  deadline and that duration as arguments, which the tests use with short
-  ones.
+  `transport::SILENCE`. It calls `identity` before the 10 seconds start, so
+  a slow write of a new key file takes no time from the host. It then
+  resolves the host, connects to each address in turn with the time that is
+  left, and runs `transport::connect_within` with the rest of the
+  10 seconds. `verify` then looks the key of the host up before any frame is
+  written: `Unknown` is remembered, `Same` goes on, and `Changed` returns
+  `Error::Changed` with both keys, which drops the channel unused. After the
+  key check it sets the read timeout and the write timeout of the socket,
+  through a clone taken before the handshake, to `transport::SILENCE`.
+  `dial_within` takes the deadline and that duration as arguments, which the
+  tests use with short ones.
 - `sessions` sends `List` and keeps the entries whose `attached` is false,
   because a second guest on one session is out of scope. `start` sends
   `Open` or `Attach` with the size and returns the id of `Attached`. `next`

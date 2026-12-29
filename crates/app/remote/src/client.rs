@@ -167,8 +167,8 @@ pub fn dial_within(
     deadline: Duration,
     silence: Duration,
 ) -> Result<(Reader, Writer), Error> {
-    let end = Instant::now() + deadline;
     let identity = identity(directory)?;
+    let end = Instant::now() + deadline;
     let stream = reach(target, end)?;
     let spare = stream
         .try_clone()
