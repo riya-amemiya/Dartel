@@ -544,8 +544,9 @@ it, so open the one whose work matches the change.
   take it from the next `hc-internal` release, so both projects run it.
   `docs/architecture/code-taken-from-happy-cracking.md` lists what comes
   from `hc-internal` and the one design that was ported instead.
-- The settings file has no parser dependency outside the workspace.
-  `dartel-toml` parses TOML for `dartel-config`, and a new setting needs a
+- `tomlstone` parses the settings file for `dartel-config`. It has its own
+  repository, `riya-amemiya/tomlstone`, so a change to the parser is a pull
+  request there and reaches Dartel with its next release. A new setting needs a
   field in `Config`, its key in `from_toml` and `to_toml`, a record with the
   next unused id of the `id` module in `state.rs`, which no other field ever
   takes, its default in `Config::default` and its upgrade value in

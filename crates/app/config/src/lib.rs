@@ -8,13 +8,13 @@ mod state;
 mod to_toml;
 mod warnings;
 
-pub use dartel_toml as toml;
 pub use edit::{Change, Dropped, Setting};
 pub use features::FontFeature;
 pub use files::{Error, Locations, active, expand, keep, load, read, save};
 pub use hosts::{Host, split_host};
 pub use keys::{Action, Key, Keys, Modifiers, Named, Shortcut};
 pub use to_toml::quoted;
+pub use tomlstone as toml;
 pub use warnings::{Issue, Parsed, Warning};
 
 use std::net::{IpAddr, Ipv4Addr};

@@ -45,7 +45,6 @@ flowchart TD
     render["dartel-render"]
     font["dartel-font"]
     config["dartel-config"]
-    toml["dartel-toml"]
     control["dartel-control"]
     palette["dartel-palette"]
     remote["dartel-remote"]
@@ -98,7 +97,6 @@ flowchart TD
     font --> width
     font --> png
     config --> color
-    config --> toml
     control --> config
     palette --> config
     remote --> pty
@@ -156,7 +154,6 @@ flowchart TD
 | `dartel-keys` | `lib` | The kitty keyboard protocol encoding of one key stroke |
 | `dartel-pty` | `lib`, `starter` | PTY allocation, the start of a login shell or a program in a start directory with the Dartel environment variables, the `dartel-start` or the helper mode of the executable that waits for the next start, the error of a program that cannot start, the shell named by `SHELL`, the window size of a terminal, resize, hangup, the check of the foreground job on the PTY and on a copy of its master, the check for a program that reads the PTY without `ICANON`, the process id of the shell, and the host name |
 | `dartel-config` | `lib`, `edit`, `features`, `files`, `from_toml`, `hosts`, `keys`, `state`, `to_toml`, `warnings` | Settings, the language, the saved hosts and the split of a host and a port, the one-key edits that check a shortcut, every error of a file with suggestions, the warnings about alpha, contrast, fonts, and font features, the saved state, and the file locations |
-| `dartel-toml` | `lib`, `parser` | TOML parser |
 | `dartel-control` | `lib`, `wire`, `remote` | Requests and replies of the control socket, their wire format, and the `list`, `stats`, `read`, `history`, `screenshot`, `send`, `open`, `split`, `run`, `wait`, `focus`, `close`, `title`, and `connect` subcommands with their argument parsing, the host and port of `connect`, and socket discovery |
 | `dartel-palette` | `lib` | The record of use of the command palette, the filtering and ranking of its actions, and the filter of output lines |
 | `dartel-remote` | `lib`, `autostart`, `client`, `frame`, `identity`, `keys`, `serve`, `server`, `transport` | The frames of the remote mode with their wire format and limit, the public and secret keys with their base64 text, the identity, authorized-keys, and known-hosts files in the directory of the state file with their atomic writes, the generation of an identity, the Noise XX handshake with its deadline and verdict and the encrypted channel that splits into a reader and a writer, the Alive period and the silence timeout that both sides use, the guest steps that connect, check the key of the host, list and choose a session, read its output with Alive skipped, write Alive, and notice a silent host, the `key` subcommand that prints the public key of the identity and creates the identity on first use, the server of the host with its connection threads, handshake limit, Alive frames and silence timeout, session table, PTY reader and writer threads, attach with a snapshot, and stop, and the `serve` subcommand with its control socket `serve.sock`, the foreground host, the start in the background, stop, allow, and the LaunchAgent and systemd user unit of `serve install` |

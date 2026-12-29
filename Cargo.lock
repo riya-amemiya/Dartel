@@ -372,7 +372,7 @@ name = "dartel-config"
 version = "1.3.0"
 dependencies = [
  "dartel-color",
- "dartel-toml",
+ "tomlstone",
 ]
 
 [[package]]
@@ -555,10 +555,6 @@ dependencies = [
  "dartel-width",
  "hc-internal",
 ]
-
-[[package]]
-name = "dartel-toml"
-version = "1.3.0"
 
 [[package]]
 name = "dartel-tty"
@@ -2189,6 +2185,12 @@ checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
 dependencies = [
  "winnow",
 ]
+
+[[package]]
+name = "tomlstone"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a008e51e4ebc906adec51018d5687a8e57b10ec41c8966d16fd4ba07c733c818"
 
 [[package]]
 name = "tracing"

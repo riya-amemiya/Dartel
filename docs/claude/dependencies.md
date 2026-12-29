@@ -7,5 +7,6 @@
 | `memmap2` | Memory maps of the font files in `dartel-font` |
 | `muda` | macOS menu bar, a dependency of the `dartel` crate on macOS only |
 | `rustix` | PTY, termios, and process calls |
+| `tomlstone` | The TOML parser of the settings file in `dartel-config` |
 | `wgpu` | GPU rendering |
 | `winit` | Window and input events |

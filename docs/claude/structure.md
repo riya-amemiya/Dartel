@@ -33,17 +33,6 @@ Dartel/
 │   │   │   └── tests/
 │   │   │       ├── config_test.rs
 │   │   │       └── state_test.rs
-│   │   ├── toml/                 # dartel-toml, no dependency
-│   │   │   ├── src/
-│   │   │   │   ├── lib.rs        # Error, values, entries, and tables
-│   │   │   │   └── parser/       # TOML parser
-│   │   │   │       ├── mod.rs    # Lines, keys, headers, pairs, arrays, inline tables, scalars
-│   │   │   │       ├── date.rs   # Dates and times
-│   │   │   │       ├── number.rs # Integers and floats
-│   │   │   │       ├── strings.rs # The four kinds of string and their escapes
-│   │   │   │       └── tables.rs # Tables that dotted keys and headers open
-│   │   │   └── tests/
-│   │   │       └── toml_test.rs
 │   │   ├── control/              # dartel-control, the protocol and the clients of the control socket, depends on hc-internal, Unix only
 │   │   │   ├── src/
 │   │   │   │   ├── lib.rs        # Requests and replies
