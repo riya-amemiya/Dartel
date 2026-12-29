@@ -1,4 +1,4 @@
-use hc_internal::grep::bytes::{Decoded, decode};
+use decodin::{Decoded, decode};
 
 use super::{CHAR_BATCH, Parser, Perform, State, scan};
 

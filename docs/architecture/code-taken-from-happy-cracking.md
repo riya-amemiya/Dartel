@@ -1,14 +1,13 @@
 # Code taken from happy-cracking
 
 `hc-internal` is the search foundation of happy-cracking, published as a
-crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-image`,
-`dartel-png`, `dartel-grep`, `dartel-find`, `dartel-font`, `dartel-render`,
+crate. `dartel-search`, `dartel-term`, `dartel-image`, `dartel-png`,
+`dartel-grep`, `dartel-find`, `dartel-font`, `dartel-render`,
 `dartel-remote`, `dartel-record`, `dartel-control`, `dartel-icat`,
 `dartel-clipboard`, and `dartel-mux` depend on it for these items.
 
 | `hc-internal` item | Dartel use |
 | --- | --- |
-| `grep::bytes::decode` | UTF-8 decoding in `dartel-vt` |
 | `grep::regex::RegexMatcher` | `dartel_search::Query` |
 | `grep::searcher::split_chunks` | Line-aligned chunks of `dartel_search::find_all`, `dartel_search::find_from`, and `dartel_search::find_before` |
 | `re::Regex` | URL detection of `dartel_search::url_at` |
@@ -36,9 +35,11 @@ crate. `dartel-vt`, `dartel-search`, `dartel-term`, `dartel-image`,
 | `memchr::memmem::Finder` | The text that `dartel wait --text` looks for, in `find/watch.rs` of `dartel-term` |
 | `memchr::memchr` and `memchr::memrchr` | The line ends around the blocks of `dartel_search::find_before` |
 
-`decode` and the `memmem` path that `RegexMatcher` takes under smart case with
-an uppercase letter came from Dartel. Both were faster than what `hc-internal`
-had, so they were moved into happy-cracking, and `hrg` runs them too.
+The `memmem` path that `RegexMatcher` takes under smart case with an uppercase
+letter came from Dartel. It was faster than what `hc-internal` had, so it was
+moved into happy-cracking, and `hrg` runs it too. The UTF-8 decoder came from
+Dartel as well. It is now the crate `decodin`, which `dartel-vt` and `hrg`
+both run.
 
 `hc-internal` exports no function for one design, so Dartel rewrote it.
 
