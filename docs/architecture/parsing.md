@@ -62,7 +62,7 @@ stateDiagram-v2
 `CAN` and `SUB` return any state to `Ground`. `ESC` restarts a sequence from
 any state.
 
-UTF-8 is decoded by `hc_internal::grep::bytes::decode`. An invalid sequence
+UTF-8 is decoded by `decodin::decode`. An invalid sequence
 becomes one U+FFFD per maximal subpart. A sequence cut by the end of a read
 buffer comes back as `Decoded::Incomplete`, and it is kept in a four-byte
 `pending` array and completed by the next `advance` call.

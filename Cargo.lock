@@ -571,7 +571,7 @@ dependencies = [
 name = "dartel-vt"
 version = "1.3.0"
 dependencies = [
- "hc-internal",
+ "decodin",
 ]
 
 [[package]]
@@ -584,6 +584,12 @@ dependencies = [
 [[package]]
 name = "dartel-width"
 version = "1.3.0"
+
+[[package]]
+name = "decodin"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "44d4f42e29cc2649b1bf2181a84dc9c7c984aab603bce2153dad6fd4b15911b1"
 
 [[package]]
 name = "dispatch"
