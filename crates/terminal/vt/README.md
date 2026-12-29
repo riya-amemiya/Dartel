@@ -4,7 +4,7 @@ A VT state machine that calls a `Perform` implementation, and the length of the 
 
 It is a crate of [Dartel](https://github.com/riya-amemiya/Dartel), a terminal emulator written in Rust, and is published to crates.io because [`dartel-mux`](https://crates.io/crates/dartel-mux) depends on it.
 
-It depends on `hc-internal`.
+It depends on `decodin`.
 
 ## License
 
