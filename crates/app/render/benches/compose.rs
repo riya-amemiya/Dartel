@@ -129,6 +129,7 @@ fn frame(scene: &mut Scene, term: &mut Term) -> (Duration, usize) {
             link: None,
             banner: None,
             sticky: None,
+            grasped: false,
             chrome: Some(Chrome {
                 picker: None,
                 tabs: &[],

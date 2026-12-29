@@ -105,10 +105,12 @@ flowchart TD
 - The scroll position bar is one quad on the right edge of its pane, drawn
   only while the view is scrolled back. Its length is the share of all rows
   that the screen shows, at least one cell, and its position follows the top
-  of the view by the pixel.
+  of the view by the pixel. It is half a cell wide, and a whole cell wide and
+  less transparent while `Overlay::grasped` tells that the pointer is over it
+  or drags it.
 - `Scene::thumb_at` tells whether a pixel picks the bar up, and how far below
   the top of the bar it is. `grasped` widens the bar to the padding at the
-  right edge, where no cell is drawn, because the bar is only two strokes wide.
+  right edge, where no cell is drawn, when the padding is wider than the bar.
   `Scene::over_text` is false on the same pixels, so the pointer shape and a
   press agree. `Scene::thumb_row` turns the top of a dragged bar into the row
   that is then the first on the screen, through `row_of`, the inverse of

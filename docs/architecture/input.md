@@ -165,6 +165,14 @@ the pane under it, which [Panes](panes.md) describes.
   while the pointer stays on the pixel row it last applied, so a press alone
   keeps the view, and so does output that arrives while the button is held
   still, although it moves the bar.
+- `View::grasping` names the pane whose scroll position bar is drawn wider and
+  stronger: the pane with the focus while `Grip::Thumb` is held, and else the
+  pane under the pointer where `Scene::thumb_at` finds the bar, unless a menu
+  is open, a tab or a border is held, or a selection or a reported button is
+  dragged. `View::redraw` passes it to the pane as `Overlay::grasped` and keeps
+  it in `View::grasped`. `View::brush` asks for a frame when the two differ,
+  after a pointer move, when the pointer leaves the window, and after each
+  frame, because scrolling and output move the bar under a still pointer.
 - `View::aim` picks the pointer shape through `shape`: `CursorIcon::Pointer`
   while a link would open or while `View::hover` holds `Part::Close` or
   `Part::New`, `CursorIcon::ColResize` or `CursorIcon::RowResize` over a border

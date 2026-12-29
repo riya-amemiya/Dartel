@@ -296,6 +296,7 @@ struct View {
     present: bool,
     spot: Option<(usize, bool, (usize, usize))>,
     hover: Option<Part>,
+    grasped: Option<usize>,
     icon: CursorIcon,
     hiding: Hiding,
     tapped: Option<(Instant, u64)>,

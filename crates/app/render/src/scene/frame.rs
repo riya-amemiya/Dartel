@@ -10,6 +10,7 @@ const MATCH_ALPHA: u8 = 90;
 const LINK_ALPHA: u8 = 72;
 const CURRENT_ALPHA: u8 = 170;
 const SCROLL_ALPHA: u8 = 128;
+const GRASP_ALPHA: u8 = 200;
 const UNDER_FILLS: i32 = i32::MIN / 2;
 
 fn thumb(track: i32, cell: i32, lines: usize, history: usize, above: i64) -> (i32, i32) {
@@ -239,12 +240,12 @@ impl Scene {
                 term.grid().history(),
                 first as i64 * i64::from(metrics.height) + i64::from(self.sheet.slide),
             );
-            [
-                right - 2 * metrics.stroke as i32,
-                self.crest() + offset,
-                2 * metrics.stroke as i32,
-                length,
-            ]
+            let width = if overlay.grasped {
+                metrics.width
+            } else {
+                metrics.width.div_ceil(2)
+            } as i32;
+            [right - width, self.crest() + offset, width, length]
         });
         if let Some([left, top, width, height]) = self.sheet.thumb {
             self.quads.push(solid(
@@ -253,7 +254,11 @@ impl Scene {
                 width,
                 height,
                 term.palette().foreground,
-                SCROLL_ALPHA,
+                if overlay.grasped {
+                    GRASP_ALPHA
+                } else {
+                    SCROLL_ALPHA
+                },
             ));
         }
         self.sheet.banner = None;
@@ -366,6 +371,7 @@ impl Scene {
                 link: None,
                 banner: None,
                 sticky: None,
+                grasped: false,
                 chrome: None,
             },
         );
