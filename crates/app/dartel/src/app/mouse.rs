@@ -194,6 +194,12 @@ impl View {
         }
     }
 
+    pub(super) fn brush(&self) {
+        if self.grasping() != self.grasped {
+            self.window.request_redraw();
+        }
+    }
+
     pub(super) fn modify(&mut self, modifiers: Modifiers) {
         let before = self.commanding();
         self.modifiers = modifiers;
@@ -214,6 +220,7 @@ impl View {
             self.window.request_redraw();
         }
         self.skim();
+        self.brush();
         if self.commanding() {
             self.window.request_redraw();
         }
@@ -473,6 +480,7 @@ impl View {
             Some(Grip::Waiting(_)) | None => {}
         }
         self.skim();
+        self.brush();
         let pane = self.under();
         let cell = self.cell(pane);
         let spot = (pane, self.over_text(pane), cell);

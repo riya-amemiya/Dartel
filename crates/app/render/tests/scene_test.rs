@@ -26,6 +26,7 @@ const PLAIN: Overlay<'static> = Overlay {
     link: None,
     banner: None,
     sticky: None,
+    grasped: false,
     chrome: None,
 };
 const BARE: Chrome<'static> = Chrome {

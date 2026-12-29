@@ -88,6 +88,7 @@ pub struct Overlay<'a> {
     pub link: Option<Span>,
     pub banner: Option<Banner<'a>>,
     pub sticky: Option<&'a str>,
+    pub grasped: bool,
     pub chrome: Option<Chrome<'a>>,
 }
 

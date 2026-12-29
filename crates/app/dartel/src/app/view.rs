@@ -142,6 +142,7 @@ impl View {
             present: false,
             spot: None,
             hover: None,
+            grasped: None,
             icon: CursorIcon::Default,
             hiding: Hiding::Off,
             tapped: None,

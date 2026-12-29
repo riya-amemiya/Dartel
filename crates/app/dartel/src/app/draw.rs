@@ -213,6 +213,7 @@ impl View {
             *shown = tab.shown();
         }
         let under = self.under();
+        let grasped = self.grasping();
         let link = (self.present && self.commanding() && self.over_text(under))
             .then(|| self.hovered())
             .flatten();
@@ -352,6 +353,7 @@ impl View {
                                 marks: marks.clone(),
                             }),
                         sticky: sticky.as_deref(),
+                        grasped: grasped == Some(index),
                         chrome: (!divided)
                             .then(|| front.chrome(&self.labels, &self.states, &self.progress)),
                     },
@@ -391,6 +393,8 @@ impl View {
         if let Some(modes) = modes {
             self.aim(link.is_some(), self.reports(under, modes));
         }
+        self.grasped = grasped;
+        self.brush();
         if let Some(origin) = origin
             && self.caret != Some(origin)
         {

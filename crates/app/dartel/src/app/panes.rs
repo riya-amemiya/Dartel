@@ -445,6 +445,7 @@ impl View {
     pub(super) fn relay(&mut self) {
         self.release();
         self.spot = None;
+        self.grasped = None;
         self.reported = None;
         self.enumerate();
         self.scene.invalidate();
@@ -734,6 +735,21 @@ impl View {
             return tab.focus;
         }
         self.over().unwrap_or(tab.focus)
+    }
+
+    pub(super) fn grasping(&self) -> Option<usize> {
+        let pane = self.under();
+        match self.grip {
+            Some(Grip::Thumb { .. }) => true,
+            Some(_) => false,
+            None => {
+                self.present
+                    && self.popup.is_none()
+                    && !self.dragging()
+                    && self.over_thumb(pane).is_some()
+            }
+        }
+        .then_some(pane)
     }
 
     pub(super) fn border(&self) -> Option<(usize, i32)> {

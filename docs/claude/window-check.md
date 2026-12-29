@@ -152,7 +152,10 @@ move kept them, a drag past the top and past the bottom of the window ended at
 the oldest and the newest row, and a drag that started one pixel left of the
 padding selected text. In a split tab, a drag from the bar of the left pane
 scrolled that pane, and a drag from the border beside the bar moved the
-border.
+border. The bar was twice as wide and brighter in a screenshot while the
+pointer was over it and while it was dragged with the pointer beside it, and
+narrow again after the pointer left the bar or the window and after the wheel
+moved the bar away from the pointer.
 
 A split tab was checked in the same window with the shortcuts above and with
 `dartel split`. `list` printed one line per pane with the same tab number and

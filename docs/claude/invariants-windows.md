@@ -221,9 +221,9 @@
   when panes come or go. `View::arrangement` is empty while one pane fills the
   tab, and `Scene` then takes the path without a clip rectangle, so check
   `Tab::divided` and not the number of the panes.
-- `View::relay` drops `Grip::Border`, `Grip::Thumb`, `View::spot`, and
-  `View::reported`, because they hold the index of a border or of a pane, or a
-  distance in the old layout. A new field of `View`
+- `View::relay` drops `Grip::Border`, `Grip::Thumb`, `View::spot`,
+  `View::grasped`, and `View::reported`, because they hold the index of a border
+  or of a pane, or a distance in the old layout. A new field of `View`
   that holds such an index is dropped there too.
 - A pointer move while `Grip::Border` holds a border only asks for a frame,
   and `View::tug` applies the last position once in `View::redraw` and once at
@@ -317,6 +317,11 @@
   frame is requested only when it changes, so a pointer move inside one part
   of the bar draws nothing. `View::enumerate` runs `View::skim`, because a tab
   that opens or closes moves the parts under a still pointer.
+- `View::grasped` is the pane whose scroll position bar the last frame drew
+  wider, and only `View::redraw` sets it, from `View::grasping`. `View::brush`
+  asks for a frame only when the two differ, so a pointer move along the bar
+  draws nothing. The wider bar covers every pixel that picks the narrow one up,
+  because the two would otherwise take turns under a still pointer.
 - `View::aim` takes the pointing hand over the close area and the new tab
   button from `View::hover`, and `View::redraw` runs `View::aim` after every
   frame, so the frame that a change of `View::hover` asks for also sets the
