@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 dartel-color.workspace = true
-dartel-toml.workspace = true
+tomlstone.workspace = true
 
 [lints]
 workspace = true

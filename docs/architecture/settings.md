@@ -247,18 +247,9 @@ flowchart LR
   and a version that reads records but not id 64 skips them as it skips any
   unknown id.
 
-- `parse` of `dartel-toml` is a single pass over the bytes of the input. Keys and
-  unescaped strings borrow from the input. A table is a vector of entries in
-  file order, and each entry records its line for error messages.
-- The parser follows TOML 1.0 and reads tables, arrays of tables, dotted keys,
-  inline tables, arrays, the four string forms, integers in four bases, floats,
-  booleans, and date-times. A date-time is checked for its shape and the range
-  of each field and is kept as text. Nesting is limited to 64 levels.
-- The parser was run over the TOML 1.0 file list of toml-test, as packaged in
-  `toml-test-data` 2.14.1. It accepts the 208 valid cases with the expected
-  values and rejects the 501 invalid cases. The cases with invalid UTF-8 are
-  rejected when the file is read as a string, before the parser runs. The
-  corpus is not a dependency of this repository.
+- `parse` of the `tomlstone` crate reads the file as TOML 1.0. It returns the
+  tables as entries in file order, and each entry has its line for error
+  messages. `dartel-config` exports the crate as `toml`.
 - `Config::from_toml` starts from the defaults and reads every entry of the
   file. An unknown key, a wrong type, a value outside its range, an empty
   font family, a font named twice in the fallback fonts, a feature named
@@ -267,7 +258,7 @@ flowchart LR
   functions take the `Report` and record through `Report::set` and
   `Report::fail` instead of returning early. The errors come back sorted by
   line, so a key read through a dotted key or a later table is reported in
-  file order. A syntax error of `dartel_toml::parse` comes alone, because the
+  file order. A syntax error of `tomlstone::parse` comes alone, because the
   parser stops there. Without errors, `Config::from_toml` returns `Parsed`,
   the `Config` and the warnings found in the text, which are the colors
   written with an alpha channel other than `FF`, each with its line. An
