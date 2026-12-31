@@ -70,7 +70,7 @@ hc-internal = "=3.0.0"
 memmap2 = "=0.9.12"
 muda = { version = "=0.22.3", default-features = false }
 rustix = { version = "=1.1.7", features = ["net", "process", "pty", "stdio", "system", "termios"] }
-tomlstone = "=0.1.0"
+tomlstone = "=1.0.0"
 wgpu = { version = "=30.0.2", default-features = false, features = [
     "gles",
     "metal",

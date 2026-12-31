@@ -10,11 +10,10 @@ mod warnings;
 
 pub use edit::{Change, Dropped, Setting};
 pub use features::FontFeature;
-pub use files::{Error, Locations, active, expand, keep, load, read, save};
+pub use files::{Error, LineError, Locations, active, expand, keep, load, read, save};
 pub use hosts::{Host, split_host};
 pub use keys::{Action, Key, Keys, Modifiers, Named, Shortcut};
 pub use to_toml::quoted;
-pub use tomlstone as toml;
 pub use warnings::{Issue, Parsed, Warning};
 
 use std::net::{IpAddr, Ipv4Addr};
@@ -22,6 +21,7 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use dartel_color::{Palette, Rgb, SELECTION};
+use tomlstone as toml;
 
 #[cfg(target_os = "macos")]
 const FONT_FAMILY: &str = "Menlo";

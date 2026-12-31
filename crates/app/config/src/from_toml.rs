@@ -9,22 +9,22 @@ use crate::toml::{self, Entry, Table, Value};
 use crate::{
     ARGUMENT_BYTES, ARGUMENTS, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES,
     FEATURES, FONT_SIZE, FontFeature, HOST_BYTES, HOSTS, Hold, Host, Issue, LANGUAGE_CODES, LINES,
-    Language, Ligatures, Meta, NAME_BYTES, PADDING, PORT, Parsed, SCROLLBACK, SHADES, Scope,
-    Warning, split_host,
+    Language, Ligatures, LineError, Meta, NAME_BYTES, PADDING, PORT, Parsed, SCROLLBACK, SHADES,
+    Scope, Warning, split_host,
 };
 
 #[derive(Default)]
 struct Report {
-    errors: Vec<toml::Error>,
+    errors: Vec<LineError>,
     warnings: Vec<Warning>,
 }
 
 impl Report {
-    fn fail(&mut self, error: toml::Error) {
+    fn fail(&mut self, error: LineError) {
         self.errors.push(error);
     }
 
-    fn set<T>(&mut self, field: &mut T, outcome: Result<T, toml::Error>) {
+    fn set<T>(&mut self, field: &mut T, outcome: Result<T, LineError>) {
         match outcome {
             Ok(value) => *field = value,
             Err(error) => self.fail(error),
@@ -118,7 +118,7 @@ pub(crate) fn hint(name: Option<&str>) -> String {
     name.map_or_default(|name| format!(", did you mean `{name}`?"))
 }
 
-fn shortcut(section: &str, entry: &Entry<'_>) -> Result<Option<Shortcut>, toml::Error> {
+fn shortcut(section: &str, entry: &Entry<'_>) -> Result<Option<Shortcut>, LineError> {
     let text = text(section, entry)?;
     if text.is_empty() {
         return Ok(None);
@@ -154,16 +154,16 @@ fn shortcut(section: &str, entry: &Entry<'_>) -> Result<Option<Shortcut>, toml::
     Ok(Some(shortcut))
 }
 
-fn invalid(section: &str, entry: &Entry<'_>, expected: &str) -> toml::Error {
-    toml::Error {
+fn invalid(section: &str, entry: &Entry<'_>, expected: &str) -> LineError {
+    LineError {
         line: entry.line,
         message: format!("`{section}{}` must be {expected}", entry.key),
     }
 }
 
-fn unknown(section: &str, entry: &Entry<'_>) -> toml::Error {
+fn unknown(section: &str, entry: &Entry<'_>) -> LineError {
     let settings = Config::default().settings();
-    toml::Error {
+    LineError {
         line: entry.line,
         message: unknown_key(
             section,
@@ -175,18 +175,18 @@ fn unknown(section: &str, entry: &Entry<'_>) -> toml::Error {
     }
 }
 
-fn text<'t>(section: &str, entry: &'t Entry<'_>) -> Result<&'t str, toml::Error> {
+fn text<'t>(section: &str, entry: &'t Entry<'_>) -> Result<&'t str, LineError> {
     match &entry.value {
         Value::String(text) => Ok(text),
         _ => Err(invalid(section, entry, "a string")),
     }
 }
 
-fn owned(section: &str, entry: &Entry<'_>) -> Result<String, toml::Error> {
+fn owned(section: &str, entry: &Entry<'_>) -> Result<String, LineError> {
     text(section, entry).map(str::to_owned)
 }
 
-fn family(section: &str, entry: &Entry<'_>) -> Result<String, toml::Error> {
+fn family(section: &str, entry: &Entry<'_>) -> Result<String, LineError> {
     match text(section, entry)? {
         "" => Err(invalid(
             section,
@@ -197,11 +197,7 @@ fn family(section: &str, entry: &Entry<'_>) -> Result<String, toml::Error> {
     }
 }
 
-fn number(
-    section: &str,
-    entry: &Entry<'_>,
-    range: &RangeInclusive<f64>,
-) -> Result<f64, toml::Error> {
+fn number(section: &str, entry: &Entry<'_>, range: &RangeInclusive<f64>) -> Result<f64, LineError> {
     match entry.value {
         Value::Float(value) if range.contains(&value) => Ok(value),
         Value::Integer(value) if range.contains(&(value as f64)) => Ok(value as f64),
@@ -213,14 +209,14 @@ fn number(
     }
 }
 
-fn boolean(section: &str, entry: &Entry<'_>) -> Result<bool, toml::Error> {
+fn boolean(section: &str, entry: &Entry<'_>) -> Result<bool, LineError> {
     match entry.value {
         Value::Boolean(value) => Ok(value),
         _ => Err(invalid(section, entry, "true or false")),
     }
 }
 
-fn language(section: &str, entry: &Entry<'_>) -> Result<Language, toml::Error> {
+fn language(section: &str, entry: &Entry<'_>) -> Result<Language, LineError> {
     let Value::String(text) = &entry.value else {
         return Err(invalid(section, entry, "\"en\" or \"ja\""));
     };
@@ -239,7 +235,7 @@ fn language(section: &str, entry: &Entry<'_>) -> Result<Language, toml::Error> {
         })
 }
 
-fn meta(section: &str, entry: &Entry<'_>) -> Result<Meta, toml::Error> {
+fn meta(section: &str, entry: &Entry<'_>) -> Result<Meta, LineError> {
     match &entry.value {
         Value::String(text) => Meta::ALL.into_iter().find(|meta| meta.code() == text),
         _ => None,
@@ -247,7 +243,7 @@ fn meta(section: &str, entry: &Entry<'_>) -> Result<Meta, toml::Error> {
     .ok_or_else(|| invalid(section, entry, "\"left\", \"right\", \"both\", or \"none\""))
 }
 
-fn shape(section: &str, entry: &Entry<'_>) -> Result<CursorShape, toml::Error> {
+fn shape(section: &str, entry: &Entry<'_>) -> Result<CursorShape, LineError> {
     match &entry.value {
         Value::String(text) => CursorShape::ALL
             .into_iter()
@@ -257,7 +253,7 @@ fn shape(section: &str, entry: &Entry<'_>) -> Result<CursorShape, toml::Error> {
     .ok_or_else(|| invalid(section, entry, "\"block\", \"bar\", or \"underline\""))
 }
 
-fn hold(section: &str, entry: &Entry<'_>) -> Result<Hold, toml::Error> {
+fn hold(section: &str, entry: &Entry<'_>) -> Result<Hold, LineError> {
     match &entry.value {
         Value::String(text) => Hold::ALL.into_iter().find(|hold| hold.name() == text),
         _ => None,
@@ -265,7 +261,7 @@ fn hold(section: &str, entry: &Entry<'_>) -> Result<Hold, toml::Error> {
     .ok_or_else(|| invalid(section, entry, "\"never\", \"non-zero\", or \"always\""))
 }
 
-fn scope(section: &str, entry: &Entry<'_>) -> Result<Scope, toml::Error> {
+fn scope(section: &str, entry: &Entry<'_>) -> Result<Scope, LineError> {
     match &entry.value {
         Value::String(text) => Scope::ALL.into_iter().find(|scope| scope.name() == text),
         _ => None,
@@ -277,7 +273,7 @@ fn integer(
     section: &str,
     entry: &Entry<'_>,
     range: &RangeInclusive<i64>,
-) -> Result<i64, toml::Error> {
+) -> Result<i64, LineError> {
     match entry.value {
         Value::Integer(value) if range.contains(&value) => Ok(value),
         _ => Err(invalid(
@@ -288,7 +284,7 @@ fn integer(
     }
 }
 
-fn address(section: &str, entry: &Entry<'_>) -> Result<IpAddr, toml::Error> {
+fn address(section: &str, entry: &Entry<'_>) -> Result<IpAddr, LineError> {
     match &entry.value {
         Value::String(text) => text.parse().ok(),
         _ => None,
@@ -302,7 +298,7 @@ fn address(section: &str, entry: &Entry<'_>) -> Result<IpAddr, toml::Error> {
     })
 }
 
-fn color(section: &str, entry: &Entry<'_>) -> Result<Rgb, toml::Error> {
+fn color(section: &str, entry: &Entry<'_>) -> Result<Rgb, LineError> {
     match &entry.value {
         Value::String(text) if text.starts_with('#') => Rgb::parse(text),
         _ => None,
@@ -310,7 +306,7 @@ fn color(section: &str, entry: &Entry<'_>) -> Result<Rgb, toml::Error> {
     .ok_or_else(|| invalid(section, entry, "a color such as \"#212733\""))
 }
 
-fn ink(section: &str, entry: &Entry<'_>) -> Result<Option<Rgb>, toml::Error> {
+fn ink(section: &str, entry: &Entry<'_>) -> Result<Option<Rgb>, LineError> {
     match &entry.value {
         Value::String(text) if text.is_empty() => Some(None),
         Value::String(text) if text.starts_with('#') => Rgb::parse(text).map(Some),
@@ -330,7 +326,7 @@ fn strings(
     entry: &Entry<'_>,
     most: usize,
     bytes: &RangeInclusive<usize>,
-) -> Result<Vec<String>, toml::Error> {
+) -> Result<Vec<String>, LineError> {
     match &entry.value {
         Value::Array(items) if items.len() <= most => items
             .iter()
@@ -354,7 +350,7 @@ fn strings(
     })
 }
 
-fn names(section: &str, entry: &Entry<'_>) -> Result<Vec<String>, toml::Error> {
+fn names(section: &str, entry: &Entry<'_>) -> Result<Vec<String>, LineError> {
     let names = strings(section, entry, FALLBACK_NAMES, &NAME_BYTES)?;
     match names
         .iter()
@@ -373,7 +369,7 @@ fn names(section: &str, entry: &Entry<'_>) -> Result<Vec<String>, toml::Error> {
     }
 }
 
-fn features(section: &str, entry: &Entry<'_>) -> Result<Vec<FontFeature>, toml::Error> {
+fn features(section: &str, entry: &Entry<'_>) -> Result<Vec<FontFeature>, LineError> {
     let shape = || {
         invalid(
             section,
@@ -430,7 +426,7 @@ pub(crate) fn host(item: &Value<'_>) -> Option<Host> {
     }
 }
 
-fn hosts(section: &str, entry: &Entry<'_>) -> Result<Vec<Host>, toml::Error> {
+fn hosts(section: &str, entry: &Entry<'_>) -> Result<Vec<Host>, LineError> {
     let shape = || {
         invalid(
             section,
@@ -472,14 +468,14 @@ fn hosts(section: &str, entry: &Entry<'_>) -> Result<Vec<Host>, toml::Error> {
 }
 
 impl Config {
-    pub fn from_toml(text: &str) -> Result<Parsed, Vec<toml::Error>> {
+    pub fn from_toml(text: &str) -> Result<Parsed, Vec<LineError>> {
         let mut config = Config::default();
         let warnings = config.merge(text)?;
         Ok(Parsed { config, warnings })
     }
 
-    pub(crate) fn merge(&mut self, text: &str) -> Result<Vec<Warning>, Vec<toml::Error>> {
-        let document = toml::parse(text).map_err(|error| vec![error])?;
+    pub(crate) fn merge(&mut self, text: &str) -> Result<Vec<Warning>, Vec<LineError>> {
+        let document = toml::parse(text).map_err(|error| vec![error.into()])?;
         let mut report = Report::default();
         for entry in document.entries() {
             let read: fn(&mut Config, &Table<'_>, &mut Report) = match &*entry.key {

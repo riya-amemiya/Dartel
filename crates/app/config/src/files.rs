@@ -8,10 +8,33 @@ use std::path::{Path, PathBuf};
 use crate::toml;
 use crate::{Config, Parsed};
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LineError {
+    pub line: usize,
+    pub message: String,
+}
+
+impl fmt::Display for LineError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "line {}: {}", self.line, self.message)
+    }
+}
+
+impl std::error::Error for LineError {}
+
+impl From<toml::Error> for LineError {
+    fn from(error: toml::Error) -> LineError {
+        LineError {
+            line: error.line(),
+            message: error.message().to_owned(),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum Error {
     Io(io::Error),
-    Toml(Vec<toml::Error>),
+    Toml(Vec<LineError>),
 }
 
 impl fmt::Display for Error {
@@ -39,8 +62,8 @@ impl From<io::Error> for Error {
     }
 }
 
-impl From<Vec<toml::Error>> for Error {
-    fn from(errors: Vec<toml::Error>) -> Error {
+impl From<Vec<LineError>> for Error {
+    fn from(errors: Vec<LineError>) -> Error {
         Error::Toml(errors)
     }
 }

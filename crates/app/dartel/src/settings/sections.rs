@@ -1,10 +1,9 @@
 use std::ops::RangeInclusive;
 
-use dartel_config::toml::Error;
 use dartel_config::{
     ARGUMENTS, Action, Ambiguous, CELL, COLUMNS, Config, CursorShape, FALLBACK_NAMES, FEATURES,
-    FONT_SIZE, FontFeature, HOSTS, Hold, Host, LINES, Language, Ligatures, PADDING, PORT, Parsed,
-    SCROLLBACK, SHADES, Scope, Warning,
+    FONT_SIZE, FontFeature, HOSTS, Hold, Host, LINES, Language, Ligatures, LineError, PADDING,
+    PORT, Parsed, SCROLLBACK, SHADES, Scope, Warning,
 };
 use dartel_render::Feature;
 use dartel_term::Rgb;
@@ -66,7 +65,7 @@ fn settle(
     draft: &mut Config,
     message: &mut Option<String>,
     typed: &mut Vec<Warning>,
-    result: Result<Parsed, Error>,
+    result: Result<Parsed, LineError>,
 ) {
     match result {
         Ok(Parsed { config, warnings }) => {
