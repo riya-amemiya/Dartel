@@ -1,16 +1,14 @@
 use std::sync::LazyLock;
 
-use hc_internal::ucd;
+use hc_internal::ucd::{self, BinaryProperty, GraphemeBreak, Property};
 
 use crate::row::{MAX_MARKS, Row};
 use crate::{Ambiguous, Cursor, Modes, Term};
 
 const PRESENTATION: char = '\u{FE0F}';
 
-static EMOJI: LazyLock<Vec<(u32, u32)>> = LazyLock::new(|| {
-    ucd::lookup_property_name(b"emoji")
-        .map_or_else(Vec::new, |(kind, value)| ucd::property_ranges(kind, value))
-});
+static EMOJI: LazyLock<Vec<(u32, u32)>> =
+    LazyLock::new(|| ucd::property_ranges(Property::Binary(BinaryProperty::Emoji)));
 
 fn emoji(c: char) -> bool {
     let code = u32::from(c);
@@ -18,27 +16,33 @@ fn emoji(c: char) -> bool {
     EMOJI.get(index).is_some_and(|&(start, _)| start <= code)
 }
 
-fn joins(row: &Row, column: usize, next: u8) -> bool {
+fn joins(row: &Row, column: usize, next: GraphemeBreak) -> bool {
     let Some(base) = row.cell(column).ch() else {
         return false;
     };
-    let mut last = ucd::GB_CONTROL;
+    let mut last = GraphemeBreak::Control;
     let mut joiner = false;
     let mut regional = 0_usize;
     let mut count = 0;
     for c in std::iter::once(base).chain(row.marks(column)) {
         let class = ucd::grapheme_break(u32::from(c));
-        joiner = last == ucd::GB_EXT_PICT && class == ucd::GB_ZWJ;
-        regional = if class == ucd::GB_RI { regional + 1 } else { 0 };
-        if class != ucd::GB_EXTEND || last != ucd::GB_EXT_PICT {
+        joiner = last == GraphemeBreak::ExtendedPictographic && class == GraphemeBreak::Zwj;
+        regional = if class == GraphemeBreak::RegionalIndicator {
+            regional + 1
+        } else {
+            0
+        };
+        if class != GraphemeBreak::Extend || last != GraphemeBreak::ExtendedPictographic {
             last = class;
         }
         count += 1;
     }
     count <= MAX_MARKS
-        && ucd::GB_TABLE[usize::from(last)] & (1 << next) != 0
-        && !(last == ucd::GB_ZWJ && next == ucd::GB_EXT_PICT && !joiner)
-        && !(last == ucd::GB_RI && next == ucd::GB_RI && regional.is_multiple_of(2))
+        && ucd::grapheme_joins(last, next)
+        && !(last == GraphemeBreak::Zwj && next == GraphemeBreak::ExtendedPictographic && !joiner)
+        && !(last == GraphemeBreak::RegionalIndicator
+            && next == GraphemeBreak::RegionalIndicator
+            && regional.is_multiple_of(2))
 }
 
 #[inline]
@@ -315,7 +319,11 @@ impl Term {
             }
             return None;
         }
-        Some(if class == ucd::GB_RI { 2 } else { width })
+        Some(if class == GraphemeBreak::RegionalIndicator {
+            2
+        } else {
+            width
+        })
     }
 
     fn widen(&mut self, (line, column): (usize, usize)) {
