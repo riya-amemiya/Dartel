@@ -24,8 +24,8 @@ crate. `dartel-search`, `dartel-term`, `dartel-image`, `dartel-png`,
 | `encoding::decode_all` with `MACINTOSH` | Family and PostScript names in Mac Roman, read by `sfnt.rs` of `dartel-font` |
 | `ucd::grapheme_break` and `ucd::general_category` | Cluster boundaries and the characters that shaping ignores, in `cluster.rs` of `dartel-font` |
 | `ucd::decompose` and `ucd::compose` | Decomposed and composed forms of a cluster that `cluster.rs` of `dartel-font` maps to glyphs |
-| `ucd::grapheme_break` and `ucd::GB_TABLE` | Whether a character joins the cell before the cursor while mode 2027 is on, in `screen/write.rs` of `dartel-term` |
-| `ucd::lookup_property_name` and `ucd::property_ranges` | The ranges of the Emoji property, which decide whether U+FE0F widens a cell while mode 2027 is on, in `screen/write.rs` of `dartel-term` |
+| `ucd::grapheme_break` and `ucd::grapheme_joins` | Whether a character joins the cell before the cursor while mode 2027 is on, in `screen/write.rs` of `dartel-term` |
+| `ucd::property_ranges` | The ranges of the Emoji property, which decide whether U+FE0F widens a cell while mode 2027 is on, in `screen/write.rs` of `dartel-term` |
 | `noise::noise::Handshake`, `Transport`, and `Keypair` | Noise XX handshake, transport encryption, and key pairs of `transport.rs` in `dartel-remote` |
 | `base64::encode` and `base64::decode` | The Base64 of OSC 52 in `dartel-term`, `dartel-clipboard`, and `dartel-mux`, the payloads of kitty graphics and iTerm2 images in `dartel-term` and `dartel-icat`, and the text of the keys of `dartel-remote` |
 | `json::parse` and `json::Value` | The header and event lines of a recording, which `reader.rs` of `dartel-record` reads |

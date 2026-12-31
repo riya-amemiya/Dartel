@@ -264,7 +264,7 @@ writes. A character with a width joins the cell before the cursor when
 `Term::cluster`, the cell that the last printed character went into, is that
 cell, and the grapheme break rules of Unicode put no boundary between the
 characters of the cell and the new one. `ucd::grapheme_break` and
-`ucd::GB_TABLE` of `hc-internal` give those rules, and `joins` adds the rule
+`ucd::grapheme_joins` of `hc-internal` give those rules, and `joins` adds the rule
 for an emoji after a zero width joiner and the rule for pairs of regional
 indicators. A joined character becomes a mark of the cell, and a cell holds
 at most 8 characters, so a character past them starts a new cell. A cluster
