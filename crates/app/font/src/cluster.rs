@@ -1,4 +1,4 @@
-use hc_internal::ucd;
+use hc_internal::ucd::{self, GeneralCategory, GraphemeBreak};
 
 pub(crate) const MAX_CLUSTER: usize = 32;
 
@@ -79,26 +79,29 @@ fn ignorable(c: char) -> bool {
     if code < 0x80 {
         return code < 0x20 || code == 0x7f;
     }
-    matches!(ucd::general_category(code), ucd::CC | ucd::CF)
+    matches!(
+        ucd::general_category(code),
+        GeneralCategory::Control | GeneralCategory::Format
+    )
 }
 
 fn variation(c: char) -> bool {
     matches!(u32::from(c), 0xfe00..=0xfe0f | 0xe0100..=0xe01ef)
 }
 
-fn class(c: char) -> (u8, bool) {
+fn class(c: char) -> (GraphemeBreak, bool) {
     let code = u32::from(c);
     if code < 0x80 {
         let class = match code {
-            0x0a => ucd::GB_LF,
-            0x0d => ucd::GB_CR,
-            0..0x20 | 0x7f => ucd::GB_CONTROL,
-            _ => ucd::GB_OTHER,
+            0x0a => GraphemeBreak::Lf,
+            0x0d => GraphemeBreak::Cr,
+            0..0x20 | 0x7f => GraphemeBreak::Control,
+            _ => GraphemeBreak::Other,
         };
         return (class, false);
     }
     match ucd::grapheme_break(code) {
-        ucd::GB_EXT_PICT => (ucd::GB_OTHER, true),
+        GraphemeBreak::ExtendedPictographic => (GraphemeBreak::Other, true),
         class => (class, false),
     }
 }
@@ -311,7 +314,7 @@ impl Cluster {
 pub(crate) struct Parser<I> {
     tokens: I,
     current: Token,
-    class: u8,
+    class: GraphemeBreak,
     emoji: bool,
     done: bool,
 }
@@ -336,7 +339,7 @@ impl<I: Iterator<Item = Token>> Parser<I> {
                     offset: 0,
                     len: 1,
                 },
-                class: ucd::GB_OTHER,
+                class: GraphemeBreak::Other,
                 emoji: false,
                 done: true,
             },
@@ -353,7 +356,7 @@ impl<I: Iterator<Item = Token>> Parser<I> {
     }
 
     fn parse(&mut self, cluster: &mut Cluster) -> Option<()> {
-        while self.accept(cluster, ucd::GB_PREPEND)? {}
+        while self.accept(cluster, GraphemeBreak::Prepend)? {}
         if self.emoji {
             while self.emoji {
                 self.take(cluster, false)?;
@@ -363,33 +366,39 @@ impl<I: Iterator<Item = Token>> Parser<I> {
             }
         } else {
             match self.class {
-                ucd::GB_CONTROL | ucd::GB_LF => self.take(cluster, true)?,
-                ucd::GB_CR => {
+                GraphemeBreak::Control | GraphemeBreak::Lf => self.take(cluster, true)?,
+                GraphemeBreak::Cr => {
                     self.take(cluster, true)?;
-                    if self.class == ucd::GB_LF {
+                    if self.class == GraphemeBreak::Lf {
                         self.take(cluster, true)?;
                     }
                 }
-                ucd::GB_L => {
+                GraphemeBreak::L => {
                     self.take(cluster, false)?;
-                    if matches!(self.class, ucd::GB_L | ucd::GB_V | ucd::GB_LV | ucd::GB_LVT) {
+                    if matches!(
+                        self.class,
+                        GraphemeBreak::L
+                            | GraphemeBreak::V
+                            | GraphemeBreak::Lv
+                            | GraphemeBreak::Lvt
+                    ) {
                         self.take(cluster, false)?;
                     }
                 }
-                ucd::GB_LV | ucd::GB_V => {
+                GraphemeBreak::Lv | GraphemeBreak::V => {
                     self.take(cluster, false)?;
-                    if matches!(self.class, ucd::GB_V | ucd::GB_T) {
+                    if matches!(self.class, GraphemeBreak::V | GraphemeBreak::T) {
                         self.take(cluster, false)?;
                     }
                 }
-                ucd::GB_LVT | ucd::GB_T => {
+                GraphemeBreak::Lvt | GraphemeBreak::T => {
                     self.take(cluster, false)?;
-                    self.accept(cluster, ucd::GB_T)?;
+                    self.accept(cluster, GraphemeBreak::T)?;
                 }
-                ucd::GB_RI => {
-                    self.accept(cluster, ucd::GB_RI)?;
+                GraphemeBreak::RegionalIndicator => {
+                    self.accept(cluster, GraphemeBreak::RegionalIndicator)?;
                 }
-                ucd::GB_EXTEND | ucd::GB_SPACING_MARK | ucd::GB_ZWJ => {}
+                GraphemeBreak::Extend | GraphemeBreak::SpacingMark | GraphemeBreak::Zwj => {}
                 _ => self.take(cluster, false)?,
             }
         }
@@ -400,7 +409,7 @@ impl<I: Iterator<Item = Token>> Parser<I> {
     fn emoji_extension(&mut self, cluster: &mut Cluster) -> Option<bool> {
         loop {
             match self.class {
-                ucd::GB_EXTEND => {
+                GraphemeBreak::Extend => {
                     if matches!(self.current.ch, '\u{fe0e}' | '\u{fe0f}') {
                         cluster.note(&self.current);
                         self.advance(cluster)?;
@@ -408,7 +417,7 @@ impl<I: Iterator<Item = Token>> Parser<I> {
                         self.take(cluster, false)?;
                     }
                 }
-                ucd::GB_ZWJ => {
+                GraphemeBreak::Zwj => {
                     self.take(cluster, false)?;
                     return Some(true);
                 }
@@ -419,20 +428,20 @@ impl<I: Iterator<Item = Token>> Parser<I> {
 
     fn extension(&mut self, cluster: &mut Cluster) -> Option<bool> {
         match self.class {
-            ucd::GB_EXTEND => {
+            GraphemeBreak::Extend => {
                 if self.current.ch != '\u{200c}' && !variation(self.current.ch) {
                     cluster.force = true;
                 }
             }
-            ucd::GB_SPACING_MARK => cluster.force = true,
-            ucd::GB_ZWJ => {}
+            GraphemeBreak::SpacingMark => cluster.force = true,
+            GraphemeBreak::Zwj => {}
             _ => return Some(false),
         }
         self.take(cluster, false)?;
         Some(true)
     }
 
-    fn accept(&mut self, cluster: &mut Cluster, class: u8) -> Option<bool> {
+    fn accept(&mut self, cluster: &mut Cluster, class: GraphemeBreak) -> Option<bool> {
         if self.class != class {
             return Some(false);
         }

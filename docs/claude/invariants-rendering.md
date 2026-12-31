@@ -180,7 +180,7 @@
   ascent, the underline, and the strikeout. `Scene::compose_row` reads no
   setting for them, so keep the adjustments in `Fonts::measure`.
 - `Shaper` in `dartel-font` gives the glyphs that the `swash` crate gave,
-  except where `hc_internal::ucd` follows Unicode 17 and `swash` did not.
+  except where `hc_internal::ucd` follows Unicode 18 and `swash` did not.
   `Apply` skips a lookup whose
   signature misses the signature of the buffer, so every substitution that
   writes a glyph id adds it to that signature through `Apply::note`.
