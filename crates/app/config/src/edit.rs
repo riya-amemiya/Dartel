@@ -4,7 +4,7 @@ use crate::from_toml::{host, unknown_key};
 use crate::hosts::written;
 use crate::to_toml::{listed, quoted};
 use crate::toml::{self, Table, Value};
-use crate::{Config, Host, Parsed};
+use crate::{Config, Host, LineError, Parsed};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
@@ -161,29 +161,25 @@ impl Config {
             .collect()
     }
 
-    pub fn with(&self, key: &str, value: &str) -> Result<Parsed, toml::Error> {
+    pub fn with(&self, key: &str, value: &str) -> Result<Parsed, LineError> {
         self.assign(key, |form| literal(form, value))
     }
 
-    pub fn with_items(&self, key: &str, items: &[String]) -> Result<Parsed, toml::Error> {
+    pub fn with_items(&self, key: &str, items: &[String]) -> Result<Parsed, LineError> {
         self.assign(key, |_| listed(items))
     }
 
-    pub fn with_hosts(&self, hosts: &[Host]) -> Result<Parsed, toml::Error> {
+    pub fn with_hosts(&self, hosts: &[Host]) -> Result<Parsed, LineError> {
         self.assign("remote.hosts", |_| written(hosts))
     }
 
-    fn assign(
-        &self,
-        key: &str,
-        literal: impl FnOnce(Form) -> String,
-    ) -> Result<Parsed, toml::Error> {
+    fn assign(&self, key: &str, literal: impl FnOnce(Form) -> String) -> Result<Parsed, LineError> {
         let settings = self.settings();
         let (Some(setting), Some((section, name))) = (
             settings.iter().find(|setting| setting.key == key),
             key.rsplit_once('.'),
         ) else {
-            return Err(toml::Error {
+            return Err(LineError {
                 line: 1,
                 message: unknown_key("", key, settings.iter().map(|setting| &*setting.key)),
             });

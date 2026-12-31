@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use dartel_color::{Palette, Rgb};
 use dartel_config::{
     Action, Ambiguous, Change, Config, CursorShape, Dropped, Error, FontFeature, Hold, Host, Issue,
-    Key, Keys, Language, Ligatures, Locations, Meta, Modifiers, Mouse, Named, Parsed, Paste,
-    Remote, Scope, Shortcut, Warning, active, expand, keep, load, save, split_host, toml,
+    Key, Keys, Language, Ligatures, LineError, Locations, Meta, Modifiers, Mouse, Named, Parsed,
+    Paste, Remote, Scope, Shortcut, Warning, active, expand, keep, load, save, split_host,
 };
 
 const MACOS_SHORTCUTS: [&str; 56] = [
@@ -326,7 +326,7 @@ fn chord(modifiers: Modifiers, key: Key) -> Shortcut {
     Shortcut { modifiers, key }
 }
 
-fn parse(text: &str) -> Result<Config, Vec<toml::Error>> {
+fn parse(text: &str) -> Result<Config, Vec<LineError>> {
     Config::from_toml(text).map(|parsed| parsed.config)
 }
 
@@ -4489,7 +4489,7 @@ fn load_fails_for_an_invalid_file_and_keeps_the_state() {
     fs::write(&file, "font.size = 1").unwrap();
     assert!(matches!(
         load(&file, &state),
-        Err(Error::Toml(errors)) if matches!(errors[..], [toml::Error { line: 1, .. }])
+        Err(Error::Toml(errors)) if matches!(errors[..], [LineError { line: 1, .. }])
     ));
     assert!(!state.exists());
     fs::remove_dir_all(directory).unwrap();
@@ -4506,7 +4506,7 @@ fn load_fails_with_every_error_of_the_file() {
     assert!(matches!(
         load(&file, &state),
         Err(Error::Toml(errors))
-            if matches!(errors[..], [toml::Error { line: 1, .. }, toml::Error { line: 2, .. }])
+            if matches!(errors[..], [LineError { line: 1, .. }, LineError { line: 2, .. }])
     ));
     assert!(!state.exists());
     fs::remove_dir_all(directory).unwrap();
@@ -4887,7 +4887,7 @@ fn with_gives_no_warning_for_an_opaque_alpha_channel() {
 #[test]
 fn error_display_shows_the_cause() {
     assert_eq!(
-        Error::from(vec![toml::Error {
+        Error::from(vec![LineError {
             line: 2,
             message: "expected a value".to_owned()
         }])
@@ -4896,11 +4896,11 @@ fn error_display_shows_the_cause() {
     );
     assert_eq!(
         Error::from(vec![
-            toml::Error {
+            LineError {
                 line: 1,
                 message: "unknown key `theme`".to_owned()
             },
-            toml::Error {
+            LineError {
                 line: 3,
                 message: "`font.size` must be a number from 4 to 96".to_owned()
             },

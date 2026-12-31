@@ -247,23 +247,24 @@ flowchart LR
   and a version that reads records but not id 64 skips them as it skips any
   unknown id.
 
-- `parse` of the `tomlstone` crate reads the file as TOML 1.0. It returns the
+- `parse` of the `tomlstone` crate reads the file as TOML 1.1. It returns the
   tables as entries in file order, and each entry has its line for error
-  messages. `dartel-config` exports the crate as `toml`.
+  messages.
 - `Config::from_toml` starts from the defaults and reads every entry of the
   file. An unknown key, a wrong type, a value outside its range, an empty
   font family, a font named twice in the fallback fonts, a feature named
-  twice, and a shortcut that would take a key from typing each add a `toml::Error` with the line number
-  to a `Report`, and the reading goes on with the next entry. The section
+  twice, and a shortcut that would take a key from typing each add a
+  `LineError` with the line number and the message to a `Report`, and the
+  reading goes on with the next entry. The section
   functions take the `Report` and record through `Report::set` and
   `Report::fail` instead of returning early. The errors come back sorted by
   line, so a key read through a dotted key or a later table is reported in
-  file order. A syntax error of `tomlstone::parse` comes alone, because the
-  parser stops there. Without errors, `Config::from_toml` returns `Parsed`,
-  the `Config` and the warnings found in the text, which are the colors
-  written with an alpha channel other than `FF`, each with its line. An
-  alpha of `FF` or `ff` gives no warning, because the color is opaque with
-  it or without it.
+  file order. A syntax error of `tomlstone::parse` becomes a `LineError` and
+  comes alone, because the parser stops there. Without errors,
+  `Config::from_toml` returns `Parsed`, the `Config` and the warnings found in
+  the text, which are the colors written with an alpha channel other than
+  `FF`, each with its line. An alpha of `FF` or `ff` gives no warning, because
+  the color is opaque with it or without it.
 - `closest` suggests a known name for an unknown key, action, shade, modifier,
   key name, or language code. It compares the lowercased name with each
   candidate through `edits`, which counts the insertions, deletions,

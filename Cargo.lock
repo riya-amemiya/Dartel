@@ -2194,9 +2194,9 @@ dependencies = [
 
 [[package]]
 name = "tomlstone"
-version = "0.1.0"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a008e51e4ebc906adec51018d5687a8e57b10ec41c8966d16fd4ba07c733c818"
+checksum = "4c70934a64addad9ad0071857202f473251e9e9933dbd382ca057ac717cea8da"
 
 [[package]]
 name = "tracing"
